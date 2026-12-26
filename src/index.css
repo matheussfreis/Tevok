@@ -1,0 +1,289 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Fraunces", Georgia, Cambria, serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-navy-50: #F0F4F8;
+  --color-navy-100: #DCE5F0;
+  --color-navy-200: #B8CBE0;
+  --color-navy-300: #87A6C8;
+  --color-navy-400: #557AA5;
+  --color-navy-500: #335782;
+  --color-navy-600: #223E61;
+  --color-navy-700: #182E4B;
+  --color-navy-800: #12233B;
+  --color-navy-900: #0C1829;
+  --color-navy-950: #070F1B;
+
+  --color-gold-50: #FAF6EA;
+  --color-gold-100: #F3E9C9;
+  --color-gold-200: #E7D294;
+  --color-gold-300: #D8B75D;
+  --color-gold-400: #C89E3C;
+  --color-gold-500: #B08427;
+  --color-gold-600: #8F681C;
+  --color-gold-700: #6E4E15;
+}
+
+@layer base {
+  html {
+    font-family: var(--teolearn-ui-font, var(--font-sans));
+    font-size: calc(16px * var(--teolearn-font-scale, 1));
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    scroll-behavior: smooth;
+  }
+
+  html[data-font="editorial"] {
+    --teolearn-heading-font: "Fraunces", Georgia, Cambria, serif;
+    --teolearn-ui-font: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+  html[data-font="sans"] {
+    --teolearn-heading-font: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+    --teolearn-ui-font: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+  html[data-font="serif_classica"] {
+    --teolearn-heading-font: Georgia, Cambria, "Times New Roman", serif;
+    --teolearn-ui-font: Georgia, Cambria, "Times New Roman", serif;
+  }
+  html[data-font="mono"] {
+    --teolearn-heading-font: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+    --teolearn-ui-font: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  }
+
+  html[data-leading="compacta"] body { line-height: 1.4; }
+  html[data-leading="normal"] body { line-height: 1.55; }
+  html[data-leading="ampla"] body { line-height: 1.75; }
+
+  body {
+    @apply bg-[#F7F8FA] text-[#111827] dark:bg-[#0B1220] dark:text-[#EEF2F6] transition-colors duration-200;
+  }
+
+  h1, h2, h3, .font-editorial {
+    font-family: var(--teolearn-heading-font, var(--font-display));
+    text-wrap: balance;
+  }
+
+  button, a, select, input, textarea {
+    outline-color: #B08427;
+  }
+
+  button,
+  [role="button"],
+  .select-none-interactive,
+  summary {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  input,
+  textarea,
+  .selectable-text,
+  [contenteditable="true"] {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+}
+
+/* Modal centering and backdrop locks */
+.teolearn-modal-viewport {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(1rem, env(safe-area-inset-top, 1rem))
+    max(1rem, env(safe-area-inset-right, 1rem))
+    max(1rem, env(safe-area-inset-bottom, 1rem))
+    max(1rem, env(safe-area-inset-left, 1rem));
+  overscroll-behavior: contain;
+}
+
+body.teolearn-modal-open {
+  overflow: hidden !important;
+  overscroll-behavior: none;
+}
+
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.reading-measure {
+  max-width: 68ch;
+}
+
+.focus-ring {
+  @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500;
+}
+
+@keyframes teolearnBackdropIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes teolearnModalIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes teolearnToastIn {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes teolearnDropdownIn {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes teolearnFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes teolearnSlideRight {
+  from {
+    opacity: 0;
+    transform: translateX(24px) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes teolearnSlideLeft {
+  from {
+    opacity: 0;
+    transform: translateX(-24px) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes teolearnPopIn {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes teolearnVersePulse {
+  0% {
+    box-shadow: inset 0 0 0 2px rgba(200, 158, 60, 0.9);
+  }
+  100% {
+    box-shadow: inset 0 0 0 1px rgba(200, 158, 60, 0.35);
+  }
+}
+
+.animate-teolearn-backdrop {
+  animation: teolearnBackdropIn 200ms ease-out both;
+}
+
+.animate-teolearn-modal {
+  animation: teolearnModalIn 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-teolearn-toast {
+  animation: teolearnToastIn 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-teolearn-dropdown {
+  animation: teolearnDropdownIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-teolearn-fade,
+.animate-fadeIn {
+  animation: teolearnFadeIn 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-slide-right {
+  animation: teolearnSlideRight 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-slide-left {
+  animation: teolearnSlideLeft 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-pop-in {
+  animation: teolearnPopIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-verse-pulse {
+  animation: teolearnVersePulse 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.verse-highlight-inline {
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+/* Gentle tactile press micro-feedback on interactive buttons */
+button:not(:disabled):active {
+  transform: scale(0.98);
+  transition: transform 90ms ease-out;
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.55);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

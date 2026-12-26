@@ -1,0 +1,558 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  ArrowLeft,
+  BookOpen,
+  CheckCircle2,
+  HelpCircle,
+  RotateCw,
+  Search,
+  Sparkles,
+  X,
+} from 'lucide-react';
+import { GLOSSARY_TERMS, GlossaryEntry } from '../data/glossaryData';
+import { TeolearnState } from '../types/teolearn';
+import { ArrowCarousel } from './ArrowCarousel';
+import { InfoPopover } from './InfoPopover';
+import { RichBibleText } from './RichBibleText';
+
+interface TermsModuleProps {
+  state: TeolearnState;
+  onBack: () => void;
+  onMasterTerm: (term: string) => void;
+  onOpenBibleChapter: (chapterId: string) => void;
+}
+
+type TermCategory =
+  | 'Todos'
+  | 'Festas & Liturgia'
+  | 'Estrutura & Cânon'
+  | 'Doutrina & Salvação'
+  | 'Idiomas & Origens'
+  | 'Cultura & Cargos'
+  | 'Interpretação';
+
+const CATEGORIES: TermCategory[] = [
+  'Todos',
+  'Festas & Liturgia',
+  'Estrutura & Cânon',
+  'Doutrina & Salvação',
+  'Idiomas & Origens',
+  'Cultura & Cargos',
+  'Interpretação',
+];
+
+function classifyTerm(entry: GlossaryEntry): TermCategory {
+  const t = entry.term.toLowerCase();
+  if (['pentecostes', 'ceia', 'batismo', 'ordenança', 'tabernáculo', 'maná', 'aleluia', 'amém', 'maranata', 'shemá'].some((k) => t.includes(k))) {
+    return 'Festas & Liturgia';
+  }
+  if (['pentateuco', 'cânon', 'septuaginta', 'apócrifos', 'epístola', 'evangelho', 'sinóticos'].some((k) => t.includes(k))) {
+    return 'Estrutura & Cânon';
+  }
+  if (['exegese', 'hermenêutica', 'tipologia', 'metáfora', 'alegoria', 'parábola', 'homilética'].some((k) => t.includes(k))) {
+    return 'Interpretação';
+  }
+  if (['koinonia', 'logos', 'agape', 'shalom', 'kenosis', 'doxologia'].some((k) => t.includes(k))) {
+    return 'Idiomas & Origens';
+  }
+  if (['fariseu', 'saduceu', 'escriba', 'samaritano', 'gentio', 'publicano', 'centurião', 'prosélito', 'sinagoga', 'sinédrio', 'diáspora', 'presbítero', 'diácono', 'bispo'].some((k) => t.includes(k))) {
+    return 'Cultura & Cargos';
+  }
+  return 'Doutrina & Salvação';
+}
+
+export const TermsModule: React.FC<TermsModuleProps> = ({
+  state,
+  onBack,
+  onMasterTerm,
+  onOpenBibleChapter,
+}) => {
+  const [view, setView] = useState<'explorar' | 'flashcards' | 'quiz'>('explorar');
+  const [category, setCategory] = useState<TermCategory>('Todos');
+  const [query, setQuery] = useState('');
+  const [selected, setSelected] = useState<GlossaryEntry | null>(null);
+  const [cardIndex, setCardIndex] = useState(0);
+  const [flipped, setFlipped] = useState(false);
+
+  // Quick Quiz state
+  const [quizIdx, setQuizIdx] = useState(0);
+  const [quizAnswered, setQuizAnswered] = useState<number | 'idk' | null>(null);
+  const [quizScore, setQuizScore] = useState(0);
+
+  const masteredSet = useMemo(
+    () => new Set(state.masteredTermIds ?? []),
+    [state.masteredTermIds]
+  );
+
+  useEffect(() => {
+    if (!selected) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelected(null);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [selected]);
+
+  const enrichedTerms = useMemo(
+    () => GLOSSARY_TERMS.map((entry) => ({ entry, cat: classifyTerm(entry) })),
+    []
+  );
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return enrichedTerms.filter(({ entry, cat }) => {
+      if (category !== 'Todos' && cat !== category) return false;
+      if (!q) return true;
+      return (
+        entry.term.toLowerCase().includes(q) ||
+        entry.shortDef.toLowerCase().includes(q) ||
+        (entry.origin ?? '').toLowerCase().includes(q)
+      );
+    });
+  }, [enrichedTerms, category, query]);
+
+  const [carouselIdx, setCarouselIdx] = useState(0);
+
+  const quizDeck = useMemo(() => {
+    const pool = [...GLOSSARY_TERMS];
+    const items = pool.slice(0, 12).map((target, idx) => {
+      const distractors = [
+        pool[(idx * 5 + 3) % pool.length],
+        pool[(idx * 7 + 11) % pool.length],
+        pool[(idx * 11 + 17) % pool.length],
+      ].filter((d) => d.term !== target.term);
+      const uniqueDistractors = Array.from(new Map(distractors.map((d) => [d.term, d])).values()).slice(0, 3);
+      while (uniqueDistractors.length < 3) {
+        const candidate = pool[(uniqueDistractors.length + idx + 19) % pool.length];
+        if (candidate.term !== target.term && !uniqueDistractors.some((u) => u.term === candidate.term)) {
+          uniqueDistractors.push(candidate);
+        }
+      }
+      const options = [...uniqueDistractors.map((d) => d.shortDef), target.shortDef];
+      // Deterministic shuffle
+      const swapIdx = idx % 4;
+      [options[3], options[swapIdx]] = [options[swapIdx], options[3]];
+      return {
+        target,
+        options,
+        correctIndex: swapIdx,
+      };
+    });
+    return items;
+  }, []);
+
+  const currentCard = filtered[cardIndex % Math.max(1, filtered.length)]?.entry ?? GLOSSARY_TERMS[0];
+  const currentQ = quizDeck[quizIdx % quizDeck.length];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2 min-w-0">
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label="Voltar"
+            className="w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#132036] flex items-center justify-center hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer shrink-0"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <h1 className="font-editorial text-xl sm:text-2xl font-semibold truncate">
+            Termos ({GLOSSARY_TERMS.length})
+          </h1>
+          <InfoPopover
+            title="Glossário bíblico ativo"
+            body={`Pentecostes, Pentateuco, Koinonia, Exegese e mais ${GLOSSARY_TERMS.length} termos clicáveis em todo o app (${masteredSet.size} dominados).`}
+            align="left"
+          />
+        </div>
+
+        <div className="flex items-center gap-1 bg-slate-200/70 dark:bg-white/10 rounded-xl p-1">
+          {([
+            ['explorar', 'Explorar'],
+            ['flashcards', 'Flashcards'],
+            ['quiz', 'Quiz'],
+          ] as const).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => {
+                setView(id);
+                setFlipped(false);
+              }}
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
+                view === id
+                  ? 'bg-white dark:bg-navy-900 text-navy-900 dark:text-white shadow-sm'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Single Clean Swipeable Carousel driven by search & category */}
+      {view === 'explorar' && (
+        <div className="space-y-4">
+          <div className="space-y-3">
+            <div className="relative">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setCardIndex(0);
+                  setCarouselIdx(0);
+                }}
+                placeholder="Buscar termo (ex.: Wesleyano, Pentateuco, Pentecostes, Graça...)"
+                aria-label="Buscar termo bíblico"
+                className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 text-sm"
+              />
+            </div>
+
+            <div className="flex gap-2 overflow-x-auto pb-1">
+              {CATEGORIES.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => {
+                    setCategory(cat);
+                    setCardIndex(0);
+                    setCarouselIdx(0);
+                  }}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
+                    category === cat
+                      ? 'bg-navy-900 text-white dark:bg-gold-400 dark:text-navy-950'
+                      : 'bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {filtered.length === 0 ? (
+            <div className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-8 text-center text-sm text-slate-500">
+              Nenhum termo encontrado para “{query}”.
+            </div>
+          ) : (
+            <ArrowCarousel
+              items={filtered}
+              controlledIndex={carouselIdx}
+              onIndexChange={setCarouselIdx}
+              ariaLabel="Termos bíblicos em carrossel"
+              title={category === 'Todos' ? 'Vocabulário essencial' : category}
+              subtitle={`${filtered.length} termos`}
+              renderItem={({ entry: t, cat }) => {
+                const done = masteredSet.has(t.term);
+                return (
+                  <article className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-4">
+                    <div className="bg-[#0C1829] text-white rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div className="space-y-1.5 min-w-0">
+                        <div className="text-[11px] font-medium text-gold-300">
+                          {cat} · {t.origin ?? 'Vocabulário bíblico'}
+                        </div>
+                        <h2 className="font-editorial text-2xl sm:text-3xl font-semibold leading-tight flex items-center gap-2">
+                          {t.term}
+                          {done && <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />}
+                        </h2>
+                        <p className="text-xs sm:text-sm text-slate-200 max-w-xl leading-relaxed">
+                          <RichBibleText
+                            text={t.shortDef}
+                            translation={state.preferences.defaultTranslation}
+                            enableGlossary={false}
+                            enableScripture={state.preferences.scripturePopovers}
+                            onOpenBibleChapter={onOpenBibleChapter}
+                          />
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap sm:flex-col gap-2 shrink-0 sm:min-w-[165px]">
+                        <button
+                          type="button"
+                          onClick={() => setSelected(t)}
+                          className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-gold-400 hover:bg-gold-300 text-navy-950 text-xs font-semibold cursor-pointer"
+                        >
+                          <Sparkles className="w-3.5 h-3.5" />
+                          Ver detalhes
+                        </button>
+                        <button
+                          type="button"
+                          disabled={done}
+                          onClick={() => onMasterTerm(t.term)}
+                          className={`inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-xl text-[11px] font-medium cursor-pointer ${
+                            done
+                              ? 'bg-emerald-500/20 text-emerald-200'
+                              : 'border border-white/20 text-white hover:bg-white/10'
+                          }`}
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          {done ? 'Dominado' : 'Marcar (+6 XP)'}
+                        </button>
+                      </div>
+                    </div>
+
+                    {t.biblicalExample && (
+                      <div className="text-xs text-slate-600 dark:text-slate-300 px-1">
+                        <strong className="text-gold-700 dark:text-gold-300 mr-1.5">Exemplo na Bíblia:</strong>
+                        <RichBibleText
+                          text={t.biblicalExample}
+                          translation={state.preferences.defaultTranslation}
+                          enableGlossary={false}
+                          enableScripture={state.preferences.scripturePopovers}
+                          onOpenBibleChapter={onOpenBibleChapter}
+                        />
+                      </div>
+                    )}
+                  </article>
+                );
+              }}
+            />
+          )}
+        </div>
+      )}
+
+      {/* Flashcards View */}
+      {view === 'flashcards' && currentCard && (
+        <div className="max-w-xl mx-auto space-y-4">
+          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+            <span>Cartão {(cardIndex % Math.max(1, filtered.length)) + 1} de {filtered.length}</span>
+            <span className="font-mono">{masteredSet.size} dominados</span>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setFlipped((f) => !f)}
+            className="w-full min-h-[240px] rounded-3xl bg-[#0C1829] text-white border border-gold-400/30 p-7 flex flex-col items-center justify-center text-center gap-3 shadow-xl cursor-pointer transition-colors"
+          >
+            {!flipped ? (
+              <>
+                <span className="text-[11px] font-medium text-gold-300">
+                  {currentCard.origin ?? 'Termo bíblico'}
+                </span>
+                <h2 className="font-editorial text-3xl sm:text-4xl font-semibold">
+                  {currentCard.term}
+                </h2>
+                <span className="inline-flex items-center gap-1.5 text-xs text-slate-300 pt-2">
+                  <RotateCw className="w-3.5 h-3.5" />
+                  Toque para revelar o significado
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="text-xs font-semibold text-gold-300">{currentCard.term}</span>
+                <p className="text-sm sm:text-base text-slate-100 leading-relaxed max-w-md">
+                  {currentCard.shortDef}
+                </p>
+                {currentCard.detail && (
+                  <p className="text-xs text-slate-300 max-w-md">{currentCard.detail}</p>
+                )}
+                {currentCard.biblicalExample && (
+                  <span className="text-[11px] font-mono text-gold-200 pt-1">
+                    Ex.: {currentCard.biblicalExample}
+                  </span>
+                )}
+              </>
+            )}
+          </button>
+
+          <div className="grid grid-cols-3 gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                setFlipped(false);
+                setCardIndex((i) => (i - 1 + filtered.length) % Math.max(1, filtered.length));
+              }}
+              className="px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold cursor-pointer"
+            >
+              ← Anterior
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onMasterTerm(currentCard.term);
+                setFlipped(false);
+                setCardIndex((i) => (i + 1) % Math.max(1, filtered.length));
+              }}
+              className="px-4 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer"
+            >
+              {masteredSet.has(currentCard.term) ? 'Próximo →' : 'Dominei (+6 XP)'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setFlipped(false);
+                setCardIndex((i) => (i + 1) % Math.max(1, filtered.length));
+              }}
+              className="px-4 py-3 rounded-xl bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 text-xs font-semibold cursor-pointer"
+            >
+              Revisar →
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Quick Terms Quiz */}
+      {view === 'quiz' && currentQ && (
+        <div className="max-w-xl mx-auto bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-5">
+          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+            <span>Desafio de Vocabulário · {quizIdx + 1}/{quizDeck.length}</span>
+            <span className="font-mono">Acertos: {quizScore}</span>
+          </div>
+          <div className="space-y-1">
+            <p className="text-xs text-gold-700 dark:text-gold-300 font-medium">
+              O que significa o termo abaixo?
+            </p>
+            <h2 className="font-editorial text-3xl font-semibold">{currentQ.target.term}</h2>
+            {currentQ.target.origin && (
+              <p className="text-xs text-slate-500 dark:text-slate-400">{currentQ.target.origin}</p>
+            )}
+          </div>
+
+          <div className="space-y-2">
+            {currentQ.options.map((opt, idx) => {
+              const isCorrect = idx === currentQ.correctIndex;
+              const isPicked = quizAnswered === idx;
+              let cls = 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-white/5';
+              if (quizAnswered !== null) {
+                if (isCorrect) cls = 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/35';
+                else if (isPicked) cls = 'border-rose-500 bg-rose-50 dark:bg-rose-950/35';
+                else cls = 'border-slate-200 dark:border-slate-800 opacity-50';
+              }
+              return (
+                <button
+                  key={`${idx}-${opt.slice(0, 12)}`}
+                  type="button"
+                  disabled={quizAnswered !== null}
+                  onClick={() => {
+                    setQuizAnswered(idx);
+                    if (isCorrect) {
+                      setQuizScore((s) => s + 1);
+                      onMasterTerm(currentQ.target.term);
+                    }
+                  }}
+                  className={`w-full text-left p-3.5 rounded-xl border text-xs sm:text-sm leading-relaxed cursor-pointer ${cls}`}
+                >
+                  {opt}
+                </button>
+              );
+            })}
+
+            <button
+              type="button"
+              disabled={quizAnswered !== null}
+              onClick={() => setQuizAnswered('idk')}
+              className="w-full text-left p-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-600 text-xs font-medium flex items-center gap-2 cursor-pointer"
+            >
+              <HelpCircle className="w-4 h-4 text-gold-600" />
+              NÃO SEI
+            </button>
+          </div>
+
+          {quizAnswered !== null && (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  setQuizAnswered(null);
+                  setQuizIdx((i) => (i + 1) % quizDeck.length);
+                }}
+                className="px-5 py-2.5 rounded-xl bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 text-xs font-semibold cursor-pointer"
+              >
+                Próximo termo →
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Detail Modal */}
+      {selected &&
+        createPortal(
+          <>
+            <div
+              className="fixed inset-0 z-50 bg-navy-950/65 backdrop-blur-[2px]"
+              onClick={() => setSelected(null)}
+            />
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={`Termo: ${selected.term}`}
+              className="fixed z-50 inset-x-3 bottom-4 sm:inset-auto sm:left-1/2 sm:top-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 sm:w-full sm:max-w-md rounded-3xl bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-700 shadow-2xl max-h-[85vh] flex flex-col overflow-hidden"
+            >
+              <div className="shrink-0 px-5 pt-5 pb-3 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <span className="text-[11px] font-medium text-gold-700 dark:text-gold-300">
+                    {classifyTerm(selected)}
+                  </span>
+                  <h2 className="font-editorial text-2xl sm:text-3xl font-semibold leading-tight break-words">
+                    {selected.term}
+                  </h2>
+                  {selected.origin && (
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      {selected.origin}
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelected(null)}
+                  aria-label="Fechar termo"
+                  className="shrink-0 p-1.5 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-4">
+                <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-200">
+                  {selected.shortDef}
+                </p>
+
+                {selected.detail && (
+                  <div className="rounded-xl bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-slate-700 p-3.5 text-xs leading-relaxed text-slate-700 dark:text-slate-200">
+                    {selected.detail}
+                  </div>
+                )}
+
+                {selected.biblicalExample && (
+                  <div className="text-xs rounded-xl bg-gold-50 dark:bg-gold-500/10 border border-gold-200 dark:border-gold-500/30 p-3">
+                    <strong className="mr-1 text-gold-800 dark:text-gold-200">Exemplo bíblico:</strong>
+                    <RichBibleText
+                      text={selected.biblicalExample}
+                      translation={state.preferences.defaultTranslation}
+                      enableGlossary={state.preferences.glossaryPopovers}
+                      enableScripture={state.preferences.scripturePopovers}
+                      onOpenBibleChapter={(cid) => {
+                        setSelected(null);
+                        onOpenBibleChapter(cid);
+                      }}
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="shrink-0 px-5 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-[#0F1B2E]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onMasterTerm(selected.term);
+                    setSelected(null);
+                  }}
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-3 rounded-xl bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 text-xs font-semibold cursor-pointer"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  {masteredSet.has(selected.term)
+                    ? 'Termo já dominado'
+                    : 'Marcar como dominado (+6 XP)'}
+                </button>
+              </div>
+            </div>
+          </>,
+          document.body
+        )}
+    </div>
+  );
+};

@@ -1,0 +1,614 @@
+import React, { useEffect, useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowUp,
+  Award,
+  BookA,
+  BookMarked,
+  BookOpen,
+  Compass,
+  Flame,
+  FlaskConical,
+  Gift,
+  Globe,
+  GraduationCap,
+  Heart,
+  HelpCircle,
+  Home,
+  Languages,
+  Lightbulb,
+  LogOut,
+  Map,
+  Maximize2,
+  Mic,
+  Minimize2,
+  Moon,
+  Scale,
+  ScrollText,
+  Settings,
+  Sparkles,
+  Sun,
+  Target,
+  Trophy,
+  User,
+  Users,
+} from 'lucide-react';
+import { evaluateRankProgress } from '../engine/adaptiveEngine';
+import { SmartNotification } from '../engine/notificationsEngine';
+import { APP_COPYRIGHT, APP_NAME, APP_VERSION_LABEL } from '../config/appMeta';
+import { UsePwaResult } from '../hooks/usePWA';
+import { MainTab, ModuleId, TeolearnState } from '../types/teolearn';
+import { LegalTabId } from './LegalModal';
+import { NotificationsCenter } from './NotificationsCenter';
+import { PWAInstallButton } from './PWAInstallButton';
+import { SyncStatusIndicator } from './SyncStatusIndicator';
+import { SyncUiSnapshot } from '../services/syncEngine';
+import { ConnectivityState } from '../services/connectivityMonitor';
+
+interface LayoutProps {
+  state: TeolearnState;
+  activeTab: MainTab;
+  activeModule: ModuleId;
+  notifications: SmartNotification[];
+  pwa?: UsePwaResult;
+  syncSnapshot?: SyncUiSnapshot;
+  connectivityState?: ConnectivityState;
+  onManualSync?: () => void;
+  backOriginLabel?: string | null;
+  onGoBackOrigin?: () => void;
+  pendingRewardsCount?: number;
+  onOpenPendingRewards?: () => void;
+  onOpenNotification: (n: SmartNotification) => void;
+  onMarkAllNotificationsRead: () => void;
+  onNavigateTab: (tab: MainTab) => void;
+  onOpenModule: (mod: ModuleId) => void;
+  onToggleTheme: () => void;
+  onToggleConcentration: () => void;
+  onSwitchProfile?: () => void;
+  onSignOut?: () => void;
+  onOpenLegal?: (tab: LegalTabId) => void;
+  onOpenCookieSettings?: () => void;
+  children: React.ReactNode;
+}
+
+const MAIN_TABS: Array<{ id: MainTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+  { id: 'inicio', label: 'Início', icon: Home },
+  { id: 'biblia', label: 'Bíblia', icon: BookOpen },
+  { id: 'aprender', label: 'Aprender', icon: GraduationCap },
+  { id: 'desafios', label: 'Desafios', icon: HelpCircle },
+  { id: 'perfil', label: 'Perfil', icon: User },
+];
+
+const JOURNEY_MODULES: Array<{ id: ModuleId; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+  { id: 'revisao', label: 'Pontos Fracos', icon: Target },
+  { id: 'trilha', label: 'Trilha e Indicadores', icon: Compass },
+  { id: 'conquistas', label: 'Conquistas (200+)', icon: Trophy },
+  { id: 'gamificacao', label: 'Ranks (8 × 5)', icon: Award },
+  { id: 'configuracoes', label: 'Configurações', icon: Settings },
+];
+
+const SCHOOL_MODULES: Array<{ id: ModuleId; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+  { id: 'proverbios', label: 'Provérbios do Dia', icon: Lightbulb },
+  { id: 'oracao', label: 'Central de Orações', icon: Heart },
+  { id: 'escola', label: 'Escola Bíblica', icon: GraduationCap },
+  { id: 'livros', label: 'Livros da Bíblia', icon: BookMarked },
+  { id: 'personagens', label: 'Personagens', icon: Users },
+  { id: 'termos', label: 'Termos Difíceis', icon: BookA },
+  { id: 'teologia', label: 'Perspectivas', icon: Scale },
+  { id: 'pregador', label: 'Escola do Pregador', icon: ScrollText },
+  { id: 'oratoria', label: 'Oratória e Aulas', icon: Mic },
+  { id: 'laboratorio', label: 'Laboratório Bíblico', icon: FlaskConical },
+  { id: 'atlas', label: 'Atlas Bíblico', icon: Map },
+  { id: 'mundo', label: 'Mundo Bíblico', icon: Globe },
+  { id: 'idiomas', label: 'Idiomas Originais', icon: Languages },
+  { id: 'dons', label: 'Escola dos Dons', icon: Sparkles },
+];
+
+export const Layout: React.FC<LayoutProps> = ({
+  state,
+  activeTab,
+  activeModule,
+  notifications,
+  pwa,
+  syncSnapshot,
+  connectivityState = 'connected',
+  onManualSync,
+  backOriginLabel,
+  onGoBackOrigin,
+  pendingRewardsCount = 0,
+  onOpenPendingRewards,
+  onOpenNotification,
+  onMarkAllNotificationsRead,
+  onNavigateTab,
+  onOpenModule,
+  onToggleTheme,
+  onToggleConcentration,
+  onSwitchProfile,
+  onSignOut,
+  onOpenLegal,
+  onOpenCookieSettings,
+  children,
+}) => {
+  const [showScrollTop, setShowScrollTop] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => {
+      setShowScrollTop(window.scrollY > 360);
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+  const isConcentration =
+    state.preferences.concentrationMode &&
+    (activeTab === 'biblia' || (activeTab === 'aprender' && activeModule === 'escola'));
+
+  const levelInfo = evaluateRankProgress(state);
+  const pendingWeakCount = state.reviews.filter((r) => !r.mastered && r.itemType === 'question').length;
+  const densityPadding =
+    state.preferences.density === 'compacta'
+      ? 'px-3 sm:px-5 lg:px-7 py-4 pb-24 lg:py-5 lg:pb-10'
+      : state.preferences.density === 'ampla'
+      ? 'px-4 sm:px-8 lg:px-12 py-8 pb-28 lg:py-10 lg:pb-14'
+      : 'px-4 sm:px-6 lg:px-10 py-6 pb-24 lg:py-8 lg:pb-12';
+
+  return (
+    <div className="min-h-screen flex bg-[#F7F8FA] text-[#111827] dark:bg-[#0B1220] dark:text-[#EEF2F6]">
+      {/* Desktop Sidebar */}
+      {!isConcentration && (
+        <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 lg:left-0 bg-[#0C1829] text-slate-100 border-r border-white/10 z-30">
+          <div className="px-6 py-5 border-b border-white/10 flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => onNavigateTab('inicio')}
+              className="text-left focus-ring rounded-md"
+              aria-label="Ir para a tela inicial do Tevok"
+            >
+              <span className="font-editorial text-xl font-semibold tracking-tight text-white block leading-none">
+                Te<span className="text-gold-300">vok</span>
+              </span>
+              <span className="text-[11px] text-gold-300 tracking-wide mt-1 block">
+                Teologia · Voz · Foco
+              </span>
+            </button>
+          </div>
+
+          <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5" aria-label="Navegação principal">
+            <div className="space-y-0.5">
+              {MAIN_TABS.map((tab) => {
+                const Icon = tab.icon;
+                const isActive = activeTab === tab.id && (tab.id !== 'aprender' || activeModule === 'hub');
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => onNavigateTab(tab.id)}
+                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
+                      isActive
+                        ? 'bg-gold-500/20 text-gold-200'
+                        : 'text-slate-300 hover:text-white hover:bg-white/5'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div>
+              <div className="px-3 mb-1.5 text-[11px] font-medium text-slate-400">
+                Jornada e Revisão
+              </div>
+              <div className="space-y-0.5">
+                {JOURNEY_MODULES.map((mod) => {
+                  const Icon = mod.icon;
+                  const isActive = activeTab === 'aprender' && activeModule === mod.id;
+                  const showCount = mod.id === 'revisao' && pendingWeakCount > 0;
+                  return (
+                    <button
+                      key={mod.id}
+                      type="button"
+                      onClick={() => onOpenModule(mod.id)}
+                      className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-[13px] transition-colors text-left ${
+                        isActive
+                          ? 'bg-white/10 text-gold-200 font-medium'
+                          : 'text-slate-300 hover:text-white hover:bg-white/5'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <Icon className="w-3.5 h-3.5 shrink-0" />
+                        <span className="leading-snug">{mod.label}</span>
+                      </span>
+                      {showCount && (
+                        <span className="font-mono text-[11px] tabular-nums text-gold-300 shrink-0">
+                          {pendingWeakCount}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <div className="px-3 mb-1.5 text-[11px] font-medium text-slate-400">
+                Minha Escola
+              </div>
+              <div className="space-y-0.5">
+                {SCHOOL_MODULES.map((mod) => {
+                  const Icon = mod.icon;
+                  const isActive = activeTab === 'aprender' && activeModule === mod.id;
+                  return (
+                    <button
+                      key={mod.id}
+                      type="button"
+                      onClick={() => onOpenModule(mod.id)}
+                      className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] transition-colors text-left ${
+                        isActive
+                          ? 'bg-white/10 text-gold-200 font-medium'
+                          : 'text-slate-400 hover:text-white hover:bg-white/5'
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5 shrink-0" />
+                      <span className="leading-snug">{mod.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </nav>
+
+          {/* Footer: Rank + Sub-level + XP Bar + Streak + Theme */}
+          <div className="p-4 border-t border-white/10 space-y-3">
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-x-2 text-[11px]">
+                <span className="text-gold-300 font-medium leading-snug">
+                  {levelInfo.fullTitle}
+                </span>
+                <span className="font-mono tabular-nums text-slate-300 shrink-0">
+                  {state.xp} XP
+                </span>
+              </div>
+              <div className="h-1.5 bg-white/10 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-gold-400 transition-transform duration-300 origin-left"
+                  style={{ transform: `scaleX(${Math.max(0.05, levelInfo.progressPercent / 100)})` }}
+                />
+              </div>
+              <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400">
+                <span className="flex items-center gap-1 tabular-nums">
+                  <Flame className="w-3 h-3 text-gold-300 shrink-0" />
+                  {state.streakDays} {state.streakDays === 1 ? 'dia seguido' : 'dias seguidos'}
+                </span>
+                <span className="font-mono tabular-nums shrink-0">
+                  {levelInfo.badgeLabel}
+                </span>
+              </div>
+            </div>
+
+            {pwa && (
+              <PWAInstallButton
+                snapshot={pwa.snapshot}
+                isDismissedInCooldown={pwa.isDismissedInCooldown}
+                onInstall={pwa.promptInstall}
+                variant="sidebar"
+              />
+            )}
+
+            {(onSwitchProfile || onSignOut) && (
+              <div className="grid grid-cols-2 gap-1.5">
+                {onSwitchProfile && (
+                  <button
+                    type="button"
+                    onClick={onSwitchProfile}
+                    className="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-[11px] font-medium text-gold-200 transition-colors cursor-pointer"
+                  >
+                    <Users className="w-3.5 h-3.5 shrink-0" />
+                    <span>Perfis</span>
+                  </button>
+                )}
+                {onSignOut && (
+                  <button
+                    type="button"
+                    onClick={onSignOut}
+                    className="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg bg-white/5 hover:bg-rose-500/20 text-[11px] font-medium text-slate-300 hover:text-rose-200 transition-colors cursor-pointer"
+                  >
+                    <LogOut className="w-3.5 h-3.5 shrink-0" />
+                    <span>Sair</span>
+                  </button>
+                )}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-xs font-medium text-slate-200 transition-colors whitespace-nowrap"
+              aria-label={state.preferences.theme === 'dark' ? 'Ativar modo claro' : 'Ativar modo escuro'}
+            >
+              {state.preferences.theme === 'dark' ? (
+                <>
+                  <Sun className="w-3.5 h-3.5" />
+                  <span>Modo claro</span>
+                </>
+              ) : (
+                <>
+                  <Moon className="w-3.5 h-3.5" />
+                  <span>Modo escuro</span>
+                </>
+              )}
+            </button>
+            <div className="pt-1 text-center text-[10px] text-slate-500">
+              Versão {APP_VERSION_LABEL} · © 2026 {APP_NAME}
+            </div>
+          </div>
+        </aside>
+      )}
+
+      {/* Main Content Area */}
+      <div className={`flex-1 flex flex-col min-w-0 ${!isConcentration ? 'lg:pl-64' : ''}`}>
+        {/* Mobile Compact Top Header (48px) */}
+        <header className="lg:hidden sticky top-0 z-20 h-12 px-3 flex items-center justify-between bg-white/95 dark:bg-[#0C1829]/95 backdrop-blur-md border-b border-slate-200 dark:border-white/10">
+          <div className="flex items-center gap-1 min-w-0">
+            <button
+              type="button"
+              onClick={() => onNavigateTab('inicio')}
+              className="font-editorial text-lg font-semibold text-navy-900 dark:text-white tracking-tight whitespace-nowrap shrink-0"
+            >
+              {APP_NAME}
+            </button>
+            {syncSnapshot && (
+              <SyncStatusIndicator
+                syncSnapshot={syncSnapshot}
+                connectivityState={connectivityState}
+                onManualSync={onManualSync}
+                compact
+              />
+            )}
+          </div>
+          <div className="flex items-center gap-0.5">
+            {pwa && (
+              <PWAInstallButton
+                snapshot={pwa.snapshot}
+                isDismissedInCooldown={pwa.isDismissedInCooldown}
+                onInstall={pwa.promptInstall}
+                variant="compact"
+              />
+            )}
+            {pendingRewardsCount > 0 && onOpenPendingRewards && (
+              <button
+                type="button"
+                onClick={onOpenPendingRewards}
+                className="min-h-[38px] px-2 flex items-center gap-1 rounded-lg text-xs font-semibold bg-gold-50 dark:bg-gold-500/15 text-gold-700 dark:text-gold-300 cursor-pointer"
+                aria-label={`Ver recompensas pendentes (${pendingRewardsCount})`}
+              >
+                <Gift className="w-4 h-4" />
+                <span className="font-mono tabular-nums">{pendingRewardsCount}</span>
+              </button>
+            )}
+            {pendingWeakCount > 0 && (
+              <button
+                type="button"
+                onClick={() => onOpenModule('revisao')}
+                className="min-h-[38px] px-2 flex items-center gap-1 rounded-lg text-xs font-medium text-gold-700 dark:text-gold-300"
+                aria-label={`Abrir Pontos Fracos (${pendingWeakCount})`}
+              >
+                <Target className="w-4 h-4" />
+                <span className="font-mono tabular-nums">{pendingWeakCount}</span>
+              </button>
+            )}
+            <NotificationsCenter
+              notifications={notifications}
+              onOpenNotification={onOpenNotification}
+              onMarkAllRead={onMarkAllNotificationsRead}
+            />
+            {(activeTab === 'biblia' || (activeTab === 'aprender' && activeModule === 'escola')) && (
+              <button
+                type="button"
+                onClick={onToggleConcentration}
+                className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10"
+                aria-label={isConcentration ? 'Sair do modo concentração' : 'Ativar modo concentração'}
+              >
+                {isConcentration ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onOpenModule('configuracoes')}
+              className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10"
+              aria-label="Abrir Configurações"
+            >
+              <Settings className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10"
+              aria-label={state.preferences.theme === 'dark' ? 'Ativar modo claro' : 'Ativar modo escuro'}
+            >
+              {state.preferences.theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+          </div>
+        </header>
+
+        {/* Desktop Slim Top Bar */}
+        {!isConcentration && (
+          <header className="hidden lg:flex sticky top-0 z-20 h-12 px-8 items-center justify-between bg-white/90 dark:bg-[#0C1829]/90 backdrop-blur-md border-b border-slate-200/80 dark:border-white/10">
+            <div className="flex items-center gap-3 text-xs text-slate-600 dark:text-slate-300">
+              <span className="font-semibold text-navy-900 dark:text-gold-300">
+                {levelInfo.fullTitle}
+              </span>
+              <span className="text-slate-300 dark:text-white/20">·</span>
+              <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                <Flame className="w-3.5 h-3.5 text-gold-600 dark:text-gold-300" />
+                {state.streakDays}d
+              </span>
+              <span className="font-mono tabular-nums">{state.xp} XP</span>
+              {syncSnapshot && (
+                <>
+                  <span className="text-slate-300 dark:text-white/20">·</span>
+                  <SyncStatusIndicator
+                    syncSnapshot={syncSnapshot}
+                    connectivityState={connectivityState}
+                    onManualSync={onManualSync}
+                  />
+                </>
+              )}
+            </div>
+            <div className="flex items-center gap-1.5">
+              {pwa && (
+                <PWAInstallButton
+                  snapshot={pwa.snapshot}
+                  isDismissedInCooldown={pwa.isDismissedInCooldown}
+                  onInstall={pwa.promptInstall}
+                  variant="compact"
+                />
+              )}
+              {pendingRewardsCount > 0 && onOpenPendingRewards && (
+                <button
+                  type="button"
+                  onClick={onOpenPendingRewards}
+                  className="h-9 px-2.5 inline-flex items-center gap-1.5 rounded-lg text-xs font-semibold bg-gold-50 dark:bg-gold-500/15 text-gold-800 dark:text-gold-300 hover:bg-gold-100 dark:hover:bg-gold-500/25 cursor-pointer"
+                  aria-label={`Ver recompensas acumuladas (${pendingRewardsCount})`}
+                >
+                  <Gift className="w-3.5 h-3.5" />
+                  <span className="font-mono tabular-nums">Recompensas ({pendingRewardsCount})</span>
+                </button>
+              )}
+              {pendingWeakCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onOpenModule('revisao')}
+                  className="h-9 px-2.5 inline-flex items-center gap-1.5 rounded-lg text-xs font-medium text-gold-700 dark:text-gold-300 hover:bg-gold-50 dark:hover:bg-gold-500/10 cursor-pointer"
+                >
+                  <Target className="w-3.5 h-3.5" />
+                  <span className="font-mono tabular-nums">{pendingWeakCount} revisão</span>
+                </button>
+              )}
+              <NotificationsCenter
+                notifications={notifications}
+                onOpenNotification={onOpenNotification}
+                onMarkAllRead={onMarkAllNotificationsRead}
+              />
+              <button
+                type="button"
+                onClick={() => onOpenModule('conquistas')}
+                aria-label="Abrir Conquistas"
+                className="h-9 w-9 inline-flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
+              >
+                <Trophy className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenModule('configuracoes')}
+                aria-label="Abrir Configurações"
+                className="h-9 w-9 inline-flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
+              >
+                <Settings className="w-4 h-4" />
+              </button>
+            </div>
+          </header>
+        )}
+
+        {/* Desktop concentration exit bar */}
+        {isConcentration && (
+          <div className="hidden lg:flex items-center justify-between px-8 py-3 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0C1829]">
+            <span className="text-sm text-slate-600 dark:text-slate-300">Modo concentração ativo</span>
+            <button
+              type="button"
+              onClick={onToggleConcentration}
+              className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium bg-navy-900 text-white dark:bg-gold-500 dark:text-navy-950 hover:opacity-90 transition-opacity"
+            >
+              <Minimize2 className="w-3.5 h-3.5" />
+              Sair do modo foco
+            </button>
+          </div>
+        )}
+
+        <main className={`flex-1 w-full mx-auto ${isConcentration ? 'max-w-3xl px-4 sm:px-8 py-8 pb-24 lg:pb-12' : `max-w-7xl ${densityPadding}`}`}>
+          {backOriginLabel && onGoBackOrigin && (
+            <div className="mb-4 flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-navy-900 text-white dark:bg-gold-400/15 dark:border dark:border-gold-400/35 text-xs">
+              <button
+                type="button"
+                onClick={onGoBackOrigin}
+                className="inline-flex items-center gap-2 font-semibold text-gold-300 hover:text-gold-200 cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4 shrink-0" />
+                <span>Voltar para {backOriginLabel}</span>
+              </button>
+              <span className="text-[11px] text-slate-300 hidden sm:inline">Retomar ponto anterior</span>
+            </div>
+          )}
+          {children}
+          {!isConcentration && (
+            <footer className="mt-10 pt-4 border-t border-slate-200/80 dark:border-white/10 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-slate-400 dark:text-slate-500">
+              <span>{APP_NAME} · Versão {APP_VERSION_LABEL} · {APP_COPYRIGHT}</span>
+              <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+                {onOpenLegal && (
+                  <>
+                    <button type="button" onClick={() => onOpenLegal('termos')} className="hover:text-navy-900 dark:hover:text-gold-300 cursor-pointer">
+                      Termos
+                    </button>
+                    <button type="button" onClick={() => onOpenLegal('privacidade')} className="hover:text-navy-900 dark:hover:text-gold-300 cursor-pointer">
+                      Privacidade
+                    </button>
+                    <button type="button" onClick={() => onOpenLegal('exclusao')} className="hover:text-navy-900 dark:hover:text-gold-300 cursor-pointer">
+                      Exclusão de Dados
+                    </button>
+                  </>
+                )}
+                {onOpenCookieSettings && (
+                  <button type="button" onClick={onOpenCookieSettings} className="hover:text-navy-900 dark:hover:text-gold-300 cursor-pointer">
+                    Cookies
+                  </button>
+                )}
+              </div>
+            </footer>
+          )}
+        </main>
+
+        {/* Mobile Bottom Tab Bar (64px) */}
+        {!isConcentration && (
+          <nav
+            className="lg:hidden fixed bottom-0 inset-x-0 z-30 h-16 bg-white/95 dark:bg-[#0C1829]/95 backdrop-blur-md border-t border-slate-200 dark:border-white/10 grid grid-cols-5"
+            aria-label="Barra de navegação inferior"
+          >
+            {MAIN_TABS.map((tab) => {
+              const Icon = tab.icon;
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => onNavigateTab(tab.id)}
+                  className={`flex flex-col items-center justify-center min-h-[44px] transition-colors ${
+                    isActive
+                      ? 'text-navy-900 dark:text-gold-300 font-semibold'
+                      : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  <Icon className="w-5 h-5" />
+                  <span className="text-[11px] leading-tight mt-0.5">{tab.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        )}
+
+        {/* Subtle Floating Back-to-Top Button for long pages */}
+        {showScrollTop && (
+          <button
+            type="button"
+            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+            aria-label="Voltar ao topo da página"
+            className="fixed bottom-20 lg:bottom-6 right-4 lg:right-6 z-30 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/90 dark:bg-[#111C30]/90 backdrop-blur-md border border-slate-200/90 dark:border-slate-700/80 text-slate-600 dark:text-slate-300 hover:text-navy-900 dark:hover:text-gold-300 hover:border-gold-400/70 shadow-md text-[11px] font-medium transition-all animate-teolearn-fade cursor-pointer"
+          >
+            <ArrowUp className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Topo</span>
+          </button>
+        )}
+      </div>
+    </div>
+  );
+};

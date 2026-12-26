@@ -1,0 +1,66 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const ROOT = path.resolve(process.cwd());
+const RULES_PATH = path.join(ROOT, 'firestore.rules');
+const rulesText = fs.readFileSync(RULES_PATH, 'utf8');
+
+test('firestore.rules uses rules_version 2 and enforces fail-closed global catch-all', () => {
+  assert.match(rulesText, /rules_version\s*=\s*'2'/);
+  assert.match(rulesText, /match\s+\/\{document=\*\*\}\s*\{\s*allow\s+read,\s*write:\s*if\s+false;\s*\}/);
+  assert.equal(/allow\s+read,\s*write:\s*if\s+true/.test(rulesText), false, 'Wildcard allow must never exist');
+});
+
+test('firestore.rules enforces verified Google authentication and strict ownership isolation', () => {
+  assert.match(rulesText, /request\.auth\s*!=\s*null/);
+  assert.match(rulesText, /request\.auth\.token\.email_verified\s*==\s*true/);
+  assert.match(rulesText, /function\s+isOwner\(uid\)/);
+  assert.match(rulesText, /request\.auth\.uid\s*==\s*uid/);
+});
+
+test('firestore.rules caps profiles strictly at 3 deterministic slots (slot_1, slot_2, slot_3)', () => {
+  assert.match(rulesText, /function\s+isValidProfileSlot\(profileId\)/);
+  assert.match(rulesText, /profileId\s+in\s+\['slot_1',\s*'slot_2',\s*'slot_3'\]/);
+  assert.equal(rulesText.includes('slot_4'), false, 'slot_4 must not be permitted');
+  assert.match(rulesText, /match\s+\/profiles\/\{profileId\}/);
+  assert.match(rulesText, /isValidProfileSlot\(profileId\)/);
+});
+
+test('firestore.rules segregates PII under private subcollection and enforces allowed docIds', () => {
+  assert.match(rulesText, /match\s+\/private\/\{docId\}/);
+  assert.match(rulesText, /account_pii/);
+  assert.match(rulesText, /migration_log/);
+  assert.match(rulesText, /security_events/);
+  assert.match(rulesText, /match\s+\/admins\/\{uid\}/);
+  assert.match(rulesText, /allow\s+list,\s*create,\s*update,\s*delete:\s*if\s+false;/);
+});
+
+test('firestore.rules validates study buckets, immutable fields, bounded XP, optimistic revision, and list limits', () => {
+  assert.match(rulesText, /function\s+isValidStudyBucket\(bucketId\)/);
+  assert.match(rulesText, /\['progress',\s*'quizzes',\s*'library',\s*'ministry'\]/);
+  assert.match(rulesText, /data\.ownerUid\s*==\s*existing\.ownerUid/);
+  assert.match(rulesText, /data\.slot\s*==\s*existing\.slot/);
+  assert.match(rulesText, /data\.createdAt\s*==\s*existing\.createdAt/);
+  assert.match(rulesText, /data\.revision\s*==\s*existing\.revision\s*\+\s*1/);
+  assert.match(rulesText, /data\.xp\s*<=\s*existing\.xp\s*\+\s*500/);
+  assert.match(rulesText, /request\.query\.limit\s*<=\s*10/);
+});
+
+test('firestore.rules blocks arbitrary extra fields via hasOnly whitelists', () => {
+  const hasOnlyMatches = rulesText.match(/\.hasOnly\(/g) ?? [];
+  assert.ok(hasOnlyMatches.length >= 6, `Expected strict hasOnly allowlists across entities, found ${hasOnlyMatches.length}`);
+});
+
+test('firebase.json and firestore.indexes.json are configured for Firebase CLI deployment', () => {
+  const fbCfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'firebase.json'), 'utf8')) as {
+    firestore?: { rules?: string; indexes?: string; database?: string };
+    functions?: Array<{ source?: string }>;
+  };
+  assert.equal(fbCfg.firestore?.rules, 'firestore.rules');
+  assert.equal(fbCfg.firestore?.indexes, 'firestore.indexes.json');
+  assert.ok(fbCfg.firestore?.database && fbCfg.firestore.database.length > 0);
+  assert.ok(fs.existsSync(path.join(ROOT, 'firestore.indexes.json')));
+  assert.ok(fs.existsSync(path.join(ROOT, 'functions/src/index.ts')));
+});

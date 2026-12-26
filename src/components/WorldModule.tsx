@@ -1,0 +1,443 @@
+import React, { useEffect, useState } from 'react';
+import {
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Globe2,
+  Search,
+  Shuffle,
+  SlidersHorizontal,
+  Users,
+} from 'lucide-react';
+import { BIBLE_PEOPLE, TIMELINE_EVENTS, WORLD_ARTICLES } from '../data/advancedData';
+import { TranslationId } from '../types/teolearn';
+import { InfoPopover } from './InfoPopover';
+import { RichBibleText } from './RichBibleText';
+
+interface WorldModuleProps {
+  onBack: () => void;
+  translation?: TranslationId;
+  glossaryPopovers?: boolean;
+  scripturePopovers?: boolean;
+  onOpenBibleChapter?: (chapterId: string) => void;
+}
+
+type WorldTab = 'artigos' | 'linha' | 'pessoas';
+type ArticleSection = 'Todas' | 'História' | 'Arqueologia' | 'Cultura' | 'Política e sociedade';
+type TestamentFilter = 'Todos' | 'AT' | 'NT';
+
+export const WorldModule: React.FC<WorldModuleProps> = ({
+  onBack,
+  translation = 'kja',
+  glossaryPopovers = true,
+  scripturePopovers = true,
+  onOpenBibleChapter,
+}) => {
+  const rich = (text: string, enableGloss = glossaryPopovers) => (
+    <RichBibleText
+      text={text}
+      translation={translation}
+      enableGlossary={enableGloss}
+      enableScripture={scripturePopovers}
+      enableEntities
+      enableOriginalWords
+      onOpenBibleChapter={onOpenBibleChapter}
+    />
+  );
+
+  const [tab, setTab] = useState<WorldTab>('pessoas');
+  const [sectionFilter, setSectionFilter] = useState<ArticleSection>('Todas');
+  const [testamentFilter, setTestamentFilter] = useState<TestamentFilter>('Todos');
+  const [personQuery, setPersonQuery] = useState('');
+  const [timelineQuery, setTimelineQuery] = useState('');
+  const [showControls, setShowControls] = useState(false);
+
+  const [articleIdx, setArticleIdx] = useState(0);
+  const [timelineIdx, setTimelineIdx] = useState(0);
+  const [personIdx, setPersonIdx] = useState(0);
+
+  const articles = WORLD_ARTICLES.filter(
+    (a) => sectionFilter === 'Todas' || a.section === sectionFilter
+  );
+
+  const timelineItems = TIMELINE_EVENTS.filter((ev) => {
+    const q = timelineQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      ev.title.toLowerCase().includes(q) ||
+      ev.period.toLowerCase().includes(q) ||
+      ev.ref.toLowerCase().includes(q)
+    );
+  });
+
+  const people = BIBLE_PEOPLE.filter((p) => {
+    if (testamentFilter !== 'Todos' && p.testament !== testamentFilter) return false;
+    const q = personQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      p.name.toLowerCase().includes(q) ||
+      p.role.toLowerCase().includes(q) ||
+      p.period.toLowerCase().includes(q) ||
+      (p.summary ?? '').toLowerCase().includes(q) ||
+      p.family.toLowerCase().includes(q)
+    );
+  });
+
+  useEffect(() => {
+    setArticleIdx(0);
+  }, [sectionFilter]);
+
+  useEffect(() => {
+    setTimelineIdx(0);
+  }, [timelineQuery]);
+
+  useEffect(() => {
+    setPersonIdx(0);
+  }, [testamentFilter, personQuery]);
+
+  const activeListLength =
+    tab === 'artigos' ? articles.length : tab === 'linha' ? timelineItems.length : people.length;
+  const activeIdx =
+    tab === 'artigos'
+      ? Math.min(articleIdx, Math.max(0, articles.length - 1))
+      : tab === 'linha'
+      ? Math.min(timelineIdx, Math.max(0, timelineItems.length - 1))
+      : Math.min(personIdx, Math.max(0, people.length - 1));
+
+  const setActiveIdx = (next: number) => {
+    if (activeListLength === 0) return;
+    const wrapped = ((next % activeListLength) + activeListLength) % activeListLength;
+    if (tab === 'artigos') setArticleIdx(wrapped);
+    else if (tab === 'linha') setTimelineIdx(wrapped);
+    else setPersonIdx(wrapped);
+  };
+
+  const handleRandom = () => {
+    if (activeListLength <= 1) return;
+    let pick = Math.floor(Math.random() * activeListLength);
+    if (pick === activeIdx) pick = (activeIdx + 1) % activeListLength;
+    setActiveIdx(pick);
+  };
+
+  const currentArticle = articles[activeIdx];
+  const currentEvent = timelineItems[activeIdx];
+  const currentPerson = people[activeIdx];
+
+  const hasActiveFilter =
+    sectionFilter !== 'Todas' ||
+    testamentFilter !== 'Todos' ||
+    personQuery.trim().length > 0 ||
+    timelineQuery.trim().length > 0;
+
+  return (
+    <div className="space-y-4">
+      {/* Header compacto */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label="Voltar"
+            className="w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#132036] flex items-center justify-center hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer shrink-0"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <h1 className="font-editorial text-xl sm:text-2xl font-semibold truncate">Mundo Bíblico</h1>
+          <InfoPopover
+            title="Mundo Bíblico e Contexto"
+            body={`${BIBLE_PEOPLE.length} personagens bíblicos, ${WORLD_ARTICLES.length} artigos históricos e arqueológicos e ${TIMELINE_EVENTS.length} marcos na linha do tempo. Navegue um item por vez com foco limpo.`}
+            align="left"
+          />
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setShowControls((v) => !v)}
+          aria-label="Seções e filtros"
+          title="Seções e filtros"
+          className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 h-9 rounded-xl border text-xs font-semibold cursor-pointer transition-colors shrink-0 ${
+            showControls || hasActiveFilter
+              ? 'border-gold-400 bg-gold-50 dark:bg-gold-500/15 text-gold-700 dark:text-gold-300'
+              : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#132036] text-slate-700 dark:text-slate-200'
+          }`}
+        >
+          <SlidersHorizontal className="w-3.5 h-3.5" />
+          <span><span className="hidden sm:inline">Seções &amp; </span>Filtros</span>
+        </button>
+      </div>
+
+      {/* Seletor rápido de modo sempre limpo em 3 botões compactos */}
+      <div className="grid grid-cols-3 gap-1 bg-white dark:bg-[#111C30] p-1 rounded-2xl border border-slate-200 dark:border-slate-800">
+        {[
+          { id: 'pessoas' as const, label: `Pessoas · ${BIBLE_PEOPLE.length}`, icon: Users },
+          { id: 'artigos' as const, label: `História · ${WORLD_ARTICLES.length}`, icon: Globe2 },
+          { id: 'linha' as const, label: `Linha · ${TIMELINE_EVENTS.length}`, icon: Clock },
+        ].map((t) => {
+          const Icon = t.icon;
+          const active = tab === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTab(t.id)}
+              className={`flex items-center justify-center gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 py-2 rounded-xl text-[11px] sm:text-xs font-semibold whitespace-nowrap cursor-pointer transition-all ${
+                active
+                  ? 'bg-navy-900 text-white dark:bg-gold-400 dark:text-navy-950 shadow-sm'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5'
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{t.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Gaveta oculta por fricção para busca e filtros */}
+      {showControls && (
+        <div className="bg-white dark:bg-[#132036] border border-slate-200 dark:border-slate-700 rounded-2xl p-3.5 space-y-3 shadow-sm animate-pop-in">
+          {tab === 'pessoas' && (
+            <>
+              <div className="relative">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="search"
+                  value={personQuery}
+                  onChange={(e) => setPersonQuery(e.target.value)}
+                  placeholder="Buscar por nome, papel ou época..."
+                  className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1626] text-xs sm:text-sm"
+                />
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap gap-1.5">
+                  {(['Todos', 'AT', 'NT'] as const).map((tf) => (
+                    <button
+                      key={tf}
+                      type="button"
+                      onClick={() => setTestamentFilter(tf)}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer ${
+                        testamentFilter === tf
+                          ? 'bg-gold-400 text-navy-950'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {tf === 'Todos' ? 'Todos (AT + NT)' : tf === 'AT' ? 'Antigo Testamento' : 'Novo Testamento'}
+                    </button>
+                  ))}
+                </div>
+                {(personQuery || testamentFilter !== 'Todos') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPersonQuery('');
+                      setTestamentFilter('Todos');
+                    }}
+                    className="text-xs font-semibold text-gold-700 dark:text-gold-300 hover:underline cursor-pointer"
+                  >
+                    Limpar filtros
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+
+          {tab === 'artigos' && (
+            <div className="flex flex-wrap gap-1.5">
+              {(['Todas', 'História', 'Arqueologia', 'Cultura', 'Política e sociedade'] as const).map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => {
+                    setSectionFilter(s);
+                    setShowControls(false);
+                  }}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer ${
+                    sectionFilter === s
+                      ? 'bg-gold-400 text-navy-950'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {tab === 'linha' && (
+            <div className="relative">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="search"
+                value={timelineQuery}
+                onChange={(e) => setTimelineQuery(e.target.value)}
+                placeholder="Filtrar marco histórico ou século..."
+                className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1626] text-xs sm:text-sm"
+              />
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Conteúdo principal: SEMPRE 1 card por vez */}
+      {activeListLength === 0 ? (
+        <div className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-8 text-center space-y-3">
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            Nenhum registro encontrado para esse filtro.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setSectionFilter('Todas');
+              setTestamentFilter('Todos');
+              setPersonQuery('');
+              setTimelineQuery('');
+            }}
+            className="px-4 py-2 rounded-xl bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 text-xs font-semibold cursor-pointer"
+          >
+            Mostrar todos novamente
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {tab === 'pessoas' && currentPerson && (
+            <article
+              key={currentPerson.id}
+              className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 space-y-4 shadow-sm animate-pop-in"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400">
+                  <span className="px-2 py-0.5 rounded-md bg-gold-100 dark:bg-gold-500/20 text-gold-800 dark:text-gold-300 font-bold">
+                    {currentPerson.testament}
+                  </span>
+                  <span className="font-semibold">{currentPerson.period}</span>
+                </div>
+                <span className="font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+                  {activeIdx + 1} / {activeListLength}
+                </span>
+              </div>
+
+              <div className="space-y-1.5">
+                <h2 className="font-editorial text-2xl sm:text-3xl font-semibold text-navy-900 dark:text-white">
+                  {currentPerson.name}
+                </h2>
+                <div className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+                  {rich(currentPerson.family)}
+                </div>
+              </div>
+
+              <p className="text-base text-slate-800 dark:text-slate-100 font-medium leading-relaxed">
+                {rich(currentPerson.role)}
+              </p>
+
+              {currentPerson.summary && (
+                <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed pt-2 border-t border-slate-100 dark:border-slate-800">
+                  {rich(currentPerson.summary)}
+                </p>
+              )}
+
+              <div className="pt-2 flex flex-wrap items-center gap-2 text-xs font-mono text-gold-700 dark:text-gold-300">
+                <span className="font-sans font-semibold text-slate-500 dark:text-slate-400">Referências:</span>
+                {rich(currentPerson.refs, false)}
+              </div>
+            </article>
+          )}
+
+          {tab === 'artigos' && currentArticle && (
+            <article
+              key={currentArticle.id}
+              className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 space-y-4 shadow-sm animate-pop-in"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="text-slate-500 dark:text-slate-400">
+                  {currentArticle.section} ·{' '}
+                  <span className="font-semibold text-gold-700 dark:text-gold-300">
+                    {currentArticle.classification}
+                  </span>
+                </div>
+                <span className="font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+                  {activeIdx + 1} / {activeListLength}
+                </span>
+              </div>
+
+              <h2 className="font-editorial text-2xl sm:text-3xl font-semibold text-navy-900 dark:text-white">
+                {currentArticle.title}
+              </h2>
+
+              <p className="text-base text-slate-800 dark:text-slate-100 font-medium leading-relaxed">
+                {rich(currentArticle.summary)}
+              </p>
+
+              <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed pt-2 border-t border-slate-100 dark:border-slate-800">
+                {rich(currentArticle.details)}
+              </p>
+            </article>
+          )}
+
+          {tab === 'linha' && currentEvent && (
+            <article
+              key={currentEvent.id}
+              className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 space-y-4 shadow-sm animate-pop-in"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-mono font-semibold text-gold-700 dark:text-gold-300">
+                  {currentEvent.period}
+                </span>
+                <span className="font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+                  {activeIdx + 1} / {activeListLength}
+                </span>
+              </div>
+
+              <h2 className="font-editorial text-2xl sm:text-3xl font-semibold text-navy-900 dark:text-white">
+                {currentEvent.title}
+              </h2>
+
+              <div className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+                Grau de precisão cronológica:{' '}
+                <span className="font-semibold text-slate-700 dark:text-slate-200">
+                  {currentEvent.uncertainty}
+                </span>
+              </div>
+
+              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-2 text-xs font-mono text-gold-700 dark:text-gold-300">
+                <span className="font-sans font-semibold text-slate-500 dark:text-slate-400">Texto base:</span>
+                {rich(currentEvent.ref, false)}
+              </div>
+            </article>
+          )}
+
+          {/* Barra de navegação 1-por-vez */}
+          <div className="flex items-center justify-between gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setActiveIdx(activeIdx - 1)}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#132036] hover:bg-slate-50 dark:hover:bg-white/10 text-xs font-semibold cursor-pointer transition-colors"
+            >
+              <ChevronLeft className="w-4 h-4" />
+              Anterior
+            </button>
+
+            <button
+              type="button"
+              onClick={handleRandom}
+              title="Sortear outro item"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#132036] hover:bg-slate-50 dark:hover:bg-white/10 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer transition-colors"
+            >
+              <Shuffle className="w-3.5 h-3.5" />
+              <span>Aleatório</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveIdx(activeIdx + 1)}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 hover:opacity-95 text-xs font-semibold cursor-pointer transition-opacity"
+            >
+              Próximo
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

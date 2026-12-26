@@ -1,0 +1,381 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // TEVOK — Regras Oficiais de Segurança do Cloud Firestore
+    // Arquitetura: Conta Google autenticada -> até 3 perfis isolados (slot_1..3)
+    // =========================================================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isVerifiedEmail() && request.auth.uid == uid;
+    }
+
+    function isValidProfileSlot(profileId) {
+      return profileId in ['slot_1', 'slot_2', 'slot_3'];
+    }
+
+    function isValidPrivateDoc(docId) {
+      return docId in ['account_pii', 'migration_log', 'security_events'];
+    }
+
+    function isValidStudyBucket(bucketId) {
+      return bucketId in ['progress', 'quizzes', 'library', 'ministry'];
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() > 0 && val.size() <= maxLen;
+    }
+
+    function isBoundedString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isBoundedInt(val, minVal, maxVal) {
+      return val is int && val >= minVal && val <= maxVal;
+    }
+
+    function isValidCookiePrefs(prefs) {
+      return prefs is map
+        && prefs.keys().hasOnly(['essential', 'preferences', 'analytics', 'updatedAt'])
+        && prefs.essential == true
+        && prefs.preferences is bool
+        && prefs.analytics is bool
+        && isBoundedString(prefs.updatedAt, 40);
+    }
+
+    function isValidAccountCreate(uid) {
+      let data = request.resource.data;
+      return data.keys().hasOnly([
+        'uid',
+        'displayName',
+        'photoURL',
+        'activeProfileSlot',
+        'cookiePreferences',
+        'consentVersion',
+        'schemaVersion',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.uid == uid
+      && isNonEmptyString(data.displayName, 100)
+      && (!('photoURL' in data) || isBoundedString(data.photoURL, 500))
+      && (!('activeProfileSlot' in data) || data.activeProfileSlot in ['', 'slot_1', 'slot_2', 'slot_3'])
+      && (!('cookiePreferences' in data) || isValidCookiePrefs(data.cookiePreferences))
+      && (!('consentVersion' in data) || isBoundedString(data.consentVersion, 24))
+      && isBoundedInt(data.schemaVersion, 1, 100)
+      && data.createdAt == request.time
+      && data.updatedAt == request.time;
+    }
+
+    function isValidAccountUpdate(uid) {
+      let data = request.resource.data;
+      let existing = resource.data;
+      let changed = data.diff(existing).affectedKeys();
+      return changed.hasOnly([
+        'displayName',
+        'photoURL',
+        'activeProfileSlot',
+        'cookiePreferences',
+        'consentVersion',
+        'schemaVersion',
+        'updatedAt'
+      ])
+      && data.uid == existing.uid
+      && data.uid == uid
+      && data.createdAt == existing.createdAt
+      && isNonEmptyString(data.displayName, 100)
+      && (!('photoURL' in data) || isBoundedString(data.photoURL, 500))
+      && (!('activeProfileSlot' in data) || data.activeProfileSlot in ['', 'slot_1', 'slot_2', 'slot_3'])
+      && (!('cookiePreferences' in data) || isValidCookiePrefs(data.cookiePreferences))
+      && (!('consentVersion' in data) || isBoundedString(data.consentVersion, 24))
+      && isBoundedInt(data.schemaVersion, 1, 100)
+      && data.updatedAt == request.time;
+    }
+
+    function isValidPrivateWrite(uid, docId) {
+      let data = request.resource.data;
+      return isValidPrivateDoc(docId)
+        && data.ownerUid == uid
+        && data.updatedAt == request.time
+        && (
+          (docId == 'account_pii'
+            && data.keys().hasOnly(['ownerUid', 'email', 'emailVerified', 'provider', 'lastLoginAt', 'updatedAt'])
+            && data.email == request.auth.token.email
+            && data.emailVerified == true
+            && isBoundedString(data.provider, 40)
+            && isBoundedString(data.lastLoginAt, 40))
+          ||
+          (docId == 'migration_log'
+            && data.keys().hasOnly(['ownerUid', 'migrationStatus', 'migratedAt', 'targetSlot', 'recordCount', 'source', 'updatedAt'])
+            && data.migrationStatus in ['completed', 'skipped', 'failed']
+            && isBoundedString(data.migratedAt, 40)
+            && data.targetSlot in ['', 'slot_1', 'slot_2', 'slot_3']
+            && isBoundedInt(data.recordCount, 0, 100000)
+            && isBoundedString(data.source, 60))
+          ||
+          (docId == 'security_events'
+            && data.keys().hasOnly(['ownerUid', 'lastEventType', 'lastEventAt', 'eventCount', 'updatedAt'])
+            && data.lastEventType in ['login', 'profile_created', 'profile_deleted', 'migration_completed', 'account_delete_requested', 'consent_updated']
+            && isBoundedString(data.lastEventAt, 40)
+            && isBoundedInt(data.eventCount, 1, 100000))
+        );
+    }
+
+    function isValidProfileFields(data, uid, profileId) {
+      return data.ownerUid == uid
+        && data.slot == profileId
+        && isNonEmptyString(data.displayName, 60)
+        && isNonEmptyString(data.avatarId, 40)
+        && data.profile is map
+        && data.profile.size() <= 30
+        && isBoundedString(data.profile.name, 60)
+        && data.preferences is map
+        && data.preferences.size() <= 35
+        && isBoundedInt(data.xp, 0, 1000000)
+        && isBoundedInt(data.streakDays, 0, 3650)
+        && isBoundedInt(data.bestStreakDays, 0, 3650)
+        && isBoundedInt(data.dailyReadingStreak, 0, 3650)
+        && isBoundedString(data.lastActiveDate, 20)
+        && (!('lastDailyReadingDate' in data) || isBoundedString(data.lastDailyReadingDate, 20))
+        && isBoundedInt(data.minutesStudiedToday, 0, 1440)
+        && data.activeStudyDates is list && data.activeStudyDates.size() <= 366
+        && data.xpHistory is list && data.xpHistory.size() <= 60
+        && data.rankHistory is list && data.rankHistory.size() <= 50
+        && data.tutorialSeen is bool
+        && data.migrationApplied is bool
+        && isBoundedInt(data.schemaVersion, 1, 100)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidProfileCreate(uid, profileId) {
+      let data = request.resource.data;
+      return isValidProfileSlot(profileId)
+        && data.keys().hasOnly([
+          'ownerUid',
+          'slot',
+          'displayName',
+          'avatarId',
+          'profile',
+          'preferences',
+          'xp',
+          'streakDays',
+          'bestStreakDays',
+          'dailyReadingStreak',
+          'lastActiveDate',
+          'lastDailyReadingDate',
+          'minutesStudiedToday',
+          'activeStudyDates',
+          'xpHistory',
+          'rankHistory',
+          'tutorialSeen',
+          'migrationApplied',
+          'revision',
+          'schemaVersion',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidProfileFields(data, uid, profileId)
+        && data.revision == 1
+        && data.createdAt == request.time
+        && ((data.migrationApplied == false && data.xp == 0)
+            || (data.migrationApplied == true && data.xp <= 100000));
+    }
+
+    function isValidProfileUpdate(uid, profileId) {
+      let data = request.resource.data;
+      let existing = resource.data;
+      let changed = data.diff(existing).affectedKeys();
+      let isOneTimeMigration = existing.migrationApplied == false
+        && data.migrationApplied == true
+        && existing.xp == 0
+        && data.xp >= 0
+        && data.xp <= 100000;
+      let isNormalProgression = data.migrationApplied == existing.migrationApplied
+        && data.xp >= existing.xp
+        && data.xp <= existing.xp + 500;
+      return isValidProfileSlot(profileId)
+        && changed.hasOnly([
+          'displayName',
+          'avatarId',
+          'profile',
+          'preferences',
+          'xp',
+          'streakDays',
+          'bestStreakDays',
+          'dailyReadingStreak',
+          'lastActiveDate',
+          'lastDailyReadingDate',
+          'minutesStudiedToday',
+          'activeStudyDates',
+          'xpHistory',
+          'rankHistory',
+          'tutorialSeen',
+          'migrationApplied',
+          'revision',
+          'schemaVersion',
+          'updatedAt'
+        ])
+        && data.ownerUid == existing.ownerUid
+        && data.slot == existing.slot
+        && data.createdAt == existing.createdAt
+        && data.revision == existing.revision + 1
+        && isValidProfileFields(data, uid, profileId)
+        && (isNormalProgression || isOneTimeMigration);
+    }
+
+    function isValidStudyBucketPayload(bucketId, data) {
+      return (bucketId == 'progress'
+        && data.keys().hasOnly([
+          'ownerUid', 'profileSlot', 'bucket', 'revision', 'schemaVersion', 'updatedAt',
+          'completedUnitIds', 'readChapterIds', 'readingHistory', 'completedMissionIds',
+          'masteredTermIds', 'studiedCharacterIds', 'studiedBookIds', 'exploredPerspectiveIds',
+          'proverbsCompletedDays', 'proverbsCompletedDates', 'prayedPrayerIds',
+          'dailyPsalmPrayedDates', 'atlasVisitedPlaceIds', 'unlockedAchievementIds',
+          'interestedATGroups', 'dailyAssignedChapters', 'dailyReadingDone',
+          'dailyAssignedQuestionIds', 'chapterVisitedVerses', 'dailyQuestionDate',
+          'dailyQuestionOutcome', 'lastBibleChapterId', 'lastBibleVerse'
+        ])
+        && data.completedUnitIds is list && data.completedUnitIds.size() <= 500
+        && data.readChapterIds is list && data.readChapterIds.size() <= 1500
+        && data.readingHistory is list && data.readingHistory.size() <= 100
+        && data.unlockedAchievementIds is list && data.unlockedAchievementIds.size() <= 200)
+      ||
+      (bucketId == 'quizzes'
+        && data.keys().hasOnly([
+          'ownerUid', 'profileSlot', 'bucket', 'revision', 'schemaVersion', 'updatedAt',
+          'attempts', 'reviews', 'learnedIdkQuestionIds', 'rewardedQuestionAt',
+          'rewardedActionIds', 'truthMythAnswers', 'fixationTestsCompleted',
+          'preachingQuizzesCompleted', 'oratoryQuizzesCompleted', 'giftsQuizzesCompleted',
+          'oratoryDrillsCompleted'
+        ])
+        && data.attempts is list && data.attempts.size() <= 2000
+        && data.reviews is list && data.reviews.size() <= 1000
+        && isBoundedInt(data.fixationTestsCompleted, 0, 100000))
+      ||
+      (bucketId == 'library'
+        && data.keys().hasOnly([
+          'ownerUid', 'profileSlot', 'bucket', 'revision', 'schemaVersion', 'updatedAt',
+          'favorites', 'highlights', 'notes', 'bookmarks', 'journal',
+          'savedDiscoveries', 'bibliomancySavedIds', 'bibliomancyAppliedIds'
+        ])
+        && data.favorites is list && data.favorites.size() <= 1000
+        && data.highlights is list && data.highlights.size() <= 2000
+        && data.notes is list && data.notes.size() <= 1000
+        && data.bookmarks is list && data.bookmarks.size() <= 500
+        && data.journal is list && data.journal.size() <= 1000)
+      ||
+      (bucketId == 'ministry'
+        && data.keys().hasOnly([
+          'ownerUid', 'profileSlot', 'bucket', 'revision', 'schemaVersion', 'updatedAt',
+          'sermons', 'classSimulations', 'giftAssessmentAnswers', 'readNotificationIds'
+        ])
+        && data.sermons is list && data.sermons.size() <= 500
+        && data.classSimulations is list && data.classSimulations.size() <= 500
+        && data.readNotificationIds is list && data.readNotificationIds.size() <= 200);
+    }
+
+    function isValidStudyBucketCreate(uid, profileId, bucketId) {
+      let data = request.resource.data;
+      return isValidProfileSlot(profileId)
+        && isValidStudyBucket(bucketId)
+        && data.ownerUid == uid
+        && data.profileSlot == profileId
+        && data.bucket == bucketId
+        && data.revision == 1
+        && isBoundedInt(data.schemaVersion, 1, 100)
+        && data.updatedAt == request.time
+        && isValidStudyBucketPayload(bucketId, data);
+    }
+
+    function isValidStudyBucketUpdate(uid, profileId, bucketId) {
+      let data = request.resource.data;
+      let existing = resource.data;
+      return isValidProfileSlot(profileId)
+        && isValidStudyBucket(bucketId)
+        && !data.diff(existing).affectedKeys().hasAny(['ownerUid', 'profileSlot', 'bucket'])
+        && data.ownerUid == existing.ownerUid
+        && data.ownerUid == uid
+        && data.profileSlot == existing.profileSlot
+        && data.profileSlot == profileId
+        && data.bucket == existing.bucket
+        && data.bucket == bucketId
+        && data.revision == existing.revision + 1
+        && isBoundedInt(data.schemaVersion, 1, 100)
+        && data.updatedAt == request.time
+        && isValidStudyBucketPayload(bucketId, data);
+    }
+
+    // -------------------------------------------------------------------------
+    // /users/{uid} — Conta Google do usuário
+    // -------------------------------------------------------------------------
+    match /users/{uid} {
+      allow get: if isOwner(uid);
+      allow list: if false;
+      allow create: if isOwner(uid) && isValidAccountCreate(uid);
+      allow update: if isOwner(uid) && isValidAccountUpdate(uid);
+      allow delete: if isOwner(uid);
+
+      // Subcoleção estritamente privada (PII isolada, migração, auditoria)
+      match /private/{docId} {
+        allow get: if isOwner(uid) && isValidPrivateDoc(docId);
+        allow list: if false;
+        allow create: if isOwner(uid) && isValidPrivateWrite(uid, docId);
+        allow update: if isOwner(uid)
+          && isValidPrivateWrite(uid, docId)
+          && request.resource.data.ownerUid == resource.data.ownerUid;
+        allow delete: if isOwner(uid) && isValidPrivateDoc(docId);
+      }
+
+      // Até 3 perfis independentes por conta Google (slot_1, slot_2, slot_3)
+      match /profiles/{profileId} {
+        allow get: if isOwner(uid) && isValidProfileSlot(profileId);
+        allow list: if isOwner(uid) && request.query.limit <= 10;
+        allow create: if isOwner(uid) && isValidProfileCreate(uid, profileId);
+        allow update: if isOwner(uid) && isValidProfileUpdate(uid, profileId);
+        allow delete: if isOwner(uid) && isValidProfileSlot(profileId);
+
+        // Dados de estudo isolados por perfil e particionados em 4 buckets
+        match /study_data/{bucketId} {
+          allow get: if isOwner(uid) && isValidProfileSlot(profileId) && isValidStudyBucket(bucketId);
+          allow list: if isOwner(uid) && isValidProfileSlot(profileId) && request.query.limit <= 10;
+          allow create: if isOwner(uid) && isValidStudyBucketCreate(uid, profileId, bucketId);
+          allow update: if isOwner(uid) && isValidStudyBucketUpdate(uid, profileId, bucketId);
+          allow delete: if isOwner(uid) && isValidProfileSlot(profileId) && isValidStudyBucket(bucketId);
+        }
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // /admins/{uid} — Apenas verificação de papel administrativo (nunca gravável via cliente)
+    // -------------------------------------------------------------------------
+    match /admins/{uid} {
+      allow get: if isOwner(uid);
+      allow list, create, update, delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // /test/connection — Sonda de conectividade Firestore para usuários autenticados
+    // -------------------------------------------------------------------------
+    match /test/connection {
+      allow get: if isSignedIn();
+      allow list, create, update, delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Bloqueio padrão global (Fail-Closed)
+    // -------------------------------------------------------------------------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

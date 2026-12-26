@@ -1,0 +1,131 @@
+{
+  "entities": {
+    "Account": {
+      "title": "Account",
+      "description": "Metadados de conta autenticada Google no TEVOK (sem PII sensível exposta fora da subcoleção privada).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID do proprietário da conta." },
+        "displayName": { "type": "string", "description": "Nome público exibido na seleção de conta." },
+        "photoURL": { "type": "string", "description": "URL opcional do avatar Google." },
+        "activeProfileSlot": { "type": "string", "description": "Último slot de perfil utilizado (slot_1, slot_2, slot_3 ou vazio)." },
+        "cookiePreferences": {
+          "type": "object",
+          "description": "Preferências de consentimento de cookies do usuário.",
+          "properties": {
+            "essential": { "type": "boolean" },
+            "preferences": { "type": "boolean" },
+            "analytics": { "type": "boolean" },
+            "updatedAt": { "type": "string" }
+          }
+        },
+        "consentVersion": { "type": "string", "description": "Versão dos termos e política aceitos." },
+        "schemaVersion": { "type": "integer", "description": "Versão do esquema do documento." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "schemaVersion", "createdAt", "updatedAt"]
+    },
+    "PrivateAccountRecord": {
+      "title": "PrivateAccountRecord",
+      "description": "Registro estritamente privado da conta (PII isolada, log de migração local->nuvem e auditoria de eventos de segurança).",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "emailVerified": { "type": "boolean" },
+        "provider": { "type": "string" },
+        "lastLoginAt": { "type": "string", "format": "date-time" },
+        "migrationStatus": { "type": "string" },
+        "migratedAt": { "type": "string" },
+        "targetSlot": { "type": "string" },
+        "recordCount": { "type": "integer" },
+        "lastEventType": { "type": "string" },
+        "lastEventAt": { "type": "string" },
+        "eventCount": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "updatedAt"]
+    },
+    "TevokProfile": {
+      "title": "TevokProfile",
+      "description": "Perfil independente de estudo (limite rígido de até 3 slots por conta Google: slot_1, slot_2, slot_3).",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "slot": { "type": "string", "enum": ["slot_1", "slot_2", "slot_3"] },
+        "displayName": { "type": "string" },
+        "avatarId": { "type": "string" },
+        "profile": { "type": "object" },
+        "preferences": { "type": "object" },
+        "xp": { "type": "integer" },
+        "streakDays": { "type": "integer" },
+        "bestStreakDays": { "type": "integer" },
+        "dailyReadingStreak": { "type": "integer" },
+        "lastActiveDate": { "type": "string" },
+        "lastDailyReadingDate": { "type": "string" },
+        "minutesStudiedToday": { "type": "integer" },
+        "activeStudyDates": { "type": "array", "items": { "type": "string" } },
+        "xpHistory": { "type": "array", "items": { "type": "object" } },
+        "rankHistory": { "type": "array", "items": { "type": "object" } },
+        "tutorialSeen": { "type": "boolean" },
+        "migrationApplied": { "type": "boolean" },
+        "revision": { "type": "integer" },
+        "schemaVersion": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerUid",
+        "slot",
+        "displayName",
+        "avatarId",
+        "profile",
+        "preferences",
+        "xp",
+        "streakDays",
+        "bestStreakDays",
+        "lastActiveDate",
+        "minutesStudiedToday",
+        "tutorialSeen",
+        "migrationApplied",
+        "revision",
+        "schemaVersion",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProfileStudyBucket": {
+      "title": "ProfileStudyBucket",
+      "description": "Subdocumento particionado de dados de estudo de um perfil específico (progress, quizzes, library, ministry).",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "profileSlot": { "type": "string", "enum": ["slot_1", "slot_2", "slot_3"] },
+        "bucket": { "type": "string", "enum": ["progress", "quizzes", "library", "ministry"] },
+        "revision": { "type": "integer" },
+        "schemaVersion": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "profileSlot", "bucket", "revision", "schemaVersion", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/Account" },
+      "description": "Documento principal de conta autenticada (somente o próprio dono autenticado e com e-mail verificado)."
+    },
+    "/users/{uid}/private/{docId}": {
+      "schema": { "$ref": "#/entities/PrivateAccountRecord" },
+      "description": "Subcoleção privada para isolamento de PII (account_pii), log de migração (migration_log) e trilha de segurança (security_events)."
+    },
+    "/users/{uid}/profiles/{profileId}": {
+      "schema": { "$ref": "#/entities/TevokProfile" },
+      "description": "Perfis independentes do usuário limitados rigidamente aos slots slot_1, slot_2 e slot_3."
+    },
+    "/users/{uid}/profiles/{profileId}/study_data/{bucketId}": {
+      "schema": { "$ref": "#/entities/ProfileStudyBucket" },
+      "description": "Dados particionados de estudo, quizzes, biblioteca pessoal e ministério isolados por perfil."
+    }
+  }
+}

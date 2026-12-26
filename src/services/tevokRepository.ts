@@ -1,0 +1,852 @@
+/**
+ * TEVOK — Cloud Firestore Multi-Profile Repository
+ *
+ * Centralized cloud persistence for:
+ * - Authenticated Google accounts (`/users/{uid}` + `/users/{uid}/private/{docId}`)
+ * - Up to 3 strictly isolated profiles per account (`slot_1`, `slot_2`, `slot_3`)
+ * - 4 partitioned study buckets per profile (`progress`, `quizzes`, `library`, `ministry`)
+ * - Optimistic concurrency (`revision`), dirty-bucket writes, and cascade deletions
+ */
+
+import { User, deleteUser } from 'firebase/auth';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  writeBatch,
+  Timestamp,
+} from 'firebase/firestore';
+import { createInitialState, hydrateState } from '../engine/storage';
+import { TeolearnState, TranslationId } from '../types/teolearn';
+import {
+  db,
+  handleFirestoreError,
+  OperationType,
+  reauthenticateGoogleUser,
+} from './firebase';
+import {
+  CONSENT_VERSION,
+  CookiePreferences,
+  toFirestoreCookiePreferences,
+} from './cookieConsent';
+
+export const PROFILE_SLOTS = ['slot_1', 'slot_2', 'slot_3'] as const;
+export type ProfileSlot = (typeof PROFILE_SLOTS)[number];
+export const MAX_PROFILES_PER_ACCOUNT = 3;
+
+export const STUDY_BUCKETS = ['progress', 'quizzes', 'library', 'ministry'] as const;
+export type StudyBucketId = (typeof STUDY_BUCKETS)[number];
+
+export const PROFILE_AVATARS = [
+  { id: 'scroll-gold', label: 'Pergaminho', symbol: '📜', accent: '#D99B26' },
+  { id: 'crown-navy', label: 'Coroa da Vida', symbol: '👑', accent: '#1D4ED8' },
+  { id: 'olive-emerald', label: 'Oliveira', symbol: '🌿', accent: '#059669' },
+  { id: 'flame-amber', label: 'Chama Viva', symbol: '🔥', accent: '#D97706' },
+  { id: 'anchor-slate', label: 'Âncora Firme', symbol: '⚓', accent: '#475569' },
+  { id: 'compass-indigo', label: 'Bússola', symbol: '🧭', accent: '#4338CA' },
+] as const;
+
+export interface ProfileSummaryCard {
+  slot: ProfileSlot;
+  displayName: string;
+  avatarId: string;
+  xp: number;
+  rankTitle: string;
+  streakDays: number;
+  defaultTranslation: TranslationId;
+  revision: number;
+  migrationApplied: boolean;
+  updatedAtIso: string;
+}
+
+export interface ProfileRevisions {
+  profile: number;
+  progress: number;
+  quizzes: number;
+  library: number;
+  ministry: number;
+}
+
+export interface LoadedProfileBundle {
+  slot: ProfileSlot;
+  displayName: string;
+  avatarId: string;
+  state: TeolearnState;
+  revisions: ProfileRevisions;
+  migrationApplied: boolean;
+}
+
+export interface CreateProfileInput {
+  displayName: string;
+  avatarId: string;
+  defaultTranslation: TranslationId;
+  dailyMinutes?: number;
+  goal?: string;
+}
+
+export const SCHEMA_VERSION = 1;
+
+/**
+ * Recursively removes `undefined` properties so Firestore never rejects writes.
+ */
+export function stripUndefined<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => stripUndefined(item)) as unknown as T;
+  }
+  if (value !== null && typeof value === 'object') {
+    if (value instanceof Timestamp || typeof (value as { toMillis?: unknown }).toMillis === 'function') {
+      return value;
+    }
+    const proto = Object.getPrototypeOf(value);
+    if (proto !== Object.prototype && proto !== null) {
+      return value;
+    }
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (v !== undefined) {
+        out[k] = stripUndefined(v);
+      }
+    }
+    return out as T;
+  }
+  return value;
+}
+
+export function findNextAvailableSlot(existingSlots: readonly string[]): ProfileSlot | null {
+  for (const slot of PROFILE_SLOTS) {
+    if (!existingSlots.includes(slot)) {
+      return slot;
+    }
+  }
+  return null;
+}
+
+export function buildProfileDocPayload(params: {
+  uid: string;
+  slot: ProfileSlot;
+  displayName: string;
+  avatarId: string;
+  state: TeolearnState;
+  revision: number;
+  migrationApplied: boolean;
+  isCreate: boolean;
+}): Record<string, unknown> {
+  const { uid, slot, displayName, avatarId, state, revision, migrationApplied, isCreate } = params;
+  const cleanName = (displayName || state.profile.name || 'Estudante').trim().slice(0, 60);
+  const base: Record<string, unknown> = {
+    ownerUid: uid,
+    slot,
+    displayName: cleanName,
+    avatarId: (avatarId || 'scroll-gold').slice(0, 40),
+    profile: stripUndefined({
+      ...state.profile,
+      name: cleanName,
+      onboardingComplete: true,
+    }),
+    preferences: stripUndefined(state.preferences),
+    xp: Math.max(0, Math.min(1_000_000, Math.floor(state.xp || 0))),
+    streakDays: Math.max(0, Math.min(3650, Math.floor(state.streakDays || 0))),
+    bestStreakDays: Math.max(0, Math.min(3650, Math.floor(state.bestStreakDays ?? state.streakDays ?? 1))),
+    dailyReadingStreak: Math.max(0, Math.min(3650, Math.floor(state.dailyReadingStreak || 0))),
+    lastActiveDate: (state.lastActiveDate || new Date().toISOString().slice(0, 10)).slice(0, 20),
+    minutesStudiedToday: Math.max(0, Math.min(1440, Math.floor(state.minutesStudiedToday || 0))),
+    activeStudyDates: (state.activeStudyDates ?? []).slice(-366),
+    xpHistory: (state.xpHistory ?? []).slice(-60),
+    rankHistory: (state.rankHistory ?? []).slice(-50),
+    tutorialSeen: Boolean(state.tutorialSeen),
+    migrationApplied,
+    revision,
+    schemaVersion: SCHEMA_VERSION,
+    updatedAt: serverTimestamp(),
+  };
+
+  if (state.lastDailyReadingDate) {
+    base.lastDailyReadingDate = state.lastDailyReadingDate.slice(0, 20);
+  }
+  if (isCreate) {
+    base.createdAt = serverTimestamp();
+  }
+  return base;
+}
+
+export function buildStudyBucketPayload(params: {
+  uid: string;
+  slot: ProfileSlot;
+  bucket: StudyBucketId;
+  state: TeolearnState;
+  revision: number;
+}): Record<string, unknown> {
+  const { uid, slot, bucket, state, revision } = params;
+  const header = {
+    ownerUid: uid,
+    profileSlot: slot,
+    bucket,
+    revision,
+    schemaVersion: SCHEMA_VERSION,
+    updatedAt: serverTimestamp(),
+  };
+
+  switch (bucket) {
+    case 'progress': {
+      const payload: Record<string, unknown> = {
+        ...header,
+        completedUnitIds: (state.completedUnitIds ?? []).slice(0, 500),
+        readChapterIds: (state.readChapterIds ?? []).slice(0, 1500),
+        readingHistory: (state.readingHistory ?? []).slice(0, 100),
+        completedMissionIds: (state.completedMissionIds ?? []).slice(0, 500),
+        masteredTermIds: (state.masteredTermIds ?? []).slice(0, 500),
+        studiedCharacterIds: (state.studiedCharacterIds ?? []).slice(0, 500),
+        studiedBookIds: (state.studiedBookIds ?? []).slice(0, 100),
+        exploredPerspectiveIds: (state.exploredPerspectiveIds ?? []).slice(0, 200),
+        proverbsCompletedDays: (state.proverbsCompletedDays ?? []).slice(0, 31),
+        proverbsCompletedDates: (state.proverbsCompletedDates ?? []).slice(-400),
+        prayedPrayerIds: (state.prayedPrayerIds ?? []).slice(0, 1000),
+        dailyPsalmPrayedDates: (state.dailyPsalmPrayedDates ?? []).slice(-400),
+        atlasVisitedPlaceIds: (state.atlasVisitedPlaceIds ?? []).slice(0, 300),
+        unlockedAchievementIds: (state.unlockedAchievementIds ?? []).slice(0, 200),
+        interestedATGroups: (state.interestedATGroups ?? []).slice(0, 50),
+        dailyAssignedChapters: stripUndefined(state.dailyAssignedChapters ?? {}),
+        dailyReadingDone: stripUndefined(state.dailyReadingDone ?? {}),
+        dailyAssignedQuestionIds: stripUndefined(state.dailyAssignedQuestionIds ?? {}),
+        chapterVisitedVerses: stripUndefined(state.chapterVisitedVerses ?? {}),
+        lastBibleChapterId: (state.lastBibleChapterId || 'jhn-4').slice(0, 32),
+        lastBibleVerse: Math.max(1, Math.min(200, Math.floor(state.lastBibleVerse || 1))),
+      };
+      if (state.dailyQuestionDate) payload.dailyQuestionDate = state.dailyQuestionDate;
+      if (state.dailyQuestionOutcome) payload.dailyQuestionOutcome = state.dailyQuestionOutcome;
+      return stripUndefined(payload);
+    }
+    case 'quizzes':
+      return stripUndefined({
+        ...header,
+        attempts: (state.attempts ?? []).slice(0, 2000),
+        reviews: (state.reviews ?? []).slice(0, 1000),
+        learnedIdkQuestionIds: (state.learnedIdkQuestionIds ?? []).slice(0, 1000),
+        rewardedQuestionAt: stripUndefined(state.rewardedQuestionAt ?? {}),
+        rewardedActionIds: (state.rewardedActionIds ?? []).slice(0, 1000),
+        truthMythAnswers: stripUndefined(state.truthMythAnswers ?? {}),
+        fixationTestsCompleted: Math.max(0, Math.floor(state.fixationTestsCompleted || 0)),
+        preachingQuizzesCompleted: Math.max(0, Math.floor(state.preachingQuizzesCompleted || 0)),
+        oratoryQuizzesCompleted: Math.max(0, Math.floor(state.oratoryQuizzesCompleted || 0)),
+        giftsQuizzesCompleted: Math.max(0, Math.floor(state.giftsQuizzesCompleted || 0)),
+        oratoryDrillsCompleted: Math.max(0, Math.floor(state.oratoryDrillsCompleted || 0)),
+      });
+    case 'library':
+      return stripUndefined({
+        ...header,
+        favorites: (state.favorites ?? []).slice(0, 1000),
+        highlights: (state.highlights ?? []).slice(0, 2000),
+        notes: (state.notes ?? []).slice(0, 1000),
+        bookmarks: (state.bookmarks ?? []).slice(0, 500),
+        journal: (state.journal ?? []).slice(0, 1000),
+        savedDiscoveries: (state.savedDiscoveries ?? []).slice(0, 500),
+        bibliomancySavedIds: (state.bibliomancySavedIds ?? []).slice(0, 300),
+        bibliomancyAppliedIds: (state.bibliomancyAppliedIds ?? []).slice(0, 300),
+      });
+    case 'ministry':
+      return stripUndefined({
+        ...header,
+        sermons: (state.sermons ?? []).slice(0, 500),
+        classSimulations: (state.classSimulations ?? []).slice(0, 500),
+        giftAssessmentAnswers: stripUndefined(state.giftAssessmentAnswers ?? {}),
+        readNotificationIds: (state.readNotificationIds ?? []).slice(-200),
+      });
+  }
+}
+
+export function detectDirtyScopes(
+  prev: TeolearnState,
+  next: TeolearnState,
+): { profile: boolean; buckets: StudyBucketId[] } {
+  const profile =
+    prev.profile !== next.profile ||
+    prev.preferences !== next.preferences ||
+    prev.xp !== next.xp ||
+    prev.streakDays !== next.streakDays ||
+    prev.bestStreakDays !== next.bestStreakDays ||
+    prev.dailyReadingStreak !== next.dailyReadingStreak ||
+    prev.lastActiveDate !== next.lastActiveDate ||
+    prev.lastDailyReadingDate !== next.lastDailyReadingDate ||
+    prev.minutesStudiedToday !== next.minutesStudiedToday ||
+    prev.activeStudyDates !== next.activeStudyDates ||
+    prev.xpHistory !== next.xpHistory ||
+    prev.rankHistory !== next.rankHistory ||
+    prev.tutorialSeen !== next.tutorialSeen;
+
+  const buckets: StudyBucketId[] = [];
+  if (
+    prev.completedUnitIds !== next.completedUnitIds ||
+    prev.readChapterIds !== next.readChapterIds ||
+    prev.readingHistory !== next.readingHistory ||
+    prev.completedMissionIds !== next.completedMissionIds ||
+    prev.masteredTermIds !== next.masteredTermIds ||
+    prev.studiedCharacterIds !== next.studiedCharacterIds ||
+    prev.studiedBookIds !== next.studiedBookIds ||
+    prev.exploredPerspectiveIds !== next.exploredPerspectiveIds ||
+    prev.proverbsCompletedDays !== next.proverbsCompletedDays ||
+    prev.proverbsCompletedDates !== next.proverbsCompletedDates ||
+    prev.prayedPrayerIds !== next.prayedPrayerIds ||
+    prev.dailyPsalmPrayedDates !== next.dailyPsalmPrayedDates ||
+    prev.atlasVisitedPlaceIds !== next.atlasVisitedPlaceIds ||
+    prev.unlockedAchievementIds !== next.unlockedAchievementIds ||
+    prev.interestedATGroups !== next.interestedATGroups ||
+    prev.dailyAssignedChapters !== next.dailyAssignedChapters ||
+    prev.dailyReadingDone !== next.dailyReadingDone ||
+    prev.dailyAssignedQuestionIds !== next.dailyAssignedQuestionIds ||
+    prev.chapterVisitedVerses !== next.chapterVisitedVerses ||
+    prev.dailyQuestionDate !== next.dailyQuestionDate ||
+    prev.dailyQuestionOutcome !== next.dailyQuestionOutcome ||
+    prev.lastBibleChapterId !== next.lastBibleChapterId ||
+    prev.lastBibleVerse !== next.lastBibleVerse
+  ) {
+    buckets.push('progress');
+  }
+
+  if (
+    prev.attempts !== next.attempts ||
+    prev.reviews !== next.reviews ||
+    prev.learnedIdkQuestionIds !== next.learnedIdkQuestionIds ||
+    prev.rewardedQuestionAt !== next.rewardedQuestionAt ||
+    prev.rewardedActionIds !== next.rewardedActionIds ||
+    prev.truthMythAnswers !== next.truthMythAnswers ||
+    prev.fixationTestsCompleted !== next.fixationTestsCompleted ||
+    prev.preachingQuizzesCompleted !== next.preachingQuizzesCompleted ||
+    prev.oratoryQuizzesCompleted !== next.oratoryQuizzesCompleted ||
+    prev.giftsQuizzesCompleted !== next.giftsQuizzesCompleted ||
+    prev.oratoryDrillsCompleted !== next.oratoryDrillsCompleted
+  ) {
+    buckets.push('quizzes');
+  }
+
+  if (
+    prev.favorites !== next.favorites ||
+    prev.highlights !== next.highlights ||
+    prev.notes !== next.notes ||
+    prev.bookmarks !== next.bookmarks ||
+    prev.journal !== next.journal ||
+    prev.savedDiscoveries !== next.savedDiscoveries ||
+    prev.bibliomancySavedIds !== next.bibliomancySavedIds ||
+    prev.bibliomancyAppliedIds !== next.bibliomancyAppliedIds
+  ) {
+    buckets.push('library');
+  }
+
+  if (
+    prev.sermons !== next.sermons ||
+    prev.classSimulations !== next.classSimulations ||
+    prev.giftAssessmentAnswers !== next.giftAssessmentAnswers ||
+    prev.readNotificationIds !== next.readNotificationIds
+  ) {
+    buckets.push('ministry');
+  }
+
+  return { profile, buckets };
+}
+
+function timestampToIso(val: unknown): string {
+  if (val && typeof (val as { toDate?: () => Date }).toDate === 'function') {
+    return (val as { toDate: () => Date }).toDate().toISOString();
+  }
+  if (typeof val === 'string') return val;
+  return new Date().toISOString();
+}
+
+export async function ensureAccountDocuments(
+  user: User,
+  cookiePrefs?: CookiePreferences | null,
+): Promise<void> {
+  const userPath = `users/${user.uid}`;
+  const piiPath = `users/${user.uid}/private/account_pii`;
+  const userRef = doc(db, 'users', user.uid);
+  const piiRef = doc(db, 'users', user.uid, 'private', 'account_pii');
+
+  try {
+    const snap = await getDoc(userRef);
+    const displayName = (user.displayName || 'Usuário Tevok').trim().slice(0, 100);
+    const photoURL = (user.photoURL || '').slice(0, 500);
+
+    if (!snap.exists()) {
+      const payload: Record<string, unknown> = {
+        uid: user.uid,
+        displayName,
+        photoURL,
+        activeProfileSlot: '',
+        consentVersion: CONSENT_VERSION,
+        schemaVersion: SCHEMA_VERSION,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      if (cookiePrefs) {
+        payload.cookiePreferences = toFirestoreCookiePreferences(cookiePrefs);
+      }
+      await setDoc(userRef, payload);
+    } else {
+      const updatePayload: Record<string, unknown> = {
+        displayName,
+        photoURL,
+        schemaVersion: SCHEMA_VERSION,
+        updatedAt: serverTimestamp(),
+      };
+      if (cookiePrefs) {
+        updatePayload.cookiePreferences = toFirestoreCookiePreferences(cookiePrefs);
+        updatePayload.consentVersion = CONSENT_VERSION;
+      }
+      await updateDoc(userRef, updatePayload);
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, userPath);
+  }
+
+  try {
+    await setDoc(piiRef, {
+      ownerUid: user.uid,
+      email: user.email || '',
+      emailVerified: Boolean(user.emailVerified),
+      provider: 'google.com',
+      lastLoginAt: new Date().toISOString(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, piiPath);
+  }
+
+  await recordSecurityEvent(user.uid, 'login').catch(() => {
+    // Audit event is best-effort and never blocks login
+  });
+}
+
+export async function recordSecurityEvent(
+  uid: string,
+  eventType:
+    | 'login'
+    | 'profile_created'
+    | 'profile_deleted'
+    | 'migration_completed'
+    | 'account_delete_requested'
+    | 'consent_updated',
+): Promise<void> {
+  const path = `users/${uid}/private/security_events`;
+  const ref = doc(db, 'users', uid, 'private', 'security_events');
+  try {
+    const existing = await getDoc(ref);
+    const prevCount = existing.exists() && typeof existing.data().eventCount === 'number'
+      ? existing.data().eventCount
+      : 0;
+    await setDoc(ref, {
+      ownerUid: uid,
+      lastEventType: eventType,
+      lastEventAt: new Date().toISOString(),
+      eventCount: Math.min(100000, prevCount + 1),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function recordMigrationLog(params: {
+  uid: string;
+  status: 'completed' | 'skipped' | 'failed';
+  targetSlot: ProfileSlot | '';
+  recordCount: number;
+  source: string;
+}): Promise<void> {
+  const path = `users/${params.uid}/private/migration_log`;
+  try {
+    await setDoc(doc(db, 'users', params.uid, 'private', 'migration_log'), {
+      ownerUid: params.uid,
+      migrationStatus: params.status,
+      migratedAt: new Date().toISOString(),
+      targetSlot: params.targetSlot,
+      recordCount: Math.max(0, Math.min(100000, Math.floor(params.recordCount))),
+      source: params.source.slice(0, 60),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function saveAccountCookiePreferences(
+  uid: string,
+  cookiePreferences: CookiePreferences,
+): Promise<void> {
+  const path = `users/${uid}`;
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      cookiePreferences: toFirestoreCookiePreferences(cookiePreferences),
+      consentVersion: CONSENT_VERSION,
+      updatedAt: serverTimestamp(),
+    });
+    await recordSecurityEvent(uid, 'consent_updated').catch(() => {});
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function listUserProfiles(uid: string): Promise<ProfileSummaryCard[]> {
+  const path = `users/${uid}/profiles`;
+  try {
+    const q = query(collection(db, 'users', uid, 'profiles'), limit(MAX_PROFILES_PER_ACCOUNT));
+    const snap = await getDocs(q);
+    const items: ProfileSummaryCard[] = [];
+    snap.forEach((docSnap) => {
+      const slot = docSnap.id as ProfileSlot;
+      if (!PROFILE_SLOTS.includes(slot)) return;
+      const d = docSnap.data();
+      items.push({
+        slot,
+        displayName: String(d.displayName || d.profile?.name || 'Perfil'),
+        avatarId: String(d.avatarId || 'scroll-gold'),
+        xp: typeof d.xp === 'number' ? d.xp : 0,
+        rankTitle: String(d.profile?.algorithmRankTitle || 'Novo Convertido'),
+        streakDays: typeof d.streakDays === 'number' ? d.streakDays : 1,
+        defaultTranslation: (d.preferences?.defaultTranslation as TranslationId) || 'kja',
+        revision: typeof d.revision === 'number' ? d.revision : 1,
+        migrationApplied: Boolean(d.migrationApplied),
+        updatedAtIso: timestampToIso(d.updatedAt),
+      });
+    });
+    return items.sort((a, b) => PROFILE_SLOTS.indexOf(a.slot) - PROFILE_SLOTS.indexOf(b.slot));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function createUserProfile(
+  uid: string,
+  input: CreateProfileInput,
+  migratedState?: TeolearnState | null,
+): Promise<LoadedProfileBundle> {
+  const existing = await listUserProfiles(uid);
+  const nextSlot = findNextAvailableSlot(existing.map((p) => p.slot));
+  if (!nextSlot) {
+    throw new Error('Limite máximo de 3 perfis por conta Google atingido.');
+  }
+
+  const baseState = migratedState ? hydrateState(migratedState) : createInitialState();
+  const cleanName = input.displayName.trim().slice(0, 60);
+  if (!cleanName) {
+    throw new Error('Informe um nome válido para o perfil.');
+  }
+
+  baseState.profile.name = cleanName;
+  baseState.profile.onboardingComplete = true;
+  if (input.dailyMinutes) baseState.profile.dailyMinutes = input.dailyMinutes;
+  if (input.goal) baseState.profile.goal = input.goal;
+  baseState.preferences.defaultTranslation = input.defaultTranslation || 'kja';
+  if (!migratedState) {
+    baseState.xp = 0;
+  }
+
+  const migrationApplied = Boolean(migratedState);
+  const profilePath = `users/${uid}/profiles/${nextSlot}`;
+
+  try {
+    const batch = writeBatch(db);
+    const profileRef = doc(db, 'users', uid, 'profiles', nextSlot);
+    batch.set(
+      profileRef,
+      buildProfileDocPayload({
+        uid,
+        slot: nextSlot,
+        displayName: cleanName,
+        avatarId: input.avatarId || 'scroll-gold',
+        state: baseState,
+        revision: 1,
+        migrationApplied,
+        isCreate: true,
+      }),
+    );
+
+    for (const bucket of STUDY_BUCKETS) {
+      const bucketRef = doc(db, 'users', uid, 'profiles', nextSlot, 'study_data', bucket);
+      batch.set(
+        bucketRef,
+        buildStudyBucketPayload({
+          uid,
+          slot: nextSlot,
+          bucket,
+          state: baseState,
+          revision: 1,
+        }),
+      );
+    }
+
+    batch.update(doc(db, 'users', uid), {
+      activeProfileSlot: nextSlot,
+      updatedAt: serverTimestamp(),
+    });
+
+    await batch.commit();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, profilePath);
+  }
+
+  await recordSecurityEvent(
+    uid,
+    migrationApplied ? 'migration_completed' : 'profile_created',
+  ).catch(() => {});
+
+  return {
+    slot: nextSlot,
+    displayName: cleanName,
+    avatarId: input.avatarId || 'scroll-gold',
+    state: baseState,
+    revisions: { profile: 1, progress: 1, quizzes: 1, library: 1, ministry: 1 },
+    migrationApplied,
+  };
+}
+
+export async function loadProfileState(
+  uid: string,
+  slot: ProfileSlot,
+): Promise<LoadedProfileBundle> {
+  const profilePath = `users/${uid}/profiles/${slot}`;
+  try {
+    const profileSnap = await getDoc(doc(db, 'users', uid, 'profiles', slot));
+    if (!profileSnap.exists()) {
+      throw new Error('O perfil selecionado não foi encontrado na nuvem.');
+    }
+
+    const pData = profileSnap.data();
+    const bucketsQuery = query(
+      collection(db, 'users', uid, 'profiles', slot, 'study_data'),
+      limit(STUDY_BUCKETS.length),
+    );
+    const bucketsSnap = await getDocs(bucketsQuery);
+
+    const revisions: ProfileRevisions = {
+      profile: typeof pData.revision === 'number' ? pData.revision : 1,
+      progress: 0,
+      quizzes: 0,
+      library: 0,
+      ministry: 0,
+    };
+
+    const merged: Record<string, unknown> = {
+      profile: pData.profile,
+      preferences: pData.preferences,
+      xp: pData.xp,
+      streakDays: pData.streakDays,
+      bestStreakDays: pData.bestStreakDays,
+      dailyReadingStreak: pData.dailyReadingStreak,
+      lastActiveDate: pData.lastActiveDate,
+      lastDailyReadingDate: pData.lastDailyReadingDate,
+      minutesStudiedToday: pData.minutesStudiedToday,
+      activeStudyDates: pData.activeStudyDates,
+      xpHistory: pData.xpHistory,
+      rankHistory: pData.rankHistory,
+      tutorialSeen: pData.tutorialSeen,
+    };
+
+    bucketsSnap.forEach((bSnap) => {
+      const id = bSnap.id as StudyBucketId;
+      if (!STUDY_BUCKETS.includes(id)) return;
+      const bData = bSnap.data();
+      revisions[id] = typeof bData.revision === 'number' ? bData.revision : 1;
+      for (const [k, v] of Object.entries(bData)) {
+        if (
+          k !== 'ownerUid' &&
+          k !== 'profileSlot' &&
+          k !== 'bucket' &&
+          k !== 'revision' &&
+          k !== 'schemaVersion' &&
+          k !== 'updatedAt'
+        ) {
+          merged[k] = v;
+        }
+      }
+    });
+
+    const hydrated = hydrateState(merged as Partial<TeolearnState>);
+    hydrated.profile.onboardingComplete = true;
+
+    await updateDoc(doc(db, 'users', uid), {
+      activeProfileSlot: slot,
+      updatedAt: serverTimestamp(),
+    }).catch(() => {});
+
+    return {
+      slot,
+      displayName: String(pData.displayName || hydrated.profile.name || 'Perfil'),
+      avatarId: String(pData.avatarId || 'scroll-gold'),
+      state: hydrated,
+      revisions,
+      migrationApplied: Boolean(pData.migrationApplied),
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, profilePath);
+  }
+}
+
+export async function saveProfileState(params: {
+  uid: string;
+  slot: ProfileSlot;
+  displayName: string;
+  avatarId: string;
+  state: TeolearnState;
+  revisions: ProfileRevisions;
+  migrationApplied: boolean;
+  dirtyProfile: boolean;
+  dirtyBuckets: StudyBucketId[];
+}): Promise<{ revisions: ProfileRevisions; syncedAtIso: string }> {
+  const {
+    uid,
+    slot,
+    displayName,
+    avatarId,
+    state,
+    revisions,
+    migrationApplied,
+    dirtyProfile,
+    dirtyBuckets,
+  } = params;
+
+  if (!dirtyProfile && dirtyBuckets.length === 0) {
+    return { revisions, syncedAtIso: new Date().toISOString() };
+  }
+
+  const nextRevisions: ProfileRevisions = { ...revisions };
+  const path = `users/${uid}/profiles/${slot}`;
+
+  try {
+    const batch = writeBatch(db);
+
+    if (dirtyProfile) {
+      const nextRev = revisions.profile + 1;
+      nextRevisions.profile = nextRev;
+      const profileRef = doc(db, 'users', uid, 'profiles', slot);
+      batch.update(
+        profileRef,
+        buildProfileDocPayload({
+          uid,
+          slot,
+          displayName: state.profile.name || displayName,
+          avatarId,
+          state,
+          revision: nextRev,
+          migrationApplied,
+          isCreate: false,
+        }),
+      );
+    }
+
+    for (const bucket of dirtyBuckets) {
+      const currentRev = revisions[bucket];
+      const nextRev = currentRev + 1;
+      nextRevisions[bucket] = nextRev;
+      const bucketRef = doc(db, 'users', uid, 'profiles', slot, 'study_data', bucket);
+      const payload = buildStudyBucketPayload({
+        uid,
+        slot,
+        bucket,
+        state,
+        revision: nextRev,
+      });
+      if (currentRev === 0) {
+        batch.set(bucketRef, payload);
+      } else {
+        batch.update(bucketRef, payload);
+      }
+    }
+
+    await batch.commit();
+    return {
+      revisions: nextRevisions,
+      syncedAtIso: new Date().toISOString(),
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateProfileIdentity(params: {
+  uid: string;
+  slot: ProfileSlot;
+  displayName: string;
+  avatarId: string;
+}): Promise<void> {
+  const { uid, slot, displayName, avatarId } = params;
+  const cleanName = displayName.trim().slice(0, 60);
+  if (!cleanName) throw new Error('O nome do perfil não pode ficar vazio.');
+
+  const path = `users/${uid}/profiles/${slot}`;
+  try {
+    const bundle = await loadProfileState(uid, slot);
+    bundle.state.profile.name = cleanName;
+    await saveProfileState({
+      uid,
+      slot,
+      displayName: cleanName,
+      avatarId,
+      state: bundle.state,
+      revisions: bundle.revisions,
+      migrationApplied: bundle.migrationApplied,
+      dirtyProfile: true,
+      dirtyBuckets: [],
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteProfileCascade(uid: string, slot: ProfileSlot): Promise<void> {
+  const path = `users/${uid}/profiles/${slot}`;
+  try {
+    const batch = writeBatch(db);
+    for (const bucket of STUDY_BUCKETS) {
+      batch.delete(doc(db, 'users', uid, 'profiles', slot, 'study_data', bucket));
+    }
+    batch.delete(doc(db, 'users', uid, 'profiles', slot));
+    batch.update(doc(db, 'users', uid), {
+      activeProfileSlot: '',
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+
+    // Verify deletion on server
+    const check = await getDoc(doc(db, 'users', uid, 'profiles', slot));
+    if (check.exists()) {
+      throw new Error('Falha ao confirmar a remoção completa do perfil na nuvem.');
+    }
+
+    await recordSecurityEvent(uid, 'profile_deleted').catch(() => {});
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+export async function deleteAccountCascade(user: User): Promise<void> {
+  const uid = user.uid;
+  // Reauthenticate first to satisfy Firebase Auth recent-login security requirement
+  await reauthenticateGoogleUser(user);
+  await recordSecurityEvent(uid, 'account_delete_requested').catch(() => {});
+
+  const path = `users/${uid}`;
+  try {
+    const batch = writeBatch(db);
+    for (const slot of PROFILE_SLOTS) {
+      for (const bucket of STUDY_BUCKETS) {
+        batch.delete(doc(db, 'users', uid, 'profiles', slot, 'study_data', bucket));
+      }
+      batch.delete(doc(db, 'users', uid, 'profiles', slot));
+    }
+    for (const privateDoc of ['account_pii', 'migration_log', 'security_events']) {
+      batch.delete(doc(db, 'users', uid, 'private', privateDoc));
+    }
+    batch.delete(doc(db, 'users', uid));
+    await batch.commit();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+
+  // Delete Firebase Auth account permanently
+  await deleteUser(user);
+}

@@ -1,0 +1,5 @@
+{
+  "ok": true,
+  "service": "tevok",
+  "probe": "network-check"
+}
