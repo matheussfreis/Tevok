@@ -79,3 +79,57 @@ test('resolveVerseSnippet extracts capped verse range from loaded bible array', 
   assert.equal(snippet.verses[0].text, 'Veio uma mulher de Samaria...');
   assert.equal(snippet.truncated, false);
 });
+
+test('tokenizeRichText rejects ambiguous Portuguese article phrases like "Os 8 ranks" while preserving real citations', () => {
+  const falsePositives = [
+    'Os 8 ranks evoluem automaticamente conforme seu progresso.',
+    'os 12 apóstolos seguiram Jesus na Galileia.',
+    'Na 1ª viagem missionária de Paulo houve perseguição.',
+    'Os 10 mandamentos foram dados no Sinai.',
+    'Os 7 dias da semana são apresentados no calendário.',
+    'Na 2 parte do estudo falamos sobre oração.',
+    'Os 4 evangelhos relatam a ressurreição.',
+    'Os 5 passos do método ajudam no estudo.',
+    'Ex 1 mostra o funcionamento básico do filtro.',
+    'Ed 2 traz a versão revisada da tabela.',
+  ];
+
+  for (const sentence of falsePositives) {
+    const tokens = tokenizeRichText(sentence, GLOSSARY_TERMS, {
+      enableScripture: true,
+      enableGlossary: false,
+    });
+    const scriptures = tokens.filter((t) => t.type === 'scripture');
+    assert.equal(
+      scriptures.length,
+      0,
+      `False positive scripture link detected in: "${sentence}" -> ${JSON.stringify(scriptures)}`
+    );
+  }
+
+  const validCases: Array<{ text: string; expectedChapterId: string }> = [
+    { text: 'Oséias 8 trata da idolatria de Israel.', expectedChapterId: 'hos-8' },
+    { text: 'Oseias 8:1 anuncia o toque da trombeta.', expectedChapterId: 'hos-8' },
+    { text: 'Em Oséias 8 encontramos uma advertência clara.', expectedChapterId: 'hos-8' },
+    { text: 'Veja a profecia em Os 8:1.', expectedChapterId: 'hos-8' },
+    { text: 'O juízo foi anunciado (Os 8).', expectedChapterId: 'hos-8' },
+    { text: 'Conforme cf. Os 8, houve abandono da aliança.', expectedChapterId: 'hos-8' },
+    { text: 'Leia também Am 5:24 sobre justiça.', expectedChapterId: 'amo-5' },
+    { text: 'O derramamento do Espírito ocorreu em Atos 2:1.', expectedChapterId: 'act-2' },
+    { text: 'A sarça ardente aparece em Êxodo 3.', expectedChapterId: 'exo-3' },
+    { text: 'Naum 1:7 declara que o Senhor é bom.', expectedChapterId: 'nam-1' },
+    { text: 'O amor de Deus é resumido em Jo 3:16.', expectedChapterId: 'jhn-3' },
+    { text: 'Confira a seção de Isaías 53.', expectedChapterId: 'isa-53' },
+  ];
+
+  for (const vc of validCases) {
+    const tokens = tokenizeRichText(vc.text, GLOSSARY_TERMS, {
+      enableScripture: true,
+      enableGlossary: false,
+    });
+    const scriptures = tokens.filter((t) => t.type === 'scripture');
+    assert.equal(scriptures.length, 1, `Expected 1 scripture link in: "${vc.text}"`);
+    assert.equal(scriptures[0].scripture?.chapterId, vc.expectedChapterId);
+  }
+});
+

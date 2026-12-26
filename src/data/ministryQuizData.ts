@@ -490,23 +490,69 @@ function buildCurated(list: CuratedQ[], prefix: string): QuizQuestion[] {
   });
 }
 
+function normalizeQuizText(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function nameAppearsInText(candidateName: string, haystack: string): boolean {
+  const haystackNorm = normalizeQuizText(haystack);
+  if (!haystackNorm) return false;
+  const baseName = candidateName.split('(')[0]?.trim() || candidateName;
+  const forms = Array.from(new Set([candidateName, baseName]))
+    .map((f) => normalizeQuizText(f))
+    .filter((f) => f.length >= 2);
+  return forms.some((form) => {
+    const regex = new RegExp(`(?<![\\p{L}\\d])${escapeRegExp(form)}(?![\\p{L}\\d])`, 'iu');
+    return regex.test(haystackNorm);
+  });
+}
+
 function buildAtlasQuestions(): QuizQuestion[] {
   const out: QuizQuestion[] = [];
   ATLAS_LOCATIONS.forEach((loc, idx) => {
-    const otherNames = ATLAS_LOCATIONS.filter((x) => x.id !== loc.id)
-      .filter((_, i) => i % Math.max(1, Math.floor(ATLAS_LOCATIONS.length / 10)) === idx % 5)
-      .map((x) => x.name);
-    const distractors: [string, string, string] = [
-      otherNames[0] ?? ATLAS_LOCATIONS[(idx + 5) % ATLAS_LOCATIONS.length].name,
-      otherNames[1] ?? ATLAS_LOCATIONS[(idx + 11) % ATLAS_LOCATIONS.length].name,
-      otherNames[2] ?? ATLAS_LOCATIONS[(idx + 19) % ATLAS_LOCATIONS.length].name,
-    ];
-    // Guarantee uniqueness
-    for (let k = 0; k < 3; k++) {
-      if (distractors[k] === loc.name || distractors.indexOf(distractors[k]) !== k) {
-        distractors[k] = ATLAS_LOCATIONS[(idx + 7 + k * 6) % ATLAS_LOCATIONS.length].name;
+    const promptForName = `Qual local bíblico na região de "${loc.region}" corresponde a esta descrição: ${loc.description}`;
+    const leakageContext = [
+      promptForName,
+      loc.description,
+      loc.region,
+      loc.disambiguation ?? '',
+      loc.modernHint ?? '',
+    ].join(' ');
+
+    const eligiblePeers = ATLAS_LOCATIONS.filter((x) => {
+      if (x.id === loc.id) return false;
+      if (normalizeQuizText(x.name) === normalizeQuizText(loc.name)) return false;
+      // Exclude any candidate mentioned inside the prompt/description/region (e.g. "Antioquia da Síria" for Selêucia)
+      if (nameAppearsInText(x.name, leakageContext)) return false;
+      // Avoid confusing same-prefix homonyms when possible
+      return true;
+    });
+
+    const picked: string[] = [];
+    const step = Math.max(1, Math.floor(eligiblePeers.length / 7));
+    for (let attempt = 0; attempt < eligiblePeers.length && picked.length < 3; attempt++) {
+      const candidate = eligiblePeers[(idx * 3 + attempt * step + 5) % eligiblePeers.length];
+      if (!candidate) continue;
+      if (picked.includes(candidate.name)) continue;
+      picked.push(candidate.name);
+    }
+    if (picked.length < 3) {
+      for (const candidate of ATLAS_LOCATIONS) {
+        if (picked.length >= 3) break;
+        if (candidate.id === loc.id || picked.includes(candidate.name)) continue;
+        picked.push(candidate.name);
       }
     }
+
+    const distractors: [string, string, string] = [picked[0], picked[1], picked[2]];
 
     const firstRef = loc.refs.split(';')[0]?.trim() || loc.name;
     const q1 = rotateOpts(loc.name, distractors, idx * 5 + 1);
@@ -516,7 +562,7 @@ function buildAtlasQuestions(): QuizQuestion[] {
       testament: loc.testament === 'Ambos' ? 'GERAL' : loc.testament,
       format: 'multiple_choice',
       difficulty: idx % 3 === 0 ? 'Fácil' : idx % 3 === 1 ? 'Intermediário' : 'Avançado',
-      prompt: `Qual local bíblico na região de "${loc.region}" corresponde a esta descrição: ${loc.description}`,
+      prompt: promptForName,
       options: q1.options,
       correctIndex: q1.correctIndex,
       reference: firstRef,
@@ -525,11 +571,17 @@ function buildAtlasQuestions(): QuizQuestion[] {
       competency: 'retencao',
     });
 
-    const regionPeers = Array.from(new Set(ATLAS_LOCATIONS.map((x) => x.region))).filter((r) => r !== loc.region);
+    const regionPrompt = `Em qual região bíblica está localizada "${loc.name}"?`;
+    const regionPeers = Array.from(new Set(ATLAS_LOCATIONS.map((x) => x.region))).filter(
+      (r) => r !== loc.region && !nameAppearsInText(r, `${regionPrompt} ${loc.disambiguation ?? ''}`)
+    );
+    const regionPool = regionPeers.length >= 3
+      ? regionPeers
+      : Array.from(new Set(ATLAS_LOCATIONS.map((x) => x.region))).filter((r) => r !== loc.region);
     const q2 = rotateOpts(loc.region, [
-      regionPeers[idx % regionPeers.length],
-      regionPeers[(idx + 2) % regionPeers.length],
-      regionPeers[(idx + 4) % regionPeers.length],
+      regionPool[idx % regionPool.length],
+      regionPool[(idx + 2) % regionPool.length],
+      regionPool[(idx + 4) % regionPool.length],
     ], idx * 3 + 2);
     out.push({
       id: `atlas-loc-reg-${loc.id}`,
@@ -537,7 +589,7 @@ function buildAtlasQuestions(): QuizQuestion[] {
       testament: loc.testament === 'Ambos' ? 'GERAL' : loc.testament,
       format: 'multiple_choice',
       difficulty: idx % 2 === 0 ? 'Intermediário' : 'Avançado',
-      prompt: `Em qual região bíblica está localizada "${loc.name}"?`,
+      prompt: regionPrompt,
       options: q2.options,
       correctIndex: q2.correctIndex,
       reference: firstRef,

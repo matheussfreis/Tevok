@@ -61,6 +61,17 @@ import {
   TermsAcceptanceRecord,
 } from './services/cookieConsent';
 import {
+  clearActiveQuizSession,
+  clearAllAccountQuizSessions,
+  clearNavigationSession,
+  getSavedGlobalTheme,
+  PersistedNavigationState,
+  readNavigationSession,
+  resolveRestorableSlot,
+  setSavedGlobalTheme,
+  writeNavigationSession,
+} from './services/navigationSession';
+import {
   auth,
   mapFirebaseAuthError,
   signOutUser,
@@ -222,6 +233,9 @@ export default function App() {
   const [legacyDismissed, setLegacyDismissed] = useState(false);
 
   const [activeProfileSlot, setActiveProfileSlot] = useState<ProfileSlot | null>(null);
+  const [lastUsedProfileSlot, setLastUsedProfileSlot] = useState<ProfileSlot | null>(null);
+  const [restoringSession, setRestoringSession] = useState(false);
+  const autoRestoreAttemptedUidRef = useRef<string | null>(null);
   const [activeProfileMeta, setActiveProfileMeta] = useState<{
     displayName: string;
     avatarId: string;
@@ -374,8 +388,12 @@ export default function App() {
       if (user && !user.emailVerified) {
         void signOutUser().catch(() => {});
         syncEngine.handleUserSignedOut(user.uid);
+        clearNavigationSession(user.uid, false);
+        clearAllAccountQuizSessions(user.uid);
+        autoRestoreAttemptedUidRef.current = null;
         setFirebaseUser(null);
         setActiveProfileSlot(null);
+        setLastUsedProfileSlot(null);
         setActiveProfileMeta(null);
         lastQueuedStateRef.current = null;
         setAuthError('Sua conta Google precisa ter um e-mail verificado para acessar o Tevok.');
@@ -390,9 +408,11 @@ export default function App() {
       } else {
         const prevUid = firebaseUserRef.current?.uid;
         syncEngine.handleUserSignedOut(prevUid);
+        autoRestoreAttemptedUidRef.current = null;
         setFirebaseUser(null);
         setProfiles([]);
         setActiveProfileSlot(null);
+        setLastUsedProfileSlot(null);
         setActiveProfileMeta(null);
         setLegacyData(null);
         setCloudSyncError(null);
@@ -422,6 +442,33 @@ export default function App() {
         if (!active) return;
         setProfiles(loadedProfiles);
         setLegacyData(legacySummary?.hasLegacyData ? legacySummary : null);
+
+        // Restore verified active profile & navigation context strictly after Auth + Firestore confirmation
+        const savedNav = readNavigationSession(firebaseUser.uid);
+        setLastUsedProfileSlot(savedNav?.lastUsedProfileSlot ?? null);
+        if (
+          !activeProfileSlotRef.current &&
+          autoRestoreAttemptedUidRef.current !== firebaseUser.uid
+        ) {
+          autoRestoreAttemptedUidRef.current = firebaseUser.uid;
+          const restorable = resolveRestorableSlot(
+            savedNav,
+            loadedProfiles.map((p) => p.slot),
+          );
+          if (restorable) {
+            setRestoringSession(true);
+            try {
+              const bundle = await loadProfileState(firebaseUser.uid, restorable);
+              if (!active) return;
+              await activateLoadedBundleRef.current(bundle, firebaseUser, savedNav);
+            } catch {
+              // If restoring fails transiently, fall back cleanly to ProfileSelectorScreen
+              clearNavigationSession(firebaseUser.uid, true);
+            } finally {
+              if (active) setRestoringSession(false);
+            }
+          }
+        }
       } catch (err: unknown) {
         if (!active) return;
         connectivityMonitor.reportRuntimeError(err);
@@ -506,7 +553,11 @@ export default function App() {
   );
 
   const activateLoadedBundle = useCallback(
-    async (bundle: LoadedProfileBundle, user: User) => {
+    async (
+      bundle: LoadedProfileBundle,
+      user: User,
+      restoredNav: PersistedNavigationState | null = null,
+    ) => {
       revisionsRef.current = bundle.revisions;
       const session = buildCryptoSession(user);
 
@@ -526,16 +577,46 @@ export default function App() {
         migrationApplied: bundle.migrationApplied,
       });
       setState(effectiveState);
-      setActiveChapterId(effectiveState.lastBibleChapterId || 'jhn-4');
-      setBibleJumpVerse(effectiveState.lastBibleVerse);
+
+      const shouldRestoreNav =
+        restoredNav && restoredNav.activeProfileSlot === bundle.slot;
+      const nextChapterId =
+        shouldRestoreNav && restoredNav.activeChapterId
+          ? restoredNav.activeChapterId
+          : effectiveState.lastBibleChapterId || 'jhn-4';
+      const nextJumpVerse =
+        shouldRestoreNav && restoredNav.bibleJumpVerse
+          ? restoredNav.bibleJumpVerse
+          : effectiveState.lastBibleVerse;
+      const nextTab = shouldRestoreNav ? restoredNav.activeTab : 'inicio';
+      const nextModule = shouldRestoreNav ? restoredNav.activeModule : 'hub';
+      const nextQuizView = shouldRestoreNav ? restoredNav.quizSubView : 'hub';
+      const nextQuizCategory = shouldRestoreNav ? restoredNav.quizCategoryPreset : 'Todas';
+
+      setActiveChapterId(nextChapterId);
+      setBibleJumpVerse(nextJumpVerse);
       setNavStack([]);
-      setActiveTab('inicio');
-      setActiveModule('hub');
+      setActiveTab(nextTab);
+      setActiveModule(nextModule);
+      setQuizSubView(nextQuizView);
+      setQuizCategoryPreset(nextQuizCategory);
       setCloudSyncError(null);
+      setLastUsedProfileSlot(bundle.slot);
       setActiveProfileSlot(bundle.slot);
+      writeNavigationSession({
+        uid: user.uid,
+        activeProfileSlot: bundle.slot,
+        lastUsedProfileSlot: bundle.slot,
+        activeTab: nextTab,
+        activeModule: nextModule,
+        activeChapterId: nextChapterId,
+        bibleJumpVerse: nextJumpVerse,
+        quizSubView: nextQuizView,
+        quizCategoryPreset: nextQuizCategory,
+      });
       await syncEngine.setActiveContext(user.uid, bundle.slot, bundle.revisions.profile);
 
-      if (!effectiveState.tutorialSeen) {
+      if (!effectiveState.tutorialSeen && !shouldRestoreNav) {
         setShowTutorial(true);
       }
 
@@ -561,6 +642,9 @@ export default function App() {
     },
     [buildCryptoSession]
   );
+
+  const activateLoadedBundleRef = useRef(activateLoadedBundle);
+  activateLoadedBundleRef.current = activateLoadedBundle;
 
   const handleSelectProfile = useCallback(
     async (slot: ProfileSlot) => {
@@ -680,8 +764,14 @@ export default function App() {
       try {
         await deleteProfileCascade(firebaseUser.uid, slot);
         await encryptedSyncQueue.purgeProfileQueue(firebaseUser.uid, slot);
+        clearActiveQuizSession(`${firebaseUser.uid}:${slot}`);
         const refreshed = await listUserProfiles(firebaseUser.uid);
         setProfiles(refreshed);
+        const saved = readNavigationSession(firebaseUser.uid);
+        if (saved?.activeProfileSlot === slot || saved?.lastUsedProfileSlot === slot) {
+          clearNavigationSession(firebaseUser.uid, false);
+          setLastUsedProfileSlot(null);
+        }
         if (activeProfileSlot === slot) {
           setActiveProfileSlot(null);
           setActiveProfileMeta(null);
@@ -710,10 +800,13 @@ export default function App() {
     try {
       await deleteAccountCascade(firebaseUser);
       await encryptedSyncQueue.purgeAccountQueue(uid);
+      clearNavigationSession(uid, false);
+      clearAllAccountQuizSessions(uid);
       syncEngine.handleUserSignedOut(uid);
       setFirebaseUser(null);
       setProfiles([]);
       setActiveProfileSlot(null);
+      setLastUsedProfileSlot(null);
       setActiveProfileMeta(null);
       lastQueuedStateRef.current = null;
       setState(createInitialState());
@@ -727,6 +820,9 @@ export default function App() {
   const handleSwitchProfile = useCallback(async () => {
     // Persist any unsaved changes of the current profile encrypted FIRST without mixing queues
     await flushCloudSync();
+    if (firebaseUser) {
+      clearNavigationSession(firebaseUser.uid, true);
+    }
     setActiveProfileSlot(null);
     setActiveProfileMeta(null);
     lastQueuedStateRef.current = null;
@@ -750,9 +846,13 @@ export default function App() {
   const executeSignOut = useCallback(async () => {
     const uid = firebaseUserRef.current?.uid;
     syncEngine.handleUserSignedOut(uid);
+    clearNavigationSession(uid, false);
+    clearAllAccountQuizSessions(uid);
+    autoRestoreAttemptedUidRef.current = null;
     await signOutUser();
     setPendingLogoutModal({ open: false, pendingCount: 0, isSyncing: false, error: null });
     setActiveProfileSlot(null);
+    setLastUsedProfileSlot(null);
     setActiveProfileMeta(null);
     lastQueuedStateRef.current = null;
     setProfiles([]);
@@ -932,9 +1032,40 @@ export default function App() {
     state.preferences.reminderIntervalMinutes,
   ]);
 
+  // Persist navigation context whenever user navigates inside an active profile
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', state.preferences.theme === 'dark');
-  }, [state.preferences.theme]);
+    if (!firebaseUser || !activeProfileSlot) return;
+    writeNavigationSession({
+      uid: firebaseUser.uid,
+      activeProfileSlot,
+      lastUsedProfileSlot: activeProfileSlot,
+      activeTab,
+      activeModule,
+      activeChapterId,
+      bibleJumpVerse,
+      quizSubView,
+      quizCategoryPreset,
+    });
+  }, [
+    firebaseUser,
+    activeProfileSlot,
+    activeTab,
+    activeModule,
+    activeChapterId,
+    bibleJumpVerse,
+    quizSubView,
+    quizCategoryPreset,
+  ]);
+
+  useEffect(() => {
+    const effectiveTheme = activeProfileSlot
+      ? state.preferences.theme
+      : getSavedGlobalTheme();
+    document.documentElement.classList.toggle('dark', effectiveTheme === 'dark');
+    if (activeProfileSlot) {
+      setSavedGlobalTheme(state.preferences.theme);
+    }
+  }, [state.preferences.theme, activeProfileSlot]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -2137,11 +2268,31 @@ export default function App() {
   }
 
   if (!activeProfileSlot) {
+    if (restoringSession) {
+      return (
+        <div
+          data-testid="restoring-session-screen"
+          className="min-h-[100dvh] bg-[#0C1829] text-white flex flex-col items-center justify-center gap-3 p-6"
+        >
+          <img
+            src="/icon.svg"
+            alt="Tevok"
+            className="w-12 h-12 rounded-2xl border border-amber-400/35 bg-[#12233B] object-contain"
+          />
+          <div className="flex items-center gap-2 text-sm text-slate-200">
+            <Loader2 className="w-4 h-4 animate-spin text-amber-400" />
+            <span>Restaurando sua sessão de estudo...</span>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <>
         <ProfileSelectorScreen
           user={firebaseUser}
           profiles={profiles}
+          lastUsedSlot={lastUsedProfileSlot}
           loadingProfiles={loadingProfiles}
           busyAction={profileBusyAction}
           errorMsg={profileError}
@@ -2916,10 +3067,12 @@ export default function App() {
         <QuizModule
           key={quizResetKey}
           state={state}
+          sessionScopeKey={`${firebaseUser.uid}:${activeProfileSlot}`}
           initialSubView={quizSubView}
           initialCategory={quizCategoryPreset}
           autoStartFixationCategory={fixationPreset}
           autoStartReviewQuestionId={reviewQuestionIdPreset}
+          onViewChange={(v) => setQuizSubView(v)}
           onClearFixationPreset={() => setFixationPreset(null)}
           onClearReviewQuestionPreset={() => setReviewQuestionIdPreset(null)}
           onBackHome={() => handleNavigateTab('inicio')}

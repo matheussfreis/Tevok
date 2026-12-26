@@ -86,7 +86,7 @@ export interface TechnicalDossierDocument {
 }
 
 export const VERIFIED_TEST_SUITES_SUMMARY =
-  'Testes automatizados executados via node:test (tsx --test) e ESLint de regras Firebase (@firebase/eslint-plugin-security-rules), cobrindo versionamento (0.1.6), consistência documental, regras endurecidas do Cloud Firestore, isolamento multi-perfil (limite 3), migração segura com rollback, monitoramento centralizado de conectividade (rede HTTP + Firebase), fila local criptografada em IndexedDB (Web Crypto AES-GCM 256 bits), motor inteligente de sincronização e resolução de conflitos em 3 vias (12 cenários críticos de falha e preservação), motor de desafios adaptativos, precisão geográfica do Atlas, 22 estudos do Laboratório Bíblico, embaralhamento de quizzes, estatísticas reais de perfil, PWA e Dossiê PDF.';
+  'Testes automatizados executados via node:test (tsx --test) e ESLint de regras Firebase (@firebase/eslint-plugin-security-rules), cobrindo versionamento (0.1.7), consistência documental, regras endurecidas do Cloud Firestore, isolamento multi-perfil (limite 3), migração segura com rollback, monitoramento centralizado de conectividade (rede HTTP + Firebase), fila local criptografada em IndexedDB (Web Crypto AES-GCM 256 bits), motor inteligente de sincronização em 3 vias (12 cenários críticos de falha e preservação), persistência isolada de sessão/perfil/quiz em andamento, validação contextual de referências bíblicas, auditoria pedagógica do banco de quizzes, motor de desafios adaptativos, precisão geográfica do Atlas, 22 estudos do Laboratório Bíblico, embaralhamento de quizzes, estatísticas reais de perfil, PWA e Dossiê PDF.';
 
 export function formatEmissionDateTime(now: Date = new Date()): string {
   return now.toLocaleString('pt-BR', {

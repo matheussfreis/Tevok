@@ -1,0 +1,435 @@
+import React, { useMemo, useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  BookOpen,
+  Check,
+  CheckCircle2,
+  Loader2,
+  UserPlus,
+  X,
+} from 'lucide-react';
+import { ALL_TRANSLATIONS } from '../engine/bibleLibrary';
+import { TranslationId } from '../types/teolearn';
+import {
+  CreateProfileInput,
+  PROFILE_AVATARS,
+} from '../services/tevokRepository';
+import { LegacyLocalSummary } from '../services/legacyMigration';
+
+interface ProfileCreationWizardProps {
+  initialName?: string;
+  initialTranslation?: TranslationId;
+  migrateMode?: boolean;
+  legacyData?: LegacyLocalSummary | null;
+  busy?: boolean;
+  canClose?: boolean;
+  onClose: () => void;
+  onSubmit: (input: CreateProfileInput, useLegacyMigration?: boolean) => Promise<void>;
+}
+
+const FEATURED_TRANSLATION_IDS: TranslationId[] = ['kja', 'nvi', 'ntlh', 'arc', 'ara', 'nvt'];
+const TOTAL_STEPS = 4;
+
+const STEP_META = [
+  {
+    step: 1,
+    title: 'Identidade do perfil',
+    subtitle: 'Escolha um nome e um emblema para reconhecer seu espaço de estudo.',
+  },
+  {
+    step: 2,
+    title: 'Seu ritmo diário',
+    subtitle: 'Defina uma meta leve que caiba na sua rotina — você pode mudar depois.',
+  },
+  {
+    step: 3,
+    title: 'Tradução bíblica padrão',
+    subtitle: 'A KJA já vem pronta como padrão. Escolha a leitura mais confortável para você.',
+  },
+  {
+    step: 4,
+    title: 'Tudo pronto para começar',
+    subtitle: 'Revise suas escolhas e finalize a criação do seu perfil na nuvem.',
+  },
+] as const;
+
+export const ProfileCreationWizard: React.FC<ProfileCreationWizardProps> = ({
+  initialName = '',
+  initialTranslation = 'kja',
+  migrateMode = false,
+  legacyData = null,
+  busy = false,
+  canClose = true,
+  onClose,
+  onSubmit,
+}) => {
+  const [step, setStep] = useState<number>(1);
+  const [name, setName] = useState(initialName);
+  const [avatarId, setAvatarId] = useState<string>(PROFILE_AVATARS[0].id);
+  const [dailyMinutes, setDailyMinutes] = useState<number>(15);
+  const [translation, setTranslation] = useState<TranslationId>(initialTranslation);
+  const [showAllTranslations, setShowAllTranslations] = useState(false);
+
+  const featuredTranslations = useMemo(
+    () =>
+      FEATURED_TRANSLATION_IDS.map((id) => ALL_TRANSLATIONS.find((t) => t.id === id)).filter(
+        (t): t is (typeof ALL_TRANSLATIONS)[number] => Boolean(t),
+      ),
+    [],
+  );
+
+  const otherTranslations = useMemo(
+    () => ALL_TRANSLATIONS.filter((t) => !FEATURED_TRANSLATION_IDS.includes(t.id)),
+    [],
+  );
+
+  const activeTranslationMeta = useMemo(
+    () => ALL_TRANSLATIONS.find((t) => t.id === translation) ?? ALL_TRANSLATIONS[0],
+    [translation],
+  );
+
+  const activeAvatar =
+    PROFILE_AVATARS.find((a) => a.id === avatarId) ?? PROFILE_AVATARS[0];
+
+  const trimmedName = name.trim();
+  const canAdvance = step === 1 ? trimmedName.length >= 2 : true;
+  const currentMeta = STEP_META[step - 1] ?? STEP_META[0];
+
+  const handleConfirm = async () => {
+    if (!trimmedName || busy) return;
+    await onSubmit(
+      {
+        displayName: trimmedName,
+        avatarId,
+        defaultTranslation: translation,
+        dailyMinutes,
+      },
+      migrateMode,
+    );
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="wizard-step-title"
+      data-testid="create-profile-wizard"
+      className="fixed inset-0 z-[115] bg-[#070F1B]/85 backdrop-blur-sm flex items-center justify-center p-4"
+    >
+      <div className="w-full max-w-md rounded-2xl bg-[#111C30] border border-white/12 shadow-2xl overflow-hidden flex flex-col max-h-[90dvh] animate-teolearn-modal">
+        {/* Top Progress Bar & Header */}
+        <div className="px-5 pt-4 pb-3 border-b border-white/10 space-y-3 shrink-0">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs text-slate-300">
+              <UserPlus className="w-4 h-4 text-amber-400 shrink-0" />
+              <span className="font-medium tabular-nums">
+                {migrateMode ? 'Migrar perfil' : 'Novo perfil'} · Etapa {step} de {TOTAL_STEPS}
+              </span>
+            </div>
+            {canClose && (
+              <button
+                type="button"
+                aria-label="Fechar criação de perfil"
+                onClick={onClose}
+                disabled={busy}
+                className="w-8 h-8 rounded-lg hover:bg-white/10 flex items-center justify-center text-slate-400 hover:text-white transition-colors cursor-pointer disabled:opacity-40"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+
+          {/* Discreet 4-step segmented indicator */}
+          <div className="grid grid-cols-4 gap-1.5" aria-hidden="true">
+            {STEP_META.map((item) => (
+              <div
+                key={item.step}
+                className={`h-1 rounded-full transition-all duration-300 ${
+                  item.step <= step ? 'bg-amber-400' : 'bg-white/12'
+                }`}
+              />
+            ))}
+          </div>
+        </div>
+
+        {/* Focused Step Body */}
+        <div className="flex-1 overflow-y-auto px-5 py-5">
+          <div key={step} className="space-y-4 animate-teolearn-fade">
+            <div className="space-y-1">
+              <h2
+                id="wizard-step-title"
+                className="font-editorial text-xl font-bold text-white leading-tight"
+              >
+                {currentMeta.title}
+              </h2>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                {currentMeta.subtitle}
+              </p>
+            </div>
+
+            {/* STEP 1: Identity */}
+            {step === 1 && (
+              <div className="space-y-4 pt-1">
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="wizard-profile-name"
+                    className="block text-xs font-semibold text-slate-200"
+                  >
+                    Nome do perfil
+                  </label>
+                  <input
+                    id="wizard-profile-name"
+                    data-testid="wizard-name-input"
+                    type="text"
+                    required
+                    maxLength={60}
+                    autoFocus
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && canAdvance) {
+                        e.preventDefault();
+                        setStep(2);
+                      }
+                    }}
+                    placeholder="Ex.: Matheus, Ana ou Estudo Familiar"
+                    className="w-full min-h-[46px] px-3.5 rounded-xl bg-[#0B1424] border border-white/15 focus:border-amber-400 outline-none text-sm text-white placeholder:text-slate-500 transition-colors"
+                  />
+                  {name.length > 0 && trimmedName.length < 2 && (
+                    <p className="text-[11px] text-amber-300">
+                      Digite pelo menos 2 caracteres para continuar.
+                    </p>
+                  )}
+                </div>
+
+                <div className="space-y-2">
+                  <span className="block text-xs font-semibold text-slate-200">
+                    Escolha um emblema
+                  </span>
+                  <div className="grid grid-cols-3 gap-2">
+                    {PROFILE_AVATARS.map((av) => {
+                      const selected = avatarId === av.id;
+                      return (
+                        <button
+                          key={av.id}
+                          type="button"
+                          onClick={() => setAvatarId(av.id)}
+                          aria-pressed={selected}
+                          className={`p-3 rounded-xl border text-center transition-all cursor-pointer ${
+                            selected
+                              ? 'bg-amber-400/15 border-amber-400 text-white'
+                              : 'bg-[#0B1424] border-white/10 text-slate-300 hover:border-white/25'
+                          }`}
+                        >
+                          <span className="text-xl block leading-none">{av.symbol}</span>
+                          <span className="text-[11px] mt-1.5 block truncate">{av.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* STEP 2: Daily Pace */}
+            {step === 2 && (
+              <div className="space-y-3 pt-1">
+                <div className="grid grid-cols-2 gap-2.5">
+                  {[
+                    { mins: 10, desc: 'Leitura leve e prática' },
+                    { mins: 15, desc: 'Equilíbrio ideal diário' },
+                    { mins: 20, desc: 'Estudo e quiz consistentes' },
+                    { mins: 30, desc: 'Aprofundamento contínuo' },
+                  ].map((opt) => {
+                    const selected = dailyMinutes === opt.mins;
+                    return (
+                      <button
+                        key={opt.mins}
+                        type="button"
+                        onClick={() => setDailyMinutes(opt.mins)}
+                        aria-pressed={selected}
+                        className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer space-y-0.5 ${
+                          selected
+                            ? 'bg-amber-400/15 border-amber-400 text-white'
+                            : 'bg-[#0B1424] border-white/10 text-slate-300 hover:border-white/25'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-base font-bold font-mono tabular-nums text-white">
+                            {opt.mins} min
+                          </span>
+                          {selected && <Check className="w-4 h-4 text-amber-400 shrink-0" />}
+                        </div>
+                        <p className="text-[11px] text-slate-400 leading-snug">{opt.desc}</p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* STEP 3: Bible Translation */}
+            {step === 3 && (
+              <div className="space-y-3 pt-1">
+                <div className="space-y-2 max-h-[300px] overflow-y-auto pr-0.5">
+                  {(showAllTranslations
+                    ? [...featuredTranslations, ...otherTranslations]
+                    : featuredTranslations
+                  ).map((tr) => {
+                    const selected = translation === tr.id;
+                    return (
+                      <button
+                        key={tr.id}
+                        type="button"
+                        onClick={() => setTranslation(tr.id)}
+                        aria-pressed={selected}
+                        className={`w-full p-3 rounded-xl border text-left transition-all cursor-pointer flex items-start justify-between gap-3 ${
+                          selected
+                            ? 'bg-amber-400/12 border-amber-400 text-white'
+                            : 'bg-[#0B1424] border-white/10 text-slate-300 hover:border-white/25'
+                        }`}
+                      >
+                        <div className="space-y-0.5 min-w-0">
+                          <div className="flex items-center gap-1.5 text-xs">
+                            <span className="font-bold text-white">{tr.short}</span>
+                            <span className="text-slate-400">·</span>
+                            <span className="text-slate-300 truncate">{tr.style}</span>
+                            {tr.id === 'kja' && (
+                              <span className="text-amber-300 font-medium">· Padrão</span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-slate-400 leading-snug line-clamp-2">
+                            {tr.description}
+                          </p>
+                        </div>
+                        <span
+                          className={`w-4 h-4 rounded-full shrink-0 mt-0.5 border flex items-center justify-center ${
+                            selected
+                              ? 'bg-amber-400 border-amber-400 text-[#0C1829]'
+                              : 'border-slate-500'
+                          }`}
+                        >
+                          {selected && <Check className="w-3 h-3 stroke-[3]" />}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setShowAllTranslations((v) => !v)}
+                  className="w-full py-2 text-xs font-medium text-amber-300 hover:text-amber-200 transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5"
+                >
+                  <BookOpen className="w-3.5 h-3.5" />
+                  <span>
+                    {showAllTranslations
+                      ? 'Mostrar apenas as 6 principais'
+                      : `Ver todas as ${ALL_TRANSLATIONS.length} traduções`}
+                  </span>
+                </button>
+              </div>
+            )}
+
+            {/* STEP 4: Summary */}
+            {step === 4 && (
+              <div className="space-y-3 pt-1">
+                <div className="rounded-xl bg-[#0B1424] border border-white/10 p-4 flex items-center gap-3.5">
+                  <div
+                    className="w-12 h-12 rounded-xl flex items-center justify-center text-2xl shrink-0 border border-white/15"
+                    style={{ backgroundColor: `${activeAvatar.accent}28` }}
+                  >
+                    {activeAvatar.symbol}
+                  </div>
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="font-editorial text-lg font-bold text-white truncate">
+                      {trimmedName}
+                    </div>
+                    <div className="text-xs text-slate-300">
+                      {dailyMinutes} min/dia · {activeTranslationMeta.short} ({activeTranslationMeta.style})
+                    </div>
+                  </div>
+                </div>
+
+                {migrateMode && legacyData?.hasLegacyData && (
+                  <div className="rounded-xl bg-emerald-950/45 border border-emerald-500/35 p-3 text-xs text-emerald-200 flex items-start gap-2 leading-relaxed">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                    <span>
+                      Serão migrados <strong>{legacyData.xp} XP</strong> e{' '}
+                      <strong>{legacyData.totalRecords} registros</strong> do dispositivo com
+                      verificação automática na nuvem.
+                    </span>
+                  </div>
+                )}
+
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  Seu histórico, anotações e desafios ficarão isolados neste perfil e sincronizados com sua conta Google.
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Bottom Step Controls */}
+        <div className="px-5 py-3.5 border-t border-white/10 bg-[#0D1729] flex items-center justify-between gap-3 shrink-0">
+          {step > 1 ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setStep((s) => Math.max(1, s - 1))}
+              className="min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-200 hover:bg-white/10 inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Voltar</span>
+            </button>
+          ) : canClose ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={onClose}
+              className="min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-medium text-slate-400 hover:text-white hover:bg-white/5 transition-colors cursor-pointer disabled:opacity-40"
+            >
+              Cancelar
+            </button>
+          ) : (
+            <span />
+          )}
+
+          {step < TOTAL_STEPS ? (
+            <button
+              type="button"
+              data-testid="wizard-next-btn"
+              disabled={!canAdvance || busy}
+              onClick={() => setStep((s) => Math.min(TOTAL_STEPS, s + 1))}
+              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#0C1829] font-bold text-xs sm:text-sm inline-flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+            >
+              <span>Continuar</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              data-testid="submit-create-profile-btn"
+              disabled={busy || !trimmedName}
+              onClick={() => void handleConfirm()}
+              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#0C1829] font-bold text-xs sm:text-sm inline-flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+            >
+              {busy ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Salvando...</span>
+                </>
+              ) : (
+                <>
+                  <span>{migrateMode ? 'Migrar e entrar' : 'Criar e começar'}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </>
+              )}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

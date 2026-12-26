@@ -921,35 +921,53 @@ function generateBookQuestions(book: BookFact, idx: number, sameTestament: BookF
     'compreensao'
   );
 
+  const answerLeaksInPrompt = (promptText: string, answerText: string): boolean => {
+    const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+    const base = answerText.split('(')[0]?.trim() || answerText;
+    const ansNorm = norm(base);
+    if (ansNorm.length < 3) return false;
+    const esc = ansNorm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(?<![\\p{L}\\d])${esc}(?![\\p{L}\\d])`, 'iu').test(norm(promptText));
+  };
+
   // 3. Tema principal -> identify_book
-  pushQ('theme-id', 'identify_book', book.difficultyBias,
-    `Identifique o livro que tem como tema principal: ${book.theme}.`,
-    book.name,
-    otherBooks.slice(0, 3).map((b) => b.name),
-    `O livro de ${book.name} desenvolve centralmente: ${book.theme}.`,
-    `Período / cenário associado: ${book.period}.`,
-    'compreensao'
-  );
+  const themePrompt = `Identifique o livro que tem como tema principal: ${book.theme}.`;
+  if (!answerLeaksInPrompt(themePrompt, book.name)) {
+    pushQ('theme-id', 'identify_book', book.difficultyBias,
+      themePrompt,
+      book.name,
+      otherBooks.slice(0, 3).map((b) => b.name),
+      `O livro de ${book.name} desenvolve centralmente: ${book.theme}.`,
+      `Período / cenário associado: ${book.period}.`,
+      'compreensao'
+    );
+  }
 
   // 4. Evento-chave -> identify_book
-  pushQ('event-id', 'identify_book', 'Intermediário',
-    `Em qual livro bíblico encontra-se em destaque: ${book.keyEvent}?`,
-    book.name,
-    otherBooks.slice(1, 4).map((b) => b.name),
-    `${book.name} destaca: ${book.keyEvent}.`,
-    `Referência principal para leitura: ${book.keyRef}.`,
-    'retencao'
-  );
+  const eventPrompt = `Em qual livro bíblico encontra-se em destaque: ${book.keyEvent}?`;
+  if (!answerLeaksInPrompt(eventPrompt, book.name)) {
+    pushQ('event-id', 'identify_book', 'Intermediário',
+      eventPrompt,
+      book.name,
+      otherBooks.slice(1, 4).map((b) => b.name),
+      `${book.name} destaca: ${book.keyEvent}.`,
+      `Referência principal para leitura: ${book.keyRef}.`,
+      'retencao'
+    );
+  }
 
   // 5. Versículo/trecho -> identify_book
-  pushQ('verse-id', 'identify_book', 'Avançado',
-    `Qual livro traz a conhecida afirmação: "${book.keyVerseSnippet}"?`,
-    book.name,
-    otherBooks.slice(2, 5).map((b) => b.name),
-    `Essa passagem está registrada em ${book.keyRef}, no livro de ${book.name}.`,
-    `Tema do livro: ${book.theme}.`,
-    'retencao'
-  );
+  const versePrompt = `Qual livro traz a conhecida afirmação: "${book.keyVerseSnippet}"?`;
+  if (!answerLeaksInPrompt(versePrompt, book.name)) {
+    pushQ('verse-id', 'identify_book', 'Avançado',
+      versePrompt,
+      book.name,
+      otherBooks.slice(2, 5).map((b) => b.name),
+      `Essa passagem está registrada em ${book.keyRef}, no livro de ${book.name}.`,
+      `Tema do livro: ${book.theme}.`,
+      'retencao'
+    );
+  }
 
   // 6. Autoria
   pushQ('author-mc', 'multiple_choice', 'Intermediário',
@@ -992,14 +1010,17 @@ function generateBookQuestions(book: BookFact, idx: number, sameTestament: BookF
   );
 
   // 10. Personagem (who_am_i)
-  pushQ('char-who', 'who_am_i', 'Fácil',
-    `Quem sou eu em ${book.name}? Fui descrito como: ${book.characterClue}.`,
-    book.character,
-    otherBooks.slice(0, 3).map((b) => b.character),
-    `Trata-se de ${book.character}, figura marcante em ${book.name} (${book.keyRef}).`,
-    `Lição prática: ${book.practicalLesson}`,
-    'retencao'
-  );
+  const charWhoPrompt = `Quem sou eu em ${book.name}? Fui descrito como: ${book.characterClue}.`;
+  if (!answerLeaksInPrompt(charWhoPrompt, book.character)) {
+    pushQ('char-who', 'who_am_i', 'Fácil',
+      charWhoPrompt,
+      book.character,
+      otherBooks.slice(0, 3).map((b) => b.character),
+      `Trata-se de ${book.character}, figura marcante em ${book.name} (${book.keyRef}).`,
+      `Lição prática: ${book.practicalLesson}`,
+      'retencao'
+    );
+  }
 
   // 11. Encontre o erro
   pushQ('err-find', 'find_error', 'Intermediário',
@@ -1164,14 +1185,17 @@ function generateBookQuestions(book: BookFact, idx: number, sameTestament: BookF
   );
 
   // 25. Qual livro apresenta este personagem?
-  pushQ('char-book', 'identify_book', 'Intermediário',
-    `Em qual livro ${book.character} aparece em papel marcante?`,
-    book.name,
-    otherBooks.slice(4, 7).map((b) => b.name),
-    `${book.character} (${book.characterClue}) é destaque em ${book.name}.`,
-    `Leia ${book.keyRef} para revisar o contexto.`,
-    'retencao'
-  );
+  const charBookPrompt = `Em qual livro ${book.character} aparece em papel marcante?`;
+  if (!answerLeaksInPrompt(charBookPrompt, book.name)) {
+    pushQ('char-book', 'identify_book', 'Intermediário',
+      charBookPrompt,
+      book.name,
+      otherBooks.slice(4, 7).map((b) => b.name),
+      `${book.character} (${book.characterClue}) é destaque em ${book.name}.`,
+      `Leia ${book.keyRef} para revisar o contexto.`,
+      'retencao'
+    );
+  }
 
   // Extra NT depth questions to comfortably surpass 1,000+ NT questions with genuine NT mastery
   if (book.testament === 'NT') {

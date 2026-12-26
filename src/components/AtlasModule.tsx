@@ -200,7 +200,7 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
     if (!e.ctrlKey && !e.metaKey && Math.abs(e.deltaY) < 4) return;
     e.preventDefault();
     const delta = e.deltaY < 0 ? 0.25 : -0.25;
-    setZoomScale((z) => Math.max(1, Math.min(3.2, Number((z + delta).toFixed(2)))));
+    setZoomScale((z) => Math.max(1, Math.min(4, Number((z + delta).toFixed(2)))));
   };
 
   const handlePointerDownMap = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -745,7 +745,7 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
               <button
                 type="button"
                 aria-label="Aumentar zoom do mapa"
-                onClick={() => setZoomScale((z) => Math.min(3.2, Number((z + 0.35).toFixed(2))))}
+                onClick={() => setZoomScale((z) => Math.min(4, Number((z + 0.35).toFixed(2))))}
                 className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 text-slate-700 dark:text-slate-200 cursor-pointer"
               >
                 <ZoomIn className="w-4 h-4" />
@@ -941,20 +941,29 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
                 strokeWidth="0.9"
               />
 
-              {/* Rivers & Lakes (Nile, Jordan, Euphrates, Tigris, Galilee, Dead Sea) */}
+              {/* Rivers & Lakes (Nile Delta with shared bifurcation, Jordan behind lakes, Euphrates/Tigris confluence) */}
               {showRivers && (
                 <>
-                  <g fill="none" stroke="#4D8AB8" className="dark:stroke-[#3D7BA8]" strokeLinecap="round" opacity="0.9">
-                    {/* Nile */}
-                    <path d="M 402,380 Q 405,405 398,448 Q 394,515 415,615" strokeWidth={Math.max(1.1, 3.0 * scaleFactor)} />
-                    <path d="M 398,424 Q 380,400 368,386" strokeWidth={Math.max(0.65, 1.4 * scaleFactor)} />
-                    <path d="M 400,420 Q 422,404 432,394" strokeWidth={Math.max(0.65, 1.4 * scaleFactor)} />
-                    {/* Jordan River */}
-                    <path d="M 584,295 Q 586,310 585,326 Q 586,356 588,376 Q 587,396 589,405" strokeWidth={Math.max(0.7, 1.8 * scaleFactor)} />
-                    {/* Euphrates */}
-                    <path d="M 655,142 Q 675,205 726,276 Q 778,332 818,360 Q 852,396 882,428" strokeWidth={Math.max(0.85, 2.2 * scaleFactor)} />
-                    {/* Tigris */}
-                    <path d="M 692,130 Q 752,162 790,206 Q 828,278 848,348 Q 868,390 886,426" strokeWidth={Math.max(0.85, 2.2 * scaleFactor)} />
+                  {/* Subtle fertile Nile Delta fill anchored directly to the 3 branches */}
+                  <path
+                    d="M 399,434 Q 386,412 371,385 L 402,380 L 429,392 Q 416,416 399,434 Z"
+                    className="fill-[#B7C99E]/35 dark:fill-[#223B36]/40 pointer-events-none"
+                  />
+
+                  {/* Jordan River drawn BEFORE lakes so endpoints seat cleanly beneath Sea of Galilee & Dead Sea */}
+                  <g
+                    fill="none"
+                    stroke="#4D8AB8"
+                    className="dark:stroke-[#3D7BA8]"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    opacity="0.92"
+                  >
+                    {/* Jordan River: Hermon -> Sea of Galilee (585,325) -> Dead Sea (589,416) */}
+                    <path
+                      d="M 584,294 Q 586,309 585,325 Q 586,356 588,378 Q 587,397 589,416"
+                      strokeWidth={Math.max(0.45, 1.75 * scaleFactor)}
+                    />
                   </g>
 
                   {/* Sea of Galilee & Dead Sea */}
@@ -972,6 +981,50 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
                     ry={isClose ? 15.0 : 10.5}
                     className="fill-[#3E7299] dark:fill-[#234F73]"
                   />
+
+                  {/* Connected river networks with shared mathematical vertices and proportional zoom strokes */}
+                  <g
+                    fill="none"
+                    stroke="#4D8AB8"
+                    className="dark:stroke-[#3D7BA8]"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    opacity="0.92"
+                  >
+                    {/* Nile trunk (south up to exact Delta bifurcation vertex 399,434) */}
+                    <path
+                      d="M 415,620 Q 404,548 398,496 Q 396,464 399,434"
+                      strokeWidth={Math.max(0.7, 2.8 * scaleFactor)}
+                    />
+                    {/* Nile Delta branches — all anchored mathematically at (399,434) */}
+                    <path
+                      d="M 399,434 Q 404,408 402,380"
+                      strokeWidth={Math.max(0.42, 1.65 * scaleFactor)}
+                    />
+                    <path
+                      d="M 399,434 Q 386,412 371,385"
+                      strokeWidth={Math.max(0.36, 1.45 * scaleFactor)}
+                    />
+                    <path
+                      d="M 399,434 Q 416,416 429,392"
+                      strokeWidth={Math.max(0.36, 1.45 * scaleFactor)}
+                    />
+
+                    {/* Euphrates & Tigris — meeting at exact confluence vertex (880,424) */}
+                    <path
+                      d="M 655,142 Q 675,205 726,276 Q 778,332 816,356 Q 848,392 880,424"
+                      strokeWidth={Math.max(0.52, 2.1 * scaleFactor)}
+                    />
+                    <path
+                      d="M 692,130 Q 752,162 786,198 Q 828,278 848,348 Q 864,390 880,424"
+                      strokeWidth={Math.max(0.52, 2.1 * scaleFactor)}
+                    />
+                    {/* Shatt al-Arab continuing smoothly from (880,424) into the Persian Gulf */}
+                    <path
+                      d="M 880,424 Q 890,435 900,446"
+                      strokeWidth={Math.max(0.62, 2.5 * scaleFactor)}
+                    />
+                  </g>
                 </>
               )}
 

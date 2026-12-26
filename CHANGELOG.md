@@ -1,9 +1,27 @@
 # Tevok — CHANGELOG
 
-Versão atual: 0.1.6
+Versão atual: 0.1.7
 
 Registro oficial, permanente e cronológico das alterações concluídas no Tevok.
 Padrão de versionamento: `MAJOR.MINOR.PATCH` (dígitos de `0` a `9` em cada posição, incremento único por ciclo concluído).
+
+---
+
+## [0.1.7] — 26/12/2026
+
+### Adicionado
+- **Assistente de criação de perfil em 4 etapas** (`src/components/ProfileCreationWizard.tsx`): modal compacto em tema escuro Navy & Gold dividido em *Identidade*, *Ritmo diário*, *Tradução bíblica* (KJA padrão com expansão para todas as 21 traduções) e *Confirmação*, com barra segmentada de progresso e transições suaves.
+- **Persistência isolada de sessão de navegação e quiz em andamento** (`src/services/navigationSession.ts` e `src/services/navigationSession.test.ts`): restaura automaticamente o perfil ativo verificado, a aba/módulo atual e a sessão de quiz em andamento após recarregar a página, com chaves escopadas por `(uid, profileSlot)`, expiração de 24 horas para quizzes e limpeza explícita em logout, troca de perfil e exclusão de perfil/conta.
+- **Auditoria pedagógica automatizada do banco de quizzes** (`src/engine/quizPedagogy.test.ts`): valida integridade estrutural, unicidade de alternativas, referências/explicações, ausência de vazamento de distratores nas perguntas do Atlas (incluindo regressão de *Selêucia*) e ausência de respostas autoevidentes nos geradores de livros/personagens.
+
+### Modificado
+- **Seletor de perfis reformulado** (`src/components/ProfileSelectorScreen.tsx`): interface calma e focada em tema escuro, exibindo o último perfil utilizado em primeiro lugar com metadados discretos, ocultando o formulário de criação atrás do botão dedicado e movendo ações secundárias (*Editar*, *Excluir*, *Excluir conta* e *Sair*) para menus contextuais.
+- **Central de Desafios e Quizzes reorganizada** (`src/components/QuizModule.tsx`): fluxo progressivo guiado (**Modalidade → Configurar → Resumo → Jogar → Resultado**) com estatísticas recolhidas por padrão e restauração transparente de partidas interrompidas.
+- **Validação contextual no parser bíblico** (`src/engine/scriptureParser.ts` e `src/engine/scriptureParser.test.ts`): impede que abreviações de 2 letras colidindo com artigos/preposições em português (como `"Os 8 ranks"`, `"os 12 apóstolos"`, `"Na 1ª viagem"`) virem links bíblicos, preservando citações legítimas (`Oséias 8`, `Em Oséias 8`, `Os 8:1`, `(Os 8)`).
+- **Tema escuro como padrão global** (`src/engine/storage.ts`, `index.html`, `src/components/Onboarding.tsx`): novos perfis iniciam em modo escuro com script pré-pintura no HTML evitando flash branco no carregamento, mantendo a alternância manual persistida.
+- **Correção geométrica de rios e zoom no Atlas Bíblico** (`src/components/AtlasModule.tsx`): tronco e ramos do Delta do Nilo ancorados matematicamente em um vértice comum `(399,434)` com preenchimento sutil do delta; confluência Eufrates/Tigre ancorada em `(880,424)` prosseguindo até o Golfo Pérsico; Rio Jordão traçado sob os elipses do Mar da Galileia e Mar Morto; espessuras proporcionais suaves ao zoom elevado até `4x`.
+- **Qualidade pedagógica dos quizzes** (`src/data/ministryQuizData.ts`, `src/engine/megaQuizBank.ts`): filtro impedindo distratores citados no enunciado/descrição/região (corrigindo o caso *Selêucia / Antioquia da Síria*) e bloqueio de perguntas autoevidentes geradas por template.
+- Esquema interno de cache do PWA elevado para `v5` (`PWA_CACHE_SCHEMA_VERSION = 'v5'`) e versão oficial atualizada de `0.1.6` para `0.1.7`.
 
 ---
 

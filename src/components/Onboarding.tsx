@@ -331,9 +331,9 @@ export const Onboarding: React.FC<OnboardingProps> = ({
   const progressPercent = Math.round((step / TOTAL_STEPS) * 100);
 
   return (
-    <div className="min-h-[100dvh] bg-[#FAF8F4] text-[#0C1829] flex flex-col">
+    <div className="min-h-[100dvh] bg-[#0B1220] text-slate-100 flex flex-col">
       {/* Top Progress Header */}
-      <header className="sticky top-0 z-20 bg-[#FAF8F4]/95 backdrop-blur-md border-b border-[#E5DEC9]">
+      <header className="sticky top-0 z-20 bg-[#0B1220]/95 backdrop-blur-md border-b border-white/10">
         <div className="max-w-xl mx-auto px-4 sm:px-6 pt-[max(0.875rem,env(safe-area-inset-top))] pb-3">
           <div className="flex items-center justify-between gap-3 mb-2.5">
             <button
@@ -345,26 +345,26 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                   setPhase('landing');
                 }
               }}
-              className="min-h-[40px] px-2.5 -ml-2 rounded-xl text-sm font-medium text-[#1E3352] hover:bg-[#EFEAE0] transition inline-flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[40px] px-2.5 -ml-2 rounded-xl text-sm font-medium text-slate-200 hover:bg-white/10 transition inline-flex items-center gap-1.5 cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" />
               <span>Voltar</span>
             </button>
 
-            <span className="text-xs font-semibold uppercase tracking-[0.14em] text-[#8E6C1E] tabular-nums">
+            <span className="text-xs font-semibold uppercase tracking-[0.14em] text-[#DFB858] tabular-nums">
               Passo {step} de {TOTAL_STEPS}
             </span>
           </div>
 
           <div
-            className="w-full h-1.5 rounded-full bg-[#E8E2D2] overflow-hidden"
+            className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden"
             role="progressbar"
             aria-valuenow={progressPercent}
             aria-valuemin={0}
             aria-valuemax={100}
           >
             <div
-              className="h-full rounded-full bg-gradient-to-r from-[#0C1829] via-[#1E3A5F] to-[#C89E3C] transition-all duration-300"
+              className="h-full rounded-full bg-gradient-to-r from-[#C89E3C] to-[#E9C86E] transition-all duration-300"
               style={{ width: `${progressPercent}%` }}
             />
           </div>
@@ -374,23 +374,23 @@ export const Onboarding: React.FC<OnboardingProps> = ({
       {/* Main Step Content */}
       <main className="flex-1 max-w-xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
         {step === 1 && (
-          <section className="space-y-6">
+          <section className="space-y-6 animate-teolearn-fade">
             <div className="space-y-2">
-              <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.15em] text-[#8E6C1E]">
+              <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.15em] text-[#DFB858]">
                 <User className="w-4 h-4" />
                 <span>Seu perfil</span>
               </div>
-              <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#0C1829] leading-tight">
+              <h1 className="font-display text-2xl sm:text-3xl font-bold text-white leading-tight">
                 Como podemos chamar você?
               </h1>
-              <p className="text-sm text-[#4A5568] leading-relaxed">
-                Usamos seu nome apenas para personalizar sua experiência aqui no aparelho.
+              <p className="text-sm text-slate-400 leading-relaxed">
+                Usamos seu nome apenas para personalizar sua experiência no Tevok.
               </p>
             </div>
 
             <div className="space-y-4">
               <div className="space-y-1.5">
-                <label htmlFor="profile-name" className="block text-sm font-semibold text-[#0C1829]">
+                <label htmlFor="profile-name" className="block text-sm font-semibold text-slate-200">
                   Seu nome
                 </label>
                 <input
@@ -400,13 +400,13 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Digite seu nome ou apelido"
                   autoFocus
-                  className="w-full min-h-[48px] px-4 rounded-xl bg-white border border-[#D8D0BE] text-base text-[#0C1829] placeholder:text-slate-400 focus:outline-none focus:border-[#0C1829] focus:ring-2 focus:ring-[#C89E3C]/30"
+                  className="w-full min-h-[48px] px-4 rounded-xl bg-[#111C30] border border-white/15 text-base text-white placeholder:text-slate-500 focus:outline-none focus:border-[#DFB858] focus:ring-2 focus:ring-[#DFB858]/25"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <label htmlFor="profile-age" className="block text-sm font-semibold text-[#0C1829]">
-                  Idade <span className="font-normal text-slate-500">(opcional)</span>
+                <label htmlFor="profile-age" className="block text-sm font-semibold text-slate-200">
+                  Idade <span className="font-normal text-slate-400">(opcional)</span>
                 </label>
                 <input
                   id="profile-age"
@@ -417,7 +417,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                   value={ageInput}
                   onChange={(e) => setAgeInput(e.target.value)}
                   placeholder="Ex.: 28"
-                  className="w-full sm:w-44 min-h-[48px] px-4 rounded-xl bg-white border border-[#D8D0BE] text-base text-[#0C1829] placeholder:text-slate-400 focus:outline-none focus:border-[#0C1829] focus:ring-2 focus:ring-[#C89E3C]/30"
+                  className="w-full sm:w-44 min-h-[48px] px-4 rounded-xl bg-[#111C30] border border-white/15 text-base text-white placeholder:text-slate-500 focus:outline-none focus:border-[#DFB858] focus:ring-2 focus:ring-[#DFB858]/25"
                 />
               </div>
             </div>
@@ -425,16 +425,16 @@ export const Onboarding: React.FC<OnboardingProps> = ({
         )}
 
         {step === 2 && (
-          <section className="space-y-6">
+          <section className="space-y-6 animate-teolearn-fade">
             <div className="space-y-2">
-              <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.15em] text-[#8E6C1E]">
+              <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.15em] text-[#DFB858]">
                 <Clock className="w-4 h-4" />
                 <span>Seu ritmo</span>
               </div>
-              <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#0C1829] leading-tight">
+              <h1 className="font-display text-2xl sm:text-3xl font-bold text-white leading-tight">
                 Qual é a sua familiaridade com a Bíblia hoje?
               </h1>
-              <p className="text-sm text-[#4A5568]">
+              <p className="text-sm text-slate-400">
                 Não há avaliação nem prova inicial — é só para deixar o início confortável para você.
               </p>
             </div>
@@ -449,22 +449,22 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                     onClick={() => setFamiliarityId(option.id)}
                     className={`w-full text-left p-4 rounded-2xl border transition cursor-pointer ${
                       active
-                        ? 'bg-[#0C1829] text-white border-[#0C1829] shadow-sm'
-                        : 'bg-white text-[#0C1829] border-[#E5DEC9] hover:border-[#C89E3C]'
+                        ? 'bg-[#172844] text-white border-[#DFB858]'
+                        : 'bg-[#111C30] text-slate-100 border-white/10 hover:border-[#DFB858]/50'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="space-y-0.5">
                         <div className="font-semibold text-sm sm:text-base">{option.label}</div>
-                        <p className={`text-xs sm:text-sm ${active ? 'text-slate-300' : 'text-slate-600'}`}>
+                        <p className={`text-xs sm:text-sm ${active ? 'text-slate-300' : 'text-slate-400'}`}>
                           {option.subtitle}
                         </p>
                       </div>
                       <span
                         className={`mt-0.5 w-5 h-5 rounded-full flex items-center justify-center shrink-0 border ${
                           active
-                            ? 'bg-[#C89E3C] border-[#C89E3C] text-[#0C1829]'
-                            : 'border-slate-300'
+                            ? 'bg-[#DFB858] border-[#DFB858] text-[#0B1220]'
+                            : 'border-white/25'
                         }`}
                       >
                         {active && <Check className="w-3.5 h-3.5 stroke-[3]" />}
@@ -476,7 +476,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
             </div>
 
             <div className="pt-2 space-y-2.5">
-              <div className="text-sm font-semibold text-[#0C1829]">
+              <div className="text-sm font-semibold text-slate-200">
                 Meta diária de estudo
               </div>
               <div className="grid grid-cols-4 gap-2">
@@ -489,8 +489,8 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                       onClick={() => setDailyMinutes(mins)}
                       className={`min-h-[46px] rounded-xl border text-sm font-semibold tabular-nums transition cursor-pointer ${
                         active
-                          ? 'bg-[#0C1829] text-[#DFB858] border-[#0C1829]'
-                          : 'bg-white text-[#0C1829] border-[#E5DEC9] hover:border-[#C89E3C]'
+                          ? 'bg-[#172844] text-[#DFB858] border-[#DFB858]'
+                          : 'bg-[#111C30] text-slate-200 border-white/10 hover:border-[#DFB858]/50'
                       }`}
                     >
                       {mins} min
@@ -503,24 +503,24 @@ export const Onboarding: React.FC<OnboardingProps> = ({
         )}
 
         {step === 3 && (
-          <section className="space-y-5">
+          <section className="space-y-5 animate-teolearn-fade">
             <div className="space-y-2">
-              <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.15em] text-[#8E6C1E]">
+              <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.15em] text-[#DFB858]">
                 <BookOpen className="w-4 h-4" />
                 <span>Tradução bíblica</span>
               </div>
-              <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#0C1829] leading-tight">
+              <h1 className="font-display text-2xl sm:text-3xl font-bold text-white leading-tight">
                 Escolha sua tradução preferida
               </h1>
-              <p className="text-sm text-[#4A5568] leading-relaxed">
-                A <strong>KJA</strong> já vem selecionada como padrão. Traduções mais literais
+              <p className="text-sm text-slate-400 leading-relaxed">
+                A <strong className="text-slate-200">KJA</strong> já vem selecionada como padrão. Traduções mais literais
                 seguem de perto a forma original; traduções contemporâneas usam frases mais simples
                 no dia a dia. Você pode trocar quando quiser.
               </p>
             </div>
 
             {/* Selected Translation Summary Card */}
-            <div className="p-4 rounded-2xl bg-[#0C1829] text-white space-y-1.5">
+            <div className="p-4 rounded-2xl bg-[#172844] border border-[#DFB858]/35 text-white space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-bold text-base text-[#DFB858]">
                   {activeTranslationMeta.short} — {activeTranslationMeta.label}
@@ -549,31 +549,31 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                     onClick={() => setSelectedTranslation(tr.id)}
                     className={`w-full text-left p-3.5 rounded-2xl border transition cursor-pointer ${
                       active
-                        ? 'bg-[#FFFDF7] border-[#C89E3C] ring-1 ring-[#C89E3C]'
-                        : 'bg-white border-[#E5DEC9] hover:border-[#C89E3C]/70'
+                        ? 'bg-[#172844] border-[#DFB858]'
+                        : 'bg-[#111C30] border-white/10 hover:border-[#DFB858]/50'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="space-y-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                          <span className="font-bold text-sm text-[#0C1829]">{tr.short}</span>
-                          <span className="text-sm font-medium text-[#1E3352]">{tr.label}</span>
+                          <span className="font-bold text-sm text-white">{tr.short}</span>
+                          <span className="text-sm font-medium text-slate-200">{tr.label}</span>
                           {isDefault && (
-                            <span className="text-[11px] font-semibold text-[#8E6C1E]">
+                            <span className="text-[11px] font-semibold text-[#DFB858]">
                               · Padrão
                             </span>
                           )}
                         </div>
-                        <p className="text-xs text-slate-600 leading-relaxed">{tr.description}</p>
+                        <p className="text-xs text-slate-400 leading-relaxed">{tr.description}</p>
                         <p className="text-[11px] text-slate-500">
-                          Abordagem: <span className="font-medium text-slate-700">{tr.style}</span>
+                          Abordagem: <span className="font-medium text-slate-300">{tr.style}</span>
                         </p>
                       </div>
                       <span
                         className={`mt-0.5 w-5 h-5 rounded-full flex items-center justify-center shrink-0 border ${
                           active
-                            ? 'bg-[#0C1829] border-[#0C1829] text-[#DFB858]'
-                            : 'border-slate-300'
+                            ? 'bg-[#DFB858] border-[#DFB858] text-[#0B1220]'
+                            : 'border-white/25'
                         }`}
                       >
                         {active && <Check className="w-3.5 h-3.5 stroke-[3]" />}
@@ -584,19 +584,19 @@ export const Onboarding: React.FC<OnboardingProps> = ({
               })}
             </div>
 
-            {/* Expandable List of Remaining 15 Translations (each with full description) */}
+            {/* Expandable List of Remaining Translations (each with full description) */}
             <div className="pt-1">
               <button
                 type="button"
                 onClick={() => setShowAllTranslations((v) => !v)}
-                className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-[#D8D0BE] bg-white text-sm font-semibold text-[#1E3352] hover:bg-[#F5F0E4] transition flex items-center justify-between cursor-pointer"
+                className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-white/15 bg-[#111C30] text-sm font-semibold text-slate-200 hover:bg-[#172844] transition flex items-center justify-between cursor-pointer"
               >
                 <span>
                   {showAllTranslations
                     ? 'Ocultar outras traduções'
                     : `Ver mais ${otherTranslations.length} traduções disponíveis`}
                 </span>
-                <span className="text-xs text-slate-500 tabular-nums">
+                <span className="text-xs text-slate-400 tabular-nums">
                   {ALL_TRANSLATIONS.length} no total
                 </span>
               </button>
@@ -612,16 +612,16 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                         onClick={() => setSelectedTranslation(tr.id)}
                         className={`w-full text-left p-3 rounded-xl border transition cursor-pointer ${
                           active
-                            ? 'bg-[#FFFDF7] border-[#C89E3C] ring-1 ring-[#C89E3C]'
-                            : 'bg-white border-[#E5DEC9] hover:border-[#C89E3C]/60'
+                            ? 'bg-[#172844] border-[#DFB858]'
+                            : 'bg-[#111C30] border-white/10 hover:border-[#DFB858]/50'
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="space-y-0.5 min-w-0">
-                            <div className="text-sm font-semibold text-[#0C1829]">
+                            <div className="text-sm font-semibold text-white">
                               {tr.short} · {tr.label}
                             </div>
-                            <p className="text-xs text-slate-600 leading-relaxed">
+                            <p className="text-xs text-slate-400 leading-relaxed">
                               {tr.description}
                             </p>
                             <p className="text-[11px] text-slate-500">
@@ -629,7 +629,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                             </p>
                           </div>
                           {active && (
-                            <Check className="w-4 h-4 text-[#8E6C1E] shrink-0 mt-0.5" />
+                            <Check className="w-4 h-4 text-[#DFB858] shrink-0 mt-0.5" />
                           )}
                         </div>
                       </button>
@@ -642,16 +642,16 @@ export const Onboarding: React.FC<OnboardingProps> = ({
         )}
 
         {step === 4 && (
-          <section className="space-y-6">
+          <section className="space-y-6 animate-teolearn-fade">
             <div className="space-y-2">
-              <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.15em] text-[#8E6C1E]">
+              <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.15em] text-[#DFB858]">
                 <Compass className="w-4 h-4" />
                 <span>Último passo</span>
               </div>
-              <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#0C1829] leading-tight">
+              <h1 className="font-display text-2xl sm:text-3xl font-bold text-white leading-tight">
                 Por onde você prefere começar, {trimmedName || 'amigo'}?
               </h1>
-              <p className="text-sm text-[#4A5568]">
+              <p className="text-sm text-slate-400">
                 Todos os módulos ficam livres dentro do aplicativo. Esta escolha apenas destaca um
                 bom ponto de partida na sua página inicial.
               </p>
@@ -667,22 +667,22 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                     onClick={() => setFocusId(option.id)}
                     className={`w-full text-left p-4 rounded-2xl border transition cursor-pointer ${
                       active
-                        ? 'bg-[#0C1829] text-white border-[#0C1829] shadow-sm'
-                        : 'bg-white text-[#0C1829] border-[#E5DEC9] hover:border-[#C89E3C]'
+                        ? 'bg-[#172844] text-white border-[#DFB858]'
+                        : 'bg-[#111C30] text-slate-100 border-white/10 hover:border-[#DFB858]/50'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="space-y-0.5">
                         <div className="font-semibold text-sm sm:text-base">{option.label}</div>
-                        <p className={`text-xs sm:text-sm ${active ? 'text-slate-300' : 'text-slate-600'}`}>
+                        <p className={`text-xs sm:text-sm ${active ? 'text-slate-300' : 'text-slate-400'}`}>
                           {option.subtitle}
                         </p>
                       </div>
                       <span
                         className={`mt-0.5 w-5 h-5 rounded-full flex items-center justify-center shrink-0 border ${
                           active
-                            ? 'bg-[#C89E3C] border-[#C89E3C] text-[#0C1829]'
-                            : 'border-slate-300'
+                            ? 'bg-[#DFB858] border-[#DFB858] text-[#0B1220]'
+                            : 'border-white/25'
                         }`}
                       >
                         {active && <Check className="w-3.5 h-3.5 stroke-[3]" />}
@@ -693,11 +693,11 @@ export const Onboarding: React.FC<OnboardingProps> = ({
               })}
             </div>
 
-            <div className="p-4 rounded-2xl bg-[#F4EFE3] border border-[#E5DEC9] flex items-start gap-3">
-              <Sparkles className="w-5 h-5 text-[#8E6C1E] shrink-0 mt-0.5" />
-              <div className="text-xs sm:text-sm text-[#1E3352] leading-relaxed">
-                Pronto para entrar: tradução <strong>{activeTranslationMeta.short}</strong> · meta
-                de <strong>{dailyMinutes} min/dia</strong>. Sem quiz inicial — você já começa
+            <div className="p-4 rounded-2xl bg-[#111C30] border border-[#DFB858]/25 flex items-start gap-3">
+              <Sparkles className="w-5 h-5 text-[#DFB858] shrink-0 mt-0.5" />
+              <div className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                Pronto para entrar: tradução <strong className="text-white">{activeTranslationMeta.short}</strong> · meta
+                de <strong className="text-white">{dailyMinutes} min/dia</strong>. Sem quiz inicial — você já começa
                 diretamente na sua página inicial.
               </div>
             </div>
@@ -706,14 +706,14 @@ export const Onboarding: React.FC<OnboardingProps> = ({
       </main>
 
       {/* Bottom Sticky Action Footer */}
-      <footer className="sticky bottom-0 z-20 bg-[#FAF8F4]/95 backdrop-blur-md border-t border-[#E5DEC9]">
+      <footer className="sticky bottom-0 z-20 bg-[#0B1220]/95 backdrop-blur-md border-t border-white/10">
         <div className="max-w-xl mx-auto px-4 sm:px-6 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
           {step < TOTAL_STEPS ? (
             <button
               type="button"
               disabled={!canProceedStep}
               onClick={() => setStep(step + 1)}
-              className="w-full min-h-[52px] px-6 py-3 rounded-2xl bg-[#0C1829] text-white font-semibold text-base hover:bg-[#162944] disabled:opacity-45 disabled:cursor-not-allowed transition flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full min-h-[52px] px-6 py-3 rounded-2xl bg-gradient-to-r from-[#C89E3C] to-[#DFB858] text-[#0C1829] font-bold text-base hover:brightness-105 disabled:opacity-40 disabled:cursor-not-allowed transition flex items-center justify-center gap-2 cursor-pointer"
             >
               <span>Continuar</span>
               <ArrowRight className="w-4 h-4" />
@@ -722,7 +722,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
             <button
               type="button"
               onClick={finishProfileCreation}
-              className="w-full min-h-[52px] px-6 py-3 rounded-2xl bg-gradient-to-r from-[#C89E3C] to-[#DFB858] text-[#0C1829] font-bold text-base shadow-[0_8px_24px_rgba(200,158,60,0.3)] hover:brightness-105 transition flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full min-h-[52px] px-6 py-3 rounded-2xl bg-gradient-to-r from-[#C89E3C] to-[#DFB858] text-[#0C1829] font-bold text-base shadow-[0_8px_24px_rgba(200,158,60,0.28)] hover:brightness-105 transition flex items-center justify-center gap-2 cursor-pointer"
             >
               <span>Criar perfil e começar</span>
               <ArrowRight className="w-4 h-4" />

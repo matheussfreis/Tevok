@@ -15,8 +15,8 @@ export interface VersionReleaseMeta {
  * Padrão obrigatório: MAJOR.MINOR.PATCH, onde cada posição assume valores de 0 a 9.
  * Incremento único por ciclo de atualização concluído.
  */
-export const PREVIOUS_APP_VERSION = '0.1.5';
-export const APP_VERSION = '0.1.6';
+export const PREVIOUS_APP_VERSION = '0.1.6';
+export const APP_VERSION = '0.1.7';
 export const APP_RELEASE_DATE = '26/12/2026';
 
 /**
@@ -24,12 +24,18 @@ export const APP_RELEASE_DATE = '26/12/2026';
  * Mantida separada de APP_VERSION para nunca confundir a versão oficial do aplicativo
  * com a versão interna do armazenamento de cache.
  */
-export const PWA_CACHE_SCHEMA_VERSION = 'v4';
+export const PWA_CACHE_SCHEMA_VERSION = 'v5';
 
 /**
  * Histórico resumido das versões oficiais concluídas (mais recente primeiro).
  */
 export const OFFICIAL_RELEASE_HISTORY: readonly VersionReleaseMeta[] = [
+  {
+    version: '0.1.7',
+    date: '26/12/2026',
+    summary:
+      'Auditoria e reestruturação de UX/UI, quizzes, navegação e Atlas Bíblico: persistência segura de sessão, perfil ativo e quiz em andamento entre atualizações da página (isolada por conta/slot e sem contornar autenticação); novo seletor de perfis limpo com ações secundárias em menus e assistente de criação em 4 etapas (ProfileCreationWizard); Central de Desafios reorganizada em fluxo guiado progressivo (Modalidade → Configurar → Resumo → Jogar → Resultado) com estatísticas recolhidas por padrão; tema escuro adotado como padrão global sem flash branco na inicialização (inclusive no Onboarding); validação contextual no parser bíblico eliminando falsos positivos como "Os 8 ranks" preservando referências reais; auditoria pedagógica automática sobre todo o banco de quizzes corrigindo vazamento de distratores (ex.: Selêucia / Antioquia da Síria) e perguntas autoevidentes; continuidade geométrica dos rios no Atlas Bíblico (delta do Nilo ancorado no vértice compartilhado, confluência Eufrates/Tigre e leito do Jordão sob os lagos) com zoom suave até 4x.',
+  },
   {
     version: '0.1.6',
     date: '26/12/2026',

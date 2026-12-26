@@ -1,8 +1,23 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" class="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <script>
+      (function () {
+        try {
+          var raw = localStorage.getItem('tevok_ui_prefs_v1');
+          if (raw) {
+            var parsed = JSON.parse(raw);
+            if (parsed && parsed.theme === 'light') {
+              document.documentElement.classList.remove('dark');
+              return;
+            }
+          }
+        } catch (e) {}
+        document.documentElement.classList.add('dark');
+      })();
+    </script>
     <title>Tevok — Ensino Teológico, Estudo Bíblico, Oração e Comunhão</title>
     <meta name="description" content="Tevok é o seu espaço de ensino teológico, estudo bíblico, oração e comunhão. Um nome nascido da união entre teologia, voz e foco — feito para quem busca aprofundar a fé com clareza, profundidade e conexão real todos os dias." />
     <meta name="theme-color" content="#0C1829" />

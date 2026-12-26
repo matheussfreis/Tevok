@@ -61,6 +61,11 @@ import { playSoundCue } from '../engine/soundEffects';
 import { parseBibleReference } from '../engine/scriptureParser';
 import { shuffleQuestionOptions } from '../utils/quizShuffle';
 import {
+  clearActiveQuizSession,
+  readActiveQuizSession,
+  saveActiveQuizSession,
+} from '../services/navigationSession';
+import {
   AnswerOutcome,
   Difficulty,
   ModuleId,
@@ -71,10 +76,12 @@ import {
 
 interface QuizModuleProps {
   state: TeolearnState;
+  sessionScopeKey?: string | null;
   initialSubView?: 'hub' | 'play' | 'review' | 'daily' | 'truth' | 'flashcards';
   initialCategory?: string;
   autoStartFixationCategory?: string | null;
   autoStartReviewQuestionId?: string | null;
+  onViewChange?: (view: 'hub' | 'play' | 'review' | 'daily' | 'truth' | 'flashcards') => void;
   onClearFixationPreset?: () => void;
   onClearReviewQuestionPreset?: () => void;
   onBackHome?: () => void;
@@ -101,10 +108,12 @@ const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E'];
 
 export const QuizModule: React.FC<QuizModuleProps> = ({
   state,
+  sessionScopeKey = null,
   initialSubView = 'hub',
   initialCategory = 'Todas',
   autoStartFixationCategory,
   autoStartReviewQuestionId,
+  onViewChange,
   onClearFixationPreset,
   onClearReviewQuestionPreset,
   onBackHome,
@@ -122,9 +131,41 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
   const hasAutoReview = Boolean(autoStartReviewQuestionId);
   const hasAutoFixation = autoStartFixationCategory !== undefined && autoStartFixationCategory !== null;
 
-  const [view, setView] = useState<'hub' | 'play' | 'review' | 'daily' | 'truth' | 'flashcards'>(
-    hasAutoReview || hasAutoFixation ? 'play' : initialSubView
-  );
+  // Recover an interrupted in-progress quiz strictly for this verified (uid, profileSlot)
+  const restoredSession = useMemo(() => {
+    if (hasAutoReview || hasAutoFixation || !sessionScopeKey) return null;
+    const saved = readActiveQuizSession(sessionScopeKey);
+    if (!saved || saved.view !== 'play') return null;
+    const byId = new Map<string, QuizQuestion>();
+    for (const q of megaBank) byId.set(q.id, q);
+    const questions = saved.questionIds
+      .map((id) => byId.get(id) ?? saved.questionSnapshots?.[id])
+      .filter((q): q is QuizQuestion => Boolean(q));
+    if (questions.length === 0) return null;
+    const restoredItems: QuizSessionItem[] = saved.sessionItems
+      .map((it) => {
+        const q = byId.get(it.questionId) ?? it.questionSnapshot;
+        return q ? { question: q, outcome: it.outcome } : null;
+      })
+      .filter((it): it is QuizSessionItem => Boolean(it));
+    return {
+      ...saved,
+      questions,
+      restoredItems,
+      qIdx: Math.min(saved.qIdx, questions.length - 1),
+    };
+  }, [hasAutoReview, hasAutoFixation, sessionScopeKey, megaBank]);
+
+  const [view, setView] = useState<'hub' | 'play' | 'review' | 'daily' | 'truth' | 'flashcards'>(() => {
+    if (hasAutoReview || hasAutoFixation) return 'play';
+    if (restoredSession) return 'play';
+    // Avoid landing on an empty 'play' screen if no active session exists
+    return initialSubView === 'play' ? 'hub' : initialSubView;
+  });
+
+  // Guided hub progression: Mode -> Configure -> Summary
+  const [hubStep, setHubStep] = useState<'mode' | 'configure' | 'summary'>('mode');
+  const [pendingPlanKind, setPendingPlanKind] = useState<'auto' | 'custom' | 'adaptive_nt' | 'adaptive_at'>('auto');
 
   // Conflict-free customization filters
   const [filters, setFilters] = useState<ChallengeFilterConfig>(() =>
@@ -133,13 +174,21 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
     })
   );
   const [showQuizStats, setShowQuizStats] = useState(false);
-  const [customizerOpen, setCustomizerOpen] = useState(true);
-  const [sessionTitle, setSessionTitle] = useState('Desafio Bíblico');
-  const [sessionBannerNote, setSessionBannerNote] = useState<string | null>(null);
-  const [adaptiveMode, setAdaptiveMode] = useState(false);
-  const [adaptiveTargetCount, setAdaptiveTargetCount] = useState(8);
+  const [sessionTitle, setSessionTitle] = useState(() =>
+    restoredSession ? restoredSession.sessionTitle : 'Desafio Bíblico'
+  );
+  const [sessionBannerNote, setSessionBannerNote] = useState<string | null>(() =>
+    restoredSession ? restoredSession.sessionBannerNote : null
+  );
+  const [adaptiveMode, setAdaptiveMode] = useState(() =>
+    restoredSession ? restoredSession.adaptiveMode : false
+  );
+  const [adaptiveTargetCount, setAdaptiveTargetCount] = useState(() =>
+    restoredSession ? restoredSession.adaptiveTargetCount : 8
+  );
 
   const [activeQuestions, setActiveQuestions] = useState<QuizQuestion[]>(() => {
+    if (restoredSession) return restoredSession.questions;
     if (autoStartReviewQuestionId) {
       return buildTargetedReviewQuestions(megaBank, state, { questionId: autoStartReviewQuestionId });
     }
@@ -153,24 +202,38 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
     return [];
   });
 
-  const [qIdx, setQIdx] = useState(0);
+  const [qIdx, setQIdx] = useState(() => (restoredSession ? restoredSession.qIdx : 0));
   const [sourceMode, setSourceMode] = useState<QuizAttempt['source']>(() => {
+    if (restoredSession) return restoredSession.sourceMode;
     if (hasAutoReview) return 'review';
     if (hasAutoFixation) return 'fixation';
     if (initialSubView === 'daily') return 'daily';
     return 'quiz';
   });
-  const [remediationPhase, setRemediationPhase] = useState<'explain' | 'answer'>(() =>
-    hasAutoReview ? 'explain' : 'answer'
+  const [remediationPhase, setRemediationPhase] = useState<'explain' | 'answer'>(() => {
+    if (restoredSession) return restoredSession.remediationPhase;
+    return hasAutoReview ? 'explain' : 'answer';
+  });
+  const [sessionItems, setSessionItems] = useState<QuizSessionItem[]>(() =>
+    restoredSession ? restoredSession.restoredItems : []
   );
-  const [sessionItems, setSessionItems] = useState<QuizSessionItem[]>([]);
-  const [sessionXp, setSessionXp] = useState(0);
-  const [sessionStreak, setSessionStreak] = useState(0);
-  const [currentDiff, setCurrentDiff] = useState<Difficulty>('Fácil');
-  const [diffTrend, setDiffTrend] = useState<'up' | 'down' | 'same'>('same');
-  const [feedback, setFeedback] = useState<{ outcome: AnswerOutcome; selected: number | null } | null>(null);
+  const [sessionXp, setSessionXp] = useState(() => (restoredSession ? restoredSession.sessionXp : 0));
+  const [sessionStreak, setSessionStreak] = useState(() =>
+    restoredSession ? restoredSession.sessionStreak : 0
+  );
+  const [currentDiff, setCurrentDiff] = useState<Difficulty>(() =>
+    restoredSession ? restoredSession.currentDiff : 'Fácil'
+  );
+  const [diffTrend, setDiffTrend] = useState<'up' | 'down' | 'same'>(() =>
+    restoredSession ? restoredSession.diffTrend : 'same'
+  );
+  const [feedback, setFeedback] = useState<{ outcome: AnswerOutcome; selected: number | null } | null>(
+    () => (restoredSession ? restoredSession.feedback : null)
+  );
   const [sessionDone, setSessionDone] = useState(false);
-  const [presentationSeed, setPresentationSeed] = useState(0);
+  const [presentationSeed, setPresentationSeed] = useState(() =>
+    restoredSession ? restoredSession.presentationSeed : 0
+  );
 
   // Truth/Myth local filters
   const [tmTestament, setTmTestament] = useState<'ALL' | 'AT' | 'NT'>('ALL');
@@ -291,6 +354,75 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
       setCardFlipped(false);
     }
   }, [filteredFlashcards.length, cardIdx]);
+
+  // Report sub-view changes upward so App.tsx persists navigation across refreshes
+  useEffect(() => {
+    onViewChange?.(view);
+  }, [view, onViewChange]);
+
+  // Persist active in-progress quiz session; clear immediately when completed or exited
+  useEffect(() => {
+    if (!sessionScopeKey) return;
+    if (view === 'play' && !sessionDone && activeQuestions.length > 0) {
+      const snapshots: Record<string, QuizQuestion> = {};
+      for (const q of activeQuestions) {
+        snapshots[q.id] = q;
+      }
+      saveActiveQuizSession({
+        scopeKey: sessionScopeKey,
+        view: 'play',
+        questionIds: activeQuestions.map((q) => q.id),
+        questionSnapshots: snapshots,
+        qIdx,
+        sessionItems: sessionItems.map((it) => ({
+          questionId: it.question.id,
+          outcome: it.outcome,
+          questionSnapshot: it.question,
+        })),
+        sessionXp,
+        sessionStreak,
+        currentDiff,
+        diffTrend,
+        sourceMode,
+        remediationPhase,
+        adaptiveMode,
+        adaptiveTargetCount,
+        sessionTitle,
+        sessionBannerNote,
+        feedback,
+        presentationSeed,
+      });
+    } else if (sessionDone) {
+      clearActiveQuizSession(sessionScopeKey);
+    }
+  }, [
+    sessionScopeKey,
+    view,
+    sessionDone,
+    activeQuestions,
+    qIdx,
+    sessionItems,
+    sessionXp,
+    sessionStreak,
+    currentDiff,
+    diffTrend,
+    sourceMode,
+    remediationPhase,
+    adaptiveMode,
+    adaptiveTargetCount,
+    sessionTitle,
+    sessionBannerNote,
+    feedback,
+    presentationSeed,
+  ]);
+
+  const handleExitToHub = () => {
+    if (sessionScopeKey) clearActiveQuizSession(sessionScopeKey);
+    setSessionDone(false);
+    setFeedback(null);
+    setHubStep('mode');
+    setView('hub');
+  };
 
   // Launch helpers
   const launchSession = (
@@ -555,72 +687,105 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
   const totalPlayCount = adaptiveMode ? adaptiveTargetCount : Math.max(1, activeQuestions.length);
   const progressPct = Math.min(100, Math.round(((qIdx + (feedback ? 1 : 0)) / totalPlayCount) * 100));
 
-  return (
-    <div className="space-y-4">
-      {/* Compact Top Header + Sub-nav */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex items-center gap-2 min-w-0">
-          <h1 className="font-editorial text-xl sm:text-2xl font-semibold truncate">
-            Central de Desafios
-          </h1>
-          <InfoPopover
-            title="Central de Desafios · Personalizável e Adaptativa"
-            body={`Mais de ${megaStats.total.toLocaleString('pt-BR')} questões bíblicas, ${TRUTH_OR_MYTH.length} itens de Verdadeiro ou Mito e ${FLASHCARDS.length} flashcards. Combine livro, capítulo, intervalo, tema e dificuldade ou use o Quiz Automático baseado no seu histórico real.`}
-            align="left"
-          />
-        </div>
+  const selectedScopeSummaryLabel =
+    filters.bookName !== 'Todos'
+      ? filters.bookScope === 'chapter'
+        ? `${filters.bookName} ${filters.chapterStart}`
+        : filters.bookScope === 'range'
+        ? `${filters.bookName} ${filters.chapterStart}–${filters.chapterEnd}`
+        : filters.bookName
+      : filters.theme !== 'Todos'
+      ? filters.theme
+      : filters.testament === 'NT'
+      ? 'Novo Testamento'
+      : filters.testament === 'AT'
+      ? 'Antigo Testamento'
+      : 'Toda a Bíblia';
 
-        <div className="flex items-center gap-1.5 w-full sm:w-auto justify-between sm:justify-end">
-          <div className="flex items-center gap-0.5 p-1 bg-slate-200/70 dark:bg-white/10 rounded-xl overflow-x-auto min-w-0 flex-1 sm:flex-initial">
-            {[
-              { id: 'hub' as const, label: 'Central' },
-              { id: 'review' as const, label: `Revisão (${pendingReviewQuestions.length})` },
-              { id: 'truth' as const, label: `V/Mito` },
-              { id: 'flashcards' as const, label: 'Cards' },
-              { id: 'daily' as const, label: 'Dia' },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => {
-                  setView(tab.id);
+  const handleLaunchPlannedSummary = () => {
+    if (pendingPlanKind === 'auto') {
+      startAutoAdaptiveFromHistory(8);
+    } else if (pendingPlanKind === 'adaptive_nt') {
+      startProgressiveAdaptive('NT', undefined, 8);
+    } else if (pendingPlanKind === 'adaptive_at') {
+      startProgressiveAdaptive('AT', undefined, 8);
+    } else {
+      startCustomChallenge();
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Minimal Focused Header */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2 min-w-0">
+          {(view !== 'hub' || hubStep !== 'mode') && view !== 'play' && (
+            <button
+              type="button"
+              onClick={() => {
+                if (view === 'hub') {
+                  setHubStep((s) => (s === 'summary' && pendingPlanKind === 'custom' ? 'configure' : 'mode'));
+                } else {
                   setFeedback(null);
                   setSessionDone(false);
-                  if (tab.id === 'daily') setSourceMode('daily');
-                }}
-                className={`px-2 sm:px-2.5 py-1.5 min-h-[36px] rounded-lg text-[11px] sm:text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
-                  view === tab.id || (view === 'play' && tab.id === 'hub')
-                    ? 'bg-white dark:bg-navy-900 shadow-sm text-navy-900 dark:text-white'
-                    : 'text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
+                  setHubStep('mode');
+                  setView('hub');
+                }
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[36px] rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Voltar</span>
+            </button>
+          )}
+          <h1 className="font-editorial text-xl sm:text-2xl font-semibold truncate text-slate-900 dark:text-white">
+            {view === 'hub'
+              ? hubStep === 'mode'
+                ? 'Central de Desafios'
+                : hubStep === 'configure'
+                ? 'Personalizar desafio'
+                : 'Pronto para iniciar'
+              : view === 'review'
+              ? 'Revisão de pendências'
+              : view === 'truth'
+              ? 'Verdadeiro ou Mito'
+              : view === 'flashcards'
+              ? 'Flashcards'
+              : view === 'daily'
+              ? 'Pergunta do Dia'
+              : 'Desafio em andamento'}
+          </h1>
+          {view === 'hub' && hubStep === 'mode' && (
+            <InfoPopover
+              title="Central de Desafios"
+              body={`Mais de ${megaStats.total.toLocaleString('pt-BR')} questões bíblicas, ${TRUTH_OR_MYTH.length} itens de Verdadeiro ou Mito e ${FLASHCARDS.length} flashcards. Escolha primeiro a modalidade desejada para estudar com foco.`}
+              align="left"
+            />
+          )}
+        </div>
 
+        {view === 'hub' && (
           <button
             type="button"
             onClick={() => setShowQuizStats((v) => !v)}
             aria-expanded={showQuizStats}
-            aria-label="Alternar placar de desempenho"
-            title="Ver placar de desempenho"
-            className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 h-9 rounded-xl border text-xs font-mono tabular-nums cursor-pointer transition-colors ${
+            aria-label="Alternar estatísticas de desempenho"
+            className={`shrink-0 inline-flex items-center gap-1.5 px-3 h-9 rounded-xl border text-xs font-medium tabular-nums cursor-pointer transition-colors ${
               showQuizStats
                 ? 'border-gold-400 bg-gold-50 dark:bg-gold-500/15 text-gold-700 dark:text-gold-300'
-                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111C30] text-slate-600 dark:text-slate-300'
+                : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#111C30] text-slate-600 dark:text-slate-300 hover:border-gold-400/50'
             }`}
           >
             <BarChart3 className="w-3.5 h-3.5 text-gold-600 dark:text-gold-300" />
-            <span>{stats.correct}</span>
+            <span>Estatísticas</span>
             {showQuizStats ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
           </button>
-        </div>
+        )}
       </div>
 
-      {/* Collapsible Honest Stats Strip */}
-      {showQuizStats && (
-        <div className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-xl grid grid-cols-2 sm:grid-cols-4 gap-3 px-4 py-3 animate-teolearn-fade">
+      {/* Hidden-by-default Performance Summary */}
+      {showQuizStats && view === 'hub' && (
+        <div className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-white/10 rounded-xl grid grid-cols-2 sm:grid-cols-4 gap-3 px-4 py-3 animate-teolearn-fade">
           <div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400">Corretas</div>
             <div className="text-lg font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">{stats.correct}</div>
@@ -630,11 +795,11 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
             <div className="text-lg font-semibold tabular-nums text-rose-700 dark:text-rose-400">{stats.wrong}</div>
           </div>
           <div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400">Não sei (separado)</div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">Não sei</div>
             <div className="text-lg font-semibold tabular-nums text-gold-700 dark:text-gold-300">{stats.idk}</div>
           </div>
           <div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400">Não sei aprendidos</div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">Aprendidas</div>
             <div className="text-lg font-semibold tabular-nums text-sky-700 dark:text-sky-300">
               {(state.learnedIdkQuestionIds ?? []).length}
             </div>
@@ -642,546 +807,547 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
         </div>
       )}
 
-      {/* ==================== HUB VIEW ==================== */}
-      {view === 'hub' && (
-        <div className="space-y-4">
-          {/* Primary Compact Hero: Quiz Automático Inteligente */}
-          <section className="bg-[#0C1829] text-white rounded-2xl p-5 sm:p-6 border border-gold-400/20">
-            <div className="grid lg:grid-cols-12 gap-4 items-center">
-              <div className="lg:col-span-8 space-y-2.5">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gold-300 font-medium">
-                  <span className="inline-flex items-center gap-1">
-                    <Sparkles className="w-3.5 h-3.5" />
-                    Quiz Automático e Adaptativo
-                  </span>
-                  <span className="text-slate-400">·</span>
-                  <span className="font-mono text-slate-300 tabular-nums">
-                    Nível atual: {studiedCtx.recommendedDifficulty}
-                  </span>
-                  <span className="text-slate-400">·</span>
-                  <span className="font-mono text-slate-300 tabular-nums">
-                    {studiedCtx.totalReadChapters} cap. lidos · {pendingReviewQuestions.length} pend.
-                  </span>
-                </div>
+      {/* ==================== GUIDED HUB VIEW ==================== */}
+      {view === 'hub' && hubStep === 'mode' && (
+        <div className="space-y-4 animate-teolearn-fade" data-testid="quiz-hub-modes">
+          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 max-w-xl">
+            Escolha como deseja praticar agora. Cada modalidade leva a uma etapa dedicada de concentração.
+          </p>
 
-                <h2 className="font-editorial text-xl sm:text-2xl font-semibold leading-tight">
-                  Pratique no seu ritmo com base no seu histórico real
-                </h2>
-                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-2xl">
-                  {studiedCtx.hasAnyStudiedContent
-                    ? 'Prioriza erros e “Não sei” pendentes, reforça livros e capítulos que você já estudou e acrescenta novas questões no seu nível.'
-                    : 'Você ainda não concluiu capítulos ou questões anteriores — começaremos pelo nível inicial e cada resposta calibrará os próximos desafios.'}
-                </p>
-
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => startAutoAdaptiveFromHistory(8)}
-                    className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl bg-gold-400 hover:bg-gold-300 text-navy-950 font-semibold text-xs sm:text-sm cursor-pointer transition-colors"
-                  >
-                    Iniciar Quiz Automático
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => startProgressiveAdaptive('NT', undefined, 8)}
-                    className="px-3.5 py-2.5 min-h-[44px] rounded-xl border border-gold-300/35 hover:bg-white/10 text-gold-200 text-xs font-semibold cursor-pointer"
-                  >
-                    Só NT
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => startProgressiveAdaptive('AT', undefined, 8)}
-                    className="px-3.5 py-2.5 min-h-[44px] rounded-xl border border-white/25 hover:bg-white/10 text-white text-xs font-semibold cursor-pointer"
-                  >
-                    Só AT
-                  </button>
-                  {pendingReviewQuestions.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const qs = buildTargetedReviewQuestions(megaBank, state);
-                        if (qs.length > 0) {
-                          launchSession(qs, {
-                            source: 'review',
-                            title: 'Revisão de Erros e “Não sei”',
-                            note: 'Explicação bíblica antes de responder cada item pendente.',
-                          });
-                        }
-                      }}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2.5 min-h-[44px] rounded-xl border border-gold-400/50 bg-gold-400/10 hover:bg-gold-400/20 text-gold-200 text-xs font-semibold cursor-pointer"
-                    >
-                      <Zap className="w-3.5 h-3.5" />
-                      Revisar pendências ({pendingReviewQuestions.length})
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {/* Compact Quick Modes Grid */}
-              <div className="lg:col-span-4 grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setView('truth')}
-                  className="text-left p-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.11] border border-white/10 transition-colors cursor-pointer"
-                >
-                  <div className="flex items-center justify-between text-gold-300 mb-1">
-                    <Scale className="w-4 h-4" />
-                    <span className="text-[11px] font-mono tabular-nums">{TRUTH_OR_MYTH.length}</span>
-                  </div>
-                  <div className="text-xs font-semibold text-white">Verdadeiro ou Mito</div>
-                  <div className="text-[11px] text-slate-300 truncate">Texto vs. tradição</div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setView('flashcards')}
-                  className="text-left p-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.11] border border-white/10 transition-colors cursor-pointer"
-                >
-                  <div className="flex items-center justify-between text-gold-300 mb-1">
-                    <Layers className="w-4 h-4" />
-                    <span className="text-[11px] font-mono tabular-nums">{FLASHCARDS.length}</span>
-                  </div>
-                  <div className="text-xs font-semibold text-white">Flashcards</div>
-                  <div className="text-[11px] text-slate-300 truncate">Termos e contextos</div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    updateFilters({ activityType: 'review_studied', studyScope: 'studied_only' });
-                    setCustomizerOpen(true);
-                  }}
-                  className="text-left p-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.11] border border-white/10 transition-colors cursor-pointer"
-                >
-                  <div className="flex items-center justify-between text-gold-300 mb-1">
-                    <BookOpen className="w-4 h-4" />
-                    <span className="text-[11px] font-mono tabular-nums">{studiedCtx.totalReadChapters}</span>
-                  </div>
-                  <div className="text-xs font-semibold text-white">Já estudados</div>
-                  <div className="text-[11px] text-slate-300 truncate">Seus livros lidos</div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSourceMode('daily');
-                    setView('daily');
-                  }}
-                  className="text-left p-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.11] border border-white/10 transition-colors cursor-pointer"
-                >
-                  <div className="flex items-center justify-between text-gold-300 mb-1">
-                    <Target className="w-4 h-4" />
-                    <span className="text-[11px] font-mono">
-                      {state.dailyQuestionDate === todayStr ? 'Feita' : 'Hoje'}
-                    </span>
-                  </div>
-                  <div className="text-xs font-semibold text-white">Pergunta do Dia</div>
-                  <div className="text-[11px] text-slate-300 truncate">Desafio diário</div>
-                </button>
-              </div>
-            </div>
-          </section>
-
-          {/* Complete Conflict-Free Customizer */}
-          <section className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {/* 1. Auto Adaptive */}
             <button
               type="button"
-              onClick={() => setCustomizerOpen((v) => !v)}
-              aria-expanded={customizerOpen}
-              className="w-full px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/70 dark:hover:bg-white/[0.02] cursor-pointer"
+              data-testid="mode-auto-adaptive"
+              onClick={() => {
+                setPendingPlanKind('auto');
+                setHubStep('summary');
+              }}
+              className="text-left p-5 rounded-2xl bg-[#0C1829] dark:bg-[#111C30] border border-gold-400/35 hover:border-gold-400 transition-colors cursor-pointer group flex flex-col justify-between gap-3"
             >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <SlidersHorizontal className="w-4 h-4 text-gold-600 dark:text-gold-300 shrink-0" />
-                <div className="min-w-0">
-                  <h2 className="font-editorial text-lg font-semibold leading-tight">
-                    Monte seu desafio personalizado
-                  </h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                    Combine livro, capítulo, intervalo, testamento, tema, dificuldade e escopo sem conflitos.
-                  </p>
+              <div className="flex items-start justify-between gap-2">
+                <div className="w-9 h-9 rounded-xl bg-gold-400/15 text-gold-300 flex items-center justify-center shrink-0">
+                  <Sparkles className="w-4 h-4" />
                 </div>
+                <span className="text-[11px] font-medium text-gold-300">Recomendado</span>
               </div>
-              {customizerOpen ? (
-                <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
-              ) : (
-                <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
-              )}
+              <div className="space-y-1">
+                <h2 className="font-editorial text-lg font-semibold text-white">
+                  Quiz Automático e Adaptativo
+                </h2>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  Seleciona questões com base nos seus estudos reais, erros e nível atual ({studiedCtx.recommendedDifficulty}).
+                </p>
+              </div>
+              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-gold-300">
+                <span>Preparar sessão</span>
+                <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
+              </div>
             </button>
 
-            {customizerOpen && (
-              <div className="px-5 pb-5 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-4">
-                {/* Activity Type Selector */}
-                <div className="space-y-1.5">
-                  <span className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                    Modalidade
-                  </span>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5">
-                    {(
-                      [
-                        { id: 'quiz', label: 'Quiz variado' },
-                        { id: 'adaptive', label: 'Adaptativo' },
-                        { id: 'truth_myth', label: 'Verdade / Mito' },
-                        { id: 'flashcards', label: 'Flashcards' },
-                        { id: 'review_errors', label: 'Revisar erros' },
-                        { id: 'review_studied', label: 'Já estudados' },
-                      ] as Array<{ id: ChallengeActivityType; label: string }>
-                    ).map((mode) => (
-                      <button
-                        key={mode.id}
-                        type="button"
-                        onClick={() =>
-                          updateFilters({
-                            activityType: mode.id,
-                            studyScope:
-                              mode.id === 'review_errors'
-                                ? 'errors_idk'
-                                : mode.id === 'review_studied'
-                                ? 'studied_only'
-                                : filters.studyScope === 'errors_idk' || filters.studyScope === 'studied_only'
-                                ? 'all'
-                                : filters.studyScope,
-                          })
-                        }
-                        className={`px-2.5 py-2 min-h-[40px] rounded-xl border text-xs font-medium transition-colors cursor-pointer ${
-                          filters.activityType === mode.id
-                            ? 'border-navy-900 bg-navy-900 text-white dark:border-gold-400 dark:bg-gold-400 dark:text-navy-950 font-semibold'
-                            : 'border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-white/[0.03] text-slate-700 dark:text-slate-200 hover:border-gold-400/60'
-                        }`}
-                      >
-                        {mode.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Primary Filter Grid: Testament, Book, Book Scope, Chapters */}
-                <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                  <div>
-                    <label htmlFor="ch-testament" className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">
-                      Testamento
-                    </label>
-                    <select
-                      id="ch-testament"
-                      value={filters.testament}
-                      onChange={(e) => updateFilters({ testament: e.target.value as 'ALL' | 'NT' | 'AT' })}
-                      className="w-full h-10 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-navy-950 text-xs"
-                    >
-                      <option value="ALL">Antigo + Novo Testamento</option>
-                      <option value="NT">Novo Testamento ({megaStats.ntCount})</option>
-                      <option value="AT">Antigo Testamento ({megaStats.atCount})</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label htmlFor="ch-book" className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">
-                      Livro bíblico
-                    </label>
-                    <select
-                      id="ch-book"
-                      value={filters.bookName}
-                      onChange={(e) => updateFilters({ bookName: e.target.value })}
-                      className="w-full h-10 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-navy-950 text-xs"
-                    >
-                      <option value="Todos">Todos os livros</option>
-                      {filters.testament !== 'AT' && (
-                        <optgroup label="Novo Testamento">
-                          {visibleBooks
-                            .filter((b) => b.testament === 'NT')
-                            .map((b) => (
-                              <option key={b.id} value={b.name}>
-                                {b.name} ({b.chaptersCount} cap.)
-                              </option>
-                            ))}
-                        </optgroup>
-                      )}
-                      {filters.testament !== 'NT' && (
-                        <optgroup label="Antigo Testamento">
-                          {visibleBooks
-                            .filter((b) => b.testament === 'AT')
-                            .map((b) => (
-                              <option key={b.id} value={b.name}>
-                                {b.name} ({b.chaptersCount} cap.)
-                              </option>
-                            ))}
-                        </optgroup>
-                      )}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label htmlFor="ch-scope" className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">
-                      Escopo do livro
-                    </label>
-                    <select
-                      id="ch-scope"
-                      disabled={!selectedBookMeta}
-                      value={filters.bookScope}
-                      onChange={(e) => updateFilters({ bookScope: e.target.value as ChallengeBookScope })}
-                      className="w-full h-10 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-navy-950 text-xs disabled:opacity-50"
-                    >
-                      {!selectedBookMeta ? (
-                        <option value="all">Escolha um livro primeiro</option>
-                      ) : (
-                        <>
-                          <option value="book">Livro inteiro ({selectedBookMeta.chaptersCount} cap.)</option>
-                          <option value="chapter">Capítulo isolado</option>
-                          {selectedBookMeta.chaptersCount > 1 && (
-                            <option value="range">Intervalo de capítulos</option>
-                          )}
-                        </>
-                      )}
-                    </select>
-                  </div>
-
-                  {/* Dynamic Chapter / Range Controls */}
-                  {selectedBookMeta && filters.bookScope === 'chapter' ? (
-                    <div>
-                      <label htmlFor="ch-single" className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">
-                        Capítulo
-                      </label>
-                      <select
-                        id="ch-single"
-                        value={filters.chapterStart}
-                        onChange={(e) => updateFilters({ chapterStart: Number(e.target.value) })}
-                        className="w-full h-10 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-navy-950 text-xs"
-                      >
-                        {Array.from({ length: selectedBookMeta.chaptersCount }, (_, i) => i + 1).map((c) => (
-                          <option key={c} value={c}>
-                            Capítulo {c}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  ) : selectedBookMeta && filters.bookScope === 'range' ? (
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <label htmlFor="ch-start" className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">
-                          Do cap.
-                        </label>
-                        <select
-                          id="ch-start"
-                          value={filters.chapterStart}
-                          onChange={(e) => updateFilters({ chapterStart: Number(e.target.value) })}
-                          className="w-full h-10 px-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-navy-950 text-xs"
-                        >
-                          {Array.from({ length: selectedBookMeta.chaptersCount }, (_, i) => i + 1).map((c) => (
-                            <option key={c} value={c}>{c}</option>
-                          ))}
-                        </select>
-                      </div>
-                      <div>
-                        <label htmlFor="ch-end" className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">
-                          Até cap.
-                        </label>
-                        <select
-                          id="ch-end"
-                          value={filters.chapterEnd}
-                          onChange={(e) => updateFilters({ chapterEnd: Number(e.target.value) })}
-                          className="w-full h-10 px-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-navy-950 text-xs"
-                        >
-                          {Array.from({ length: selectedBookMeta.chaptersCount }, (_, i) => i + 1).map((c) => (
-                            <option key={c} value={c}>{c}</option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
-                  ) : (
-                    <div>
-                      <label htmlFor="ch-theme" className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">
-                        Tema ou assunto
-                      </label>
-                      <select
-                        id="ch-theme"
-                        value={filters.theme}
-                        onChange={(e) => updateFilters({ theme: e.target.value })}
-                        className="w-full h-10 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-navy-950 text-xs"
-                      >
-                        {CHALLENGE_THEME_GROUPS.map((g) => (
-                          <option key={g.id} value={g.id}>{g.label}</option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-                </div>
-
-                {/* Secondary Filter Grid: Theme (if book chapter/range active), Difficulty, Count, Study Scope */}
-                <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                  {selectedBookMeta && (filters.bookScope === 'chapter' || filters.bookScope === 'range') && (
-                    <div>
-                      <label htmlFor="ch-theme-2" className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">
-                        Tema ou assunto
-                      </label>
-                      <select
-                        id="ch-theme-2"
-                        value={filters.theme}
-                        onChange={(e) => updateFilters({ theme: e.target.value })}
-                        className="w-full h-10 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-navy-950 text-xs"
-                      >
-                        {CHALLENGE_THEME_GROUPS.map((g) => (
-                          <option key={g.id} value={g.id}>{g.label}</option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-
-                  <div>
-                    <label htmlFor="ch-diff" className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">
-                      Dificuldade
-                    </label>
-                    <select
-                      id="ch-diff"
-                      disabled={filters.activityType === 'truth_myth' || filters.activityType === 'flashcards'}
-                      value={filters.difficulty}
-                      onChange={(e) => updateFilters({ difficulty: e.target.value as 'Todas' | Difficulty })}
-                      className="w-full h-10 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-navy-950 text-xs disabled:opacity-50"
-                    >
-                      {(['Todas', 'Fácil', 'Intermediário', 'Avançado', 'Especialista'] as const).map((d) => (
-                        <option key={d} value={d}>{d}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label htmlFor="ch-count" className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">
-                      Quantidade
-                    </label>
-                    <select
-                      id="ch-count"
-                      disabled={filters.activityType === 'truth_myth' || filters.activityType === 'flashcards'}
-                      value={filters.questionCount}
-                      onChange={(e) => updateFilters({ questionCount: Number(e.target.value) })}
-                      className="w-full h-10 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-navy-950 text-xs disabled:opacity-50"
-                    >
-                      {[5, 8, 10, 12, 15].map((n) => (
-                        <option key={n} value={n}>{n} perguntas</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label htmlFor="ch-history" className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">
-                      Histórico de estudo
-                    </label>
-                    <select
-                      id="ch-history"
-                      disabled={filters.activityType === 'truth_myth' || filters.activityType === 'flashcards'}
-                      value={filters.studyScope}
-                      onChange={(e) => updateFilters({ studyScope: e.target.value as ChallengeStudyScope })}
-                      className="w-full h-10 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-navy-950 text-xs disabled:opacity-50"
-                    >
-                      <option value="all">Todos os conteúdos</option>
-                      <option value="not_reviewed">Ainda não respondidos</option>
-                      <option value="studied_only">Apenas conteúdos já estudados</option>
-                      <option value="errors_idk">Somente erros e “Não sei”</option>
-                    </select>
-                  </div>
-                </div>
-
-                {/* Live Availability & Action Row */}
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-                  <div className="min-w-0 flex-1 text-xs">
-                    {filterPreview.count > 0 ? (
-                      <div className="space-y-0.5">
-                        <span className="font-semibold text-navy-900 dark:text-gold-300 tabular-nums">
-                          {filterPreview.count.toLocaleString('pt-BR')}{' '}
-                          {filters.activityType === 'flashcards'
-                            ? 'flashcard(s)'
-                            : filters.activityType === 'truth_myth'
-                            ? 'afirmação(ões)'
-                            : 'questão(ões)'}{' '}
-                          disponível(is) neste filtro
-                        </span>
-                        {filterPreview.fallbackToBookUsed && (
-                          <p className="text-[11px] text-amber-700 dark:text-amber-300">
-                            Trecho com poucas questões isoladas — o desafio usará o livro completo ({filters.bookName}).
-                          </p>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="flex items-start gap-1.5 text-amber-700 dark:text-amber-300">
-                        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                        <span>{filterPreview.emptyReason}</span>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setFilters(DEFAULT_CHALLENGE_FILTERS)}
-                      className="px-3 py-2 min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer"
-                    >
-                      Limpar
-                    </button>
-                    <button
-                      type="button"
-                      disabled={filterPreview.count === 0}
-                      onClick={startCustomChallenge}
-                      className="inline-flex items-center gap-2 px-5 py-2.5 min-h-[42px] rounded-xl bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 font-semibold text-xs cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                    >
-                      Iniciar desafio
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
+            {/* 2. Custom Challenge */}
+            <button
+              type="button"
+              data-testid="mode-custom"
+              onClick={() => {
+                setPendingPlanKind('custom');
+                setHubStep('configure');
+              }}
+              className="text-left p-5 rounded-2xl bg-white dark:bg-[#111C30] border border-slate-200 dark:border-white/10 hover:border-gold-400/60 transition-colors cursor-pointer group flex flex-col justify-between gap-3"
+            >
+              <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-white/[0.06] text-navy-900 dark:text-gold-300 flex items-center justify-center shrink-0">
+                <SlidersHorizontal className="w-4 h-4" />
               </div>
-            )}
-          </section>
+              <div className="space-y-1">
+                <h2 className="font-editorial text-lg font-semibold text-slate-900 dark:text-white">
+                  Desafio Personalizado
+                </h2>
+                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                  Defina livro, capítulo, intervalo, tema, dificuldade e quantidade de perguntas.
+                </p>
+              </div>
+              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-navy-900 dark:text-gold-300">
+                <span>Escolher conteúdo</span>
+                <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
+              </div>
+            </button>
 
-          {/* Compact Thematic Shortcuts Strip */}
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {[
-              {
-                title: 'Personagens Bíblicos',
-                sub: 'Vida, fé e contexto',
-                theme: 'Personagens',
-              },
-              {
-                title: 'Geografia e História',
-                sub: 'Cidades, rotas e impérios',
-                theme: 'Geografia e História',
-              },
-              {
-                title: 'Contexto e Interpretação',
-                sub: 'Leitura fiel ao texto',
-                theme: 'Contexto e Interpretação',
-              },
-              {
-                title: 'Doutrina e Dons',
-                sub: 'Fundamentos e serviço',
-                theme: 'Doutrina e Dons',
-              },
-            ].map((card) => (
-              <button
-                key={card.theme}
-                type="button"
-                onClick={() => {
-                  const cfg = reconcileChallengeFilters(DEFAULT_CHALLENGE_FILTERS, {
-                    theme: card.theme,
-                    questionCount: 8,
-                  });
-                  const picked = selectChallengeSessionQuestions(megaBank, cfg, state, Date.now());
-                  if (picked.questions.length > 0) {
-                    launchSession(picked.questions, {
-                      source: 'quiz',
-                      title: `Desafio Temático · ${card.title}`,
-                    });
-                  }
-                }}
-                className="text-left p-4 rounded-xl bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 hover:border-gold-400/70 transition-colors cursor-pointer group"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-semibold text-navy-900 dark:text-white group-hover:text-gold-700 dark:group-hover:text-gold-300">
-                    {card.title}
+            {/* 3. Pending Review */}
+            <button
+              type="button"
+              data-testid="mode-review"
+              onClick={() => setView('review')}
+              className="text-left p-4 rounded-2xl bg-white dark:bg-[#111C30] border border-slate-200 dark:border-white/10 hover:border-gold-400/60 transition-colors cursor-pointer group flex items-start gap-3.5"
+            >
+              <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-white/[0.06] text-gold-700 dark:text-gold-300 flex items-center justify-center shrink-0 mt-0.5">
+                <Zap className="w-4 h-4" />
+              </div>
+              <div className="min-w-0 space-y-0.5">
+                <div className="font-semibold text-sm text-slate-900 dark:text-white flex items-center gap-2">
+                  <span>Revisão de Pendências</span>
+                  <span className="text-xs font-mono text-gold-700 dark:text-gold-300 tabular-nums">
+                    {pendingReviewQuestions.length}
                   </span>
-                  <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-gold-500 transition-transform group-hover:translate-x-0.5" />
                 </div>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{card.sub}</p>
+                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                  Retome erros anteriores e marcações “Não sei” com explicação guiada.
+                </p>
+              </div>
+            </button>
+
+            {/* 4. Daily Question */}
+            <button
+              type="button"
+              data-testid="mode-daily"
+              onClick={() => {
+                setSourceMode('daily');
+                setView('daily');
+              }}
+              className="text-left p-4 rounded-2xl bg-white dark:bg-[#111C30] border border-slate-200 dark:border-white/10 hover:border-gold-400/60 transition-colors cursor-pointer group flex items-start gap-3.5"
+            >
+              <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-white/[0.06] text-gold-700 dark:text-gold-300 flex items-center justify-center shrink-0 mt-0.5">
+                <Target className="w-4 h-4" />
+              </div>
+              <div className="min-w-0 space-y-0.5">
+                <div className="font-semibold text-sm text-slate-900 dark:text-white flex items-center gap-2">
+                  <span>Pergunta do Dia</span>
+                  <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    · {state.dailyQuestionDate === todayStr ? 'Concluída' : 'Disponível'}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                  Uma questão rápida diária adaptada ao seu momento de leitura.
+                </p>
+              </div>
+            </button>
+
+            {/* 5. Truth or Myth */}
+            <button
+              type="button"
+              data-testid="mode-truth"
+              onClick={() => setView('truth')}
+              className="text-left p-4 rounded-2xl bg-white dark:bg-[#111C30] border border-slate-200 dark:border-white/10 hover:border-gold-400/60 transition-colors cursor-pointer group flex items-start gap-3.5"
+            >
+              <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-white/[0.06] text-gold-700 dark:text-gold-300 flex items-center justify-center shrink-0 mt-0.5">
+                <Scale className="w-4 h-4" />
+              </div>
+              <div className="min-w-0 space-y-0.5">
+                <div className="font-semibold text-sm text-slate-900 dark:text-white">
+                  Verdadeiro ou Mito
+                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                  {TRUTH_OR_MYTH.length} afirmações para diferenciar texto bíblico de tradição popular.
+                </p>
+              </div>
+            </button>
+
+            {/* 6. Flashcards */}
+            <button
+              type="button"
+              data-testid="mode-flashcards"
+              onClick={() => setView('flashcards')}
+              className="text-left p-4 rounded-2xl bg-white dark:bg-[#111C30] border border-slate-200 dark:border-white/10 hover:border-gold-400/60 transition-colors cursor-pointer group flex items-start gap-3.5"
+            >
+              <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-white/[0.06] text-gold-700 dark:text-gold-300 flex items-center justify-center shrink-0 mt-0.5">
+                <Layers className="w-4 h-4" />
+              </div>
+              <div className="min-w-0 space-y-0.5">
+                <div className="font-semibold text-sm text-slate-900 dark:text-white">
+                  Flashcards
+                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                  {FLASHCARDS.length} cartões rápidos de termos, livros e contextos históricos.
+                </p>
+              </div>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== STAGE 2: CONFIGURE CONTENT ==================== */}
+      {view === 'hub' && hubStep === 'configure' && (
+        <section
+          data-testid="quiz-hub-configure"
+          className="max-w-2xl bg-white dark:bg-[#111C30] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 space-y-5 animate-teolearn-fade"
+        >
+          <div className="space-y-1">
+            <h2 className="font-editorial text-lg font-semibold text-slate-900 dark:text-white">
+              Defina o conteúdo do seu desafio
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Os filtros são combinados automaticamente sem gerar conflitos.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            {(
+              [
+                { id: 'quiz', label: 'Quiz variado' },
+                { id: 'adaptive', label: 'Adaptativo' },
+                { id: 'review_studied', label: 'Já estudados' },
+                { id: 'review_errors', label: 'Erros e Não sei' },
+                { id: 'truth_myth', label: 'Verdade / Mito' },
+                { id: 'flashcards', label: 'Flashcards' },
+              ] as Array<{ id: ChallengeActivityType; label: string }>
+            ).map((mode) => (
+              <button
+                key={mode.id}
+                type="button"
+                onClick={() =>
+                  updateFilters({
+                    activityType: mode.id,
+                    studyScope:
+                      mode.id === 'review_errors'
+                        ? 'errors_idk'
+                        : mode.id === 'review_studied'
+                        ? 'studied_only'
+                        : filters.studyScope === 'errors_idk' || filters.studyScope === 'studied_only'
+                        ? 'all'
+                        : filters.studyScope,
+                  })
+                }
+                className={`px-3 py-2 min-h-[40px] rounded-xl border text-xs font-medium transition-colors cursor-pointer ${
+                  filters.activityType === mode.id
+                    ? 'border-gold-400 bg-navy-900 text-white dark:bg-gold-400 dark:text-navy-950 font-semibold'
+                    : 'border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.03] text-slate-700 dark:text-slate-200 hover:border-gold-400/50'
+                }`}
+              >
+                {mode.label}
               </button>
             ))}
           </div>
-        </div>
+
+          <div className="grid sm:grid-cols-2 gap-3.5">
+            <div>
+              <label htmlFor="ch-testament" className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">
+                Testamento
+              </label>
+              <select
+                id="ch-testament"
+                value={filters.testament}
+                onChange={(e) => updateFilters({ testament: e.target.value as 'ALL' | 'NT' | 'AT' })}
+                className="w-full h-10 px-3 rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-[#0B1424] text-xs"
+              >
+                <option value="ALL">Antigo + Novo Testamento</option>
+                <option value="NT">Novo Testamento ({megaStats.ntCount})</option>
+                <option value="AT">Antigo Testamento ({megaStats.atCount})</option>
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="ch-book" className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">
+                Livro bíblico
+              </label>
+              <select
+                id="ch-book"
+                value={filters.bookName}
+                onChange={(e) => updateFilters({ bookName: e.target.value })}
+                className="w-full h-10 px-3 rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-[#0B1424] text-xs"
+              >
+                <option value="Todos">Todos os livros</option>
+                {filters.testament !== 'AT' && (
+                  <optgroup label="Novo Testamento">
+                    {visibleBooks
+                      .filter((b) => b.testament === 'NT')
+                      .map((b) => (
+                        <option key={b.id} value={b.name}>
+                          {b.name} ({b.chaptersCount} cap.)
+                        </option>
+                      ))}
+                  </optgroup>
+                )}
+                {filters.testament !== 'NT' && (
+                  <optgroup label="Antigo Testamento">
+                    {visibleBooks
+                      .filter((b) => b.testament === 'AT')
+                      .map((b) => (
+                        <option key={b.id} value={b.name}>
+                          {b.name} ({b.chaptersCount} cap.)
+                        </option>
+                      ))}
+                  </optgroup>
+                )}
+              </select>
+            </div>
+
+            {selectedBookMeta && (
+              <div>
+                <label htmlFor="ch-scope" className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">
+                  Escopo do livro
+                </label>
+                <select
+                  id="ch-scope"
+                  value={filters.bookScope}
+                  onChange={(e) => updateFilters({ bookScope: e.target.value as ChallengeBookScope })}
+                  className="w-full h-10 px-3 rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-[#0B1424] text-xs"
+                >
+                  <option value="book">Livro inteiro ({selectedBookMeta.chaptersCount} cap.)</option>
+                  <option value="chapter">Capítulo isolado</option>
+                  {selectedBookMeta.chaptersCount > 1 && (
+                    <option value="range">Intervalo de capítulos</option>
+                  )}
+                </select>
+              </div>
+            )}
+
+            {selectedBookMeta && filters.bookScope === 'chapter' && (
+              <div>
+                <label htmlFor="ch-single" className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">
+                  Capítulo
+                </label>
+                <select
+                  id="ch-single"
+                  value={filters.chapterStart}
+                  onChange={(e) => updateFilters({ chapterStart: Number(e.target.value) })}
+                  className="w-full h-10 px-3 rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-[#0B1424] text-xs"
+                >
+                  {Array.from({ length: selectedBookMeta.chaptersCount }, (_, i) => i + 1).map((c) => (
+                    <option key={c} value={c}>
+                      Capítulo {c}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {selectedBookMeta && filters.bookScope === 'range' && (
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label htmlFor="ch-start" className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">
+                    Do cap.
+                  </label>
+                  <select
+                    id="ch-start"
+                    value={filters.chapterStart}
+                    onChange={(e) => updateFilters({ chapterStart: Number(e.target.value) })}
+                    className="w-full h-10 px-2 rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-[#0B1424] text-xs"
+                  >
+                    {Array.from({ length: selectedBookMeta.chaptersCount }, (_, i) => i + 1).map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="ch-end" className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">
+                    Até cap.
+                  </label>
+                  <select
+                    id="ch-end"
+                    value={filters.chapterEnd}
+                    onChange={(e) => updateFilters({ chapterEnd: Number(e.target.value) })}
+                    className="w-full h-10 px-2 rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-[#0B1424] text-xs"
+                  >
+                    {Array.from({ length: selectedBookMeta.chaptersCount }, (_, i) => i + 1).map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
+
+            <div>
+              <label htmlFor="ch-theme" className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">
+                Tema
+              </label>
+              <select
+                id="ch-theme"
+                value={filters.theme}
+                onChange={(e) => updateFilters({ theme: e.target.value })}
+                className="w-full h-10 px-3 rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-[#0B1424] text-xs"
+              >
+                {CHALLENGE_THEME_GROUPS.map((g) => (
+                  <option key={g.id} value={g.id}>{g.label}</option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="ch-diff" className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">
+                Dificuldade
+              </label>
+              <select
+                id="ch-diff"
+                disabled={filters.activityType === 'truth_myth' || filters.activityType === 'flashcards'}
+                value={filters.difficulty}
+                onChange={(e) => updateFilters({ difficulty: e.target.value as 'Todas' | Difficulty })}
+                className="w-full h-10 px-3 rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-[#0B1424] text-xs disabled:opacity-50"
+              >
+                {(['Todas', 'Fácil', 'Intermediário', 'Avançado', 'Especialista'] as const).map((d) => (
+                  <option key={d} value={d}>{d}</option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="ch-count" className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">
+                Quantidade
+              </label>
+              <select
+                id="ch-count"
+                disabled={filters.activityType === 'truth_myth' || filters.activityType === 'flashcards'}
+                value={filters.questionCount}
+                onChange={(e) => updateFilters({ questionCount: Number(e.target.value) })}
+                className="w-full h-10 px-3 rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-[#0B1424] text-xs disabled:opacity-50"
+              >
+                {[5, 8, 10, 12, 15].map((n) => (
+                  <option key={n} value={n}>{n} perguntas</option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="ch-history" className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">
+                Histórico
+              </label>
+              <select
+                id="ch-history"
+                disabled={filters.activityType === 'truth_myth' || filters.activityType === 'flashcards'}
+                value={filters.studyScope}
+                onChange={(e) => updateFilters({ studyScope: e.target.value as ChallengeStudyScope })}
+                className="w-full h-10 px-3 rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-[#0B1424] text-xs disabled:opacity-50"
+              >
+                <option value="all">Todos os conteúdos</option>
+                <option value="not_reviewed">Ainda não respondidos</option>
+                <option value="studied_only">Apenas já estudados</option>
+                <option value="errors_idk">Somente erros e “Não sei”</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-white/10">
+            <div className="text-xs min-w-0 flex-1">
+              {filterPreview.count > 0 ? (
+                <span className="font-semibold text-slate-900 dark:text-gold-300 tabular-nums">
+                  {filterPreview.count.toLocaleString('pt-BR')} itens disponíveis
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{filterPreview.emptyReason}</span>
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setFilters(DEFAULT_CHALLENGE_FILTERS)}
+                className="px-3.5 py-2 min-h-[42px] rounded-xl border border-slate-200 dark:border-white/15 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer"
+              >
+                Limpar
+              </button>
+              <button
+                type="button"
+                data-testid="quiz-configure-continue-btn"
+                disabled={filterPreview.count === 0}
+                onClick={() => {
+                  if (filters.activityType === 'truth_myth' || filters.activityType === 'flashcards') {
+                    startCustomChallenge();
+                  } else {
+                    setHubStep('summary');
+                  }
+                }}
+                className="inline-flex items-center gap-2 px-5 py-2.5 min-h-[42px] rounded-xl bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 font-semibold text-xs cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                <span>Ver resumo</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* ==================== STAGE 3: ESSENTIAL SUMMARY BEFORE START ==================== */}
+      {view === 'hub' && hubStep === 'summary' && (
+        <section
+          data-testid="quiz-hub-summary"
+          className="max-w-lg mx-auto bg-white dark:bg-[#111C30] border border-slate-200 dark:border-gold-400/25 rounded-2xl p-6 space-y-5 animate-teolearn-fade"
+        >
+          <div className="space-y-1">
+            <p className="text-xs font-medium text-gold-700 dark:text-gold-300">
+              Resumo da atividade
+            </p>
+            <h2 className="font-editorial text-2xl font-bold text-slate-900 dark:text-white">
+              {pendingPlanKind === 'auto'
+                ? 'Quiz Automático e Adaptativo'
+                : pendingPlanKind === 'adaptive_nt'
+                ? 'Adaptativo · Novo Testamento'
+                : pendingPlanKind === 'adaptive_at'
+                ? 'Adaptativo · Antigo Testamento'
+                : `Desafio · ${selectedScopeSummaryLabel}`}
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+              {pendingPlanKind === 'auto'
+                ? 'Combina suas pendências, conteúdos já lidos e questões novas no seu nível atual.'
+                : 'Perguntas selecionadas conforme os filtros escolhidos. Você verá a explicação bíblica logo após cada resposta.'}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2.5 text-center border-y border-slate-100 dark:border-white/10 py-3.5">
+            <div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">Questões</div>
+              <div className="font-mono text-base font-bold tabular-nums text-slate-900 dark:text-white">
+                {pendingPlanKind === 'custom'
+                  ? Math.min(filters.questionCount, Math.max(1, filterPreview.count))
+                  : 8}
+              </div>
+            </div>
+            <div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">Nível</div>
+              <div className="text-sm font-semibold text-gold-700 dark:text-gold-300 truncate">
+                {pendingPlanKind === 'custom'
+                  ? filters.difficulty === 'Todas'
+                    ? 'Variado'
+                    : filters.difficulty
+                  : studiedCtx.recommendedDifficulty}
+              </div>
+            </div>
+            <div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">Ritmo</div>
+              <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                Sem cronômetro
+              </div>
+            </div>
+          </div>
+
+          {pendingPlanKind === 'auto' && (
+            <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => setPendingPlanKind('adaptive_nt')}
+                className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:border-gold-400/50 cursor-pointer"
+              >
+                Focar só no NT
+              </button>
+              <button
+                type="button"
+                onClick={() => setPendingPlanKind('adaptive_at')}
+                className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:border-gold-400/50 cursor-pointer"
+              >
+                Focar só no AT
+              </button>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between gap-3 pt-1">
+            <button
+              type="button"
+              onClick={() => setHubStep(pendingPlanKind === 'custom' ? 'configure' : 'mode')}
+              className="px-4 py-2.5 min-h-[44px] rounded-xl border border-slate-200 dark:border-white/15 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer"
+            >
+              {pendingPlanKind === 'custom' ? 'Ajustar filtros' : 'Trocar modo'}
+            </button>
+            <button
+              type="button"
+              data-testid="quiz-start-btn"
+              onClick={handleLaunchPlannedSummary}
+              className="flex-1 min-h-[46px] px-5 py-2.5 rounded-xl bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 font-bold text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <span>Iniciar desafio</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+        </section>
       )}
 
       {/* ==================== PLAY & DAILY VIEW ==================== */}
@@ -1210,10 +1376,7 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      setSessionDone(false);
-                      setView('hub');
-                    }}
+                    onClick={handleExitToHub}
                     className="px-5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 text-xs sm:text-sm font-medium cursor-pointer"
                   >
                     Voltar para a Central
@@ -1228,7 +1391,7 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
                     <div className="flex items-center gap-2 min-w-0">
                       <button
                         type="button"
-                        onClick={() => setView('hub')}
+                        onClick={handleExitToHub}
                         className="inline-flex items-center gap-1 text-slate-600 dark:text-slate-300 hover:text-navy-900 dark:hover:text-gold-300 font-medium cursor-pointer"
                       >
                         <ArrowLeft className="w-3.5 h-3.5" />

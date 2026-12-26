@@ -426,6 +426,88 @@ function getEntityMatcher() {
   return cachedEntityMatcher;
 }
 
+// Short 2-letter abbreviations that collide with common Portuguese articles, prepositions, or acronyms
+const STRONG_FUNCTION_WORD_ALIASES = new Set(['os', 'na']);
+const AMBIGUOUS_SHORT_ALIASES = new Set([
+  'os',
+  'na',
+  'am',
+  'at',
+  'is',
+  'et',
+  'ed',
+  'ne',
+  'ag',
+  'ex',
+  'jo',
+]);
+
+// Words commonly counted immediately after a numeric article phrase ("Os 8 ranks", "Os 12 apóstolos")
+const COMMON_COUNTED_NOUN_AFTER_NUMBER_REGEX =
+  /^\s+(?:[ªº]|%|px|min|km|mb|kb|gb|ms|ranks?|dias?|anos?|meses?|semanas?|horas?|minutos?|segundos?|perfis?|perfil|cap[ií]tulos?|vers[ií]culos?|disc[ií]pulos?|ap[oó]stolos?|mandamentos?|selos?|trombetas?|ta[cç]as?|livros?|evangelhos?|n[ií]veis?|passos?|itens?|pontos?|quizzes?|quiz|m[oó]dulos?|temas?|p[aã]es?|peixes?|homens?|mulheres?|reis?|profetas?|anjos?|anci[aã]os?|tribos?|pragas?|cartas?|ep[ií]stolas?|partes?|etapas?|perguntas?|quest[oõ]es?|exemplos?|tipos?|modos?|grupos?|vezes?|primeiros?|primeiras?|[uú]ltimos?|[uú]ltimas?|maiores?|menores?|principais?|outros?|outras?|novos?|novas?|antigos?|antigas?|bons?|boas?|maus?|m[aá]s?|grandes?|pequenos?|pequenas?|santos?|santas?|fi[eé]is?|irm[aã]os?|filhos?|povos?|na[cç][oõ]es?|cidades?|viagens?|igrejas?|p[aá]ginas?|blocos?|cards?|abas?|recursos?|crit[eé]rios?|fatos?|mitos?|valores?|erros?|acertos?|tradu[cç][oõ]es?|vers[oõ]es?|metas?|h[aá]bitos?|miss[oõ]es?|conquistas?|medalhas?|sistemas?|conceitos?|pilares?|fundamentos?|passagens?|textos?|trechos?|palavras?|frases?|par[aá]grafos?|sinais?|milagres?|par[aá]bolas?|dons?|frutos?|pecados?|virtudes?|atributos?|nomes?|t[ií]tulos?|s[ií]mbolos?|elementos?|componentes?|campos?|bot[oõ]es?|telas?|se[cç][oõ]es?|regras?|testes?|casos?|cen[aá]rios?|filtros?|categorias?|op[cç][oõ]es?|escolhas?|benef[ií]cios?|desafios?|li[cç][oõ]es?|cursos?|estudos?|trilhas?|planos?|leis?|alian[cç]as?|dispensa[cç][oõ]es?|conc[ií]lios?|reinos?|imp[eé]rios?|montes?|rios?|mares?|lugares?|personagens?|autores?|escritores?|ju[ií]zes?|sacerdotes?|levitas?)(?![\p{L}\d])/iu;
+
+const BIBLICAL_CONTEXT_BEFORE_REGEX =
+  /(?:[([;—–]\s*|(?:^|[^\p{L}\d])(?:cf\.?|ver|veja|confira|leia|em|livro\s+de|profeta|cap\.?)\s+)$/iu;
+
+const UNIT_OR_ORDINAL_AFTER_REGEX = /^\s*[ªº%°]/u;
+
+export function isContextualScriptureMatch(
+  fullText: string,
+  matchStart: number,
+  matchText: string,
+  parsed: ParsedScriptureRef
+): boolean {
+  const matchEnd = matchStart + matchText.length;
+  const after = fullText.slice(matchEnd, matchEnd + 40);
+
+  // Never match if immediately followed by ordinal/unit symbols like "1ª", "2º", "5%"
+  if (UNIT_OR_ORDINAL_AFTER_REGEX.test(after)) {
+    return false;
+  }
+
+  const rawBookToken = matchText.split(/\s+/)[0] ?? '';
+  const normalizedToken = stripAccents(rawBookToken);
+  const hasExplicitVerse =
+    parsed.verseStart !== undefined ||
+    (parsed.verseList !== undefined && parsed.verseList.length > 0);
+  const hasChapterRange = /–|—|-/.test(matchText) && !hasExplicitVerse;
+
+  // Full book names and non-ambiguous abbreviations (e.g. "Oséias 8", "Rm 8", "Sl 23") are always valid
+  if (!AMBIGUOUS_SHORT_ALIASES.has(normalizedToken)) {
+    return true;
+  }
+
+  // With explicit verse separator (e.g. "Os 8:1", "Am 5.24", "Jo 3:16"), accept if properly capitalized
+  // or clearly preceded by citation punctuation/keywords
+  const startsWithUpper =
+    rawBookToken.length > 0 && rawBookToken[0] === rawBookToken[0].toUpperCase() && rawBookToken[0] !== rawBookToken[0].toLowerCase();
+  const before = fullText.slice(Math.max(0, matchStart - 24), matchStart);
+  const hasCitationContextBefore = BIBLICAL_CONTEXT_BEFORE_REGEX.test(before);
+
+  if (hasExplicitVerse) {
+    // Reject only lowercase "os 8:30" (time-like) if no citation context; allow normal "Os 8:1", "Jo 3:16"
+    return startsWithUpper || hasCitationContextBefore;
+  }
+
+  // Reject bare ambiguous abbreviations followed by counted common nouns ("Os 8 ranks", "os 12 apóstolos")
+  if (COMMON_COUNTED_NOUN_AFTER_NUMBER_REGEX.test(after)) {
+    return false;
+  }
+
+  // For strong Portuguese function words ("os", "na") without ":verse", require explicit citation context
+  // like "(Os 8)", "[Os 8]", "cf. Os 8", "ver Os 8", "; Os 8", or an explicit chapter range with uppercase ("Os 8–9")
+  if (STRONG_FUNCTION_WORD_ALIASES.has(normalizedToken)) {
+    const insideParensOrBrackets =
+      /(?:^|[\s])[([;]\s*$/.test(before) ||
+      /(?:^|[^\p{L}\d])(?:cf\.?|ver|veja|confira|leia|livro\s+de|profeta|cap\.?)\s+$/iu.test(before);
+    return insideParensOrBrackets || (startsWithUpper && hasChapterRange);
+  }
+
+  // For remaining ambiguous 2-letter aliases (am, at, is, et, ed, ne, ag, ex, jo) without ":verse",
+  // require capitalization AND explicit biblical citation context before
+  return startsWithUpper && hasCitationContextBefore;
+}
+
 export function tokenizeRichText(
   text: string,
   glossaryEntries: GlossaryEntry[],
@@ -453,6 +535,7 @@ export function tokenizeRichText(
     while ((m = SCRIPTURE_REGEX.exec(text)) !== null) {
       const parsed = parseBibleReference(m[0]);
       if (!parsed) continue;
+      if (!isContextualScriptureMatch(text, m.index, m[0], parsed)) continue;
       if (m.index > last) {
         step1.push({ type: 'text', value: text.slice(last, m.index) });
       }

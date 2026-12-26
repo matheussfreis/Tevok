@@ -37,7 +37,7 @@ export function createInitialState(): TeolearnState {
       diagnosticComplete: false,
     },
     preferences: {
-      theme: 'light',
+      theme: 'dark',
       fontSize: 'md',
       defaultTranslation: 'kja',
       readingViewMode: 'carrossel',
