@@ -12,12 +12,12 @@ import {
   Crosshair,
   HelpCircle,
   Info,
+  Layers,
   MapPin,
   Maximize2,
   Move,
   Route,
   Search,
-  SlidersHorizontal,
   X,
   ZoomIn,
   ZoomOut,
@@ -38,10 +38,10 @@ import {
   getLocationCertainty,
 } from '../utils/atlasUtils';
 import { TranslationId } from '../types/teolearn';
-import { InfoPopover } from './InfoPopover';
 import { RichBibleText } from './RichBibleText';
 
 type MapViewPreset = 'completo' | 'mediterraneo' | 'terra_santa' | 'oriente';
+type AtlasHeaderPanel = 'filters' | 'routes' | 'layers' | 'search' | 'info' | null;
 
 const VIEW_BOXES: Record<MapViewPreset, { x: number; y: number; w: number; h: number; label: string }> = {
   completo: { x: 0, y: 0, w: 1000, h: 620, label: 'Mundo Bíblico' },
@@ -107,9 +107,11 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
   const [query, setQuery] = useState('');
   const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
 
-  // Collapsible panels
-  const [showMapConfig, setShowMapConfig] = useState(false);
-  const [showRoutesList, setShowRoutesList] = useState(false);
+  const headerAreaRef = useRef<HTMLDivElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Collapsible panels (at most one header panel open at a time)
+  const [activeHeaderPanel, setActiveHeaderPanel] = useState<AtlasHeaderPanel>(null);
   const [showLocationsList, setShowLocationsList] = useState(false);
 
   // Cartographic layers
@@ -123,6 +125,43 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
   const [showUncertainOnly, setShowUncertainOnly] = useState(false);
 
   const visitedSet = useMemo(() => new Set(visitedPlaceIds), [visitedPlaceIds]);
+
+  const toggleHeaderPanel = (panel: Exclude<AtlasHeaderPanel, null>) => {
+    setActiveHeaderPanel((prev) => (prev === panel ? null : panel));
+  };
+
+  useEffect(() => {
+    if (!activeHeaderPanel && !mobileDetailOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (mobileDetailOpen) {
+          setMobileDetailOpen(false);
+        } else {
+          setActiveHeaderPanel(null);
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [activeHeaderPanel, mobileDetailOpen]);
+
+  useEffect(() => {
+    if (!activeHeaderPanel) return;
+    const handlePointerDownOutside = (e: MouseEvent) => {
+      if (headerAreaRef.current && !headerAreaRef.current.contains(e.target as Node)) {
+        setActiveHeaderPanel(null);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDownOutside);
+    return () => document.removeEventListener('mousedown', handlePointerDownOutside);
+  }, [activeHeaderPanel]);
+
+  useEffect(() => {
+    if (activeHeaderPanel === 'search') {
+      const id = window.setTimeout(() => searchInputRef.current?.focus(), 40);
+      return () => window.clearTimeout(id);
+    }
+  }, [activeHeaderPanel]);
 
   useEffect(() => {
     if (initialPlaceId && ATLAS_LOCATION_BY_ID[initialPlaceId]) {
@@ -482,179 +521,252 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
   // Adaptive scale bar text
   const approxKm = Math.max(15, Math.round((vb.w / 1000) * 320));
 
+  const hasActiveFilters =
+    viewPreset !== 'completo' || periodFilter !== 'all' || macroRegionFilter !== 'all';
+  const hasActiveLayerFilter = showUncertainOnly || !showCitiesAT || !showCitiesNT;
+  const hasSearchQuery = query.trim().length > 0;
+
   return (
-    <div className="space-y-4">
-      {/* Header */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <button
-            type="button"
-            onClick={onBack}
-            aria-label="Voltar"
-            className="w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#132036] flex items-center justify-center hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer shrink-0"
+    <div className="space-y-3">
+      {/* Slim Single-Row Header + Contextual Icon Panels */}
+      <div ref={headerAreaRef} className="relative space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label="Voltar"
+              className="w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#132036] flex items-center justify-center hover:bg-slate-100 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+            <h1 className="font-editorial text-lg sm:text-2xl font-semibold leading-tight">
+              Atlas Bíblico
+            </h1>
+          </div>
+
+          {/* Compact Icon Toolbar (5 accessible groups) */}
+          <div
+            role="toolbar"
+            aria-label="Controles do Atlas Bíblico"
+            className="flex items-center gap-1 shrink-0"
           >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
-          <h1 className="font-editorial text-xl sm:text-2xl font-semibold truncate">
-            Atlas Bíblico
-          </h1>
-          <InfoPopover
-            title="Cartografia Histórica Interativa"
-            body={`${ATLAS_LOCATIONS.length} locais e ${ATLAS_ROUTES.length} rotas entre Antigo e Novo Testamento, com diferenciação de nomes semelhantes, nomes históricos e sinalização honesta de sítios arqueologicamente debatidos.`}
-            align="left"
-          />
-        </div>
-        <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
-          {visitedSet.size}/{ATLAS_LOCATIONS.length} explorados
-        </span>
-      </div>
+            <button
+              type="button"
+              onClick={() => toggleHeaderPanel('filters')}
+              aria-label="Enquadramento e filtros"
+              aria-expanded={activeHeaderPanel === 'filters'}
+              title="Enquadramento e filtros"
+              data-testid="atlas-btn-filters"
+              className={`relative w-9 h-9 rounded-xl border flex items-center justify-center transition-colors cursor-pointer ${
+                activeHeaderPanel === 'filters'
+                  ? 'bg-navy-900 text-white border-navy-900 dark:bg-gold-400 dark:text-navy-950 dark:border-gold-400'
+                  : 'bg-white dark:bg-[#132036] border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-gold-400'
+              }`}
+            >
+              <Compass className="w-4 h-4" />
+              {hasActiveFilters && activeHeaderPanel !== 'filters' && (
+                <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-gold-500 dark:bg-gold-400" />
+              )}
+            </button>
 
-      {/* Compact Controls: View Presets + Period/Region Filters + Routes/Layers */}
-      <div className="space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1 p-1 bg-slate-200/70 dark:bg-white/10 rounded-xl overflow-x-auto max-w-full">
-            {(Object.keys(VIEW_BOXES) as MapViewPreset[]).map((key) => (
+            <button
+              type="button"
+              onClick={() => toggleHeaderPanel('routes')}
+              aria-label="Rotas históricas"
+              aria-expanded={activeHeaderPanel === 'routes'}
+              title="Rotas históricas"
+              data-testid="atlas-btn-routes"
+              className={`relative w-9 h-9 rounded-xl border flex items-center justify-center transition-colors cursor-pointer ${
+                activeHeaderPanel === 'routes' || Boolean(activeRoute)
+                  ? 'bg-navy-900 text-white border-navy-900 dark:bg-gold-400 dark:text-navy-950 dark:border-gold-400'
+                  : 'bg-white dark:bg-[#132036] border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-gold-400'
+              }`}
+            >
+              <Route className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => toggleHeaderPanel('layers')}
+              aria-label="Camadas do mapa"
+              aria-expanded={activeHeaderPanel === 'layers'}
+              title="Camadas do mapa"
+              data-testid="atlas-btn-layers"
+              className={`relative w-9 h-9 rounded-xl border flex items-center justify-center transition-colors cursor-pointer ${
+                activeHeaderPanel === 'layers'
+                  ? 'bg-navy-900 text-white border-navy-900 dark:bg-gold-400 dark:text-navy-950 dark:border-gold-400'
+                  : 'bg-white dark:bg-[#132036] border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-gold-400'
+              }`}
+            >
+              <Layers className="w-4 h-4" />
+              {hasActiveLayerFilter && activeHeaderPanel !== 'layers' && (
+                <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-gold-500 dark:bg-gold-400" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => toggleHeaderPanel('search')}
+              aria-label="Pesquisar local"
+              aria-expanded={activeHeaderPanel === 'search'}
+              title="Pesquisar local"
+              data-testid="atlas-btn-search"
+              className={`relative w-9 h-9 rounded-xl border flex items-center justify-center transition-colors cursor-pointer ${
+                activeHeaderPanel === 'search'
+                  ? 'bg-navy-900 text-white border-navy-900 dark:bg-gold-400 dark:text-navy-950 dark:border-gold-400'
+                  : 'bg-white dark:bg-[#132036] border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-gold-400'
+              }`}
+            >
+              <Search className="w-4 h-4" />
+              {hasSearchQuery && activeHeaderPanel !== 'search' && (
+                <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-gold-500 dark:bg-gold-400" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => toggleHeaderPanel('info')}
+              aria-label="Legenda e progresso"
+              aria-expanded={activeHeaderPanel === 'info'}
+              title="Legenda e progresso"
+              data-testid="atlas-btn-info"
+              className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-colors cursor-pointer ${
+                activeHeaderPanel === 'info'
+                  ? 'bg-navy-900 text-white border-navy-900 dark:bg-gold-400 dark:text-navy-950 dark:border-gold-400'
+                  : 'bg-white dark:bg-[#132036] border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-gold-400'
+              }`}
+            >
+              <Info className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Panel 1: Enquadramento e filtros */}
+        {activeHeaderPanel === 'filters' && (
+          <div
+            role="dialog"
+            aria-label="Enquadramento e filtros do Atlas"
+            data-testid="atlas-panel-filters"
+            className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-700 rounded-2xl p-3.5 sm:p-4 shadow-lg space-y-3 animate-teolearn-fade"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                Enquadramento e filtros
+              </span>
               <button
-                key={key}
                 type="button"
-                onClick={() => {
-                  setViewPreset(key);
-                  setZoomScale(1);
-                  setPanOffset({ x: 0, y: 0 });
-                }}
-                className={`px-2.5 py-1.5 min-h-[34px] rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer transition-colors ${
-                  viewPreset === key
-                    ? 'bg-white dark:bg-navy-900 shadow-sm text-navy-900 dark:text-white'
-                    : 'text-slate-600 dark:text-slate-300'
-                }`}
+                onClick={() => setActiveHeaderPanel(null)}
+                aria-label="Fechar filtros"
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
               >
-                {VIEW_BOXES[key].label}
+                <X className="w-4 h-4" />
               </button>
-            ))}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            <select
-              aria-label="Filtrar Atlas por período bíblico"
-              value={periodFilter}
-              onChange={(e) => setPeriodFilter(e.target.value as 'all' | AtlasPeriod)}
-              className="h-9 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111C30] text-xs font-medium text-slate-700 dark:text-slate-200"
-            >
-              {ATLAS_PERIOD_OPTIONS.map((p) => (
-                <option key={p.id} value={p.id}>{p.label}</option>
-              ))}
-            </select>
-
-            <select
-              aria-label="Filtrar Atlas por região"
-              value={macroRegionFilter}
-              onChange={(e) => {
-                const next = e.target.value as 'all' | AtlasMacroRegion;
-                setMacroRegionFilter(next);
-                if (next === 'terra_santa') {
-                  setViewPreset('terra_santa');
-                  setZoomScale(1);
-                  setPanOffset({ x: 0, y: 0 });
-                } else if (next === 'grecia_italia' || next === 'asia_menor') {
-                  setViewPreset('mediterraneo');
-                  setZoomScale(1);
-                  setPanOffset({ x: 0, y: 0 });
-                } else if (next === 'egito_sinai' || next === 'mesopotamia_persia') {
-                  setViewPreset('oriente');
-                  setZoomScale(1);
-                  setPanOffset({ x: 0, y: 0 });
-                }
-              }}
-              className="h-9 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111C30] text-xs font-medium text-slate-700 dark:text-slate-200"
-            >
-              {ATLAS_MACRO_REGION_OPTIONS.map((r) => (
-                <option key={r.id} value={r.id}>{r.label}</option>
-              ))}
-            </select>
-
-            <button
-              type="button"
-              onClick={() => setShowRoutesList((v) => !v)}
-              aria-expanded={showRoutesList}
-              className={`inline-flex items-center gap-1.5 px-3 h-9 rounded-xl text-xs font-semibold border cursor-pointer transition-colors ${
-                showRoutesList || Boolean(activeRoute)
-                  ? 'bg-navy-900 text-white border-navy-900 dark:bg-gold-400 dark:text-navy-950 dark:border-gold-400'
-                  : 'bg-white dark:bg-[#111C30] border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-gold-400'
-              }`}
-            >
-              <Route className="w-3.5 h-3.5" />
-              Rotas ({ATLAS_ROUTES.length})
-              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showRoutesList ? 'rotate-180' : ''}`} />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowMapConfig((v) => !v)}
-              aria-expanded={showMapConfig}
-              className={`inline-flex items-center gap-1.5 px-3 h-9 rounded-xl text-xs font-semibold border cursor-pointer transition-colors ${
-                showMapConfig
-                  ? 'bg-navy-900 text-white border-navy-900 dark:bg-gold-400 dark:text-navy-950 dark:border-gold-400'
-                  : 'bg-white dark:bg-[#111C30] border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-gold-400'
-              }`}
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-              Camadas
-            </button>
-          </div>
-        </div>
-
-        {/* Collapsible Map Layer Configuration */}
-        {showMapConfig && (
-          <div className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-2.5 animate-teolearn-fade">
-            <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-              Camadas cartográficas do Atlas
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {[
-                { label: 'Cidades AT', checked: showCitiesAT, toggle: () => setShowCitiesAT((v) => !v) },
-                { label: 'Cidades NT', checked: showCitiesNT, toggle: () => setShowCitiesNT((v) => !v) },
-                { label: 'Fronteiras regionais', checked: showBorders, toggle: () => setShowBorders((v) => !v) },
-                { label: 'Relevo e desertos', checked: showRelief, toggle: () => setShowRelief((v) => !v) },
-                { label: 'Rios e mares', checked: showRivers, toggle: () => setShowRivers((v) => !v) },
-                { label: 'Rotas históricas', checked: showRoutes, toggle: () => setShowRoutes((v) => !v) },
-                { label: 'Nomes no mapa', checked: showLabels, toggle: () => setShowLabels((v) => !v) },
-                { label: 'Só sítios debatidos', checked: showUncertainOnly, toggle: () => setShowUncertainOnly((v) => !v) },
-              ].map((item) => (
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+              {(Object.keys(VIEW_BOXES) as MapViewPreset[]).map((key) => (
                 <button
-                  key={item.label}
+                  key={key}
                   type="button"
-                  role="switch"
-                  aria-checked={item.checked}
-                  onClick={item.toggle}
-                  className={`px-3 py-2 min-h-[40px] rounded-xl text-xs font-semibold border transition-colors cursor-pointer flex items-center justify-between gap-2 ${
-                    item.checked
-                      ? 'bg-emerald-50 dark:bg-emerald-950/35 border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
-                      : 'bg-slate-50 dark:bg-navy-950 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400'
+                  onClick={() => {
+                    setViewPreset(key);
+                    setZoomScale(1);
+                    setPanOffset({ x: 0, y: 0 });
+                  }}
+                  className={`px-2.5 py-2 min-h-[38px] rounded-xl text-xs font-semibold border transition-colors cursor-pointer leading-snug ${
+                    viewPreset === key
+                      ? 'bg-navy-900 text-white border-navy-900 dark:bg-gold-400 dark:text-navy-950 dark:border-gold-400'
+                      : 'bg-slate-50 dark:bg-navy-950 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-gold-400'
                   }`}
                 >
-                  <span className="truncate">{item.label}</span>
-                  <span
-                    className={`w-2 h-2 rounded-full shrink-0 ${
-                      item.checked ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'
-                    }`}
-                  />
+                  {VIEW_BOXES[key].label}
                 </button>
               ))}
             </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <label className="space-y-1 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                <span>Período bíblico</span>
+                <select
+                  aria-label="Filtrar Atlas por período bíblico"
+                  value={periodFilter}
+                  onChange={(e) => setPeriodFilter(e.target.value as 'all' | AtlasPeriod)}
+                  className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-950 text-xs font-medium text-slate-800 dark:text-slate-100"
+                >
+                  {ATLAS_PERIOD_OPTIONS.map((p) => (
+                    <option key={p.id} value={p.id}>{p.label}</option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="space-y-1 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                <span>Região</span>
+                <select
+                  aria-label="Filtrar Atlas por região"
+                  value={macroRegionFilter}
+                  onChange={(e) => {
+                    const next = e.target.value as 'all' | AtlasMacroRegion;
+                    setMacroRegionFilter(next);
+                    if (next === 'terra_santa') {
+                      setViewPreset('terra_santa');
+                      setZoomScale(1);
+                      setPanOffset({ x: 0, y: 0 });
+                    } else if (next === 'grecia_italia' || next === 'asia_menor') {
+                      setViewPreset('mediterraneo');
+                      setZoomScale(1);
+                      setPanOffset({ x: 0, y: 0 });
+                    } else if (next === 'egito_sinai' || next === 'mesopotamia_persia') {
+                      setViewPreset('oriente');
+                      setZoomScale(1);
+                      setPanOffset({ x: 0, y: 0 });
+                    }
+                  }}
+                  className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-950 text-xs font-medium text-slate-800 dark:text-slate-100"
+                >
+                  {ATLAS_MACRO_REGION_OPTIONS.map((r) => (
+                    <option key={r.id} value={r.id}>{r.label}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            {hasActiveFilters && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setViewPreset('completo');
+                    setPeriodFilter('all');
+                    setMacroRegionFilter('all');
+                    setZoomScale(1.1);
+                    setPanOffset({ x: 0, y: 0 });
+                  }}
+                  className="text-xs font-medium text-gold-700 dark:text-gold-300 hover:underline cursor-pointer"
+                >
+                  Redefinir enquadramento e filtros
+                </button>
+              </div>
+            )}
           </div>
         )}
 
-        {/* Collapsible Routes Panel */}
-        {showRoutesList && (
-          <div className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 space-y-2.5 animate-teolearn-fade">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+        {/* Panel 2: Rotas históricas */}
+        {activeHeaderPanel === 'routes' && (
+          <div
+            role="dialog"
+            aria-label="Rotas históricas do Atlas"
+            data-testid="atlas-panel-routes"
+            className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-700 rounded-2xl p-3.5 sm:p-4 shadow-lg space-y-2.5 animate-teolearn-fade"
+          >
+            <div className="flex items-center justify-between gap-2">
               <div className="inline-flex items-center gap-1 p-0.5 bg-slate-100 dark:bg-navy-950 border border-slate-200 dark:border-slate-700 rounded-lg">
                 {(['ALL', 'NT', 'AT'] as const).map((t) => (
                   <button
                     key={t}
                     type="button"
                     onClick={() => setRouteFilter(t)}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
+                    className={`px-2.5 py-1.5 min-h-[32px] rounded-md text-[11px] font-semibold cursor-pointer ${
                       routeFilter === t
                         ? 'bg-navy-900 text-white dark:bg-gold-400 dark:text-navy-950'
                         : 'text-slate-600 dark:text-slate-300'
@@ -664,11 +776,16 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
                   </button>
                 ))}
               </div>
-              <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                Selecione uma rota histórica para visualizar seu trajeto
-              </span>
+              <button
+                type="button"
+                onClick={() => setActiveHeaderPanel(null)}
+                aria-label="Fechar rotas"
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-1.5 max-h-52 overflow-y-auto pr-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-1.5 max-h-56 overflow-y-auto pr-1">
               {filteredRoutes.map((rt) => (
                 <button
                   key={rt.id}
@@ -687,16 +804,16 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
                     }
                     setZoomScale(1);
                     setPanOffset({ x: 0, y: 0 });
-                    setShowRoutesList(false);
+                    setActiveHeaderPanel(null);
                   }}
-                  className={`px-2.5 py-2 rounded-lg text-[11px] font-medium border transition-colors text-left cursor-pointer flex items-center gap-1.5 ${
+                  className={`px-3 py-2 min-h-[38px] rounded-xl text-xs font-medium border transition-colors text-left cursor-pointer flex items-center gap-2 ${
                     activeRouteId === rt.id
                       ? 'bg-navy-900 text-white border-navy-900 dark:bg-gold-400 dark:text-navy-950 dark:border-gold-400'
                       : 'bg-slate-50 dark:bg-navy-950 border-slate-200 dark:border-slate-700 hover:border-gold-400'
                   }`}
                 >
-                  <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: rt.color }} />
-                  <span className="truncate">{rt.name}</span>
+                  <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: rt.color }} />
+                  <span className="leading-snug">{rt.name}</span>
                 </button>
               ))}
             </div>
@@ -707,14 +824,195 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
                   onClick={() => {
                     setActiveRouteId('');
                     setShowRoutes(false);
-                    setShowRoutesList(false);
+                    setActiveHeaderPanel(null);
                   }}
-                  className="text-[11px] font-medium text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
+                  className="text-xs font-medium text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
                 >
                   Ocultar rota ativa
                 </button>
               </div>
             )}
+          </div>
+        )}
+
+        {/* Panel 3: Camadas cartográficas */}
+        {activeHeaderPanel === 'layers' && (
+          <div
+            role="dialog"
+            aria-label="Camadas cartográficas do Atlas"
+            data-testid="atlas-panel-layers"
+            className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-700 rounded-2xl p-3.5 sm:p-4 shadow-lg space-y-2.5 animate-teolearn-fade"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                Camadas cartográficas do Atlas
+              </span>
+              <button
+                type="button"
+                onClick={() => setActiveHeaderPanel(null)}
+                aria-label="Fechar camadas"
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {[
+                { label: 'Cidades AT', checked: showCitiesAT, toggle: () => setShowCitiesAT((v) => !v) },
+                { label: 'Cidades NT', checked: showCitiesNT, toggle: () => setShowCitiesNT((v) => !v) },
+                { label: 'Fronteiras regionais', checked: showBorders, toggle: () => setShowBorders((v) => !v) },
+                { label: 'Relevo e desertos', checked: showRelief, toggle: () => setShowRelief((v) => !v) },
+                { label: 'Rios e mares', checked: showRivers, toggle: () => setShowRivers((v) => !v) },
+                { label: 'Rotas históricas', checked: showRoutes, toggle: () => setShowRoutes((v) => !v) },
+                { label: 'Nomes no mapa', checked: showLabels, toggle: () => setShowLabels((v) => !v) },
+                { label: 'Só sítios debatidos', checked: showUncertainOnly, toggle: () => setShowUncertainOnly((v) => !v) },
+              ].map((item) => (
+                <button
+                  key={item.label}
+                  type="button"
+                  role="switch"
+                  aria-checked={item.checked}
+                  onClick={item.toggle}
+                  className={`px-3 py-2 min-h-[42px] rounded-xl text-xs font-semibold border transition-colors cursor-pointer flex items-center justify-between gap-2 text-left ${
+                    item.checked
+                      ? 'bg-emerald-50 dark:bg-emerald-950/35 border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
+                      : 'bg-slate-50 dark:bg-navy-950 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  <span className="leading-snug">{item.label}</span>
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${
+                      item.checked ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'
+                    }`}
+                  />
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Panel 4: Pesquisar local */}
+        {activeHeaderPanel === 'search' && (
+          <div
+            role="dialog"
+            aria-label="Pesquisar locais bíblicos"
+            data-testid="atlas-panel-search"
+            className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-700 rounded-2xl p-3.5 sm:p-4 shadow-lg space-y-2.5 animate-teolearn-fade"
+          >
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  ref={searchInputRef}
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Buscar nome atual, histórico ou região..."
+                  className="w-full h-10 pl-9 pr-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-950 text-xs sm:text-sm"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveHeaderPanel(null)}
+                aria-label="Fechar pesquisa"
+                className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="max-h-56 overflow-y-auto space-y-1 pr-1">
+              {filteredPool.map((loc) => {
+                const active = loc.id === selectedLoc.id;
+                const cert = getLocationCertainty(loc);
+                return (
+                  <button
+                    key={loc.id}
+                    type="button"
+                    onClick={() => {
+                      selectPlace(loc, true);
+                      if (HOLY_LAND_IDS.has(loc.id)) {
+                        setViewPreset('terra_santa');
+                      } else if (loc.x < 560) {
+                        setViewPreset('mediterraneo');
+                      } else {
+                        setViewPreset('oriente');
+                      }
+                      setZoomScale(1.2);
+                      setPanOffset({ x: 0, y: 0 });
+                      setActiveHeaderPanel(null);
+                    }}
+                    className={`w-full text-left px-3 py-2 min-h-[38px] rounded-xl text-xs transition-colors flex items-center justify-between gap-2 cursor-pointer ${
+                      active
+                        ? 'bg-navy-900 text-white dark:bg-gold-400 dark:text-navy-950 font-semibold'
+                        : 'hover:bg-slate-50 dark:hover:bg-white/5 text-slate-700 dark:text-slate-200'
+                    }`}
+                  >
+                    <span className="leading-snug">
+                      {loc.name}
+                      {cert === 'debated' ? ' (?)' : ''}
+                    </span>
+                    <span className={`text-[11px] shrink-0 ${active ? 'opacity-85' : 'text-slate-400'}`}>
+                      {loc.region}
+                    </span>
+                  </button>
+                );
+              })}
+              {filteredPool.length === 0 && (
+                <p className="text-xs text-slate-500 text-center py-4">
+                  Nenhum local corresponde aos filtros atuais.
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Panel 5: Legenda e progresso */}
+        {activeHeaderPanel === 'info' && (
+          <div
+            role="dialog"
+            aria-label="Legenda e progresso do Atlas"
+            data-testid="atlas-panel-info"
+            className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-700 rounded-2xl p-3.5 sm:p-4 shadow-lg space-y-3 animate-teolearn-fade"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="space-y-0.5">
+                <div className="text-xs font-semibold text-navy-900 dark:text-slate-100">
+                  Cartografia Histórica Interativa
+                </div>
+                <div className="text-xs font-mono tabular-nums text-gold-700 dark:text-gold-300">
+                  {visitedSet.size}/{ATLAS_LOCATIONS.length} locais explorados
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveHeaderPanel(null)}
+                aria-label="Fechar legenda"
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              {ATLAS_LOCATIONS.length} locais e {ATLAS_ROUTES.length} rotas entre Antigo e Novo Testamento, com diferenciação de nomes semelhantes, nomes históricos e sinalização honesta de sítios arqueologicamente debatidos.
+            </p>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-[11px] text-slate-700 dark:text-slate-200">
+              <div className="flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-amber-600 shrink-0" />
+                <span>Antigo Testamento</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-sky-500 shrink-0" />
+                <span>Novo Testamento</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-amber-500/40 shrink-0" />
+                <span>Sítio debatido</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-gold-400 ring-2 ring-navy-900/30 dark:ring-white/40 shrink-0" />
+                <span>Local selecionado</span>
+              </div>
+            </div>
           </div>
         )}
       </div>

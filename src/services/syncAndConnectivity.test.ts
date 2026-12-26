@@ -257,7 +257,8 @@ test('Scenario 3 & 4: progress updated during outage, then reconnect drains orde
     baseRevision: 1,
   });
 
-  assert.equal(engine.getSnapshot().pendingCount, 2);
+  // Coalescing merges sequential un-keyed offline mutations into 1 encrypted op
+  assert.equal(engine.getSnapshot().pendingCount, 1);
   assert.equal(remote.writeCalls, 0);
 
   // Reconnect
@@ -266,10 +267,12 @@ test('Scenario 3 & 4: progress updated during outage, then reconnect drains orde
   assert.equal(monitor.getSnapshot().state, 'connected');
 
   const res = await engine.flushQueue(session, 'slot_1');
-  assert.equal(res.syncedCount, 2);
+  assert.equal(res.syncedCount, 1);
   assert.equal(res.remainingCount, 0);
+  assert.equal(remote.writeCalls, 1);
   assert.equal(engine.getSnapshot().status, 'synced');
   assert.deepEqual(remote.get(session.uid, 'slot_1')?.state.readChapterIds, ['jhn-1', 'jhn-2']);
+  assert.equal(remote.get(session.uid, 'slot_1')?.state.xp, 20);
 });
 
 test('Scenario 5: Firebase unavailable while internet is active -> classified distinctly and recovers cleanly', async () => {
@@ -576,4 +579,55 @@ test('UI brand and online-identity hygiene across visible source files', () => {
       `Found offline-app promise in ${rel}`,
     );
   }
+});
+
+test('Scenario 13: 10 offline un-keyed verse mutations coalesce into 1 encrypted op and 1 Firestore write', async () => {
+  const store = new InMemorySyncQueueStore();
+  const queue = new EncryptedSyncQueue(store);
+  const remote = new FakeRemoteAdapter();
+  let online = false;
+  const monitor = makeMonitor({ internetOk: () => online });
+  await monitor.probeNow();
+  const engine = new SyncEngine({ queue, monitor, remote });
+  const session = { uid: 'uid-coalesce', accountCreatedAt: '2026-01-01T00:00:00Z' };
+
+  const base = makeState({ xp: 10, readChapterIds: [], chapterVisitedVerses: {} });
+  remote.seed(session.uid, 'slot_1', base, 1);
+
+  let prev = base;
+  for (let v = 1; v <= 10; v++) {
+    const next = makeState({
+      xp: 10,
+      readChapterIds: [],
+      lastBibleChapterId: 'jhn-4',
+      lastBibleVerse: v,
+      chapterVisitedVerses: {
+        'jhn-4': Array.from({ length: v }, (_, i) => i + 1),
+      },
+    });
+    await engine.enqueueStateMutation({
+      session,
+      profileSlot: 'slot_1',
+      baseState: prev,
+      targetState: next,
+      baseRevision: 1,
+      autoFlush: false,
+    });
+    prev = next;
+  }
+
+  const pendingBeforeFlush = await queue.listActionableOperations(session.uid, 'slot_1');
+  assert.equal(pendingBeforeFlush.length, 1, '10 un-keyed offline mutations must coalesce into 1 pending op');
+
+  online = true;
+  await monitor.probeNow();
+  const res = await engine.flushQueue(session, 'slot_1');
+  assert.equal(res.syncedCount, 1);
+  assert.equal(res.remainingCount, 0);
+  assert.equal(remote.writeCalls, 1, 'Should issue exactly 1 remote save write after coalescing 10 mutations');
+
+  const finalRemote = remote.get(session.uid, 'slot_1')!.state;
+  assert.deepEqual(finalRemote.chapterVisitedVerses?.['jhn-4'], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  assert.equal(finalRemote.lastBibleVerse, 10);
+  monitor.destroy();
 });

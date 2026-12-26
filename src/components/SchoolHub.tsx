@@ -30,10 +30,15 @@ import { AT_PREVIEW_SECTIONS } from '../data/atPreviewData';
 import { MainTab, ModuleId } from '../types/teolearn';
 import { useUiPref } from '../engine/uiPrefs';
 import { playSoundCue } from '../engine/soundEffects';
+import {
+  hasSeenGuideModal,
+  markGuideModalSeen,
+} from '../services/navigationSession';
 import { ArrowCarousel } from './ArrowCarousel';
-import { InfoPopover } from './InfoPopover';
+import { SchoolFavoritesIntroModal } from './GuidedIntroModals';
 
 interface SchoolHubProps {
+  sessionScopeKey?: string;
   onOpenModule: (mod: ModuleId) => void;
   onNavigateTab: (tab: MainTab) => void;
 }
@@ -70,15 +75,34 @@ const MODULES: Array<{
   { num: '20', id: 'conquistas', title: 'Conquistas (200+)', shortTitle: 'Conquistas', group: 'Recompensas', desc: 'Mais de 240 medalhas em 13 categorias com progresso em carrossel.', detail: 'Desbloqueie mais de 240 medalhas em 13 categorias superando desafios e quizzes.', icon: Trophy },
 ];
 
-export const SchoolHub: React.FC<SchoolHubProps> = ({ onOpenModule, onNavigateTab }) => {
+export const SchoolHub: React.FC<SchoolHubProps> = ({
+  sessionScopeKey,
+  onOpenModule,
+  onNavigateTab,
+}) => {
   const [activeModalModule, setActiveModalModule] = useState<(typeof MODULES)[number] | null>(null);
   const [showATPreview, setShowATPreview] = useState(false);
+  const [showFavoritesGuide, setShowFavoritesGuide] = useState(false);
   const [favorites, setFavorites] = useUiPref<string[]>('teolearn_favorites_v1', [
     'goto-biblia',
     'escola',
     'proverbios',
     'oracao',
   ]);
+
+  React.useEffect(() => {
+    if (!sessionScopeKey) return;
+    if (!hasSeenGuideModal(sessionScopeKey, 'school_favorites_intro')) {
+      setShowFavoritesGuide(true);
+    }
+  }, [sessionScopeKey]);
+
+  const handleCloseFavoritesGuide = () => {
+    setShowFavoritesGuide(false);
+    if (sessionScopeKey) {
+      markGuideModalSeen(sessionScopeKey, 'school_favorites_intro');
+    }
+  };
 
   const holdTimerRef = useRef<any>(null);
 
@@ -122,11 +146,16 @@ export const SchoolHub: React.FC<SchoolHubProps> = ({ onOpenModule, onNavigateTa
           <h1 className="font-editorial text-xl sm:text-2xl font-semibold truncate">
             Aprender
           </h1>
-          <InfoPopover
-            title="Módulos de estudo e ferramentas"
-            body="Mantenha pressionado qualquer módulo por meio segundo para fixar nos Favoritos. Os 4 principais já vêm fixados."
-            align="left"
-          />
+          <button
+            type="button"
+            data-testid="reopen-school-favorites-guide"
+            aria-label="Abrir guia da página padrão e módulos favoritos"
+            title="Como funcionam a página padrão e os favoritos"
+            onClick={() => setShowFavoritesGuide(true)}
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-amber-600 dark:hover:text-amber-300 hover:bg-slate-100 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+          >
+            <HelpCircle className="w-4 h-4" />
+          </button>
         </div>
         <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
           {MODULES.length} módulos
@@ -154,10 +183,10 @@ export const SchoolHub: React.FC<SchoolHubProps> = ({ onOpenModule, onNavigateTa
                     <Icon className="w-4 h-4" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <span className="text-xs font-semibold leading-tight text-slate-900 dark:text-white truncate block">
+                    <span className="text-xs font-semibold leading-snug text-slate-900 dark:text-white block break-words">
                       {m.shortTitle}
                     </span>
-                    <span className="text-[10px] text-slate-500 dark:text-slate-400 truncate block">
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug block break-words">
                       {m.group}
                     </span>
                   </div>
@@ -346,6 +375,11 @@ export const SchoolHub: React.FC<SchoolHubProps> = ({ onOpenModule, onNavigateTa
           </div>
         )}
       </section>
+
+      <SchoolFavoritesIntroModal
+        open={showFavoritesGuide}
+        onClose={handleCloseFavoritesGuide}
+      />
     </div>
   );
 };

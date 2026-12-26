@@ -9,6 +9,7 @@
         "displayName": { "type": "string", "description": "Nome público exibido na seleção de conta." },
         "photoURL": { "type": "string", "description": "URL opcional do avatar Google." },
         "activeProfileSlot": { "type": "string", "description": "Último slot de perfil utilizado (slot_1, slot_2, slot_3 ou vazio)." },
+        "isAdmin": { "type": "boolean", "description": "Espelho não-escalável inicializado como false na criação. Nunca concede acesso administrativo isoladamente nem pode ser alterado pelo cliente." },
         "cookiePreferences": {
           "type": "object",
           "description": "Preferências de consentimento de cookies do usuário.",
@@ -108,6 +109,37 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerUid", "profileSlot", "bucket", "revision", "schemaVersion", "updatedAt"]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Autoridade administrativa verificada pelas regras do Firestore. Provisionada manualmente via Firebase Console ou Admin SDK; nunca gravável via cliente.",
+      "type": "object",
+      "properties": {
+        "isAdmin": { "type": "boolean" },
+        "role": { "type": "string" },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["isAdmin"]
+    },
+    "AdminDocument": {
+      "title": "AdminDocument",
+      "description": "Dados internos, relatórios administrativos e logs de auditoria restritos exclusivamente a administradores.",
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string" },
+        "summary": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "PublicMeta": {
+      "title": "PublicMeta",
+      "description": "Metadados públicos da aplicação (versão oficial e resumo geral de novidades). Leitura pública por documento; escrita apenas por administradores.",
+      "type": "object",
+      "properties": {
+        "appVersion": { "type": "string" },
+        "releaseDate": { "type": "string" },
+        "publicSummary": { "type": "string" }
+      }
     }
   },
   "firestore": {
@@ -126,6 +158,26 @@
     "/users/{uid}/profiles/{profileId}/study_data/{bucketId}": {
       "schema": { "$ref": "#/entities/ProfileStudyBucket" },
       "description": "Dados particionados de estudo, quizzes, biblioteca pessoal e ministério isolados por perfil."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Registro autoritativo de privilégios administrativos (somente leitura pelo próprio UID ou outro admin; nunca gravável via cliente)."
+    },
+    "/admin_data/{docId}": {
+      "schema": { "$ref": "#/entities/AdminDocument" },
+      "description": "Dados internos restritos a administradores verificados."
+    },
+    "/admin_reports/{docId}": {
+      "schema": { "$ref": "#/entities/AdminDocument" },
+      "description": "Relatórios administrativos e auditorias restritas."
+    },
+    "/admin_logs/{docId}": {
+      "schema": { "$ref": "#/entities/AdminDocument" },
+      "description": "Trilha de logs administrativos."
+    },
+    "/public_meta/{docId}": {
+      "schema": { "$ref": "#/entities/PublicMeta" },
+      "description": "Informações públicas gerais (versão atual e resumo de novidades) separadas de dados internos."
     }
   }
 }

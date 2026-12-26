@@ -16,6 +16,7 @@ import {
   FlaskConical,
   GalleryHorizontal,
   GraduationCap,
+  HelpCircle,
   Highlighter,
   List,
   Loader2,
@@ -34,7 +35,15 @@ import {
 import { createPortal } from 'react-dom';
 import { getPlacesForChapter } from '../engine/bibleLocationMap';
 import { playSoundCue } from '../engine/soundEffects';
+import {
+  hasSeenGuideModal,
+  markGuideModalSeen,
+} from '../services/navigationSession';
 import { ArrowCarousel } from './ArrowCarousel';
+import {
+  BibleGospelsIntroModal,
+  SchoolFavoritesIntroModal,
+} from './GuidedIntroModals';
 import { InfoPopover } from './InfoPopover';
 import { RichBibleText } from './RichBibleText';
 import {
@@ -66,6 +75,7 @@ interface BibleModuleProps {
   state: TeolearnState;
   activeChapterId: string;
   initialVerse?: number;
+  sessionScopeKey?: string;
   onSelectChapter: (chapterId: string, verseNumber?: number) => void;
   onUpdateReadingPosition?: (chapterId: string, verseNumber: number) => void;
   onAddBookmark?: (bookmark: Omit<BibleBookmark, 'id' | 'createdAt'>) => void;
@@ -164,6 +174,7 @@ export const BibleModule: React.FC<BibleModuleProps> = ({
   state,
   activeChapterId,
   initialVerse,
+  sessionScopeKey,
   onSelectChapter,
   onUpdateReadingPosition,
   onAddBookmark,
@@ -216,6 +227,35 @@ export const BibleModule: React.FC<BibleModuleProps> = ({
   const [showAppearance, setShowAppearance] = useState(false);
   const [versePickerOpen, setVersePickerOpen] = useState(false);
   const [copiedVerseNum, setCopiedVerseNum] = useState<number | null>(null);
+  const [showGospelsIntro, setShowGospelsIntro] = useState(false);
+  const [showFavoritesGuide, setShowFavoritesGuide] = useState(false);
+
+  // Show the 4 Gospels reading methodology modal automatically once per profile
+  useEffect(() => {
+    if (!sessionScopeKey) return;
+    if (!hasSeenGuideModal(sessionScopeKey, 'bible_gospels_intro')) {
+      setShowGospelsIntro(true);
+    }
+  }, [sessionScopeKey]);
+
+  const handleCloseGospelsIntro = () => {
+    setShowGospelsIntro(false);
+    if (sessionScopeKey) {
+      markGuideModalSeen(sessionScopeKey, 'bible_gospels_intro');
+    }
+  };
+
+  const handleOpenSecondaryFavoritesGuide = () => {
+    handleCloseGospelsIntro();
+    setShowFavoritesGuide(true);
+  };
+
+  const handleCloseFavoritesGuide = () => {
+    setShowFavoritesGuide(false);
+    if (sessionScopeKey) {
+      markGuideModalSeen(sessionScopeKey, 'school_favorites_intro');
+    }
+  };
 
   const translation = state.preferences.defaultTranslation;
   const viewMode = state.preferences.readingViewMode;
@@ -522,12 +562,6 @@ export const BibleModule: React.FC<BibleModuleProps> = ({
                   {primaryMeta.short}
                 </span>
               )}
-              <InfoPopover
-                title="Por que começar pelos 4 Evangelhos?"
-                body="Jesus veio cumprir a Lei e os Profetas, inaugurando a Nova Aliança (Mateus 5:17). Toque em qualquer nome, cidade ou termo sublinhado nos versículos para ver seu significado."
-                footer="Toque no título do capítulo para trocar de livro/capítulo, ou no indicador v. X para pular direto a um versículo."
-                translation={translation}
-              />
             </div>
 
             <div className="flex items-center gap-1 shrink-0">
@@ -621,6 +655,25 @@ export const BibleModule: React.FC<BibleModuleProps> = ({
                   {t.label}
                 </button>
               ))}
+              <button
+                type="button"
+                data-testid="reopen-bible-gospels-guide"
+                onClick={() => setShowGospelsIntro(true)}
+                title="Rever guia de leitura dos 4 Evangelhos"
+                className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-amber-700 dark:hover:text-amber-300 transition-colors whitespace-nowrap cursor-pointer inline-flex items-center gap-1 ml-auto"
+              >
+                <HelpCircle className="w-3.5 h-3.5 shrink-0" />
+                <span>Guia dos Evangelhos</span>
+              </button>
+              <button
+                type="button"
+                data-testid="reopen-favorites-guide-from-bible"
+                onClick={() => setShowFavoritesGuide(true)}
+                title="Ver como funcionam a página padrão e os módulos favoritos"
+                className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-amber-700 dark:hover:text-amber-300 transition-colors whitespace-nowrap cursor-pointer"
+              >
+                Módulos e favoritos
+              </button>
             </div>
           )}
         </div>
@@ -2388,6 +2441,17 @@ export const BibleModule: React.FC<BibleModuleProps> = ({
           </div>,
           document.body
         )}
+
+      <BibleGospelsIntroModal
+        open={showGospelsIntro}
+        onClose={handleCloseGospelsIntro}
+        onOpenSecondaryGuide={handleOpenSecondaryFavoritesGuide}
+      />
+
+      <SchoolFavoritesIntroModal
+        open={showFavoritesGuide}
+        onClose={handleCloseFavoritesGuide}
+      />
     </div>
   );
 };

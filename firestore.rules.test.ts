@@ -53,6 +53,20 @@ test('firestore.rules blocks arbitrary extra fields via hasOnly whitelists', () 
   assert.ok(hasOnlyMatches.length >= 6, `Expected strict hasOnly allowlists across entities, found ${hasOnlyMatches.length}`);
 });
 
+test('firestore.rules enforces real admin RBAC, blocks self-promotion, and separates public_meta from admin collections', () => {
+  assert.match(rulesText, /function\s+isAdmin\(\)/);
+  assert.match(rulesText, /request\.auth\.token\.admin\s*==\s*true/);
+  assert.match(rulesText, /exists\(\/databases\/\$\(database\)\/documents\/admins\/\$\(request\.auth\.uid\)\)/);
+  assert.match(rulesText, /data\.isAdmin\s*==\s*true/);
+  assert.match(rulesText, /\(!\('isAdmin'\s+in\s+data\)\s*\|\|\s*data\.isAdmin\s*==\s*false\)/);
+  assert.match(rulesText, /!changed\.hasAny\(\['isAdmin'\]\)/);
+  assert.match(rulesText, /match\s+\/admin_data\/\{docId\}\s*\{\s*allow\s+read,\s*write:\s*if\s+isAdmin\(\);\s*\}/);
+  assert.match(rulesText, /match\s+\/admin_reports\/\{docId\}\s*\{\s*allow\s+read,\s*write:\s*if\s+isAdmin\(\);\s*\}/);
+  assert.match(rulesText, /match\s+\/admin_logs\/\{docId\}\s*\{\s*allow\s+read,\s*write:\s*if\s+isAdmin\(\);\s*\}/);
+  assert.match(rulesText, /match\s+\/public_meta\/\{docId\}/);
+  assert.match(rulesText, /allow\s+create,\s*update,\s*delete:\s*if\s+isAdmin\(\);/);
+});
+
 test('firebase.json and firestore.indexes.json are configured for Firebase CLI deployment', () => {
   const fbCfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'firebase.json'), 'utf8')) as {
     firestore?: { rules?: string; indexes?: string; database?: string };

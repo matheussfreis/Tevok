@@ -16,10 +16,10 @@ import { APP_SEMVER, APP_VERSION_LABEL } from './appMeta';
 
 const ROOT_DIR = path.resolve(process.cwd());
 
-test('official update transitions cleanly from 0.1.6 to 0.1.7', () => {
-  assert.equal(PREVIOUS_APP_VERSION, '0.1.6');
-  assert.equal(APP_VERSION, '0.1.7');
-  assert.equal(PWA_CACHE_SCHEMA_VERSION, 'v5');
+test('official update transitions cleanly from 0.1.9 to 0.2.0', () => {
+  assert.equal(PREVIOUS_APP_VERSION, '0.1.9');
+  assert.equal(APP_VERSION, '0.2.0');
+  assert.equal(PWA_CACHE_SCHEMA_VERSION, 'v8');
   assert.equal(getNextOfficialVersion(PREVIOUS_APP_VERSION), APP_VERSION);
 });
 

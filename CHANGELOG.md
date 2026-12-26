@@ -1,9 +1,58 @@
 # Tevok — CHANGELOG
 
-Versão atual: 0.1.7
+Versão atual: 0.2.0
 
 Registro oficial, permanente e cronológico das alterações concluídas no Tevok.
 Padrão de versionamento: `MAJOR.MINOR.PATCH` (dígitos de `0` a `9` em cada posição, incremento único por ciclo concluído).
+
+---
+
+## [0.2.0] — 26/12/2026
+
+### Adicionado
+- **Controle de acesso administrativo real (RBAC)** (`src/services/adminAccess.ts`, `src/services/adminAccess.test.ts`): verificação fail-closed por Firebase Auth Custom Claim (`admin === true`) ou documento autoritativo `/admins/{uid}` (`isAdmin === true`), sem nunca confiar em campos editáveis pelo cliente ou `localStorage`.
+- **Área Administrativa dedicada** (`src/components/AdminPanelModule.tsx`): separada das Configurações comuns, reunindo o Dossiê Técnico Oficial em PDF, resumo de arquitetura/segurança na nuvem e diagnóstico operacional de PWA, cache e Service Worker.
+- **Proteção no Firestore e Cloud Functions v2** (`firestore.rules`, `firestore.rules.test.ts`, `firebase-blueprint.json`, `functions/src/index.ts`): helper `isAdmin()`, campo `/users/{uid}.isAdmin` inicializado como `false` e bloqueado para mutação/escalação via cliente, coleções restritas (`/admin_data`, `/admin_reports`, `/admin_logs`), separação de metadados públicos (`/public_meta`) e callables protegidos `getAdminOverview` e `recordAdminAuditLog` (sem e-mails ou UIDs fixos no código).
+
+### Modificado
+- **Alpha Landing (`src/components/AuthScreen.tsx`)** reformulada com comunicação acolhedora e humana, removendo especificações técnicas (`21 traduções`, `Escola do NT`, `3 perfis`, `Firebase`) e preservando o layout compacto sem rolagem.
+- **Configurações comuns (`src/components/SettingsModule.tsx`)** limpas de detalhes internos (Dossiê Técnico, esquema de cache, Service Worker, IndexedDB e AES-GCM), mantendo versão pública, instalação/atualização, teste de conexão, conta e links LGPD — e exibindo atalho para a Área Administrativa exclusivamente a administradores verificados.
+- **Tela de inicialização (`src/components/StartupSplash.tsx`, `src/App.tsx`)** preservando exatamente as 4 etapas reais existentes com duração visual mínima de `2000ms` por etapa e confirmação final **`Tudo pronto!`** / **`Sua jornada de aprendizado pode continuar.`** mantida por **`3000ms`** (`~11s` no fluxo normal).
+- Esquema interno de cache do PWA elevado para `v8` (`PWA_CACHE_SCHEMA_VERSION = 'v8'`) e versão oficial atualizada de `0.1.9` para `0.2.0`.
+
+---
+
+## [0.1.9] — 26/12/2026
+
+### Adicionado
+- **Política de prioridade e agrupamento para sincronização Firebase** (`src/services/syncPolicy.ts`, `src/services/syncPolicy.test.ts`): classificação determinística em 3 níveis (`immediate`, `batched` e `background`), debounce local criptografado (`1s`), consolidação em lotes de leitura/estudo (`12s` ou 10 mutações) e flush imediato ao concluir capítulos, trocar de módulo, ocultar a aba (`visibilitychange: hidden`) ou sair da página (`pagehide`).
+- **Coalescência de operações na fila criptografada** (`src/services/encryptedSyncQueue.ts`): `upsertCoalescedOperation` re-criptografa atualizações pendentes sequenciais não chaveadas no mesmo registro IndexedDB preservando `baseState`/`baseRevision` mais antigos, evitando rajadas de escrita ao reconectar.
+- **Identidade visual definitiva Tevok** (`public/icon.svg`, `src/components/TevokBrandMark.tsx`): novo monograma geométrico **Keystone "T" com abertura em losango**, legível de `16px` a `512px` em superfícies escuras e claras; todos os PNGs PWA/Apple (`pwa-192x192.png`, `pwa-512x512.png`, `pwa-maskable-512x512.png`, `apple-touch-icon.png`) regenerados a partir do SVG oficial.
+- **Navegação inteligente de atividades suspensas** (`src/services/suspendedActivities.ts`, `src/components/SuspendedActivityDock.tsx`, `src/services/suspendedActivities.test.ts`): botão flutuante compacto no canto inferior esquerdo (acima da barra inferior mobile) para retomar Quiz, Bíblia, Escola Bíblica ou Atlas com contexto preservado entre trocas de aba, refresh e reabertura (escopo isolado por `(uid, profileSlot)`, menu compacto quando há 2+ atividades).
+
+### Modificado
+- **Tela de carregamento progressiva real** (`src/components/StartupSplash.tsx`, `src/App.tsx`): 4 etapas reais verificadas (`internet` com latência em ms, `services` nuvem/Firestore, `auth` e `context`), barra de progresso suave, espera visual mínima moderada (`520ms`), transição de saída, distinção clara entre falha de internet e indisponibilidade Firebase e opção explícita de modo limitado local em falhas de inicialização.
+- **Otimização de leituras e escritas no Firestore** (`src/services/tevokRepository.ts`, `src/services/syncEngine.ts`, `src/App.tsx`): sonda leve de revisão em 1 documento (`probeProfileRevision`) reutilizando cache do perfil quando inalterado; remoção de `updateDoc(activeProfileSlot)` em leituras de sincronização em segundo plano; cache de sessão para `listUserProfiles` e redução de escritas redundantes em `ensureAccountDocuments`; remoção de `legacyDismissed` das dependências de bootstrap da conta em `App.tsx`.
+- **Cabeçalho e sidebar com novo monograma** (`src/components/Layout.tsx`): `TevokBrandMark` integrado com equilíbrio junto à marca `Tevok` no desktop e no mobile.
+- Esquema interno de cache do PWA elevado para `v7` (`PWA_CACHE_SCHEMA_VERSION = 'v7'`) e versão oficial atualizada de `0.1.8` para `0.1.9`.
+
+---
+
+## [0.1.8] — 26/12/2026
+
+### Adicionado
+- **Expansor individual de descrição de traduções bíblicas** (`src/components/TranslationDescriptionExpander.tsx`): mantém os cartões de tradução compactos na criação de perfil e no Onboarding, detecta automaticamente textos que excedem o espaço disponível (`ResizeObserver` + heurística inicial), exibe o botão discreto **"Ver descrição completa"** / **"Recolher"** e expande exclusivamente a tradução selecionada preservando 100% do texto original sem aninhamento inválido de botões.
+- **Modais guiados independentes com persistência por perfil** (`src/components/GuidedIntroModals.tsx` e `src/services/navigationSession.ts`):
+  - **Por que começar pelos 4 Evangelhos** (`BibleGospelsIntroModal`): exibido automaticamente na primeira visita de cada perfil ao módulo da Bíblia, explicando a centralidade dos Evangelhos sem desvalorizar o Antigo Testamento e como prosseguir na leitura.
+  - **Página padrão e módulos favoritos** (`SchoolFavoritesIntroModal`): exibido automaticamente na primeira visita de cada perfil ao hub de Aprender, orientando a organização da página inicial e o passo a passo para favoritar, acessar e remover módulos.
+  - Flags independentes gravadas sob `tevok_guides_seen_v1:${uid}:${slot}` com limpeza automática ao excluir perfil ou conta e possibilidade de reabertura manual por ajuda discreta.
+
+### Modificado
+- **Criação de perfil e Onboarding sem truncamento** (`src/components/ProfileCreationWizard.tsx`, `src/components/Onboarding.tsx`): remoção de `truncate` / `line-clamp` inadequados em rótulos de avatares, estilos de tradução e nome no resumo; cartões de tradução migrados para `<div role="radio" tabIndex={0}>` acessíveis com expansores individuais.
+- **Indicador mínimo de sincronização no cabeçalho** (`src/components/SyncStatusIndicator.tsx`, `src/components/Layout.tsx`): remoção definitiva do rótulo **"Nuvem"** no desktop e no mobile, mantendo apenas o ícone clicável que abre diálogo contextual com estado real da conexão, sincronização, contagem de pendências/erros, última confirmação e ação de nova verificação.
+- **Cabeçalho da Bíblia e do Hub de Aprender** (`src/components/BibleModule.tsx`, `src/components/SchoolHub.tsx`): remoção do popover `?` (*"Por que começar pelos 4 Evangelhos?"*) do cabeçalho da Bíblia; atalhos discretos adicionados para reabrir os dois modais; remoção de `truncate` em títulos de módulos favoritos.
+- **Cabeçalho compactado do Atlas Bíblico** (`src/components/AtlasModule.tsx`): barra superior reduzida a uma única linha com 5 botões de ícone acessíveis (**Enquadramento e filtros**, **Rotas históricas**, **Camadas do mapa**, **Pesquisar local** e **Legenda e progresso**), garantindo apenas um painel aberto por vez, fechamento por `Escape`/clique externo, preservação dos filtros selecionados e maior área útil para o mapa em telas móveis; rótulos de camadas e rotas exibidos sem truncamento.
+- Esquema interno de cache do PWA elevado para `v6` (`PWA_CACHE_SCHEMA_VERSION = 'v6'`) e versão oficial atualizada de `0.1.7` para `0.1.8`.
 
 ---
 

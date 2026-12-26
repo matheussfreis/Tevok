@@ -20,6 +20,17 @@ service cloud.firestore {
       return isVerifiedEmail() && request.auth.uid == uid;
     }
 
+    function isAdmin() {
+      return isVerifiedEmail()
+        && (
+          request.auth.token.admin == true
+          || (
+            exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+            && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.isAdmin == true
+          )
+        );
+    }
+
     function isValidProfileSlot(profileId) {
       return profileId in ['slot_1', 'slot_2', 'slot_3'];
     }
@@ -60,6 +71,7 @@ service cloud.firestore {
         'displayName',
         'photoURL',
         'activeProfileSlot',
+        'isAdmin',
         'cookiePreferences',
         'consentVersion',
         'schemaVersion',
@@ -70,6 +82,7 @@ service cloud.firestore {
       && isNonEmptyString(data.displayName, 100)
       && (!('photoURL' in data) || isBoundedString(data.photoURL, 500))
       && (!('activeProfileSlot' in data) || data.activeProfileSlot in ['', 'slot_1', 'slot_2', 'slot_3'])
+      && (!('isAdmin' in data) || data.isAdmin == false)
       && (!('cookiePreferences' in data) || isValidCookiePrefs(data.cookiePreferences))
       && (!('consentVersion' in data) || isBoundedString(data.consentVersion, 24))
       && isBoundedInt(data.schemaVersion, 1, 100)
@@ -90,6 +103,7 @@ service cloud.firestore {
         'schemaVersion',
         'updatedAt'
       ])
+      && !changed.hasAny(['isAdmin'])
       && data.uid == existing.uid
       && data.uid == uid
       && data.createdAt == existing.createdAt
@@ -356,11 +370,38 @@ service cloud.firestore {
     }
 
     // -------------------------------------------------------------------------
-    // /admins/{uid} — Apenas verificação de papel administrativo (nunca gravável via cliente)
+    // /admins/{uid} — Autoridade de papel administrativo (nunca gravável via cliente)
+    // Provisionamento manual via Firebase Console ou Admin SDK fora do app.
     // -------------------------------------------------------------------------
     match /admins/{uid} {
-      allow get: if isOwner(uid);
+      allow get: if isOwner(uid) || isAdmin();
       allow list, create, update, delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Coleções estritamente administrativas (dados internos, relatórios e logs)
+    // Usuários comuns nunca possuem leitura ou escrita.
+    // -------------------------------------------------------------------------
+    match /admin_data/{docId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /admin_reports/{docId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /admin_logs/{docId} {
+      allow read, write: if isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // /public_meta/{docId} — Metadados públicos (ex.: versão atual e novidades)
+    // Leitura pública por documento; escrita restrita a administradores.
+    // -------------------------------------------------------------------------
+    match /public_meta/{docId} {
+      allow get: if true;
+      allow list: if false;
+      allow create, update, delete: if isAdmin();
     }
 
     // -------------------------------------------------------------------------

@@ -84,8 +84,8 @@ test('evaluateRankProgress enforces mastery gates so XP alone cannot skip from R
   assert.equal(mestreEntry.requirements.minBooksStudied, 66);
 });
 
-test('app metadata sets official version 0.1.7 and development copyright since 2026', () => {
-  assert.equal(APP_VERSION_LABEL, '0.1.7');
+test('app metadata sets official version 0.2.0 and development copyright since 2026', () => {
+  assert.equal(APP_VERSION_LABEL, '0.2.0');
   assert.equal(APP_DEV_START_YEAR, 2026);
   assert.ok(APP_COPYRIGHT.includes('2026'));
 });

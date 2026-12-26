@@ -16,6 +16,7 @@ import {
   PROFILE_AVATARS,
 } from '../services/tevokRepository';
 import { LegacyLocalSummary } from '../services/legacyMigration';
+import { TranslationDescriptionExpander } from './TranslationDescriptionExpander';
 
 interface ProfileCreationWizardProps {
   initialName?: string;
@@ -70,6 +71,14 @@ export const ProfileCreationWizard: React.FC<ProfileCreationWizardProps> = ({
   const [dailyMinutes, setDailyMinutes] = useState<number>(15);
   const [translation, setTranslation] = useState<TranslationId>(initialTranslation);
   const [showAllTranslations, setShowAllTranslations] = useState(false);
+  const [expandedTranslations, setExpandedTranslations] = useState<Record<string, boolean>>({});
+
+  const toggleTranslationDescription = (id: TranslationId) => {
+    setExpandedTranslations((prev) => ({
+      ...prev,
+      [id]: !prev[id],
+    }));
+  };
 
   const featuredTranslations = useMemo(
     () =>
@@ -223,7 +232,9 @@ export const ProfileCreationWizard: React.FC<ProfileCreationWizardProps> = ({
                           }`}
                         >
                           <span className="text-xl block leading-none">{av.symbol}</span>
-                          <span className="text-[11px] mt-1.5 block truncate">{av.label}</span>
+                          <span className="text-[11px] mt-1.5 block leading-snug break-words">
+                            {av.label}
+                          </span>
                         </button>
                       );
                     })}
@@ -272,36 +283,50 @@ export const ProfileCreationWizard: React.FC<ProfileCreationWizardProps> = ({
             {/* STEP 3: Bible Translation */}
             {step === 3 && (
               <div className="space-y-3 pt-1">
-                <div className="space-y-2 max-h-[300px] overflow-y-auto pr-0.5">
+                <div className="space-y-2 max-h-[340px] overflow-y-auto pr-1">
                   {(showAllTranslations
                     ? [...featuredTranslations, ...otherTranslations]
                     : featuredTranslations
                   ).map((tr) => {
                     const selected = translation === tr.id;
+                    const isExpanded = Boolean(expandedTranslations[tr.id]);
                     return (
-                      <button
+                      <div
                         key={tr.id}
-                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        tabIndex={0}
                         onClick={() => setTranslation(tr.id)}
-                        aria-pressed={selected}
-                        className={`w-full p-3 rounded-xl border text-left transition-all cursor-pointer flex items-start justify-between gap-3 ${
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setTranslation(tr.id);
+                          }
+                        }}
+                        className={`w-full p-3.5 rounded-xl border text-left transition-all cursor-pointer flex items-start justify-between gap-3 ${
                           selected
                             ? 'bg-amber-400/12 border-amber-400 text-white'
                             : 'bg-[#0B1424] border-white/10 text-slate-300 hover:border-white/25'
                         }`}
                       >
-                        <div className="space-y-0.5 min-w-0">
-                          <div className="flex items-center gap-1.5 text-xs">
+                        <div className="space-y-1.5 min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs leading-snug">
                             <span className="font-bold text-white">{tr.short}</span>
-                            <span className="text-slate-400">·</span>
-                            <span className="text-slate-300 truncate">{tr.style}</span>
+                            <span className="text-slate-300 font-medium">{tr.label}</span>
                             {tr.id === 'kja' && (
-                              <span className="text-amber-300 font-medium">· Padrão</span>
+                              <span className="text-amber-300 font-semibold">· Padrão</span>
                             )}
                           </div>
-                          <p className="text-[11px] text-slate-400 leading-snug line-clamp-2">
-                            {tr.description}
-                          </p>
+                          <div className="text-[11px] text-slate-400 leading-snug">
+                            {tr.style}
+                          </div>
+                          <TranslationDescriptionExpander
+                            text={tr.description}
+                            expanded={isExpanded}
+                            onToggle={() => toggleTranslationDescription(tr.id)}
+                            className="text-xs text-slate-300 leading-relaxed"
+                            buttonClassName="text-[11px] font-medium text-amber-300 hover:text-amber-200"
+                          />
                         </div>
                         <span
                           className={`w-4 h-4 rounded-full shrink-0 mt-0.5 border flex items-center justify-center ${
@@ -312,7 +337,7 @@ export const ProfileCreationWizard: React.FC<ProfileCreationWizardProps> = ({
                         >
                           {selected && <Check className="w-3 h-3 stroke-[3]" />}
                         </span>
-                      </button>
+                      </div>
                     );
                   })}
                 </div>
@@ -342,11 +367,11 @@ export const ProfileCreationWizard: React.FC<ProfileCreationWizardProps> = ({
                   >
                     {activeAvatar.symbol}
                   </div>
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="font-editorial text-lg font-bold text-white truncate">
+                  <div className="min-w-0 space-y-1">
+                    <div className="font-editorial text-lg font-bold text-white leading-snug break-words">
                       {trimmedName}
                     </div>
-                    <div className="text-xs text-slate-300">
+                    <div className="text-xs text-slate-300 leading-relaxed">
                       {dailyMinutes} min/dia · {activeTranslationMeta.short} ({activeTranslationMeta.style})
                     </div>
                   </div>

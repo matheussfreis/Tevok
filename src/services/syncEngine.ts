@@ -18,8 +18,12 @@ import {
   LoadedProfileBundle,
   ProfileRevisions,
   ProfileSlot,
+  clearAccountFirestoreCaches,
   detectDirtyScopes,
+  getCachedProfileBundle,
+  invalidateProfileBundleCache,
   loadProfileState,
+  probeProfileRevision,
   saveProfileState,
 } from './tevokRepository';
 import {
@@ -102,7 +106,26 @@ const FIRESTORE_RULE_MAX_XP_STEP = 500;
 
 export const defaultFirestoreRemoteAdapter: SyncRemoteAdapter = {
   async loadProfile(uid: string, slot: ProfileSlot): Promise<RemoteProfileBundle | null> {
-    const loaded = await loadProfileState(uid, slot);
+    const cached = getCachedProfileBundle(uid, slot);
+    if (cached) {
+      // Lightweight 1-document revision probe instead of downloading all 4 study buckets (80% read savings)
+      const probe = await probeProfileRevision(uid, slot);
+      if (!probe.exists) {
+        invalidateProfileBundleCache(uid, slot);
+        return null;
+      }
+      if (probe.revision === cached.revisions.profile) {
+        return {
+          state: cached.state,
+          revision: cached.revisions.profile,
+          repositoryBundle: cached,
+        };
+      }
+      // Another device wrote a newer revision -> fetch full bundle for 3-way merge
+      invalidateProfileBundleCache(uid, slot);
+    }
+
+    const loaded = await loadProfileState(uid, slot, { touchActiveSlot: false });
     return {
       state: loaded.state,
       revision: loaded.revisions.profile,
@@ -117,7 +140,9 @@ export const defaultFirestoreRemoteAdapter: SyncRemoteAdapter = {
     context?: { previousRemote?: RemoteProfileBundle | null },
   ): Promise<number> {
     const repoBundle =
-      context?.previousRemote?.repositoryBundle ?? (await loadProfileState(uid, slot));
+      context?.previousRemote?.repositoryBundle ??
+      getCachedProfileBundle(uid, slot) ??
+      (await loadProfileState(uid, slot, { touchActiveSlot: false }));
     const revisions: ProfileRevisions = {
       ...repoBundle.revisions,
       profile: Math.max(repoBundle.revisions.profile, expectedRevision),
@@ -360,19 +385,41 @@ export class SyncEngine {
       params.operationType ?? inferSyncOperationType(params.baseState, params.targetState);
     const nowIso = new Date(this.nowImpl()).toISOString();
 
-    // 1. Encrypt with Web Crypto AES-GCM and store in IndexedDB FIRST
-    const { record, deduplicated } = await this.queue.enqueue<QueuedStatePayload>({
-      session: params.session,
-      profileSlot: params.profileSlot,
-      operationType,
-      payload: {
-        baseState: params.baseState,
-        targetState: params.targetState,
-      },
-      baseRevision,
-      opId: params.opId,
-      nowIso,
-    });
+    // 1. Encrypt with Web Crypto AES-GCM and store in IndexedDB FIRST.
+    // When no explicit opId is passed, coalesce consecutive pending mutations for the same
+    // (uid, profileSlot) into a single operation to avoid redundant writes on reconnect.
+    let record: EncryptedPendingOperation;
+    let deduplicated = false;
+    if (params.opId) {
+      const enq = await this.queue.enqueue<QueuedStatePayload>({
+        session: params.session,
+        profileSlot: params.profileSlot,
+        operationType,
+        payload: {
+          baseState: params.baseState,
+          targetState: params.targetState,
+        },
+        baseRevision,
+        opId: params.opId,
+        nowIso,
+      });
+      record = enq.record;
+      deduplicated = enq.deduplicated;
+    } else {
+      const upserted = await this.queue.upsertCoalescedOperation<QueuedStatePayload>({
+        session: params.session,
+        profileSlot: params.profileSlot,
+        operationType,
+        baseRevision,
+        nowIso,
+        buildPayload: (existing) => ({
+          baseState: existing ? existing.baseState : params.baseState,
+          targetState: params.targetState,
+        }),
+      });
+      record = upserted.record;
+      deduplicated = upserted.coalesced;
+    }
 
     this.emit({
       lastSavedLocallyAt: nowIso,
@@ -614,6 +661,7 @@ export class SyncEngine {
    */
   handleUserSignedOut(uid?: string): void {
     clearSessionCryptoKeys(uid);
+    clearAccountFirestoreCaches(uid);
     this.emit({
       status: 'synced',
       activeUid: null,

@@ -2,8 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   clearActiveQuizSession,
+  clearAllAccountGuideFlags,
   clearAllAccountQuizSessions,
   clearNavigationSession,
+  clearProfileGuideFlags,
+  hasSeenGuideModal,
+  markGuideModalSeen,
   QUIZ_SESSION_TTL_MS,
   readActiveQuizSession,
   readNavigationSession,
@@ -202,3 +206,38 @@ test('saves, isolates, expires, and clears in-progress quiz sessions', () => {
   clearAllAccountQuizSessions('uid-1', local, tab);
   assert.equal(readActiveQuizSession('uid-1:slot_1', local, tab, now), null);
 });
+
+test('guided intro modal flags are independent per modal and isolated per profile/account', () => {
+  const storage = createMemoryStorage();
+
+  // Initially unseen for both modals across all profiles
+  assert.equal(hasSeenGuideModal('uid-1:slot_1', 'bible_gospels_intro', storage), false);
+  assert.equal(hasSeenGuideModal('uid-1:slot_1', 'school_favorites_intro', storage), false);
+
+  // Marking Gospels modal seen does NOT mark Favorites modal seen or affect another profile
+  markGuideModalSeen('uid-1:slot_1', 'bible_gospels_intro', storage);
+  assert.equal(hasSeenGuideModal('uid-1:slot_1', 'bible_gospels_intro', storage), true);
+  assert.equal(hasSeenGuideModal('uid-1:slot_1', 'school_favorites_intro', storage), false);
+  assert.equal(hasSeenGuideModal('uid-1:slot_2', 'bible_gospels_intro', storage), false);
+  assert.equal(hasSeenGuideModal('uid-2:slot_1', 'bible_gospels_intro', storage), false);
+
+  // Marking Favorites modal seen preserves Gospels flag
+  markGuideModalSeen('uid-1:slot_1', 'school_favorites_intro', storage);
+  assert.equal(hasSeenGuideModal('uid-1:slot_1', 'bible_gospels_intro', storage), true);
+  assert.equal(hasSeenGuideModal('uid-1:slot_1', 'school_favorites_intro', storage), true);
+
+  // Deleting a single profile clears only that profile's flags
+  markGuideModalSeen('uid-1:slot_2', 'school_favorites_intro', storage);
+  markGuideModalSeen('uid-2:slot_1', 'bible_gospels_intro', storage);
+  clearProfileGuideFlags('uid-1:slot_1', storage);
+  assert.equal(hasSeenGuideModal('uid-1:slot_1', 'bible_gospels_intro', storage), false);
+  assert.equal(hasSeenGuideModal('uid-1:slot_1', 'school_favorites_intro', storage), false);
+  assert.equal(hasSeenGuideModal('uid-1:slot_2', 'school_favorites_intro', storage), true);
+  assert.equal(hasSeenGuideModal('uid-2:slot_1', 'bible_gospels_intro', storage), true);
+
+  // Deleting an account clears all slots for that account without touching other accounts
+  clearAllAccountGuideFlags('uid-1', storage);
+  assert.equal(hasSeenGuideModal('uid-1:slot_2', 'school_favorites_intro', storage), false);
+  assert.equal(hasSeenGuideModal('uid-2:slot_1', 'bible_gospels_intro', storage), true);
+});
+

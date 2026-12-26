@@ -91,6 +91,7 @@ interface QuizModuleProps {
   onAnswerTruthMyth: (id: string, choice: 'verdade' | 'mito' | 'idk') => void;
   onOpenBibleChapter?: (chapterId: string) => void;
   onOpenModule: (mod: ModuleId, targetId?: string) => void;
+  onQuizActivityCleared?: () => void;
 }
 
 const FORMAT_LABELS: Record<QuizQuestion['format'], string> = {
@@ -123,6 +124,7 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
   onAnswerTruthMyth,
   onOpenBibleChapter,
   onOpenModule,
+  onQuizActivityCleared,
 }) => {
   const megaBank = useMemo(() => getMegaQuizBank(), []);
   const megaStats = useMemo(() => getMegaQuizStats(), []);
@@ -394,6 +396,7 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
       });
     } else if (sessionDone) {
       clearActiveQuizSession(sessionScopeKey);
+      onQuizActivityCleared?.();
     }
   }, [
     sessionScopeKey,
@@ -414,10 +417,12 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
     sessionBannerNote,
     feedback,
     presentationSeed,
+    onQuizActivityCleared,
   ]);
 
   const handleExitToHub = () => {
     if (sessionScopeKey) clearActiveQuizSession(sessionScopeKey);
+    onQuizActivityCleared?.();
     setSessionDone(false);
     setFeedback(null);
     setHubStep('mode');

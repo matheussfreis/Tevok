@@ -3,16 +3,12 @@ import {
   ArrowLeft,
   BookOpen,
   Check,
-  CheckCircle2,
-  Cloud,
   Compass,
   Download,
-  Eye,
-  FileText,
-  Loader2,
   Moon,
   RefreshCw,
   RotateCcw,
+  ShieldCheck,
   SlidersHorizontal,
   Smartphone,
   Sparkles,
@@ -22,7 +18,6 @@ import {
   VolumeX,
   Wifi,
   WifiOff,
-  X,
 } from 'lucide-react';
 import { ALL_TRANSLATIONS } from '../engine/bibleLibrary';
 import { computeRetentionProfile } from '../engine/adaptiveEngine';
@@ -30,20 +25,11 @@ import { playSoundCue } from '../engine/soundEffects';
 import {
   APP_COPYRIGHT_FULL,
   APP_VERSION_LABEL,
-  PWA_CACHE_SCHEMA_VERSION,
 } from '../config/appMeta';
 import { UsePwaResult } from '../hooks/usePWA';
 import { InfoPopover } from './InfoPopover';
 import { PWAInstallButton } from './PWAInstallButton';
-import {
-  buildTechnicalDossier,
-  downloadAuditPdf,
-} from '../utils/auditPdfGenerator';
-import {
-  createDefaultPwaSnapshot,
-  getSwStatusLabel,
-} from '../utils/pwaManager';
-import { getCloudArchitectureSummary } from '../services/cloudArchitecture';
+import { createDefaultPwaSnapshot } from '../utils/pwaManager';
 import { LegalTabId } from './LegalModal';
 import {
   AppPreferences,
@@ -63,6 +49,8 @@ const POPULAR_TRANSLATION_IDS: TranslationId[] = ['kja', 'nvi', 'arc', 'ara', 'a
 interface SettingsModuleProps {
   state: TeolearnState;
   pwa?: UsePwaResult;
+  isAdmin?: boolean;
+  onOpenAdminPanel?: () => void;
   onBack: () => void;
   onUpdatePreferences: (partial: Partial<AppPreferences>) => void;
   onUpdateProfile: (partial: Partial<TeolearnState['profile']>) => void;
@@ -77,6 +65,8 @@ interface SettingsModuleProps {
 export const SettingsModule: React.FC<SettingsModuleProps> = ({
   state,
   pwa,
+  isAdmin = false,
+  onOpenAdminPanel,
   onBack,
   onUpdatePreferences,
   onUpdateProfile,
@@ -87,46 +77,9 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
   onOpenLegal,
   onOpenCookieSettings,
 }) => {
-  const cloudSummary = getCloudArchitectureSummary();
   const [confirmReset, setConfirmReset] = useState(false);
   const [savedNotice, setSavedNotice] = useState('');
-  const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
-  const [pdfSuccessMessage, setPdfSuccessMessage] = useState('');
-  const [showDossierModal, setShowDossierModal] = useState(false);
-
   const pwaSnapshot = pwa?.snapshot ?? createDefaultPwaSnapshot();
-  const dossier = buildTechnicalDossier(state, pwaSnapshot);
-  const { metrics } = dossier;
-
-  const handleDownloadPdf = async () => {
-    try {
-      setIsGeneratingPdf(true);
-      playSoundCue('tap', preferences.soundEffects);
-      await new Promise((resolve) => setTimeout(resolve, 160));
-      const fileName = downloadAuditPdf(state, pwaSnapshot);
-      playSoundCue('lesson_complete', preferences.soundEffects);
-      setPdfSuccessMessage(`PDF baixado: ${fileName}`);
-      window.setTimeout(() => setPdfSuccessMessage(''), 4500);
-    } catch (err) {
-      console.error('Falha ao gerar PDF da auditoria:', err);
-      notify('Erro ao gerar PDF');
-    } finally {
-      setIsGeneratingPdf(false);
-    }
-  };
-
-  React.useEffect(() => {
-    if (!showDossierModal) return;
-    document.body.classList.add('teolearn-modal-open');
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setShowDossierModal(false);
-    };
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.body.classList.remove('teolearn-modal-open');
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [showDossierModal]);
 
   const { preferences, profile } = state;
   const retention = computeRetentionProfile(state.attempts, state.reviews, preferences.lessonPace);
@@ -877,7 +830,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
         )}
       </section>
 
-      {/* 5a. Aplicativo Instalável (PWA), Conectividade e Preparação para Nuvem */}
+      {/* 5. Aplicativo, Conectividade e Conta */}
       <section className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5">
@@ -886,10 +839,10 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
             </div>
             <div>
               <h2 className="font-editorial text-lg sm:text-xl font-semibold leading-tight">
-                Aplicativo Instalável (PWA) e Conectividade
+                Aplicativo, Conectividade e Conta
               </h2>
               <span className="text-xs text-slate-500 dark:text-slate-400">
-                Instalação em tela inicial, verificação real de conexão e preservação dos dados locais
+                Instalação na tela inicial, verificação de conexão e gerenciamento dos seus perfis
               </span>
             </div>
           </div>
@@ -905,79 +858,47 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
           </span>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+        <div className="grid grid-cols-2 gap-2 text-xs">
           <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-navy-950/60 border border-slate-200 dark:border-slate-800">
-            <span className="text-[10px] text-slate-400 block font-medium">Versão Oficial</span>
+            <span className="text-[10px] text-slate-400 block font-medium">Versão Atual</span>
             <span className="font-mono font-semibold text-slate-800 dark:text-slate-200 block">
-              {pwaSnapshot.appVersion}
+              {APP_VERSION_LABEL}
             </span>
           </div>
           <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-navy-950/60 border border-slate-200 dark:border-slate-800">
-            <span className="text-[10px] text-slate-400 block font-medium">Esquema de Cache</span>
-            <span className="font-mono font-semibold text-slate-800 dark:text-slate-200 block">
-              {PWA_CACHE_SCHEMA_VERSION}
-            </span>
-          </div>
-          <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-navy-950/60 border border-slate-200 dark:border-slate-800">
-            <span className="text-[10px] text-slate-400 block font-medium">Modo de Execução</span>
+            <span className="text-[10px] text-slate-400 block font-medium">Modo de Uso</span>
             <span className="font-semibold text-slate-800 dark:text-slate-200 truncate block">
-              {pwaSnapshot.isInstalled ? 'App Instalado' : 'Navegador'}
-            </span>
-          </div>
-          <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-navy-950/60 border border-slate-200 dark:border-slate-800">
-            <span className="text-[10px] text-slate-400 block font-medium">Bíblias em Cache (IDB)</span>
-            <span className="font-mono font-semibold text-gold-700 dark:text-gold-300 block">
-              {typeof pwaSnapshot.cachedTranslationsCount === 'number'
-                ? `${pwaSnapshot.cachedTranslationsCount} / ${ALL_TRANSLATIONS.length}`
-                : `Sob demanda (${ALL_TRANSLATIONS.length})`}
+              {pwaSnapshot.isInstalled ? 'Aplicativo Instalado' : 'Navegador'}
             </span>
           </div>
         </div>
 
         <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-          Service Worker: <strong>{getSwStatusLabel(pwaSnapshot.swStatus)}</strong>. O Tevok é uma aplicação online
-          com autenticação Google e armazenamento centralizado no Cloud Firestore, mantendo instalação PWA,
-          cache técnico sob demanda das 21 traduções bíblicas e fila criptografada (AES-GCM) para proteção de alterações durante falhas temporárias de conexão.
+          Seu progresso e suas preferências ficam sincronizados com segurança na sua conta para que você continue de onde parou em qualquer dispositivo.
         </p>
 
-        {/* Arquitetura Firebase ativa */}
-        <div className="rounded-xl bg-slate-50 dark:bg-navy-950/60 border border-slate-200 dark:border-slate-800 p-3.5 space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-navy-900 dark:text-gold-300">
-              <Cloud className="w-3.5 h-3.5" />
-              <span>Firebase Authentication &amp; Cloud Firestore ativos</span>
-            </span>
-            <span className="px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
-              Sincronizado na nuvem
-            </span>
-          </div>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-            Persistência oficial: <strong>{cloudSummary.activePersistence}</strong>. Cache público de textos bíblicos:{' '}
-            <strong>{cloudSummary.publicBibleCache}</strong>.
-          </p>
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            {onSwitchProfile && (
-              <button
-                type="button"
-                onClick={onSwitchProfile}
-                className="px-3 py-1.5 rounded-lg bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 text-xs font-semibold cursor-pointer"
-              >
-                Gerenciar / Trocar Perfil
-              </button>
-            )}
-            {onSignOut && (
-              <button
-                type="button"
-                onClick={onSignOut}
-                className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/5 cursor-pointer"
-              >
-                Sair da conta Google
-              </button>
-            )}
-          </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {onSwitchProfile && (
+            <button
+              type="button"
+              onClick={onSwitchProfile}
+              className="px-3.5 py-2 rounded-xl bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 text-xs font-semibold cursor-pointer"
+            >
+              Gerenciar / Trocar Perfil
+            </button>
+          )}
+          {onSignOut && (
+            <button
+              type="button"
+              onClick={onSignOut}
+              className="px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/5 cursor-pointer"
+            >
+              Sair da conta Google
+            </button>
+          )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5 pt-1 border-t border-slate-100 dark:border-slate-800">
           {pwa && (
             <PWAInstallButton
               snapshot={pwa.snapshot}
@@ -1009,7 +930,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
               className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-gold-400 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5 transition-colors cursor-pointer disabled:opacity-60"
             >
               <Wifi className={`w-3.5 h-3.5 text-gold-600 dark:text-gold-300 ${pwa.isCheckingConnectivity ? 'animate-pulse' : ''}`} />
-              <span>{pwa.isCheckingConnectivity ? 'Verificando...' : 'Testar conexão real'}</span>
+              <span>{pwa.isCheckingConnectivity ? 'Verificando...' : 'Testar conexão'}</span>
             </button>
           )}
 
@@ -1032,267 +953,34 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
         )}
       </section>
 
-      {/* 5b. Dossiê Técnico e Auditoria Completa em PDF */}
-      <section className="bg-white dark:bg-[#111C30] border border-gold-300/80 dark:border-gold-500/40 rounded-2xl p-5 space-y-4 shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2.5">
+      {/* Atalho estritamente condicional para Administradores verificados */}
+      {isAdmin && onOpenAdminPanel && (
+        <section
+          data-testid="settings-admin-entry"
+          className="bg-white dark:bg-[#111C30] border border-gold-300/80 dark:border-gold-500/40 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4"
+        >
+          <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-gold-100 dark:bg-gold-500/20 text-gold-700 dark:text-gold-300 flex items-center justify-center shrink-0">
-              <FileText className="w-5 h-5" />
+              <ShieldCheck className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="font-editorial text-lg sm:text-xl font-semibold leading-tight">
-                Dossiê Técnico & Auditoria do Projeto
+              <h2 className="font-editorial text-lg font-semibold leading-tight">
+                Área Administrativa
               </h2>
               <span className="text-xs text-slate-500 dark:text-slate-400">
-                Documentação dinâmica sincronizada com a versão {dossier.appVersion} · Emissão: {metrics.dateGenerated}
+                Dossiê técnico, arquitetura na nuvem e diagnóstico operacional restrito.
               </span>
             </div>
           </div>
-          <span className="px-2.5 py-1 rounded-lg bg-gold-50 dark:bg-gold-500/15 border border-gold-200 dark:border-gold-500/30 text-gold-800 dark:text-gold-300 text-xs font-semibold shrink-0">
-            PDF Oficial · v{dossier.appVersion}
-          </span>
-        </div>
-
-        <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-          Baixe o Dossiê Técnico Oficial atualizado do <strong>{dossier.appName}</strong> em PDF (identidade Navy &amp; Gold).
-          O documento é gerado dinamicamente a partir do estado real do código-fonte e do dispositivo, contemplando
-          versionamento oficial (0–9), stack verificada, persistência local/IndexedDB, biblioteca bíblica, PWA,
-          preparação para Vercel, testes automatizados e matriz transparente de conclusão dos módulos.
-        </p>
-
-        {/* Live snapshot preview chips */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-          <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-navy-950/60 border border-slate-200 dark:border-slate-800">
-            <span className="text-[10px] text-slate-400 block font-medium">Estudante</span>
-            <span className="font-semibold text-slate-800 dark:text-slate-200 truncate block">
-              {metrics.userName}
-            </span>
-          </div>
-          <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-navy-950/60 border border-slate-200 dark:border-slate-800">
-            <span className="text-[10px] text-slate-400 block font-medium">Rank Vigente</span>
-            <span className="font-semibold text-gold-700 dark:text-gold-300 truncate block">
-              Rank {metrics.rankNumber} · {metrics.rankTitle}
-            </span>
-          </div>
-          <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-navy-950/60 border border-slate-200 dark:border-slate-800">
-            <span className="text-[10px] text-slate-400 block font-medium">Pontos de XP</span>
-            <span className="font-mono font-semibold text-slate-800 dark:text-slate-200 block">
-              {metrics.xp.toLocaleString('pt-BR')} XP
-            </span>
-          </div>
-          <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-navy-950/60 border border-slate-200 dark:border-slate-800">
-            <span className="text-[10px] text-slate-400 block font-medium">Versão Auditada</span>
-            <span className="font-mono font-semibold text-slate-800 dark:text-slate-200 block">
-              {APP_VERSION_LABEL}
-            </span>
-          </div>
-        </div>
-
-        {/* Action Buttons */}
-        <div className="flex flex-wrap items-center gap-2.5 pt-1">
           <button
             type="button"
-            disabled={isGeneratingPdf}
-            onClick={handleDownloadPdf}
-            className="inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 dark:bg-gold-400 dark:hover:bg-gold-500 text-white dark:text-navy-950 text-xs sm:text-sm font-semibold transition-all shadow-md hover:shadow-lg disabled:opacity-60 cursor-pointer"
+            onClick={onOpenAdminPanel}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 text-xs font-semibold cursor-pointer hover:opacity-90 transition-opacity"
           >
-            {isGeneratingPdf ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                <span>Gerando PDF...</span>
-              </>
-            ) : (
-              <>
-                <Download className="w-4 h-4 shrink-0" />
-                <span>Baixar Dossiê Completo em PDF</span>
-              </>
-            )}
+            <ShieldCheck className="w-4 h-4" />
+            <span>Abrir Painel Admin</span>
           </button>
-
-          <button
-            type="button"
-            onClick={() => setShowDossierModal(true)}
-            className="inline-flex items-center gap-2 px-3.5 sm:px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-gold-400 dark:hover:border-gold-400 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5 transition-colors cursor-pointer"
-          >
-            <Eye className="w-4 h-4 text-gold-600 dark:text-gold-300 shrink-0" />
-            <span>Visualizar Dossiê na Tela</span>
-          </button>
-        </div>
-
-        {pdfSuccessMessage && (
-          <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-3 py-1.5 rounded-xl animate-teolearn-fade">
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
-            <span>{pdfSuccessMessage}</span>
-          </div>
-        )}
-      </section>
-
-      {/* Modal de Prévia Dinâmica do Dossiê Técnico Oficial */}
-      {showDossierModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="dossier-modal-title"
-          className="fixed inset-0 z-50 bg-navy-950/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 overflow-y-auto"
-        >
-          <div className="bg-white dark:bg-[#111C30] text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-2xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden animate-teolearn-modal">
-            {/* Header com botões fixos */}
-            <div className="sticky top-0 z-10 flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#111C30]/95 backdrop-blur-sm shrink-0">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-xl bg-gold-100 dark:bg-gold-500/20 text-gold-700 dark:text-gold-300 flex items-center justify-center shrink-0">
-                  <FileText className="w-4 h-4" />
-                </div>
-                <div className="min-w-0">
-                  <h2 id="dossier-modal-title" className="font-editorial text-lg sm:text-xl font-semibold truncate">
-                    Dossiê Técnico Oficial
-                  </h2>
-                  <span className="text-xs text-slate-500 dark:text-slate-400 truncate block">
-                    {dossier.appName} · Versão {dossier.appVersion} · Emitido em {metrics.dateGenerated}
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  disabled={isGeneratingPdf}
-                  onClick={handleDownloadPdf}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 text-xs font-semibold shadow-xs cursor-pointer"
-                >
-                  {isGeneratingPdf ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
-                  <span className="hidden sm:inline">Baixar PDF</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowDossierModal(false)}
-                  aria-label="Fechar prévia do dossiê"
-                  className="w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-500 hover:text-slate-800 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-
-            {/* Corpo dinâmico sincronizado com o gerador de PDF */}
-            <div className="overflow-y-auto px-5 py-5 space-y-5 text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
-              {/* Card de Métricas do Dispositivo */}
-              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-navy-950/70 border border-slate-200 dark:border-slate-800 space-y-2">
-                <span className="font-semibold text-slate-900 dark:text-white text-xs uppercase tracking-wider block">
-                  Métricas Reais do Aplicativo &amp; Dispositivo
-                </span>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
-                  <div><strong>Versão:</strong> {metrics.appVersion}</div>
-                  <div><strong>Cache PWA:</strong> {metrics.cacheSchemaVersion}</div>
-                  <div><strong>Conectividade:</strong> {metrics.isOnline ? 'Conectado' : 'Sem conexão'}</div>
-                  <div><strong>Estudante:</strong> {metrics.userName}</div>
-                  <div><strong>Rank Atual:</strong> Rank {metrics.rankNumber} ({metrics.rankTitle})</div>
-                  <div><strong>XP Acumulado:</strong> {metrics.xp.toLocaleString('pt-BR')} XP</div>
-                  <div><strong>Tradução Padrão:</strong> {metrics.defaultTranslationShort}</div>
-                  <div><strong>Lições/Missões:</strong> {metrics.completedLessonsCount}</div>
-                  <div><strong>Modo PWA:</strong> {metrics.isInstalledPwa ? 'Instalado' : 'Navegador'}</div>
-                </div>
-              </div>
-
-              {/* Seções Dinâmicas */}
-              <div className="space-y-3.5">
-                {dossier.sections.map((section) => (
-                  <article
-                    key={section.number}
-                    className="space-y-2 p-3.5 rounded-xl bg-slate-50/70 dark:bg-white/[0.02] border border-slate-200/80 dark:border-slate-800"
-                  >
-                    <h3 className="font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                      <span className="w-5 h-5 rounded-md bg-gold-500 text-white text-[10px] flex items-center justify-center font-bold shrink-0">
-                        {section.number}
-                      </span>
-                      <span>{section.title}</span>
-                    </h3>
-                    <ul className="space-y-1.5 text-xs">
-                      {section.bullets.map((b) => (
-                        <li key={b.label}>
-                          <strong className="text-navy-900 dark:text-gold-200">{b.label}:</strong>{' '}
-                          <span>{b.value}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </article>
-                ))}
-
-                {/* Matriz Honesta de Conclusão por Módulo */}
-                <article className="space-y-2.5 p-3.5 rounded-xl bg-slate-50/70 dark:bg-white/[0.02] border border-slate-200/80 dark:border-slate-800">
-                  <h3 className="font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                    <span className="w-5 h-5 rounded-md bg-gold-500 text-white text-[10px] flex items-center justify-center font-bold shrink-0">
-                      {dossier.sections.length + 1}
-                    </span>
-                    <span>Estado de Conclusão por Módulo</span>
-                  </h3>
-                  <div className="space-y-2 text-xs">
-                    {dossier.moduleMatrix.map((item) => (
-                      <div
-                        key={item.moduleName}
-                        className="p-2.5 rounded-lg bg-white dark:bg-navy-950/60 border border-slate-200/80 dark:border-slate-800 space-y-1"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <strong className="text-slate-900 dark:text-white">{item.moduleName}</strong>
-                          <span
-                            className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${
-                              item.status === 'Implementado'
-                                ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
-                                : item.status === 'Em desenvolvimento'
-                                ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300'
-                                : item.status === 'Pendente' || item.status === 'Parcialmente implementado'
-                                ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300'
-                                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                            }`}
-                          >
-                            {item.status}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400">{item.notes}</p>
-                      </div>
-                    ))}
-                  </div>
-                </article>
-
-                {/* Histórico Resumido e Parecer */}
-                <article className="space-y-2 p-3.5 rounded-xl bg-slate-50/70 dark:bg-white/[0.02] border border-slate-200/80 dark:border-slate-800">
-                  <h3 className="font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                    <span className="w-5 h-5 rounded-md bg-gold-500 text-white text-[10px] flex items-center justify-center font-bold shrink-0">
-                      {dossier.sections.length + 2}
-                    </span>
-                    <span>Histórico Resumido e Parecer Técnico</span>
-                  </h3>
-                  <ul className="space-y-1.5 text-xs">
-                    {dossier.recentHistory.map((rel) => (
-                      <li key={rel.version}>
-                        <strong className="font-mono text-navy-900 dark:text-gold-200">
-                          v{rel.version} ({rel.date}):
-                        </strong>{' '}
-                        <span>{rel.summary}</span>
-                      </li>
-                    ))}
-                  </ul>
-                  <p className="text-xs pt-1 text-slate-600 dark:text-slate-300">{dossier.closingOpinion}</p>
-                </article>
-              </div>
-            </div>
-
-            {/* Footer do Modal */}
-            <div className="p-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0D1626] flex flex-wrap items-center justify-between gap-3 shrink-0">
-              <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                {APP_COPYRIGHT_FULL}
-              </span>
-              <button
-                type="button"
-                disabled={isGeneratingPdf}
-                onClick={handleDownloadPdf}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 text-xs font-semibold cursor-pointer shadow-xs"
-              >
-                {isGeneratingPdf ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
-                <span>Baixar Documento em PDF</span>
-              </button>
-            </div>
-          </div>
-        </div>
+        </section>
       )}
 
       {/* 6. Privacidade, Documentos Legais (LGPD) e Sobre */}
@@ -1300,7 +988,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-editorial text-lg font-semibold">Sobre o Tevok &amp; Privacidade (LGPD)</h2>
           <span className="text-xs font-mono text-gold-700 dark:text-gold-300">
-            Versão {APP_VERSION_LABEL} · Cache {PWA_CACHE_SCHEMA_VERSION}
+            Versão {APP_VERSION_LABEL}
           </span>
         </div>
         <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">

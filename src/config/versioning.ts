@@ -15,8 +15,8 @@ export interface VersionReleaseMeta {
  * Padrão obrigatório: MAJOR.MINOR.PATCH, onde cada posição assume valores de 0 a 9.
  * Incremento único por ciclo de atualização concluído.
  */
-export const PREVIOUS_APP_VERSION = '0.1.6';
-export const APP_VERSION = '0.1.7';
+export const PREVIOUS_APP_VERSION = '0.1.9';
+export const APP_VERSION = '0.2.0';
 export const APP_RELEASE_DATE = '26/12/2026';
 
 /**
@@ -24,12 +24,30 @@ export const APP_RELEASE_DATE = '26/12/2026';
  * Mantida separada de APP_VERSION para nunca confundir a versão oficial do aplicativo
  * com a versão interna do armazenamento de cache.
  */
-export const PWA_CACHE_SCHEMA_VERSION = 'v5';
+export const PWA_CACHE_SCHEMA_VERSION = 'v8';
 
 /**
  * Histórico resumido das versões oficiais concluídas (mais recente primeiro).
  */
 export const OFFICIAL_RELEASE_HISTORY: readonly VersionReleaseMeta[] = [
+  {
+    version: '0.2.0',
+    date: '26/12/2026',
+    summary:
+      'Alpha Landing humanizada, controle de acesso administrativo real (RBAC), separação de dados públicos/internos e ritmo refinado da tela de inicialização: página inicial pré-login reformulada com tom acolhedor e sem especificações técnicas; verificação administrativa real fail-closed (Custom Claim admin === true ou /admins/{uid} com isAdmin === true) com bloqueio de auto-promoção no campo /users/{uid}.isAdmin, coleções administrativas isoladas (/admin_data, /admin_reports, /admin_logs) e metadados públicos separados (/public_meta); extração completa do Dossiê Técnico, diagnóstico PWA/Cache/Service Worker e arquitetura interna para a nova Área Administrativa restrita (AdminPanelModule); preservação exata das 4 etapas reais do StartupSplash com duração visual mínima de 2s por etapa e confirmação final "Tudo pronto!" por 3s (11s no fluxo normal).',
+  },
+  {
+    version: '0.1.9',
+    date: '26/12/2026',
+    summary:
+      'Otimização estrutural de inicialização, Firebase, identidade visual e navegação inteligente: tela de carregamento progressiva real (internet com latência, serviços na nuvem, autenticação e contexto inicial) com modo limitado local opcional em falhas de cold start; classificação de sincronização em 3 níveis (immediate/batched/background), coalescência criptografada na fila IndexedDB, sonda leve de revisão em 1 documento (probeProfileRevision) e eliminação de escritas redundantes de activeProfileSlot e bootstrap; novo ícone geométrico definitivo Tevok (Keystone "T" com abertura em losango) regenerado em SVG e todos os PNGs PWA/Apple; navegação inteligente com dock flutuante compacto (SuspendedActivityDock) preservando Quiz, Bíblia, Escola e Atlas entre módulos e refreshes por (uid, profileSlot).',
+  },
+  {
+    version: '0.1.8',
+    date: '26/12/2026',
+    summary:
+      'Refinamento de interface, textos, cabeçalhos e experiência guiada: remoção de truncamento inadequado em toda a criação de perfil e títulos de favoritos; novo expansor individual de descrição das traduções bíblicas (TranslationDescriptionExpander) preservando integralmente o texto original; cabeçalho mínimo de sincronização exibindo apenas o ícone interativo (sem o rótulo "Nuvem") com diálogo contextual do estado real da conexão; remoção do popover "?" na Bíblia substituído por dois modais guiados independentes e persistidos por perfil (Evangelhos e organização da página padrão/favoritos) reabríveis por ajuda discreta; cabeçalho do Atlas Bíblico compactado em linha única com 5 ícones acessíveis (Enquadramento/Filtros, Rotas, Camadas, Pesquisar e Legenda/Progresso) mantendo apenas um painel aberto por vez.',
+  },
   {
     version: '0.1.7',
     date: '26/12/2026',

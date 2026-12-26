@@ -3,6 +3,7 @@ import { onAuthStateChanged, User } from 'firebase/auth';
 import { AlertTriangle, BellRing, CheckCircle2, Loader2, RefreshCw, X } from 'lucide-react';
 import { AchievementsModule } from './components/AchievementsModule';
 import { AdaptiveModule } from './components/AdaptiveModule';
+import { AdminPanelModule } from './components/AdminPanelModule';
 import { AppTutorialModal } from './components/AppTutorialModal';
 import { AtlasModule } from './components/AtlasModule';
 import { AuthScreen } from './components/AuthScreen';
@@ -33,7 +34,8 @@ import { RewardModal } from './components/RewardModal';
 import { BibliomancyModule } from './components/BibliomancyModule';
 import { SchoolHub } from './components/SchoolHub';
 import { SettingsModule } from './components/SettingsModule';
-import { StartupSplash } from './components/StartupSplash';
+import { StartupSplash, StartupStepItem } from './components/StartupSplash';
+import { SuspendedActivityDock } from './components/SuspendedActivityDock';
 import { TermsModule } from './components/TermsModule';
 import { TheologyModule } from './components/TheologyModule';
 import { WeakPointsModule } from './components/WeakPointsModule';
@@ -50,6 +52,20 @@ import {
 import { encryptedSyncQueue } from './services/encryptedSyncQueue';
 import { SyncUiSnapshot, syncEngine } from './services/syncEngine';
 import {
+  classifyStateChange,
+  computeFlushDelayMs,
+  LOCAL_PERSIST_DEBOUNCE_MS,
+} from './services/syncPolicy';
+import {
+  clearAllAccountSuspendedActivities,
+  clearProfileSuspendedActivities,
+  clearSuspendedActivitiesByKind,
+  readSuspendedActivities,
+  resolveSuspendedActivity,
+  suspendActivity,
+  SuspendedActivity,
+} from './services/suspendedActivities';
+import {
   clearStoredCookiePreferences,
   CookiePreferences,
   createDefaultCookiePreferences,
@@ -62,15 +78,23 @@ import {
 } from './services/cookieConsent';
 import {
   clearActiveQuizSession,
+  clearAllAccountGuideFlags,
   clearAllAccountQuizSessions,
   clearNavigationSession,
+  clearProfileGuideFlags,
   getSavedGlobalTheme,
   PersistedNavigationState,
+  readActiveQuizSession,
   readNavigationSession,
   resolveRestorableSlot,
   setSavedGlobalTheme,
   writeNavigationSession,
 } from './services/navigationSession';
+import {
+  AdminAccessState,
+  checkAdminAccess,
+  createNonAdminAccessState,
+} from './services/adminAccess';
 import {
   auth,
   mapFirebaseAuthError,
@@ -180,7 +204,11 @@ const MODULE_ORIGIN_LABELS: Record<ModuleId, string> = {
   dons: 'Escola dos Dons',
   bibliomancy: 'Bibliomancia',
   configuracoes: 'Configurações',
+  admin: 'Área Administrativa',
 };
+
+const STARTUP_STEP_MIN_MS = 2000;
+const STARTUP_READY_HOLD_MS = 3000;
 
 export default function App() {
   const pwa = usePWA();
@@ -210,8 +238,14 @@ export default function App() {
   );
   const [syncSnap, setSyncSnap] = useState<SyncUiSnapshot>(() => syncEngine.getSnapshot());
   const [startupPassed, setStartupPassed] = useState(false);
+  const [startupReadyHoldDone, setStartupReadyHoldDone] = useState(false);
+  const [startupExiting, setStartupExiting] = useState(false);
+  const [limitedLocalMode, setLimitedLocalMode] = useState(false);
+  const [visualStage, setVisualStage] = useState<0 | 1 | 2 | 3 | 4>(0);
+  const stageEnteredAtRef = useRef<number>(Date.now());
   const [isSyncingAfterRecovery, setIsSyncingAfterRecovery] = useState(false);
   const [syncRecoveryNotice, setSyncRecoveryNotice] = useState<string | null>(null);
+  const [suspendedActivities, setSuspendedActivities] = useState<SuspendedActivity[]>([]);
 
   // Pending Logout Protection Modal state
   const [pendingLogoutModal, setPendingLogoutModal] = useState<{
@@ -224,6 +258,7 @@ export default function App() {
   // Firebase Auth + Cloud Multi-Profile State
   const [authReady, setAuthReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [adminAccess, setAdminAccess] = useState<AdminAccessState>(() => createNonAdminAccessState(false));
   const [authError, setAuthError] = useState<string | null>(null);
   const [profiles, setProfiles] = useState<ProfileSummaryCard[]>([]);
   const [loadingProfiles, setLoadingProfiles] = useState(false);
@@ -231,6 +266,8 @@ export default function App() {
   const [profileError, setProfileError] = useState<string | null>(null);
   const [legacyData, setLegacyData] = useState<LegacyLocalSummary | null>(null);
   const [legacyDismissed, setLegacyDismissed] = useState(false);
+  const legacyDismissedRef = useRef(false);
+  legacyDismissedRef.current = legacyDismissed;
 
   const [activeProfileSlot, setActiveProfileSlot] = useState<ProfileSlot | null>(null);
   const [lastUsedProfileSlot, setLastUsedProfileSlot] = useState<ProfileSlot | null>(null);
@@ -327,6 +364,7 @@ export default function App() {
       setConnectivitySnap(snap);
       if (snap.state === 'connected') {
         setStartupPassed(true);
+        setLimitedLocalMode(false);
       }
     });
     const unsubSync = syncEngine.subscribe((snap) => {
@@ -392,6 +430,7 @@ export default function App() {
         clearAllAccountQuizSessions(user.uid);
         autoRestoreAttemptedUidRef.current = null;
         setFirebaseUser(null);
+        setAdminAccess(createNonAdminAccessState(true));
         setActiveProfileSlot(null);
         setLastUsedProfileSlot(null);
         setActiveProfileMeta(null);
@@ -404,12 +443,19 @@ export default function App() {
       if (user) {
         setAuthError(null);
         setFirebaseUser(user);
+        setAdminAccess(createNonAdminAccessState(false));
+        void checkAdminAccess(user).then((access) => {
+          if (firebaseUserRef.current?.uid === user.uid) {
+            setAdminAccess(access);
+          }
+        });
         void syncEngine.setActiveContext(user.uid, activeProfileSlotRef.current);
       } else {
         const prevUid = firebaseUserRef.current?.uid;
         syncEngine.handleUserSignedOut(prevUid);
         autoRestoreAttemptedUidRef.current = null;
         setFirebaseUser(null);
+        setAdminAccess(createNonAdminAccessState(false));
         setProfiles([]);
         setActiveProfileSlot(null);
         setLastUsedProfileSlot(null);
@@ -437,7 +483,7 @@ export default function App() {
         await ensureAccountDocuments(firebaseUser, storedConsent);
         const [loadedProfiles, legacySummary] = await Promise.all([
           listUserProfiles(firebaseUser.uid),
-          legacyDismissed ? Promise.resolve(null) : inspectLegacyLocalData(),
+          legacyDismissedRef.current ? Promise.resolve(null) : inspectLegacyLocalData(),
         ]);
         if (!active) return;
         setProfiles(loadedProfiles);
@@ -458,7 +504,9 @@ export default function App() {
           if (restorable) {
             setRestoringSession(true);
             try {
-              const bundle = await loadProfileState(firebaseUser.uid, restorable);
+              const bundle = await loadProfileState(firebaseUser.uid, restorable, {
+                touchActiveSlot: false,
+              });
               if (!active) return;
               await activateLoadedBundleRef.current(bundle, firebaseUser, savedNav);
             } catch {
@@ -486,7 +534,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [firebaseUser, legacyDismissed]);
+  }, [firebaseUser]);
 
   const flushCloudSync = useCallback(
     async (overrideState?: TeolearnState, retryIntervention = false): Promise<boolean> => {
@@ -603,6 +651,7 @@ export default function App() {
       setCloudSyncError(null);
       setLastUsedProfileSlot(bundle.slot);
       setActiveProfileSlot(bundle.slot);
+      setSuspendedActivities(readSuspendedActivities(`${user.uid}:${bundle.slot}`));
       writeNavigationSession({
         uid: user.uid,
         activeProfileSlot: bundle.slot,
@@ -652,7 +701,7 @@ export default function App() {
       setProfileError(null);
       setProfileBusyAction(`Carregando perfil na nuvem...`);
       try {
-        const bundle = await loadProfileState(firebaseUser.uid, slot);
+        const bundle = await loadProfileState(firebaseUser.uid, slot, { touchActiveSlot: true });
         await activateLoadedBundle(bundle, firebaseUser);
       } catch (err: unknown) {
         connectivityMonitor.reportRuntimeError(err);
@@ -765,6 +814,8 @@ export default function App() {
         await deleteProfileCascade(firebaseUser.uid, slot);
         await encryptedSyncQueue.purgeProfileQueue(firebaseUser.uid, slot);
         clearActiveQuizSession(`${firebaseUser.uid}:${slot}`);
+        clearProfileSuspendedActivities(`${firebaseUser.uid}:${slot}`);
+        clearProfileGuideFlags(`${firebaseUser.uid}:${slot}`);
         const refreshed = await listUserProfiles(firebaseUser.uid);
         setProfiles(refreshed);
         const saved = readNavigationSession(firebaseUser.uid);
@@ -775,6 +826,7 @@ export default function App() {
         if (activeProfileSlot === slot) {
           setActiveProfileSlot(null);
           setActiveProfileMeta(null);
+          setSuspendedActivities([]);
           lastQueuedStateRef.current = null;
           setState(createInitialState());
           await syncEngine.setActiveContext(firebaseUser.uid, null);
@@ -802,12 +854,15 @@ export default function App() {
       await encryptedSyncQueue.purgeAccountQueue(uid);
       clearNavigationSession(uid, false);
       clearAllAccountQuizSessions(uid);
+      clearAllAccountSuspendedActivities(uid);
+      clearAllAccountGuideFlags(uid);
       syncEngine.handleUserSignedOut(uid);
       setFirebaseUser(null);
       setProfiles([]);
       setActiveProfileSlot(null);
       setLastUsedProfileSlot(null);
       setActiveProfileMeta(null);
+      setSuspendedActivities([]);
       lastQueuedStateRef.current = null;
       setState(createInitialState());
     } catch (err: unknown) {
@@ -851,9 +906,11 @@ export default function App() {
     autoRestoreAttemptedUidRef.current = null;
     await signOutUser();
     setPendingLogoutModal({ open: false, pendingCount: 0, isSyncing: false, error: null });
+    setAdminAccess(createNonAdminAccessState(false));
     setActiveProfileSlot(null);
     setLastUsedProfileSlot(null);
     setActiveProfileMeta(null);
+    setSuspendedActivities([]);
     lastQueuedStateRef.current = null;
     setProfiles([]);
     setNavStack([]);
@@ -1074,7 +1131,126 @@ export default function App() {
     root.style.setProperty('--teolearn-font-scale', String(state.preferences.fontScale ?? 1));
   }, [state.preferences.fontFamily, state.preferences.lineHeight, state.preferences.fontScale]);
 
-  // Debounced safe encrypted queue + Cloud Firestore sync
+  // Sequential visual progression for the existing 4 StartupSplash stages.
+  // Timers govern ONLY visual pacing (min 2000ms per stage + 3000ms final confirmation);
+  // real network, cloud, auth, and context checks must truly succeed before advancing.
+  const startupContextReady =
+    !firebaseUser || (!loadingProfiles && !restoringSession);
+  const startupIsOfflineFailure = connectivitySnap.state === 'disconnected';
+  const startupIsServiceFailure =
+    connectivitySnap.state === 'firebase_unavailable' ||
+    connectivitySnap.state === 'permission_error' ||
+    connectivitySnap.state === 'transient_error';
+  const startupChecksComplete =
+    startupPassed &&
+    connectivitySnap.internetReachable &&
+    connectivitySnap.firebaseReachable &&
+    authReady &&
+    startupContextReady &&
+    !startupIsOfflineFailure &&
+    !startupIsServiceFailure;
+
+  useEffect(() => {
+    if (limitedLocalMode || startupReadyHoldDone) return;
+    if (startupIsOfflineFailure || startupIsServiceFailure) {
+      // Never advance past a real failure or show "Tudo pronto!"
+      return;
+    }
+
+    const elapsed = Date.now() - stageEnteredAtRef.current;
+    const remainingForStep = Math.max(0, STARTUP_STEP_MIN_MS - elapsed);
+
+    if (visualStage === 0) {
+      if (!connectivitySnap.internetReachable) return;
+      const timer = window.setTimeout(() => {
+        stageEnteredAtRef.current = Date.now();
+        setVisualStage(1);
+      }, remainingForStep);
+      return () => window.clearTimeout(timer);
+    }
+
+    if (visualStage === 1) {
+      if (!connectivitySnap.firebaseReachable) return;
+      const timer = window.setTimeout(() => {
+        stageEnteredAtRef.current = Date.now();
+        setVisualStage(2);
+      }, remainingForStep);
+      return () => window.clearTimeout(timer);
+    }
+
+    if (visualStage === 2) {
+      if (!authReady) return;
+      const timer = window.setTimeout(() => {
+        stageEnteredAtRef.current = Date.now();
+        setVisualStage(3);
+      }, remainingForStep);
+      return () => window.clearTimeout(timer);
+    }
+
+    if (visualStage === 3) {
+      if (!startupContextReady || !startupPassed) return;
+      const timer = window.setTimeout(() => {
+        stageEnteredAtRef.current = Date.now();
+        setVisualStage(4);
+      }, remainingForStep);
+      return () => window.clearTimeout(timer);
+    }
+
+    // visualStage === 4: show "Tudo pronto!" for exactly 3000ms before smooth exit
+    const fadeStartMs = Math.max(0, STARTUP_READY_HOLD_MS - 320);
+    const exitFadeTimer = window.setTimeout(() => {
+      setStartupExiting(true);
+    }, fadeStartMs);
+    const finishTimer = window.setTimeout(() => {
+      setStartupReadyHoldDone(true);
+    }, STARTUP_READY_HOLD_MS);
+    return () => {
+      window.clearTimeout(exitFadeTimer);
+      window.clearTimeout(finishTimer);
+    };
+  }, [
+    limitedLocalMode,
+    startupReadyHoldDone,
+    startupIsOfflineFailure,
+    startupIsServiceFailure,
+    visualStage,
+    connectivitySnap.internetReachable,
+    connectivitySnap.firebaseReachable,
+    authReady,
+    startupContextReady,
+    startupPassed,
+  ]);
+
+  // Tiered encrypted local persistence + batched Cloud Firestore sync
+  const accumulatedBatchedCountRef = useRef(0);
+  const cloudFlushTimerRef = useRef<number | null>(null);
+  const localPersistTimerRef = useRef<number | null>(null);
+  const pendingCloudTierRef = useRef<'immediate' | 'batched' | 'background' | null>(null);
+
+  const persistLocalOnlyEncrypted = useCallback(
+    async (targetState: TeolearnState) => {
+      if (!firebaseUser || !activeProfileSlot || !activeProfileMeta || !lastQueuedStateRef.current) {
+        return;
+      }
+      const dirty = detectDirtyScopes(lastQueuedStateRef.current, targetState);
+      if (!dirty.profile && dirty.buckets.length === 0) return;
+      const session = buildCryptoSession(firebaseUser);
+      const baseSnapshot = lastQueuedStateRef.current;
+      const enqueued = await syncEngine.enqueueStateMutation({
+        session,
+        profileSlot: activeProfileSlot,
+        baseState: baseSnapshot,
+        targetState,
+        baseRevision: revisionsRef.current.profile,
+        autoFlush: false,
+      });
+      if (enqueued.record) {
+        lastQueuedStateRef.current = targetState;
+      }
+    },
+    [firebaseUser, activeProfileSlot, activeProfileMeta, buildCryptoSession]
+  );
+
   useEffect(() => {
     if (!firebaseUser || !activeProfileSlot || !activeProfileMeta || !lastQueuedStateRef.current) {
       return;
@@ -1083,11 +1259,74 @@ export default function App() {
     if (!dirty.profile && dirty.buckets.length === 0) {
       return;
     }
-    const timer = window.setTimeout(() => {
-      void flushCloudSync(state);
-    }, 900);
-    return () => window.clearTimeout(timer);
-  }, [state, firebaseUser, activeProfileSlot, activeProfileMeta, flushCloudSync]);
+
+    const classification = classifyStateChange(lastQueuedStateRef.current, state);
+    if (!classification.hasChanges) return;
+
+    // 1. Always persist encrypted locally to IndexedDB quickly so partial progress is never lost
+    if (localPersistTimerRef.current !== null) {
+      window.clearTimeout(localPersistTimerRef.current);
+    }
+    localPersistTimerRef.current = window.setTimeout(() => {
+      localPersistTimerRef.current = null;
+      void persistLocalOnlyEncrypted(latestStateRef.current);
+    }, LOCAL_PERSIST_DEBOUNCE_MS);
+
+    // 2. Escalate priority tier (never downgrade an already-scheduled immediate flush)
+    const prevTier = pendingCloudTierRef.current;
+    const effectiveTier =
+      prevTier === 'immediate' || classification.tier === 'immediate'
+        ? 'immediate'
+        : prevTier === 'batched' || classification.tier === 'batched'
+          ? 'batched'
+          : 'background';
+    pendingCloudTierRef.current = effectiveTier;
+
+    if (effectiveTier === 'batched') {
+      accumulatedBatchedCountRef.current += 1;
+    } else if (effectiveTier === 'immediate') {
+      accumulatedBatchedCountRef.current = 0;
+    }
+
+    const delayMs = computeFlushDelayMs(effectiveTier, accumulatedBatchedCountRef.current);
+    if (cloudFlushTimerRef.current !== null) {
+      window.clearTimeout(cloudFlushTimerRef.current);
+    }
+    cloudFlushTimerRef.current = window.setTimeout(() => {
+      cloudFlushTimerRef.current = null;
+      pendingCloudTierRef.current = null;
+      accumulatedBatchedCountRef.current = 0;
+      void flushCloudSync(latestStateRef.current);
+    }, delayMs);
+  }, [state, firebaseUser, activeProfileSlot, activeProfileMeta, flushCloudSync, persistLocalOnlyEncrypted]);
+
+  // Flush consolidated pending batch on page hide / tab close / visibility hidden
+  useEffect(() => {
+    const flushOnExit = () => {
+      if (localPersistTimerRef.current !== null) {
+        window.clearTimeout(localPersistTimerRef.current);
+        localPersistTimerRef.current = null;
+      }
+      if (cloudFlushTimerRef.current !== null) {
+        window.clearTimeout(cloudFlushTimerRef.current);
+        cloudFlushTimerRef.current = null;
+      }
+      pendingCloudTierRef.current = null;
+      accumulatedBatchedCountRef.current = 0;
+      void flushCloudSync(latestStateRef.current);
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') flushOnExit();
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('pagehide', flushOnExit);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('pagehide', flushOnExit);
+      if (localPersistTimerRef.current !== null) window.clearTimeout(localPersistTimerRef.current);
+      if (cloudFlushTimerRef.current !== null) window.clearTimeout(cloudFlushTimerRef.current);
+    };
+  }, [flushCloudSync]);
 
   const mutateState = useCallback(
     (
@@ -1329,8 +1568,151 @@ export default function App() {
     });
   }, []);
 
+  const getActiveScopeKey = useCallback((): string | null => {
+    return firebaseUser && activeProfileSlot ? `${firebaseUser.uid}:${activeProfileSlot}` : null;
+  }, [firebaseUser, activeProfileSlot]);
+
+  const maybeSuspendCurrentActivity = useCallback(
+    (nextTab: MainTab, nextModule: ModuleId) => {
+      const scopeKey = getActiveScopeKey();
+      if (!scopeKey) return;
+      if (nextTab === activeTab && nextModule === activeModule) return;
+
+      // Leaving Bible reading -> flush pending reading progress & suspend exact chapter/verse
+      if (activeTab === 'biblia' && nextTab !== 'biblia') {
+        void flushCloudSync(latestStateRef.current);
+        const { book, chapter } = parseChapterId(activeChapterId);
+        const nextList = suspendActivity(scopeKey, {
+          id: 'bible-reading',
+          kind: 'bible',
+          title: `${book.name} ${chapter}`,
+          subtitle: bibleJumpVerse ? `Versículo ${bibleJumpVerse}` : 'Leitura bíblica',
+          returnLabel: 'Voltar à Bíblia',
+          tab: 'biblia',
+          module: 'biblia',
+          activeChapterId,
+          bibleJumpVerse,
+        });
+        setSuspendedActivities(nextList);
+      }
+
+      // Leaving Desafios while an active quiz session exists -> preserve exact recoverable state
+      if (activeTab === 'desafios' && nextTab !== 'desafios') {
+        const activeQuiz = readActiveQuizSession(scopeKey);
+        if (activeQuiz && activeQuiz.view === 'play') {
+          const nextList = suspendActivity(scopeKey, {
+            id: 'quiz-active',
+            kind: 'quiz',
+            title: activeQuiz.sessionTitle || 'Quiz em andamento',
+            subtitle: `Pergunta ${Math.min(activeQuiz.qIdx + 1, activeQuiz.questionIds.length)}/${activeQuiz.questionIds.length}`,
+            returnLabel: 'Voltar ao Quiz',
+            tab: 'desafios',
+            module: 'quizzes',
+            quizSubView: 'play',
+          });
+          setSuspendedActivities(nextList);
+        }
+      }
+
+      // Leaving Bible School or Atlas -> suspend current study location
+      if (
+        activeTab === 'aprender' &&
+        (activeModule === 'escola' || activeModule === 'atlas') &&
+        (nextTab !== 'aprender' || nextModule !== activeModule)
+      ) {
+        const isAtlas = activeModule === 'atlas';
+        const nextList = suspendActivity(scopeKey, {
+          id: isAtlas ? 'study-atlas' : 'study-school',
+          kind: 'study',
+          title: isAtlas ? 'Atlas Bíblico' : 'Escola Bíblica',
+          subtitle: isAtlas ? 'Exploração cartográfica' : 'Aula em andamento',
+          returnLabel: isAtlas ? 'Voltar ao Atlas' : 'Voltar ao estudo',
+          tab: 'aprender',
+          module: activeModule,
+          schoolUnitPreset,
+          schoolStepPreset,
+          atlasPlaceId: atlasTargetPlaceId,
+          charId: charTargetId,
+        });
+        setSuspendedActivities(nextList);
+      }
+    },
+    [
+      getActiveScopeKey,
+      activeTab,
+      activeModule,
+      activeChapterId,
+      bibleJumpVerse,
+      schoolUnitPreset,
+      schoolStepPreset,
+      atlasTargetPlaceId,
+      charTargetId,
+      flushCloudSync,
+    ]
+  );
+
+  const handleResumeSuspendedActivity = useCallback(
+    (activity: SuspendedActivity) => {
+      const scopeKey = getActiveScopeKey();
+      if (scopeKey) {
+        setSuspendedActivities(resolveSuspendedActivity(scopeKey, activity.id, 'resumed'));
+      }
+      playSoundCue('tap', soundRef.current);
+      setNavStack([]);
+
+      if (activity.kind === 'quiz') {
+        // Do NOT increment quizResetKey so QuizModule rehydrates cleanly from readActiveQuizSession
+        setFixationPreset(null);
+        setReviewQuestionIdPreset(null);
+        setQuizSubView(activity.quizSubView ?? 'play');
+        setActiveTab('desafios');
+        return;
+      }
+
+      if (activity.kind === 'bible') {
+        if (activity.activeChapterId) setActiveChapterId(activity.activeChapterId);
+        setBibleJumpVerse(activity.bibleJumpVerse);
+        setActiveTab('biblia');
+        return;
+      }
+
+      if (activity.module === 'escola') {
+        setSchoolUnitPreset(activity.schoolUnitPreset);
+        setSchoolStepPreset(activity.schoolStepPreset);
+      } else if (activity.module === 'atlas') {
+        setAtlasTargetPlaceId(activity.atlasPlaceId ?? null);
+      } else if (activity.module === 'personagens') {
+        setCharTargetId(activity.charId ?? null);
+      }
+      setActiveTab(activity.tab);
+      setActiveModule(activity.module);
+    },
+    [getActiveScopeKey]
+  );
+
+  const handleDismissSuspendedActivity = useCallback(
+    (activityId: string) => {
+      const scopeKey = getActiveScopeKey();
+      if (!scopeKey) return;
+      if (activityId === 'quiz-active') {
+        clearActiveQuizSession(scopeKey);
+      }
+      setSuspendedActivities(resolveSuspendedActivity(scopeKey, activityId, 'abandoned'));
+    },
+    [getActiveScopeKey]
+  );
+
+  const handleQuizActivityCleared = useCallback(() => {
+    const scopeKey = getActiveScopeKey();
+    if (!scopeKey) return;
+    setSuspendedActivities(clearSuspendedActivitiesByKind(scopeKey, 'quiz'));
+  }, [getActiveScopeKey]);
+
   const handleNavigateTab = (tab: MainTab) => {
-    if (tab !== activeTab) playSoundCue('tap', soundRef.current);
+    if (tab !== activeTab) {
+      playSoundCue('tap', soundRef.current);
+      maybeSuspendCurrentActivity(tab, tab === 'aprender' ? 'hub' : activeModule);
+    }
     setNavStack([]);
     setSchoolUnitPreset(undefined);
     setSchoolStepPreset(undefined);
@@ -1340,16 +1722,25 @@ export default function App() {
       setActiveModule('hub');
     }
     if (tab === 'desafios') {
-      setQuizSubView('hub');
-      setQuizCategoryPreset('Todas');
-      setFixationPreset(null);
-      setReviewQuestionIdPreset(null);
-      setQuizResetKey((k) => k + 1);
+      const scopeKey = getActiveScopeKey();
+      const hasActiveQuiz = scopeKey ? readActiveQuizSession(scopeKey)?.view === 'play' : false;
+      if (hasActiveQuiz && tab !== activeTab) {
+        // Resuming from tab keeps the quiz intact without wiping state
+        setQuizSubView('play');
+      } else {
+        setQuizSubView('hub');
+        setQuizCategoryPreset('Todas');
+        setFixationPreset(null);
+        setReviewQuestionIdPreset(null);
+        setQuizResetKey((k) => k + 1);
+      }
     }
   };
 
   const handleOpenModule = (mod: ModuleId, targetId?: string) => {
     playSoundCue('tap', soundRef.current);
+    const targetTab: MainTab = mod === 'biblia' ? 'biblia' : mod === 'quizzes' ? 'desafios' : 'aprender';
+    maybeSuspendCurrentActivity(targetTab, mod);
     if (mod === 'biblia') {
       if (activeTab !== 'biblia') pushNavOrigin();
       if (targetId) setActiveChapterId(targetId);
@@ -1383,6 +1774,7 @@ export default function App() {
 
   const handleOpenBibleChapter = (chapterId: string, verseNumber?: number) => {
     if (activeTab !== 'biblia') {
+      maybeSuspendCurrentActivity('biblia', 'biblia');
       pushNavOrigin();
     }
     setActiveChapterId(chapterId);
@@ -2178,11 +2570,13 @@ export default function App() {
     </>
   );
 
-  // Dedicated ConnectionFailureScreen whenever internet or essential Firebase services are unreachable
+  // Dedicated ConnectionFailureScreen for runtime drops AFTER startup completes
+  // (cold-start failures stay on StartupSplash so the user sees the exact failing step
+  // and can choose "Continuar em modo limitado local" explicitly).
   const showConnectionFailure =
-    isFailureConnectivityState(connectivitySnap.state) ||
-    (connectivitySnap.state === 'recovering' && !startupPassed) ||
-    isSyncingAfterRecovery;
+    startupPassed &&
+    !limitedLocalMode &&
+    (isFailureConnectivityState(connectivitySnap.state) || isSyncingAfterRecovery);
 
   if (showConnectionFailure) {
     return (
@@ -2202,23 +2596,94 @@ export default function App() {
     );
   }
 
-  if (!startupPassed || !authReady) {
-    const splashPhase: ConnectivityPhase =
-      connectivitySnap.state === 'initializing'
-        ? connectivitySnap.isProbing
+  if (!limitedLocalMode && (!startupPassed || !authReady || !startupReadyHoldDone)) {
+    const isOfflineFailure = startupIsOfflineFailure;
+    const isServiceFailure = startupIsServiceFailure;
+    const splashPhase: ConnectivityPhase = isOfflineFailure
+      ? 'offline'
+      : visualStage === 4 && startupChecksComplete
+        ? 'connected'
+        : connectivitySnap.isProbing
           ? 'checking'
-          : 'initializing'
-        : connectivitySnap.state === 'connected'
-          ? 'connected'
-          : 'retrying';
+          : 'initializing';
+
+    const startupSteps: StartupStepItem[] = [
+      {
+        id: 'internet',
+        label: 'Conectividade com a internet',
+        detail:
+          visualStage > 0 && connectivitySnap.internetReachable && connectivitySnap.latencyMs !== null
+            ? `${connectivitySnap.latencyMs} ms`
+            : undefined,
+        status: isOfflineFailure
+          ? 'error'
+          : visualStage > 0
+            ? 'done'
+            : 'running',
+      },
+      {
+        id: 'services',
+        label: 'Serviços essenciais na nuvem',
+        detail: visualStage > 1 && connectivitySnap.firebaseReachable ? 'Disponível' : undefined,
+        status: isServiceFailure
+          ? 'error'
+          : visualStage > 1
+            ? 'done'
+            : visualStage === 1
+              ? 'running'
+              : 'pending',
+      },
+      {
+        id: 'auth',
+        label: 'Autenticação e sessão',
+        detail:
+          visualStage > 2 && authReady
+            ? firebaseUser
+              ? 'Conectado'
+              : 'Pronto'
+            : undefined,
+        status:
+          visualStage > 2
+            ? 'done'
+            : visualStage === 2
+              ? 'running'
+              : 'pending',
+      },
+      {
+        id: 'context',
+        label: 'Dados e contexto inicial',
+        detail: visualStage === 4 && startupChecksComplete ? 'Concluído' : undefined,
+        status:
+          visualStage > 3
+            ? 'done'
+            : visualStage === 3
+              ? 'running'
+              : 'pending',
+      },
+    ];
 
     return (
       <StartupSplash
         phase={splashPhase}
+        steps={startupSteps}
+        allReady={visualStage === 4 && startupChecksComplete}
+        exiting={startupExiting}
         failureReason={connectivitySnap.failureReason ?? undefined}
-        firebaseError={null}
+        firebaseError={isServiceFailure ? connectivitySnap.detailMessage : null}
         retryCount={connectivitySnap.attemptCount}
-        onRetry={handleManualConnectivityRetry}
+        onRetry={() => {
+          stageEnteredAtRef.current = Date.now();
+          handleManualConnectivityRetry();
+        }}
+        onContinueLimited={
+          isOfflineFailure || isServiceFailure
+            ? () => {
+                setLimitedLocalMode(true);
+                setStartupPassed(true);
+                setStartupReadyHoldDone(true);
+              }
+            : undefined
+        }
       />
     );
   }
@@ -2313,6 +2778,17 @@ export default function App() {
   }
 
   const latestOrigin = navStack[navStack.length - 1] ?? null;
+  const visibleSuspendedActivities = suspendedActivities.filter((a) => {
+    if (a.kind === 'bible' && activeTab === 'biblia') return false;
+    if (a.kind === 'quiz' && activeTab === 'desafios') return false;
+    if (a.kind === 'study' && activeTab === 'aprender' && activeModule === a.module) return false;
+    return true;
+  });
+  const originAlreadyInDock =
+    latestOrigin !== null &&
+    visibleSuspendedActivities.some(
+      (a) => a.tab === latestOrigin.tab && a.module === latestOrigin.module
+    );
 
   return (
     <EntityNavigationProvider
@@ -2331,8 +2807,9 @@ export default function App() {
         pwa={pwa}
         syncSnapshot={syncSnap}
         connectivityState={connectivitySnap.state}
+        isAdmin={adminAccess.isAdmin}
         onManualSync={() => void flushCloudSync(undefined, true)}
-        backOriginLabel={latestOrigin?.label ?? null}
+        backOriginLabel={originAlreadyInDock ? null : (latestOrigin?.label ?? null)}
         onGoBackOrigin={handleGoBackOrigin}
         pendingRewardsCount={(state.pendingRewards ?? []).length}
         onOpenPendingRewards={handleOpenPendingRewards}
@@ -2347,6 +2824,17 @@ export default function App() {
         onOpenLegal={handleOpenLegal}
         onOpenCookieSettings={handleOpenCookieSettings}
       >
+        {!showTutorial && (
+          <SuspendedActivityDock
+            activities={visibleSuspendedActivities}
+            isConcentration={
+              state.preferences.concentrationMode &&
+              (activeTab === 'biblia' || (activeTab === 'aprender' && activeModule === 'escola'))
+            }
+            onResume={handleResumeSuspendedActivity}
+            onDismiss={handleDismissSuspendedActivity}
+          />
+        )}
         {cloudSyncError && (
           <div
             role="alert"
@@ -2398,6 +2886,9 @@ export default function App() {
           state={state}
           activeChapterId={activeChapterId}
           initialVerse={bibleJumpVerse}
+          sessionScopeKey={
+            firebaseUser && activeProfileSlot ? `${firebaseUser.uid}:${activeProfileSlot}` : undefined
+          }
           onSelectChapter={handleOpenBibleChapter}
           onUpdateReadingPosition={handleUpdateReadingPosition}
           onAddBookmark={handleAddBookmark}
@@ -2509,7 +3000,13 @@ export default function App() {
       )}
 
       {activeTab === 'aprender' && activeModule === 'hub' && (
-        <SchoolHub onOpenModule={handleOpenModule} onNavigateTab={handleNavigateTab} />
+        <SchoolHub
+          onOpenModule={handleOpenModule}
+          onNavigateTab={handleNavigateTab}
+          sessionScopeKey={
+            firebaseUser && activeProfileSlot ? `${firebaseUser.uid}:${activeProfileSlot}` : undefined
+          }
+        />
       )}
 
       {activeTab === 'aprender' && activeModule === 'revisao' && (
@@ -2930,6 +3427,8 @@ export default function App() {
         <SettingsModule
           state={state}
           pwa={pwa}
+          isAdmin={adminAccess.isAdmin}
+          onOpenAdminPanel={adminAccess.isAdmin ? () => handleOpenModule('admin') : undefined}
           onBack={() => setActiveTab('inicio')}
           onUpdatePreferences={(partial: Partial<AppPreferences>) =>
             mutateState(
@@ -2946,6 +3445,15 @@ export default function App() {
           onSignOut={() => void handleSignOut()}
           onOpenLegal={handleOpenLegal}
           onOpenCookieSettings={handleOpenCookieSettings}
+        />
+      )}
+
+      {activeTab === 'aprender' && activeModule === 'admin' && (
+        <AdminPanelModule
+          state={state}
+          pwa={pwa}
+          adminAccess={adminAccess}
+          onBack={() => setActiveTab('inicio')}
         />
       )}
 
@@ -3133,6 +3641,7 @@ export default function App() {
           }
           onOpenBibleChapter={handleOpenBibleChapter}
           onOpenModule={handleOpenModule}
+          onQuizActivityCleared={handleQuizActivityCleared}
         />
       )}
 

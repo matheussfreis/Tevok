@@ -440,6 +440,68 @@ export class EncryptedSyncQueue {
   }
 
   /**
+   * Coalesces consecutive mutable state updates for the same `(uid, profileSlot)` into
+   * the existing `'pending'` operation (never touching `'sending'` or `'needs_intervention'`),
+   * keeping the original base snapshot while replacing targetState with the newest version.
+   * This prevents bursts of redundant encrypted records and Firestore writes.
+   */
+  async upsertCoalescedOperation<T>(params: {
+    session: CryptoSessionContext;
+    profileSlot: ProfileSlot;
+    operationType: SyncOperationType;
+    baseRevision: number;
+    buildPayload: (existing: T | null) => T;
+    nowIso?: string;
+  }): Promise<{ record: EncryptedPendingOperation; coalesced: boolean }> {
+    const nowIso = params.nowIso ?? new Date().toISOString();
+    const pendingList = await this.store.listOperations({
+      uid: params.session.uid,
+      profileSlot: params.profileSlot,
+      statuses: ['pending'],
+    });
+
+    const reusable = pendingList.length > 0 ? pendingList[pendingList.length - 1] : null;
+    if (reusable) {
+      try {
+        const existingPayload = await this.decryptOperation<T>(
+          reusable,
+          params.session,
+          params.profileSlot,
+        );
+        const mergedPayload = params.buildPayload(existingPayload);
+        const key = await this.getOrCreateKey(params.session);
+        const envelope = await encryptPendingPayload(mergedPayload, key, {
+          uid: params.session.uid,
+          profileSlot: params.profileSlot,
+          opId: reusable.opId,
+          schemaVersion: CRYPTO_SCHEMA_VERSION,
+        });
+        const updated: EncryptedPendingOperation = {
+          ...reusable,
+          operationType: params.operationType,
+          updatedAt: nowIso,
+          envelope,
+        };
+        await this.store.putOperation(updated);
+        return { record: updated, coalesced: true };
+      } catch {
+        // If existing pending payload cannot be decrypted, fall through and create a fresh record
+      }
+    }
+
+    const freshPayload = params.buildPayload(null);
+    const { record } = await this.enqueue<T>({
+      session: params.session,
+      profileSlot: params.profileSlot,
+      operationType: params.operationType,
+      payload: freshPayload,
+      baseRevision: params.baseRevision,
+      nowIso,
+    });
+    return { record, coalesced: false };
+  }
+
+  /**
    * Strictly verifies ownership (`record.uid === session.uid` and `record.profileSlot === expectedSlot`)
    * before deriving the key and decrypting the payload with AES-GCM + SHA-256 verification.
    */

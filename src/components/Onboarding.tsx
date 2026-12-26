@@ -18,6 +18,7 @@ import {
 } from '../types/teolearn';
 import { DiagnosticAnalysis } from '../engine/adaptiveEngine';
 import { ALL_TRANSLATIONS, BibleTranslationMeta } from '../engine/bibleLibrary';
+import { TranslationDescriptionExpander } from './TranslationDescriptionExpander';
 
 interface OnboardingProps {
   initialProfile: UserProfile;
@@ -141,6 +142,14 @@ export const Onboarding: React.FC<OnboardingProps> = ({
   const [selectedTranslation, setSelectedTranslation] = useState<TranslationId>('kja');
   const [focusId, setFocusId] = useState<string>('evangelhos');
   const [showAllTranslations, setShowAllTranslations] = useState(false);
+  const [expandedTranslations, setExpandedTranslations] = useState<Record<string, boolean>>({});
+
+  const toggleTranslationDescription = (id: TranslationId) => {
+    setExpandedTranslations((prev) => ({
+      ...prev,
+      [id]: !prev[id],
+    }));
+  };
 
   const featuredTranslations = useMemo(
     () =>
@@ -537,16 +546,25 @@ export const Onboarding: React.FC<OnboardingProps> = ({
               </p>
             </div>
 
-            {/* Featured Translations with Clear Plain-Language Descriptions */}
+            {/* Featured Translations with Individual Full Description Expanders */}
             <div className="space-y-2.5">
               {featuredTranslations.map((tr) => {
                 const active = selectedTranslation === tr.id;
                 const isDefault = tr.id === 'kja';
+                const isExpanded = Boolean(expandedTranslations[tr.id]);
                 return (
-                  <button
+                  <div
                     key={tr.id}
-                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    tabIndex={0}
                     onClick={() => setSelectedTranslation(tr.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setSelectedTranslation(tr.id);
+                      }
+                    }}
                     className={`w-full text-left p-3.5 rounded-2xl border transition cursor-pointer ${
                       active
                         ? 'bg-[#172844] border-[#DFB858]'
@@ -554,8 +572,8 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                     }`}
                   >
                     <div className="flex items-start justify-between gap-3">
-                      <div className="space-y-1 min-w-0">
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <div className="space-y-1.5 min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 leading-snug">
                           <span className="font-bold text-sm text-white">{tr.short}</span>
                           <span className="text-sm font-medium text-slate-200">{tr.label}</span>
                           {isDefault && (
@@ -564,10 +582,16 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                             </span>
                           )}
                         </div>
-                        <p className="text-xs text-slate-400 leading-relaxed">{tr.description}</p>
-                        <p className="text-[11px] text-slate-500">
+                        <p className="text-[11px] text-slate-400">
                           Abordagem: <span className="font-medium text-slate-300">{tr.style}</span>
                         </p>
+                        <TranslationDescriptionExpander
+                          text={tr.description}
+                          expanded={isExpanded}
+                          onToggle={() => toggleTranslationDescription(tr.id)}
+                          className="text-xs text-slate-300 leading-relaxed"
+                          buttonClassName="text-[11px] font-medium text-[#DFB858] hover:text-amber-200"
+                        />
                       </div>
                       <span
                         className={`mt-0.5 w-5 h-5 rounded-full flex items-center justify-center shrink-0 border ${
@@ -579,12 +603,12 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                         {active && <Check className="w-3.5 h-3.5 stroke-[3]" />}
                       </span>
                     </div>
-                  </button>
+                  </div>
                 );
               })}
             </div>
 
-            {/* Expandable List of Remaining Translations (each with full description) */}
+            {/* Expandable List of Remaining Translations (each with full individual expander) */}
             <div className="pt-1">
               <button
                 type="button"
@@ -605,11 +629,20 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                 <div className="mt-2.5 space-y-2 max-h-80 overflow-y-auto pr-1">
                   {otherTranslations.map((tr) => {
                     const active = selectedTranslation === tr.id;
+                    const isExpanded = Boolean(expandedTranslations[tr.id]);
                     return (
-                      <button
+                      <div
                         key={tr.id}
-                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        tabIndex={0}
                         onClick={() => setSelectedTranslation(tr.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setSelectedTranslation(tr.id);
+                          }
+                        }}
                         className={`w-full text-left p-3 rounded-xl border transition cursor-pointer ${
                           active
                             ? 'bg-[#172844] border-[#DFB858]'
@@ -617,22 +650,26 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <div className="space-y-0.5 min-w-0">
-                            <div className="text-sm font-semibold text-white">
+                          <div className="space-y-1 min-w-0 flex-1">
+                            <div className="text-sm font-semibold text-white leading-snug">
                               {tr.short} · {tr.label}
                             </div>
-                            <p className="text-xs text-slate-400 leading-relaxed">
-                              {tr.description}
-                            </p>
-                            <p className="text-[11px] text-slate-500">
+                            <p className="text-[11px] text-slate-400">
                               {tr.style} · {tr.recommendedFor}
                             </p>
+                            <TranslationDescriptionExpander
+                              text={tr.description}
+                              expanded={isExpanded}
+                              onToggle={() => toggleTranslationDescription(tr.id)}
+                              className="text-xs text-slate-300 leading-relaxed"
+                              buttonClassName="text-[11px] font-medium text-[#DFB858] hover:text-amber-200"
+                            />
                           </div>
                           {active && (
                             <Check className="w-4 h-4 text-[#DFB858] shrink-0 mt-0.5" />
                           )}
                         </div>
-                      </button>
+                      </div>
                     );
                   })}
                 </div>

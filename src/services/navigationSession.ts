@@ -412,3 +412,78 @@ export function getSavedGlobalTheme(): 'dark' | 'light' {
 export function setSavedGlobalTheme(theme: 'dark' | 'light'): void {
   setUiPref('theme', theme);
 }
+
+export type GuideModalId = 'bible_gospels_intro' | 'school_favorites_intro';
+
+const GUIDES_STORAGE_PREFIX = 'tevok_guides_seen_v1:';
+
+export function getGuidesStorageKey(scopeKey: string): string {
+  return `${GUIDES_STORAGE_PREFIX}${scopeKey}`;
+}
+
+export function readProfileGuideFlags(
+  scopeKey: string | null | undefined,
+  storage: SimpleStorageLike | null = getDefaultStorage(),
+): Partial<Record<GuideModalId, boolean>> {
+  if (!scopeKey || !storage) return {};
+  try {
+    const raw = storage.getItem(getGuidesStorageKey(scopeKey));
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const record = parsed as Record<string, unknown>;
+    return {
+      bible_gospels_intro: record.bible_gospels_intro === true,
+      school_favorites_intro: record.school_favorites_intro === true,
+    };
+  } catch {
+    return {};
+  }
+}
+
+export function hasSeenGuideModal(
+  scopeKey: string | null | undefined,
+  guideId: GuideModalId,
+  storage: SimpleStorageLike | null = getDefaultStorage(),
+): boolean {
+  const flags = readProfileGuideFlags(scopeKey, storage);
+  return flags[guideId] === true;
+}
+
+export function markGuideModalSeen(
+  scopeKey: string | null | undefined,
+  guideId: GuideModalId,
+  storage: SimpleStorageLike | null = getDefaultStorage(),
+): void {
+  if (!scopeKey || !storage) return;
+  try {
+    const current = readProfileGuideFlags(scopeKey, storage);
+    current[guideId] = true;
+    storage.setItem(getGuidesStorageKey(scopeKey), JSON.stringify(current));
+  } catch {
+    // Ignore storage quota errors safely
+  }
+}
+
+export function clearProfileGuideFlags(
+  scopeKey: string | null | undefined,
+  storage: SimpleStorageLike | null = getDefaultStorage(),
+): void {
+  if (!scopeKey || !storage) return;
+  try {
+    storage.removeItem(getGuidesStorageKey(scopeKey));
+  } catch {
+    // Ignore errors safely
+  }
+}
+
+export function clearAllAccountGuideFlags(
+  uid: string | undefined,
+  storage: SimpleStorageLike | null = getDefaultStorage(),
+): void {
+  if (!uid || !storage) return;
+  for (const slot of ['slot_1', 'slot_2', 'slot_3'] as const) {
+    clearProfileGuideFlags(`${uid}:${slot}`, storage);
+  }
+}
+

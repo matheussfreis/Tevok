@@ -1,13 +1,20 @@
 /**
- * TEVOK — Cloud Functions v2 (Server-Side Security & LGPD Lifecycle)
+ * Tevok — Cloud Functions v2 (Server-Side Security, Admin RBAC & LGPD Lifecycle)
  *
  * Deployment requires Firebase Blaze plan and `firebase deploy --only functions`.
  * Frontend currently operates directly with hardened Firestore Security Rules
  * and client-side cascade deletion; these functions add server-side defense-in-depth:
  * 1. `auditProfileWrite`: validates XP progression bounds and logs anomalies
- * 2. `purgeAccountDataOnDelete`: guarantees server-side cleanup of `/users/{uid}`
- *    and subcollections if an account is deleted via Admin SDK or external triggers
- * 3. `verifyProgressionAction`: callable endpoint template for future server-authoritative XP awards
+ * 2. `purgeAccountCascadeCallable`: guarantees server-side cleanup of `/users/{uid}`
+ * 3. `verifyProgressionAction`: callable endpoint template for server-authoritative XP awards
+ * 4. `getAdminOverview` & `recordAdminAuditLog`: strictly restricted to verified admins
+ *
+ * Manual First-Admin Provisioning (NO hardcoded emails or UIDs):
+ * - Option A (Firestore Console): Create document `/admins/<FIREBASE_UID>` with
+ *   `{ isAdmin: true, role: "admin", grantedAt: "<ISO_DATE>" }`.
+ * - Option B (Admin SDK script executed by project owner):
+ *   `await getAuth().setCustomUserClaims('<FIREBASE_UID>', { admin: true });`
+ *   Followed by the admin signing out and back in so the ID token refreshes.
  */
 
 import { initializeApp } from 'firebase-admin/app';
@@ -127,5 +134,76 @@ export const purgeAccountCascadeCallable = onCall(
     await batch.commit();
 
     return { deleted: true, uid };
+  },
+);
+
+async function assertAdmin(request: { auth?: { uid: string; token: Record<string, unknown> } }): Promise<string> {
+  if (!request.auth || request.auth.token.email_verified !== true) {
+    throw new HttpsError(
+      'unauthenticated',
+      'Autenticação Google verificada obrigatória para acessar recursos administrativos.',
+    );
+  }
+
+  const uid = request.auth.uid;
+  if (request.auth.token.admin === true) {
+    return uid;
+  }
+
+  const adminDoc = await db.doc(`admins/${uid}`).get();
+  if (adminDoc.exists && adminDoc.data()?.isAdmin === true) {
+    return uid;
+  }
+
+  throw new HttpsError(
+    'permission-denied',
+    'Acesso restrito a administradores autorizados do Tevok.',
+  );
+}
+
+export const getAdminOverview = onCall(
+  {
+    enforceAppCheck: true,
+    cors: true,
+  },
+  async (request) => {
+    const adminUid = await assertAdmin(request);
+    const reportsSnap = await db.collection('admin_reports').limit(10).get();
+    const logsSnap = await db.collection('admin_logs').limit(20).get();
+
+    return {
+      ok: true,
+      adminUid,
+      databaseId: DATABASE_ID,
+      reportsCount: reportsSnap.size,
+      recentLogsCount: logsSnap.size,
+      checkedAtIso: new Date().toISOString(),
+    };
+  },
+);
+
+export const recordAdminAuditLog = onCall(
+  {
+    enforceAppCheck: true,
+    cors: true,
+  },
+  async (request) => {
+    const adminUid = await assertAdmin(request);
+    const action = String(request.data?.action ?? '').trim().slice(0, 80);
+    const summary = String(request.data?.summary ?? '').trim().slice(0, 300);
+
+    if (!action) {
+      throw new HttpsError('invalid-argument', 'Ação administrativa inválida.');
+    }
+
+    const logRef = db.collection('admin_logs').doc();
+    await logRef.set({
+      adminUid,
+      action,
+      summary,
+      createdAt: FieldValue.serverTimestamp(),
+    });
+
+    return { ok: true, id: logRef.id };
   },
 );

@@ -26,6 +26,7 @@ import {
   Scale,
   ScrollText,
   Settings,
+  ShieldCheck,
   Sparkles,
   Sun,
   Target,
@@ -42,6 +43,7 @@ import { LegalTabId } from './LegalModal';
 import { NotificationsCenter } from './NotificationsCenter';
 import { PWAInstallButton } from './PWAInstallButton';
 import { SyncStatusIndicator } from './SyncStatusIndicator';
+import { TevokBrandMark } from './TevokBrandMark';
 import { SyncUiSnapshot } from '../services/syncEngine';
 import { ConnectivityState } from '../services/connectivityMonitor';
 
@@ -53,6 +55,7 @@ interface LayoutProps {
   pwa?: UsePwaResult;
   syncSnapshot?: SyncUiSnapshot;
   connectivityState?: ConnectivityState;
+  isAdmin?: boolean;
   onManualSync?: () => void;
   backOriginLabel?: string | null;
   onGoBackOrigin?: () => void;
@@ -112,6 +115,7 @@ export const Layout: React.FC<LayoutProps> = ({
   pwa,
   syncSnapshot,
   connectivityState = 'connected',
+  isAdmin = false,
   onManualSync,
   backOriginLabel,
   onGoBackOrigin,
@@ -157,18 +161,23 @@ export const Layout: React.FC<LayoutProps> = ({
       {/* Desktop Sidebar */}
       {!isConcentration && (
         <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 lg:left-0 bg-[#0C1829] text-slate-100 border-r border-white/10 z-30">
-          <div className="px-6 py-5 border-b border-white/10 flex items-center justify-between">
+          <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between">
             <button
               type="button"
               onClick={() => onNavigateTab('inicio')}
-              className="text-left focus-ring rounded-md"
+              className="flex items-center gap-3 text-left focus-ring rounded-lg group cursor-pointer"
               aria-label="Ir para a tela inicial do Tevok"
             >
-              <span className="font-editorial text-xl font-semibold tracking-tight text-white block leading-none">
-                Te<span className="text-gold-300">vok</span>
+              <span className="w-9 h-9 rounded-xl overflow-hidden border border-gold-400/30 shadow-sm shrink-0 transition-transform duration-200 group-hover:scale-[1.04]">
+                <TevokBrandMark withContainer className="w-full h-full" title={APP_NAME} />
               </span>
-              <span className="text-[11px] text-gold-300 tracking-wide mt-1 block">
-                Teologia · Voz · Foco
+              <span className="min-w-0">
+                <span className="font-editorial text-xl font-semibold tracking-tight text-white block leading-none">
+                  Te<span className="text-gold-300">vok</span>
+                </span>
+                <span className="text-[11px] text-gold-300/90 tracking-wide mt-1 block">
+                  Teologia · Voz · Foco
+                </span>
               </span>
             </button>
           </div>
@@ -228,6 +237,21 @@ export const Layout: React.FC<LayoutProps> = ({
                     </button>
                   );
                 })}
+                {isAdmin && (
+                  <button
+                    type="button"
+                    data-testid="sidebar-admin-btn"
+                    onClick={() => onOpenModule('admin')}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] transition-colors text-left cursor-pointer ${
+                      activeTab === 'aprender' && activeModule === 'admin'
+                        ? 'bg-gold-500/20 text-gold-200 font-semibold'
+                        : 'text-gold-300/90 hover:text-gold-200 hover:bg-white/5'
+                    }`}
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                    <span className="leading-snug">Painel Admin</span>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -350,20 +374,23 @@ export const Layout: React.FC<LayoutProps> = ({
       <div className={`flex-1 flex flex-col min-w-0 ${!isConcentration ? 'lg:pl-64' : ''}`}>
         {/* Mobile Compact Top Header (48px) */}
         <header className="lg:hidden sticky top-0 z-20 h-12 px-3 flex items-center justify-between bg-white/95 dark:bg-[#0C1829]/95 backdrop-blur-md border-b border-slate-200 dark:border-white/10">
-          <div className="flex items-center gap-1 min-w-0">
+          <div className="flex items-center gap-1.5 min-w-0">
             <button
               type="button"
               onClick={() => onNavigateTab('inicio')}
-              className="font-editorial text-lg font-semibold text-navy-900 dark:text-white tracking-tight whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 font-editorial text-lg font-semibold text-navy-900 dark:text-white tracking-tight whitespace-nowrap shrink-0 cursor-pointer"
+              aria-label="Ir para a tela inicial do Tevok"
             >
-              {APP_NAME}
+              <span className="w-6 h-6 rounded-md overflow-hidden border border-gold-500/35 shrink-0">
+                <TevokBrandMark withContainer className="w-full h-full" title={APP_NAME} />
+              </span>
+              <span>{APP_NAME}</span>
             </button>
             {syncSnapshot && (
               <SyncStatusIndicator
                 syncSnapshot={syncSnapshot}
                 connectivityState={connectivityState}
                 onManualSync={onManualSync}
-                compact
               />
             )}
           </div>
@@ -446,14 +473,11 @@ export const Layout: React.FC<LayoutProps> = ({
               </span>
               <span className="font-mono tabular-nums">{state.xp} XP</span>
               {syncSnapshot && (
-                <>
-                  <span className="text-slate-300 dark:text-white/20">·</span>
-                  <SyncStatusIndicator
-                    syncSnapshot={syncSnapshot}
-                    connectivityState={connectivityState}
-                    onManualSync={onManualSync}
-                  />
-                </>
+                <SyncStatusIndicator
+                  syncSnapshot={syncSnapshot}
+                  connectivityState={connectivityState}
+                  onManualSync={onManualSync}
+                />
               )}
             </div>
             <div className="flex items-center gap-1.5">

@@ -111,7 +111,7 @@ function makeMockState(): TeolearnState {
   };
 }
 
-test('extractLiveMetrics extracts accurate information and synchronized version 0.1.7 from TeolearnState', () => {
+test('extractLiveMetrics extracts accurate information and synchronized version 0.2.0 from TeolearnState', () => {
   const state = makeMockState();
   const metrics = extractLiveMetrics(state, {
     isOnline: true,
@@ -146,7 +146,7 @@ test('buildTechnicalDossier distinguishes implemented, partially implemented, an
   });
 
   assert.equal(dossier.appName, 'Tevok');
-  assert.equal(dossier.appVersion, '0.1.7');
+  assert.equal(dossier.appVersion, '0.2.0');
   assert.ok(dossier.sections.some((s) => s.title.includes('PWA')));
   assert.ok(dossier.sections.some((s) => s.title.includes('Vercel')));
   assert.ok(dossier.sections.some((s) => s.title.includes('LGPD')));
@@ -155,6 +155,8 @@ test('buildTechnicalDossier distinguishes implemented, partially implemented, an
   assert.ok(dossier.moduleMatrix.some((m) => m.status === 'Implementado'));
   assert.ok(dossier.moduleMatrix.some((m) => m.status === 'Parcialmente implementado'));
   assert.ok(dossier.moduleMatrix.some((m) => m.status === 'Em desenvolvimento'));
+  assert.ok(dossier.recentHistory.some((h) => h.version === '0.2.0'));
+  assert.ok(dossier.recentHistory.some((h) => h.version === '0.1.9'));
   assert.ok(dossier.recentHistory.some((h) => h.version === '0.1.7'));
   assert.ok(dossier.recentHistory.some((h) => h.version === '0.1.6'));
   assert.ok(dossier.recentHistory.some((h) => h.version === '0.1.5'));

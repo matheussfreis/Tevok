@@ -39,7 +39,8 @@ export type ModuleId =
   | 'oracao'
   | 'conquistas'
   | 'bibliomancy'
-  | 'configuracoes';
+  | 'configuracoes'
+  | 'admin';
 
 export type CompetencyKey =
   | 'compreensao'
