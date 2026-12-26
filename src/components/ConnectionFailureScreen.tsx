@@ -157,12 +157,7 @@ export const ConnectionFailureScreen: React.FC<ConnectionFailureScreenProps> = (
 
       {/* Brand Top Bar */}
       <header className="relative z-10 w-full max-w-md mx-auto flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <img
-            src="/icon.svg"
-            alt={APP_NAME}
-            className="w-9 h-9 rounded-xl border border-amber-400/35 bg-[#12233B] object-contain"
-          />
+        <div className="flex items-center">
           <span className="font-editorial text-xl font-bold tracking-tight text-white">
             Te<span className="text-amber-400">vok</span>
           </span>

@@ -43,7 +43,6 @@ import { LegalTabId } from './LegalModal';
 import { NotificationsCenter } from './NotificationsCenter';
 import { PWAInstallButton } from './PWAInstallButton';
 import { SyncStatusIndicator } from './SyncStatusIndicator';
-import { TevokBrandMark } from './TevokBrandMark';
 import { SyncUiSnapshot } from '../services/syncEngine';
 import { ConnectivityState } from '../services/connectivityMonitor';
 
@@ -165,19 +164,14 @@ export const Layout: React.FC<LayoutProps> = ({
             <button
               type="button"
               onClick={() => onNavigateTab('inicio')}
-              className="flex items-center gap-3 text-left focus-ring rounded-lg group cursor-pointer"
+              className="flex flex-col items-start text-left focus-ring rounded-lg group cursor-pointer"
               aria-label="Ir para a tela inicial do Tevok"
             >
-              <span className="w-9 h-9 rounded-xl overflow-hidden border border-gold-400/30 shadow-sm shrink-0 transition-transform duration-200 group-hover:scale-[1.04]">
-                <TevokBrandMark withContainer className="w-full h-full" title={APP_NAME} />
+              <span className="font-editorial text-xl font-semibold tracking-tight text-white block leading-none">
+                Te<span className="text-gold-300">vok</span>
               </span>
-              <span className="min-w-0">
-                <span className="font-editorial text-xl font-semibold tracking-tight text-white block leading-none">
-                  Te<span className="text-gold-300">vok</span>
-                </span>
-                <span className="text-[11px] text-gold-300/90 tracking-wide mt-1 block">
-                  Teologia · Voz · Foco
-                </span>
+              <span className="text-[11px] text-gold-300/90 tracking-wide mt-1 block">
+                Teologia · Voz · Foco
               </span>
             </button>
           </div>
@@ -378,12 +372,9 @@ export const Layout: React.FC<LayoutProps> = ({
             <button
               type="button"
               onClick={() => onNavigateTab('inicio')}
-              className="inline-flex items-center gap-2 font-editorial text-lg font-semibold text-navy-900 dark:text-white tracking-tight whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center font-editorial text-lg font-semibold text-navy-900 dark:text-white tracking-tight whitespace-nowrap shrink-0 cursor-pointer"
               aria-label="Ir para a tela inicial do Tevok"
             >
-              <span className="w-6 h-6 rounded-md overflow-hidden border border-gold-500/35 shrink-0">
-                <TevokBrandMark withContainer className="w-full h-full" title={APP_NAME} />
-              </span>
               <span>{APP_NAME}</span>
             </button>
             {syncSnapshot && (

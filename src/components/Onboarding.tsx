@@ -226,20 +226,13 @@ export const Onboarding: React.FC<OnboardingProps> = ({
 
         {/* Top Brand Bar */}
         <header className="relative z-10 w-full max-w-2xl mx-auto px-6 pt-[max(1.5rem,env(safe-area-inset-top))] flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <img
-              src="/icon.svg"
-              alt="Tevok"
-              className="w-10 h-10 rounded-xl border border-[#C89E3C]/50 bg-[#14253D] object-contain shadow-sm"
-            />
-            <div>
-              <span className="font-display text-lg font-bold tracking-tight text-white block leading-none">
-                Te<span className="text-[#DFB858]">vok</span>
-              </span>
-              <span className="text-[11px] uppercase tracking-[0.18em] text-[#DFB858] font-medium">
-                Ensino &amp; Estudo Bíblico
-              </span>
-            </div>
+          <div className="flex flex-col items-start">
+            <span className="font-display text-lg font-bold tracking-tight text-white block leading-none">
+              Te<span className="text-[#DFB858]">vok</span>
+            </span>
+            <span className="text-[11px] uppercase tracking-[0.18em] text-[#DFB858] font-medium mt-1">
+              Ensino &amp; Estudo Bíblico
+            </span>
           </div>
           <span className="text-xs text-slate-300/80 hidden sm:inline">
             Para todos os níveis

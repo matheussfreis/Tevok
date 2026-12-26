@@ -39,6 +39,104 @@ interface StartupSplashProps {
   onContinueLimited?: () => void;
 }
 
+const iconLayerClass =
+  'absolute inset-0 w-full h-full flex items-center justify-center transition-[opacity,transform] duration-300 ease-out will-change-[opacity,transform]';
+
+const StepStatusIconSlot: React.FC<{ status: StartupStepStatus }> = ({ status }) => (
+  <span
+    aria-hidden="true"
+    className="relative inline-flex items-center justify-center w-[18px] h-[18px] shrink-0"
+  >
+    <span
+      className={`${iconLayerClass} ${
+        status === 'pending'
+          ? 'opacity-100 scale-100'
+          : 'opacity-0 scale-75 pointer-events-none'
+      }`}
+    >
+      <Circle className="w-4 h-4 text-slate-600" />
+    </span>
+    <span
+      className={`${iconLayerClass} ${
+        status === 'running'
+          ? 'opacity-100 scale-100'
+          : 'opacity-0 scale-75 pointer-events-none'
+      }`}
+    >
+      <Loader2 className="w-4 h-4 text-amber-400 animate-spin" />
+    </span>
+    <span
+      className={`${iconLayerClass} ${
+        status === 'done'
+          ? 'opacity-100 scale-100'
+          : 'opacity-0 scale-75 pointer-events-none'
+      }`}
+    >
+      <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+    </span>
+    <span
+      className={`${iconLayerClass} ${
+        status === 'error'
+          ? 'opacity-100 scale-100'
+          : 'opacity-0 scale-75 pointer-events-none'
+      }`}
+    >
+      <XCircle className="w-4 h-4 text-rose-400" />
+    </span>
+  </span>
+);
+
+const HeaderStatusIconSlot: React.FC<{
+  isConnected: boolean;
+  isOffline: boolean;
+  hasFirebaseError: boolean;
+}> = ({ isConnected, isOffline, hasFirebaseError }) => {
+  const isLoading = !isConnected && !isOffline && !hasFirebaseError;
+  return (
+    <span
+      aria-hidden="true"
+      className="relative inline-flex items-center justify-center w-[18px] h-[18px] shrink-0"
+    >
+      <span
+        className={`${iconLayerClass} ${
+          isLoading
+            ? 'opacity-100 scale-100'
+            : 'opacity-0 scale-75 pointer-events-none'
+        }`}
+      >
+        <Loader2 className="w-4 h-4 text-amber-400 animate-spin" />
+      </span>
+      <span
+        className={`${iconLayerClass} ${
+          isConnected
+            ? 'opacity-100 scale-100'
+            : 'opacity-0 scale-75 pointer-events-none'
+        }`}
+      >
+        <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+      </span>
+      <span
+        className={`${iconLayerClass} ${
+          isOffline
+            ? 'opacity-100 scale-100'
+            : 'opacity-0 scale-75 pointer-events-none'
+        }`}
+      >
+        <WifiOff className="w-4 h-4 text-rose-400" />
+      </span>
+      <span
+        className={`${iconLayerClass} ${
+          hasFirebaseError
+            ? 'opacity-100 scale-100'
+            : 'opacity-0 scale-75 pointer-events-none'
+        }`}
+      >
+        <AlertTriangle className="w-4 h-4 text-amber-400" />
+      </span>
+    </span>
+  );
+};
+
 export const StartupSplash: React.FC<StartupSplashProps> = ({
   phase,
   steps,
@@ -109,11 +207,32 @@ export const StartupSplash: React.FC<StartupSplashProps> = ({
         ? 'Sua jornada de aprendizado pode continuar.'
         : 'Validando conectividade, serviços essenciais e estado da sua sessão.';
 
+  const detailById = resolvedSteps.reduce<Record<string, string>>((acc, item) => {
+    acc[item.id] = item.detail ?? '';
+    return acc;
+  }, {});
+
+  // Keep the last non-empty detail string mounted in an invisible slot during transitions
+  // so no text/DOM insertion ever shifts the row width or triggers a line wrap.
+  const detailFallback = (id: StartupStepItem['id']): string => {
+    if (detailById[id]) return detailById[id];
+    switch (id) {
+      case 'internet':
+        return '00 ms';
+      case 'services':
+        return 'Disponível';
+      case 'auth':
+        return 'Conectado';
+      case 'context':
+        return 'Concluído';
+    }
+  };
+
   return (
     <div
       data-testid="startup-splash"
       data-phase={hasFailure ? (isOffline ? 'offline' : 'firebase-error') : isConnected ? 'ready' : phase}
-      className={`fixed inset-0 z-[100] flex flex-col items-center justify-between bg-[#0B1220] text-white px-6 py-8 sm:py-10 overflow-y-auto transition-opacity duration-300 ${
+      className={`fixed inset-0 z-[100] flex flex-col items-center justify-between bg-[#0B1220] text-white px-4 sm:px-6 py-7 sm:py-10 overflow-y-auto transition-opacity duration-300 ${
         exiting ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
@@ -124,44 +243,55 @@ export const StartupSplash: React.FC<StartupSplashProps> = ({
       />
 
       {/* Top badge */}
-      <div className="relative z-10 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-amber-300/80">
-        <Cloud className="w-3.5 h-3.5" />
+      <div className="relative z-10 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-amber-300/80 shrink-0">
+        <Cloud className="w-3.5 h-3.5 shrink-0" />
         <span>Ambiente Online Seguro</span>
       </div>
 
-      {/* Main center card */}
-      <div className="relative z-10 w-full max-w-md flex flex-col items-center text-center my-auto py-4">
-        {/* Definitive Brand Mark */}
-        <div className="relative mb-5">
+      {/* Main center stack */}
+      <div className="relative z-10 w-full max-w-[448px] flex flex-col items-center text-center my-auto py-4 shrink-0">
+        {/* Definitive Brand Mark with permanently reserved badge slot */}
+        <div className="relative w-20 h-20 sm:w-[88px] sm:h-[88px] mb-5 shrink-0">
           <div
-            className={`w-20 h-20 sm:w-[88px] sm:h-[88px] rounded-[24px] flex items-center justify-center border shadow-2xl transition-all duration-300 overflow-hidden ${
+            className={`w-full h-full rounded-[24px] flex items-center justify-center border shadow-2xl transition-[border-color,box-shadow] duration-300 overflow-hidden ${
               hasFailure
                 ? 'border-rose-500/45 shadow-rose-950/50'
                 : isConnected
-                  ? 'border-emerald-400/55 shadow-emerald-950/50 scale-[1.03]'
+                  ? 'border-emerald-400/55 shadow-emerald-950/50'
                   : 'border-amber-400/35 shadow-amber-950/40'
             }`}
           >
             <TevokBrandMark withContainer className="w-full h-full" title={APP_NAME} />
           </div>
-          {isConnected && (
+
+          {/* Permanently mounted badge container: opacity + scale transitions only */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -bottom-1.5 -right-1.5 w-7 h-7"
+          >
             <span
               data-testid="startup-ready-badge"
-              className="absolute -bottom-1.5 -right-1.5 w-7 h-7 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow-lg border-2 border-[#0B1220] animate-teolearn-modal"
+              className={`absolute inset-0 w-7 h-7 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow-lg border-2 border-[#0B1220] transition-[opacity,transform] duration-300 ease-out will-change-[opacity,transform] ${
+                isConnected ? 'opacity-100 scale-100' : 'opacity-0 scale-75'
+              }`}
             >
               <CheckCircle2 className="w-4 h-4" />
             </span>
-          )}
-          {isOffline && (
-            <span className="absolute -bottom-1.5 -right-1.5 w-7 h-7 rounded-full bg-rose-500 text-white flex items-center justify-center shadow-lg border-2 border-[#0B1220]">
+            <span
+              className={`absolute inset-0 w-7 h-7 rounded-full bg-rose-500 text-white flex items-center justify-center shadow-lg border-2 border-[#0B1220] transition-[opacity,transform] duration-300 ease-out will-change-[opacity,transform] ${
+                isOffline ? 'opacity-100 scale-100' : 'opacity-0 scale-75'
+              }`}
+            >
               <WifiOff className="w-4 h-4" />
             </span>
-          )}
-          {hasFirebaseError && (
-            <span className="absolute -bottom-1.5 -right-1.5 w-7 h-7 rounded-full bg-amber-500 text-[#0B1220] flex items-center justify-center shadow-lg border-2 border-[#0B1220]">
+            <span
+              className={`absolute inset-0 w-7 h-7 rounded-full bg-amber-500 text-[#0B1220] flex items-center justify-center shadow-lg border-2 border-[#0B1220] transition-[opacity,transform] duration-300 ease-out will-change-[opacity,transform] ${
+                hasFirebaseError ? 'opacity-100 scale-100' : 'opacity-0 scale-75'
+              }`}
+            >
               <AlertTriangle className="w-4 h-4" />
             </span>
-          )}
+          </div>
         </div>
 
         {/* Wordmark */}
@@ -172,43 +302,41 @@ export const StartupSplash: React.FC<StartupSplashProps> = ({
           {APP_TAGLINE}
         </p>
 
-        {/* Progressive Checklist Card */}
-        <div className="mt-7 w-full rounded-2xl bg-[#111C30]/92 border border-slate-700/70 p-5 shadow-xl backdrop-blur-sm text-left">
-          <div className="flex items-center justify-between gap-2 mb-3">
-            <div className="flex items-center gap-2 min-w-0">
-              {isConnected ? (
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-              ) : isOffline ? (
-                <WifiOff className="w-4 h-4 text-rose-400 shrink-0" />
-              ) : hasFirebaseError ? (
-                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
-              ) : (
-                <Loader2 className="w-4 h-4 text-amber-400 animate-spin shrink-0" />
-              )}
-              <span
-                data-testid="startup-status-label"
-                className={`text-sm font-semibold tracking-wide ${
-                  isOffline
-                    ? 'text-rose-300'
-                    : hasFirebaseError
-                      ? 'text-amber-300'
-                      : isConnected
-                        ? 'text-emerald-300'
-                        : 'text-amber-200'
-                }`}
-              >
-                {headline}
-              </span>
-            </div>
-            <span className="font-mono text-[11px] tabular-nums text-slate-400 shrink-0">
+        {/* Dimensionally stable checklist card */}
+        <div
+          data-testid="startup-card"
+          className="mt-7 w-full rounded-2xl bg-[#111C30]/92 border border-slate-700/70 p-4 sm:p-5 shadow-xl backdrop-blur-sm text-left overflow-hidden"
+        >
+          {/* Header row: fixed icon slot + stable headline lane + fixed tabular counter */}
+          <div className="grid grid-cols-[18px_minmax(0,1fr)_36px] items-center gap-x-2.5 min-h-[24px] mb-3">
+            <HeaderStatusIconSlot
+              isConnected={isConnected}
+              isOffline={isOffline}
+              hasFirebaseError={hasFirebaseError}
+            />
+            <span
+              data-testid="startup-status-label"
+              className={`text-[13px] sm:text-sm font-semibold tracking-wide leading-tight whitespace-nowrap truncate transition-colors duration-300 ${
+                isOffline
+                  ? 'text-rose-300'
+                  : hasFirebaseError
+                    ? 'text-amber-300'
+                    : isConnected
+                      ? 'text-emerald-300'
+                      : 'text-amber-200'
+              }`}
+            >
+              {headline}
+            </span>
+            <span className="font-mono text-[11px] tabular-nums text-slate-400 text-right whitespace-nowrap">
               {completedCount}/{resolvedSteps.length}
             </span>
           </div>
 
-          {/* Smooth progress bar */}
+          {/* Smooth GPU-composited progress bar (never mutates width/layout) */}
           <div className="h-1.5 w-full rounded-full bg-slate-800/90 overflow-hidden mb-4">
             <div
-              className={`h-full rounded-full transition-all duration-300 ease-out ${
+              className={`h-full w-full rounded-full origin-left transition-[transform,background-color] duration-500 ease-out will-change-transform ${
                 hasFailure
                   ? isOffline
                     ? 'bg-rose-500'
@@ -217,58 +345,57 @@ export const StartupSplash: React.FC<StartupSplashProps> = ({
                     ? 'bg-emerald-400'
                     : 'bg-gradient-to-r from-amber-500 to-amber-300'
               }`}
-              style={{ width: `${progressPercent}%` }}
+              style={{ transform: `scaleX(${progressPercent / 100})` }}
             />
           </div>
 
-          {/* Real verification stages */}
+          {/* Real verification stages with permanently reserved columns & heights */}
           <ul className="space-y-2.5" aria-label="Etapas de inicialização">
-            {resolvedSteps.map((step) => (
-              <li
-                key={step.id}
-                data-testid={`startup-step-${step.id}`}
-                data-status={step.status}
-                className="flex items-start justify-between gap-3 text-xs transition-opacity duration-200"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  {step.status === 'done' && (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                  )}
-                  {step.status === 'running' && (
-                    <Loader2 className="w-4 h-4 text-amber-400 animate-spin shrink-0" />
-                  )}
-                  {step.status === 'error' && (
-                    <XCircle className="w-4 h-4 text-rose-400 shrink-0" />
-                  )}
-                  {step.status === 'pending' && (
-                    <Circle className="w-4 h-4 text-slate-600 shrink-0" />
-                  )}
+            {resolvedSteps.map((step) => {
+              const hasDetail = Boolean(step.detail);
+              return (
+                <li
+                  key={step.id}
+                  data-testid={`startup-step-${step.id}`}
+                  data-status={step.status}
+                  className="grid grid-cols-[18px_minmax(0,1fr)_72px] sm:grid-cols-[18px_minmax(0,1fr)_82px] items-center gap-x-2 min-h-[2.25rem] sm:min-h-[1.5rem] text-xs"
+                >
+                  <StepStatusIconSlot status={step.status} />
                   <span
-                    className={
+                    className={`min-w-0 font-medium leading-snug transition-colors duration-300 ${
                       step.status === 'done'
-                        ? 'text-slate-100 font-medium'
+                        ? 'text-slate-100'
                         : step.status === 'running'
-                          ? 'text-amber-200 font-medium'
+                          ? 'text-amber-200'
                           : step.status === 'error'
-                            ? 'text-rose-200 font-medium'
+                            ? 'text-rose-200'
                             : 'text-slate-500'
-                    }
+                    }`}
                   >
                     {step.label}
                   </span>
-                </div>
-                {step.detail && (
-                  <span className="font-mono text-[11px] tabular-nums text-slate-400 shrink-0">
-                    {step.detail}
+                  <span
+                    aria-hidden={!hasDetail}
+                    className={`font-mono text-[10.5px] sm:text-[11px] tabular-nums text-slate-400 text-right whitespace-nowrap transition-opacity duration-300 ease-out ${
+                      hasDetail ? 'opacity-100' : 'opacity-0 select-none'
+                    }`}
+                  >
+                    {hasDetail ? step.detail : detailFallback(step.id)}
                   </span>
-                )}
-              </li>
-            ))}
+                </li>
+              );
+            })}
           </ul>
 
-          <p className="mt-4 pt-3 border-t border-slate-800/90 text-xs leading-relaxed text-slate-400">
-            {subtext}
-          </p>
+          {/* Reserved subtext height prevents card shrink when switching to "Tudo pronto!" */}
+          <div className="mt-4 pt-3 border-t border-slate-800/90 min-h-[3.25rem] sm:min-h-[2.75rem] flex items-start">
+            <p
+              data-testid="startup-subtext"
+              className="w-full text-xs leading-relaxed text-slate-400 transition-colors duration-300"
+            >
+              {subtext}
+            </p>
+          </div>
 
           {hasFailure && (
             <div className="mt-4 space-y-2.5">
@@ -278,7 +405,7 @@ export const StartupSplash: React.FC<StartupSplashProps> = ({
                 onClick={onRetry}
                 className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#0B1220] font-semibold text-sm transition-colors cursor-pointer"
               >
-                <RefreshCw className="w-4 h-4" />
+                <RefreshCw className="w-4 h-4 shrink-0" />
                 <span>Tentar novamente</span>
               </button>
 
@@ -311,7 +438,7 @@ export const StartupSplash: React.FC<StartupSplashProps> = ({
       </div>
 
       {/* Footer version metadata */}
-      <div className="relative z-10 text-[11px] text-slate-500 flex items-center gap-2">
+      <div className="relative z-10 text-[11px] text-slate-500 flex items-center gap-2 shrink-0">
         <span>{APP_NAME} v{APP_VERSION}</span>
         <span aria-hidden="true">•</span>
         <span>Teologia · Voz · Foco</span>

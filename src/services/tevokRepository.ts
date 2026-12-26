@@ -35,6 +35,7 @@ import {
   CookiePreferences,
   toFirestoreCookiePreferences,
 } from './cookieConsent';
+import { PROFILE_AVATAR_CATALOG } from '../utils/profileIdentity';
 
 export const PROFILE_SLOTS = ['slot_1', 'slot_2', 'slot_3'] as const;
 export type ProfileSlot = (typeof PROFILE_SLOTS)[number];
@@ -43,14 +44,7 @@ export const MAX_PROFILES_PER_ACCOUNT = 3;
 export const STUDY_BUCKETS = ['progress', 'quizzes', 'library', 'ministry'] as const;
 export type StudyBucketId = (typeof STUDY_BUCKETS)[number];
 
-export const PROFILE_AVATARS = [
-  { id: 'scroll-gold', label: 'Pergaminho', symbol: '📜', accent: '#D99B26' },
-  { id: 'crown-navy', label: 'Coroa da Vida', symbol: '👑', accent: '#1D4ED8' },
-  { id: 'olive-emerald', label: 'Oliveira', symbol: '🌿', accent: '#059669' },
-  { id: 'flame-amber', label: 'Chama Viva', symbol: '🔥', accent: '#D97706' },
-  { id: 'anchor-slate', label: 'Âncora Firme', symbol: '⚓', accent: '#475569' },
-  { id: 'compass-indigo', label: 'Bússola', symbol: '🧭', accent: '#4338CA' },
-] as const;
+export { PROFILE_AVATAR_CATALOG as PROFILE_AVATARS };
 
 export interface ProfileSummaryCard {
   slot: ProfileSlot;
@@ -898,7 +892,7 @@ export async function updateProfileIdentity(params: {
   slot: ProfileSlot;
   displayName: string;
   avatarId: string;
-}): Promise<void> {
+}): Promise<{ displayName: string; avatarId: string; revisions: ProfileRevisions }> {
   const { uid, slot, displayName, avatarId } = params;
   const cleanName = displayName.trim().slice(0, 60);
   if (!cleanName) throw new Error('O nome do perfil não pode ficar vazio.');
@@ -907,7 +901,7 @@ export async function updateProfileIdentity(params: {
   try {
     const bundle = await loadProfileState(uid, slot);
     bundle.state.profile.name = cleanName;
-    await saveProfileState({
+    const saved = await saveProfileState({
       uid,
       slot,
       displayName: cleanName,
@@ -919,6 +913,11 @@ export async function updateProfileIdentity(params: {
       dirtyBuckets: [],
     });
     invalidateProfileListCache(uid);
+    return {
+      displayName: cleanName,
+      avatarId,
+      revisions: saved.revisions,
+    };
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
   }

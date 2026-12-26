@@ -786,23 +786,52 @@ export default function App() {
   );
 
   const handleUpdateProfileIdentity = useCallback(
-    async (slot: ProfileSlot, displayName: string, avatarId: string) => {
-      if (!firebaseUser) return;
+    async (
+      slot: ProfileSlot,
+      displayName: string,
+      avatarId: string
+    ): Promise<{ ok: boolean; error?: string }> => {
+      if (!firebaseUser) {
+        return { ok: false, error: 'Sessão não autenticada.' };
+      }
       setProfileError(null);
       setProfileBusyAction('Atualizando perfil na nuvem...');
       try {
-        await updateProfileIdentity({ uid: firebaseUser.uid, slot, displayName, avatarId });
+        const updated = await updateProfileIdentity({
+          uid: firebaseUser.uid,
+          slot,
+          displayName,
+          avatarId,
+        });
         const refreshed = await listUserProfiles(firebaseUser.uid);
         setProfiles(refreshed);
+        if (activeProfileSlot === slot) {
+          setActiveProfileMeta((prev) =>
+            prev
+              ? { ...prev, displayName: updated.displayName, avatarId: updated.avatarId }
+              : prev
+          );
+          revisionsRef.current = updated.revisions;
+          setState((prev) => {
+            const next: TeolearnState = {
+              ...prev,
+              profile: { ...prev.profile, name: updated.displayName },
+            };
+            lastQueuedStateRef.current = next;
+            return next;
+          });
+        }
+        return { ok: true };
       } catch (err: unknown) {
-        setProfileError(
-          err instanceof Error ? err.message : 'Não foi possível atualizar o perfil.'
-        );
+        const message =
+          err instanceof Error ? err.message : 'Não foi possível atualizar o perfil.';
+        setProfileError(message);
+        return { ok: false, error: message };
       } finally {
         setProfileBusyAction(null);
       }
     },
-    [firebaseUser]
+    [firebaseUser, activeProfileSlot]
   );
 
   const handleDeleteProfile = useCallback(
@@ -2764,7 +2793,9 @@ export default function App() {
           legacyData={legacyData}
           onSelectProfile={handleSelectProfile}
           onCreateProfile={handleCreateProfile}
-          onUpdateProfileIdentity={handleUpdateProfileIdentity}
+          onUpdateProfileIdentity={async (slot, displayName, avatarId) => {
+            await handleUpdateProfileIdentity(slot, displayName, avatarId);
+          }}
           onDeleteProfile={handleDeleteProfile}
           onDeleteAccount={handleDeleteAccount}
           onDismissLegacyBanner={handleDismissLegacyBanner}
@@ -3648,6 +3679,11 @@ export default function App() {
       {activeTab === 'perfil' && (
         <ProfileModule
           state={state}
+          activeProfileSlot={activeProfileSlot}
+          activeProfileAvatarId={activeProfileMeta?.avatarId}
+          activeProfileDisplayName={activeProfileMeta?.displayName}
+          onUpdateProfileIdentity={handleUpdateProfileIdentity}
+          onOpenSettings={() => handleOpenModule('configuracoes')}
           onOpenConquistas={() => handleOpenModule('conquistas')}
           onOpenRanks={() => handleOpenModule('gamificacao')}
           onOpenBibleChapter={handleOpenBibleChapter}
