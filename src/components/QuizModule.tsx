@@ -56,7 +56,7 @@ import {
   getMegaQuizStats,
   pickMegaAdaptiveQuestions,
 } from '../engine/megaQuizBank';
-import { getTodayDateStr } from '../engine/storage';
+import { useLocalDateKey } from '../hooks/useLocalDateKey';
 import { playSoundCue } from '../engine/soundEffects';
 import { parseBibleReference } from '../engine/scriptureParser';
 import { shuffleQuestionOptions } from '../utils/quizShuffle';
@@ -675,8 +675,8 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
     }
   };
 
-  const todayStr = getTodayDateStr();
-  const [dailyQuestion] = useState<QuizQuestion>(() => {
+  const todayStr = useLocalDateKey();
+  const dailyQuestion = useMemo<QuizQuestion>(() => {
     const pinnedId = state.dailyAssignedQuestionIds?.[todayStr];
     if (pinnedId) {
       const found = megaBank.find((q) => q.id === pinnedId);
@@ -688,7 +688,9 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
       weakCategories: weakCats,
       preferredDifficulty: getStartingDifficulty(state.profile.selfKnowledge, state.profile.readingDuration),
     });
-  });
+    // Intentionally keep the question stable for the entire local calendar day (rolls over strictly at local midnight)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [todayStr, state.dailyAssignedQuestionIds?.[todayStr], megaBank]);
 
   useEffect(() => {
     if (dailyQuestion?.id && !state.dailyAssignedQuestionIds?.[todayStr]) {

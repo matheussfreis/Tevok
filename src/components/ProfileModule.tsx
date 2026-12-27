@@ -39,6 +39,7 @@ import {
 } from '../engine/adaptiveEngine';
 import { ProfileSlot } from '../services/tevokRepository';
 import { buildRealProfileStats } from '../utils/profileStats';
+import { getLocalDateKey } from '../utils/localDate';
 import {
   buildRecentProfileActivities,
   formatProfileJoinedDate,
@@ -275,7 +276,7 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `tevok-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `tevok-backup-${getLocalDateKey()}.json`;
       a.click();
       URL.revokeObjectURL(url);
       setBackupIsError(false);

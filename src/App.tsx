@@ -157,6 +157,8 @@ import { buildSmartNotifications, SmartNotification } from './engine/notificatio
 import { playSoundCue } from './engine/soundEffects';
 import { applyChapterReadSync, applyDailyQuestionSync } from './engine/syncHub';
 import { createInitialState, getTodayDateStr } from './engine/storage';
+import { useLocalDateKey } from './hooks/useLocalDateKey';
+import { getLocalDayOfMonth, getPreviousDateKey } from './utils/localDate';
 import {
   AnswerOutcome,
   AppPreferences,
@@ -258,6 +260,7 @@ export default function App() {
   const [isSyncingAfterRecovery, setIsSyncingAfterRecovery] = useState(false);
   const [syncRecoveryNotice, setSyncRecoveryNotice] = useState<string | null>(null);
   const [suspendedActivities, setSuspendedActivities] = useState<SuspendedActivity[]>([]);
+  const localTodayKey = useLocalDateKey();
 
   // Pending Logout Protection Modal state
   const [pendingLogoutModal, setPendingLogoutModal] = useState<{
@@ -1580,9 +1583,7 @@ export default function App() {
         minutesStudiedToday: prev.minutesStudiedToday + minutes,
       };
     }
-    const yesterday = new Date();
-    yesterday.setDate(yesterday.getDate() - 1);
-    const yStr = yesterday.toISOString().slice(0, 10);
+    const yStr = getPreviousDateKey(today);
     const nextStreak = prev.lastActiveDate === yStr ? prev.streakDays + 1 : 1;
     return {
       lastActiveDate: today,
@@ -1962,18 +1963,33 @@ export default function App() {
 
   const handleCompleteProverbDay = (day: number, chapterId: string) => {
     const today = getTodayDateStr();
+    const todayDay = getLocalDayOfMonth(today);
     mutateState((prev, addReward) => {
       const doneDays = prev.proverbsCompletedDays ?? [];
       const doneDates = prev.proverbsCompletedDates ?? [];
-      const alreadyDone = doneDays.includes(day);
-      const xpGain = alreadyDone ? 0 : 8;
-      const newXp = prev.xp + xpGain;
-      const lvl = evaluateRankProgress({ ...prev, xp: newXp });
       const prevDaily = prev.dailyReadingDone?.[today] ?? [];
       const dailyKey = `proverb-${chapterId}`;
-      const nextDaily = prevDaily.includes(dailyKey) ? prevDaily : [...prevDaily, dailyKey];
+      const isCompletingToday = day === todayDay;
+      const alreadyDoneInHistory = doneDays.includes(day);
+      const alreadyDoneToday =
+        !isCompletingToday ||
+        (doneDates.includes(today) && prevDaily.includes(dailyKey));
 
-      if (!alreadyDone) {
+      // Skip redundant Firestore writes when already recorded for both history and today
+      if (alreadyDoneInHistory && alreadyDoneToday) {
+        return prev;
+      }
+
+      const xpGain = alreadyDoneInHistory ? 0 : 8;
+      const newXp = prev.xp + xpGain;
+      const lvl = evaluateRankProgress({ ...prev, xp: newXp });
+      const nextDaily = isCompletingToday
+        ? prevDaily.includes(dailyKey)
+          ? prevDaily
+          : [...prevDaily, dailyKey]
+        : prevDaily;
+
+      if (!alreadyDoneInHistory) {
         addReward({
           id: `proverb-${day}-${Date.now()}`,
           kind: 'proverb',
@@ -1993,16 +2009,22 @@ export default function App() {
       return {
         ...prev,
         xp: newXp,
-        ...bumpMinutes(prev, 4),
+        ...bumpMinutes(prev, alreadyDoneInHistory ? 2 : 4),
         readChapterIds: prev.readChapterIds.includes(chapterId)
           ? prev.readChapterIds
           : [...prev.readChapterIds, chapterId],
-        proverbsCompletedDays: alreadyDone ? doneDays : [...doneDays, day],
-        proverbsCompletedDates: doneDates.includes(today) ? doneDates : [...doneDates, today],
-        dailyReadingDone: {
-          ...(prev.dailyReadingDone ?? {}),
-          [today]: nextDaily,
-        },
+        proverbsCompletedDays: alreadyDoneInHistory ? doneDays : [...doneDays, day],
+        proverbsCompletedDates: isCompletingToday
+          ? doneDates.includes(today)
+            ? doneDates
+            : [...doneDates, today]
+          : doneDates,
+        dailyReadingDone: isCompletingToday
+          ? {
+              ...(prev.dailyReadingDone ?? {}),
+              [today]: nextDaily,
+            }
+          : prev.dailyReadingDone,
       };
     });
   };
@@ -2590,7 +2612,14 @@ export default function App() {
         return prev;
       }
 
-      const allowXp = canAwardQuestionXp(prev, question.id, attempt.outcome, attempt.source, nowIso);
+      const allowXp = canAwardQuestionXp(
+        prev,
+        question.id,
+        attempt.outcome,
+        attempt.source,
+        nowIso,
+        today,
+      );
       const xpGain = allowXp ? calculateQuizXp(attempt.outcome, attempt.source) : 0;
 
       const existingLearnedIdk = prev.learnedIdkQuestionIds ?? [];
@@ -3484,6 +3513,8 @@ export default function App() {
         <ProverbsModule
           translation={state.preferences.defaultTranslation}
           completedDays={state.proverbsCompletedDays ?? []}
+          completedDates={state.proverbsCompletedDates ?? []}
+          dailyDoneIdsToday={state.dailyReadingDone?.[localTodayKey] ?? []}
           glossaryPopovers={state.preferences.glossaryPopovers}
           scripturePopovers={state.preferences.scripturePopovers}
           onBack={() => setActiveModule('hub')}

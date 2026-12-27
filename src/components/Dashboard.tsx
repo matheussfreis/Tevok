@@ -43,7 +43,7 @@ import {
 import { ALL_TRANSLATIONS } from '../engine/bibleLibrary';
 import { getDailyReadingPlan } from '../engine/dailyReadingPlan';
 import { getMegaQuizStats } from '../engine/megaQuizBank';
-import { getTodayDateStr } from '../engine/storage';
+import { useLocalDateKey } from '../hooks/useLocalDateKey';
 import { MainTab, ModuleId, TeolearnState } from '../types/teolearn';
 import { useUiPref } from '../engine/uiPrefs';
 import { computeAccumulatedStudyDays } from '../utils/profileStats';
@@ -108,7 +108,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const greetingName = state.profile.name?.trim() || 'Estudante';
   const displayRank = levelInfo.fullTitle;
   const displayRankBadge = levelInfo.badgeLabel;
-  const todayStr = getTodayDateStr();
+  const todayStr = useLocalDateKey();
   const dailyPlan = useMemo(() => getDailyReadingPlan(state, todayStr), [state, todayStr]);
   const proverbsDoneCount = (state.proverbsCompletedDays ?? []).length;
   const psalmItem = dailyPlan.items.find((i) => i.kind === 'psalm');
@@ -400,6 +400,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 <button
                   key={item.id}
                   type="button"
+                  data-daily-kind={item.kind}
+                  data-daily-completed={item.completed ? 'true' : 'false'}
                   onClick={() => {
                     if (item.kind === 'proverb') onOpenModule('proverbios');
                     else if (item.kind === 'question') onStartDailyQuestion();
@@ -407,14 +409,22 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   }}
                   className={`text-left p-3 rounded-xl border transition-colors flex flex-col justify-between gap-1.5 cursor-pointer ${
                     item.completed
-                      ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800'
+                      ? 'bg-emerald-50 dark:bg-emerald-950/45 border-emerald-400 dark:border-emerald-700'
                       : 'bg-slate-50 dark:bg-white/[0.03] border-slate-200 dark:border-slate-800 hover:border-gold-400'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="font-semibold text-gold-700 dark:text-gold-300">{item.label}</span>
+                    <span
+                      className={`font-semibold ${
+                        item.completed
+                          ? 'text-emerald-700 dark:text-emerald-300'
+                          : 'text-gold-700 dark:text-gold-300'
+                      }`}
+                    >
+                      {item.label}
+                    </span>
                     {item.completed ? (
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                     ) : (
                       <span className="font-mono text-slate-500 dark:text-slate-400 tabular-nums">+{item.xpReward} XP</span>
                     )}
@@ -422,7 +432,13 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   <div className="font-editorial text-base font-semibold leading-tight">
                     {item.reference}
                   </div>
-                  <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
+                  <p
+                    className={`text-[11px] leading-snug ${
+                      item.completed
+                        ? 'text-emerald-700/90 dark:text-emerald-300/90 font-medium'
+                        : 'text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
                     {item.reason}
                   </p>
                 </button>

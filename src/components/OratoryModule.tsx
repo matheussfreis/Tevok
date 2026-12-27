@@ -6,6 +6,7 @@ import { InfoPopover } from './InfoPopover';
 import { RichBibleText } from './RichBibleText';
 import { ORATORY_EXERCISES, ORATORY_LESSONS } from '../data/ministryData';
 import { getDomainQuizQuestions } from '../engine/megaQuizBank';
+import { getLocalDateKey } from '../utils/localDate';
 import { ClassSimulation, QuizAttempt, QuizQuestion, TeolearnState } from '../types/teolearn';
 
 interface OratoryModuleProps {
@@ -87,7 +88,7 @@ export const OratoryModule: React.FC<OratoryModuleProps> = ({
       conclusion: simConc.trim(),
       selfEvaluation: evalScores,
       durationSeconds: activeEx.durationSec - secondsLeft,
-      createdAt: new Date().toISOString().slice(0, 10),
+      createdAt: getLocalDateKey(),
     });
     setSimTitle('');
     setSimRef('');

@@ -11,8 +11,10 @@ import {
   Sparkles,
   Target,
 } from 'lucide-react';
-import { getProverbForDay, getTodayProverb, PROVERBS_DAILY_ENTRIES } from '../data/proverbsData';
+import { getProverbForDay, PROVERBS_DAILY_ENTRIES } from '../data/proverbsData';
 import { ALL_TRANSLATIONS, loadBibleTranslation, parseChapterId, RawBibleData } from '../engine/bibleLibrary';
+import { useLocalDateKey } from '../hooks/useLocalDateKey';
+import { getLocalDayOfMonth } from '../utils/localDate';
 import { TranslationId } from '../types/teolearn';
 import { InfoPopover } from './InfoPopover';
 import { RichBibleText } from './RichBibleText';
@@ -20,6 +22,8 @@ import { RichBibleText } from './RichBibleText';
 interface ProverbsModuleProps {
   translation: TranslationId;
   completedDays: number[];
+  completedDates?: string[];
+  dailyDoneIdsToday?: string[];
   glossaryPopovers?: boolean;
   scripturePopovers?: boolean;
   onBack: () => void;
@@ -32,13 +36,19 @@ type ProverbPanel = 'reflexao' | 'texto' | 'pratica';
 export const ProverbsModule: React.FC<ProverbsModuleProps> = ({
   translation,
   completedDays,
+  completedDates = [],
+  dailyDoneIdsToday = [],
   glossaryPopovers = true,
   scripturePopovers = true,
   onBack,
   onCompleteProverbDay,
   onOpenBibleChapter,
 }) => {
-  const todayProverb = useMemo(() => getTodayProverb(), []);
+  const todayStr = useLocalDateKey();
+  const todayProverb = useMemo(
+    () => getProverbForDay(getLocalDayOfMonth(todayStr)),
+    [todayStr]
+  );
   const [selectedDay, setSelectedDay] = useState<number>(todayProverb.day);
   const [panel, setPanel] = useState<ProverbPanel>('reflexao');
   const [bibleData, setBibleData] = useState<RawBibleData | null>(null);
@@ -46,8 +56,13 @@ export const ProverbsModule: React.FC<ProverbsModuleProps> = ({
 
   const entry = useMemo(() => getProverbForDay(selectedDay), [selectedDay]);
   const completedSet = useMemo(() => new Set(completedDays), [completedDays]);
-  const isCompleted = completedSet.has(entry.day);
   const isToday = entry.day === todayProverb.day;
+  const isTodayCompletedOnDate =
+    completedDates.includes(todayStr) ||
+    dailyDoneIdsToday.includes(`proverb-${todayProverb.chapterId}`);
+  const isCompleted = isToday
+    ? isTodayCompletedOnDate
+    : completedSet.has(entry.day);
   const transMeta = ALL_TRANSLATIONS.find((t) => t.id === translation) ?? ALL_TRANSLATIONS[0];
 
   useEffect(() => {
@@ -225,7 +240,13 @@ export const ProverbsModule: React.FC<ProverbsModuleProps> = ({
             }`}
           >
             <CheckCircle2 className="w-4 h-4" />
-            {isCompleted ? `Provérbios ${entry.day} concluído` : `Concluir Provérbios ${entry.day} (+8 XP)`}
+            {isCompleted
+              ? isToday
+                ? `Provérbios ${entry.day} concluído hoje`
+                : `Provérbios ${entry.day} concluído`
+              : completedSet.has(entry.day) && isToday
+              ? `Concluir leitura de hoje (Provérbios ${entry.day})`
+              : `Concluir Provérbios ${entry.day} (+8 XP)`}
           </button>
 
           <button

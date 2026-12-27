@@ -36,6 +36,7 @@ import {
   toFirestoreCookiePreferences,
 } from './cookieConsent';
 import { PROFILE_AVATAR_CATALOG } from '../utils/profileIdentity';
+import { getLocalDateKey } from '../utils/localDate';
 
 export const PROFILE_SLOTS = ['slot_1', 'slot_2', 'slot_3'] as const;
 export type ProfileSlot = (typeof PROFILE_SLOTS)[number];
@@ -199,7 +200,7 @@ export function buildProfileDocPayload(params: {
     streakDays: Math.max(0, Math.min(3650, Math.floor(state.streakDays || 0))),
     bestStreakDays: Math.max(0, Math.min(3650, Math.floor(state.bestStreakDays ?? state.streakDays ?? 1))),
     dailyReadingStreak: Math.max(0, Math.min(3650, Math.floor(state.dailyReadingStreak || 0))),
-    lastActiveDate: (state.lastActiveDate || new Date().toISOString().slice(0, 10)).slice(0, 20),
+    lastActiveDate: (state.lastActiveDate || getLocalDateKey()).slice(0, 20),
     minutesStudiedToday: Math.max(0, Math.min(1440, Math.floor(state.minutesStudiedToday || 0))),
     activeStudyDates: (state.activeStudyDates ?? []).slice(-366),
     xpHistory: (state.xpHistory ?? []).slice(-60),

@@ -3,6 +3,7 @@ import { getDailyPsalmPrayer } from '../data/prayersData';
 import { TeolearnState } from '../types/teolearn';
 import { FULL_BIBLE_BOOKS, parseChapterId } from './bibleLibrary';
 import { getDailyAdaptiveQuestion } from './megaQuizBank';
+import { getLocalDayOfMonth } from '../utils/localDate';
 
 export interface DailyReadingItem {
   id: string;
@@ -49,8 +50,7 @@ function hashDate(dateStr: string): number {
 }
 
 export function getDailyReadingPlan(state: TeolearnState, dateStr: string): DailyReadingPlan {
-  const parsedDate = new Date(`${dateStr}T12:00:00`);
-  const dayOfMonth = Number.isNaN(parsedDate.getTime()) ? new Date().getDate() : parsedDate.getDate();
+  const dayOfMonth = getLocalDayOfMonth(dateStr);
   const proverb = getProverbForDay(dayOfMonth);
   const doneSet = new Set(state.dailyReadingDone?.[dateStr] ?? []);
   const readSet = new Set(state.readChapterIds ?? []);
@@ -86,14 +86,12 @@ export function getDailyReadingPlan(state: TeolearnState, dateStr: string): Dail
   });
   const dailyQCompleted = state.dailyQuestionDate === dateStr || doneSet.has(`daily-question-${dateStr}`);
 
-  const ntDoneToday = doneSet.has(`nt-${ntChapterId}`) || readSet.has(ntChapterId);
+  const ntDoneToday = doneSet.has(`nt-${ntChapterId}`) || (pinnedForDay?.ntChapterId === ntChapterId && readSet.has(ntChapterId));
   const proverbDoneToday =
     doneSet.has(`proverb-${proverb.chapterId}`) ||
-    (state.proverbsCompletedDates ?? []).includes(dateStr) ||
-    readSet.has(proverb.chapterId);
+    (state.proverbsCompletedDates ?? []).includes(dateStr);
   const psalmDoneToday =
     doneSet.has(`psalm-${psalmChapterId}`) ||
-    readSet.has(psalmChapterId) ||
     prayedPsalmDates.has(dateStr);
 
   const items: DailyReadingItem[] = [

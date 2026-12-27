@@ -18,6 +18,7 @@ import {
 } from '../types/teolearn';
 import { evaluateAllAchievementIds } from '../data/achievementsData';
 import { NT_CURRICULUM } from '../data/ntCurriculumData';
+import { getLocalDateKey } from '../utils/localDate';
 
 export const SPACED_INTERVAL_DAYS = [0, 1, 3, 7, 14, 30] as const;
 
@@ -131,24 +132,36 @@ export function canAwardQuestionXp(
   questionId: string,
   outcome: AnswerOutcome,
   source: QuizAttempt['source'],
-  nowIso: string
+  nowIso: string,
+  todayOverride?: string,
+  timeZone?: string,
 ): boolean {
   if (outcome !== 'correct' || !questionId) return false;
-  const today = nowIso.slice(0, 10);
+  const nowDate = new Date(nowIso);
+  const today =
+    todayOverride ??
+    (Number.isNaN(nowDate.getTime())
+      ? nowIso.slice(0, 10)
+      : getLocalDateKey(nowDate, timeZone));
   if (source === 'daily' && state.dailyQuestionDate === today) {
     return false;
   }
   const lastRewardedIso = state.rewardedQuestionAt?.[questionId];
   if (lastRewardedIso) {
-    const elapsed = new Date(nowIso).getTime() - new Date(lastRewardedIso).getTime();
+    const elapsed = nowDate.getTime() - new Date(lastRewardedIso).getTime();
     if (!Number.isNaN(elapsed) && elapsed < QUESTION_XP_COOLDOWN_MS) {
       return false;
     }
   }
   // Fallback for pre-existing state without rewardedQuestionAt: block same-day duplicate correct XP
-  const alreadyCorrectToday = state.attempts.some(
-    (a) => a.questionId === questionId && a.outcome === 'correct' && a.timestamp.slice(0, 10) === today
-  );
+  const alreadyCorrectToday = state.attempts.some((a) => {
+    if (a.questionId !== questionId || a.outcome !== 'correct') return false;
+    const attDate = new Date(a.timestamp);
+    const attKey = Number.isNaN(attDate.getTime())
+      ? a.timestamp.slice(0, 10)
+      : getLocalDateKey(attDate, timeZone);
+    return attKey === today;
+  });
   if (alreadyCorrectToday) return false;
 
   return true;

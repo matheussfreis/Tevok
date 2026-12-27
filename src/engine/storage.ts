@@ -7,9 +7,10 @@
  */
 
 import { TeolearnState } from '../types/teolearn';
+import { getLocalDateKey } from '../utils/localDate';
 
-export function getTodayDateStr(): string {
-  return new Date().toISOString().slice(0, 10);
+export function getTodayDateStr(now?: Date, timeZone?: string): string {
+  return getLocalDateKey(now, timeZone);
 }
 
 export function createInitialState(): TeolearnState {

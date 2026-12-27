@@ -183,6 +183,18 @@ function mergeChapterVisitedVerses(
   return out;
 }
 
+function mergeDailyReadingDone(
+  local: Record<string, string[]> | undefined,
+  remote: Record<string, string[]> | undefined,
+): Record<string, string[]> {
+  const keys = new Set<string>([...Object.keys(remote ?? {}), ...Object.keys(local ?? {})]);
+  const out: Record<string, string[]> = {};
+  for (const k of keys) {
+    out[k] = unionStrings(remote?.[k], local?.[k], 32);
+  }
+  return out;
+}
+
 export interface ConflictMergeResult {
   mergedState: TeolearnState;
   hadConcurrentChanges: boolean;
@@ -455,8 +467,7 @@ export function mergeTeolearnStates(
     lastBibleVerse:
       local.lastBibleVerse !== base.lastBibleVerse ? local.lastBibleVerse : remote.lastBibleVerse,
     bookmarks: mergedBookmarks,
-    dailyReadingDone: mergeStringMap(
-      base.dailyReadingDone,
+    dailyReadingDone: mergeDailyReadingDone(
       local.dailyReadingDone,
       remote.dailyReadingDone,
     ),

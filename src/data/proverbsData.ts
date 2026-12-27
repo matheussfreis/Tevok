@@ -1,3 +1,5 @@
+import { getLocalDayOfMonthNow } from '../utils/localDate';
+
 export interface ProverbDayEntry {
   day: number; // 1..31
   chapterId: string; // pro-1 .. pro-31
@@ -454,7 +456,7 @@ export function getProverbForDay(day: number): ProverbDayEntry {
   return PROVERBS_DAILY_ENTRIES[clamped - 1];
 }
 
-export function getTodayProverb(): ProverbDayEntry {
-  const todayDay = new Date().getDate();
+export function getTodayProverb(now?: Date, timeZone?: string): ProverbDayEntry {
+  const todayDay = getLocalDayOfMonthNow(now, timeZone);
   return getProverbForDay(todayDay);
 }

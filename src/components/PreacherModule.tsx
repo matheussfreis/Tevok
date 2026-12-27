@@ -18,6 +18,7 @@ import { PREACHER_LESSONS, SAMPLE_SERMONS, SERMON_TYPES } from '../data/ministry
 import { findPlaceInText } from '../engine/bibleLocationMap';
 import { getDomainQuizQuestions } from '../engine/megaQuizBank';
 import { parseBibleReference } from '../engine/scriptureParser';
+import { getLocalDateKey } from '../utils/localDate';
 import { QuizAttempt, QuizQuestion, SermonOutline, TeolearnState } from '../types/teolearn';
 
 interface PreacherModuleProps {
@@ -48,7 +49,7 @@ const emptySermon = (baseText = '', theme = ''): SermonOutline => ({
   illustrations: '',
   applications: '',
   conclusion: '',
-  updatedAt: new Date().toISOString().slice(0, 10),
+  updatedAt: getLocalDateKey(),
 });
 
 const PERSPECTIVE_PREACHING_GUIDE = [
@@ -134,7 +135,7 @@ export const PreacherModule: React.FC<PreacherModuleProps> = ({
       ...draft,
       title: draft.title.trim(),
       baseText: draft.baseText.trim(),
-      updatedAt: new Date().toISOString().slice(0, 10),
+      updatedAt: getLocalDateKey(),
       isSample: false,
     };
     onSaveSermon(saved);

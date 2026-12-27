@@ -20,7 +20,7 @@ import {
   PrayerTheme,
 } from '../data/prayersData';
 import { getDailyReadingPlan } from '../engine/dailyReadingPlan';
-import { getTodayDateStr } from '../engine/storage';
+import { useLocalDateKey } from '../hooks/useLocalDateKey';
 import { parseBibleReference } from '../engine/scriptureParser';
 import { playSoundCue } from '../engine/soundEffects';
 import { TeolearnState } from '../types/teolearn';
@@ -57,7 +57,7 @@ export const PrayersModule: React.FC<PrayersModuleProps> = ({
   });
 
   const soundOn = state.preferences.soundEffects;
-  const todayStr = getTodayDateStr();
+  const todayStr = useLocalDateKey();
   const dailyPlan = useMemo(() => getDailyReadingPlan(state, todayStr), [state, todayStr]);
   const psalmItem = dailyPlan.items.find((i) => i.kind === 'psalm');
   const psalmNum = psalmItem ? Number(psalmItem.chapterId.replace('psa-', '')) || 23 : 23;
