@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { MinistryExercisesV040Panel } from './MinistryExercisesV040Panel';
 import { ArrowLeft, CheckCircle2, Pause, Play, RotateCcw, SlidersHorizontal, Wind } from 'lucide-react';
 import { ArrowCarousel } from './ArrowCarousel';
 import { InlineDomainQuiz } from './InlineDomainQuiz';
@@ -461,6 +462,7 @@ export const OratoryModule: React.FC<OratoryModuleProps> = ({
           onOpenBibleChapter={onOpenBibleChapter}
         />
       )}
+      <MinistryExercisesV040Panel kind="oratory" />
     </div>
   );
 };

@@ -28,6 +28,10 @@ service cloud.firestore {
             exists(/databases/$(database)/documents/admins/$(request.auth.uid))
             && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.isAdmin == true
           )
+          || (
+            exists(/databases/$(database)/documents/users/$(request.auth.uid))
+            && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isAdmin == true
+          )
         );
     }
 
@@ -270,7 +274,7 @@ service cloud.firestore {
         && data.completedUnitIds is list && data.completedUnitIds.size() <= 500
         && data.readChapterIds is list && data.readChapterIds.size() <= 1500
         && data.readingHistory is list && data.readingHistory.size() <= 100
-        && data.unlockedAchievementIds is list && data.unlockedAchievementIds.size() <= 200)
+        && data.unlockedAchievementIds is list && data.unlockedAchievementIds.size() <= 400)
       ||
       (bucketId == 'quizzes'
         && data.keys().hasOnly([
@@ -342,8 +346,8 @@ service cloud.firestore {
     // /users/{uid} — Conta Google do usuário
     // -------------------------------------------------------------------------
     match /users/{uid} {
-      allow get: if isOwner(uid);
-      allow list: if false;
+      allow get: if isOwner(uid) || isAdmin();
+      allow list: if isAdmin() && request.query.limit <= 50;
       allow create: if isOwner(uid) && isValidAccountCreate(uid);
       allow update: if isOwner(uid) && isValidAccountUpdate(uid);
       allow delete: if isOwner(uid);
@@ -400,17 +404,66 @@ service cloud.firestore {
     }
 
     match /admin_logs/{docId} {
-      allow read, write: if isAdmin();
+      allow get: if isAdmin();
+      allow list: if isAdmin() && request.query.limit <= 100;
+      allow create: if isAdmin()
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.keys().hasOnly([
+          'actorUid', 'category', 'module', 'severity', 'action',
+          'settingKey', 'previousValue', 'nextValue', 'result',
+          'summary', 'createdAtIso', 'updatedAt'
+        ])
+        && isNonEmptyString(request.resource.data.category, 40)
+        && isNonEmptyString(request.resource.data.module, 60)
+        && request.resource.data.severity in ['info', 'warn', 'error']
+        && isNonEmptyString(request.resource.data.action, 80)
+        && isBoundedString(request.resource.data.summary, 400)
+        && request.resource.data.result in ['success', 'failure']
+        && request.resource.data.updatedAt == request.time;
+      allow update, delete: if false;
     }
 
     // -------------------------------------------------------------------------
-    // /public_meta/{docId} — Metadados públicos (ex.: versão atual e novidades)
+    // /public_meta/{docId} — Metadados públicos (versão, manutenção e config global)
     // Leitura pública por documento; escrita restrita a administradores.
     // -------------------------------------------------------------------------
+    function isValidPublicAppConfig(data) {
+      return data.keys().hasOnly([
+        'maintenanceMode',
+        'maintenanceMessage',
+        'globalBannerEnabled',
+        'globalBannerMessage',
+        'translationsEnabled',
+        'translationBlockReason',
+        'disabledModules',
+        'experimentalFeaturesEnabled',
+        'changelogHighlightVisible',
+        'diagnosticsLevel',
+        'updatedAtIso',
+        'updatedByUid',
+        'updatedAt'
+      ])
+      && data.maintenanceMode is bool
+      && isBoundedString(data.maintenanceMessage, 400)
+      && data.globalBannerEnabled is bool
+      && isBoundedString(data.globalBannerMessage, 300)
+      && data.translationsEnabled is bool
+      && isBoundedString(data.translationBlockReason, 300)
+      && data.disabledModules is list && data.disabledModules.size() <= 30
+      && data.experimentalFeaturesEnabled is bool
+      && data.changelogHighlightVisible is bool
+      && data.diagnosticsLevel in ['basic', 'detailed']
+      && isBoundedString(data.updatedAtIso, 40)
+      && data.updatedByUid == request.auth.uid
+      && data.updatedAt == request.time;
+    }
+
     match /public_meta/{docId} {
       allow get: if true;
       allow list: if false;
-      allow create, update, delete: if isAdmin();
+      allow create, update: if isAdmin()
+        && (docId != 'app_config' || isValidPublicAppConfig(request.resource.data));
+      allow delete: if isAdmin() && docId != 'app_config';
     }
 
     // -------------------------------------------------------------------------

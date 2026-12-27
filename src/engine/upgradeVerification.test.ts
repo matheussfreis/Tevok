@@ -80,12 +80,12 @@ test('evaluateRankProgress enforces mastery gates so XP alone cannot skip from R
   assert.equal(mestreEntry.title, 'Mestre');
   assert.equal(mestreEntry.min, 52000);
   assert.equal(mestreEntry.requirements.minChaptersRead, 300);
-  assert.equal(mestreEntry.requirements.minNTLessons, 216);
+  assert.equal(mestreEntry.requirements.minNTLessons, 170);
   assert.equal(mestreEntry.requirements.minBooksStudied, 66);
 });
 
-test('app metadata sets official version 0.2.0 and development copyright since 2026', () => {
-  assert.equal(APP_VERSION_LABEL, '0.2.0');
+test('app metadata sets official version 0.4.2 and development copyright since 2026', () => {
+  assert.equal(APP_VERSION_LABEL, '0.4.2');
   assert.equal(APP_DEV_START_YEAR, 2026);
   assert.ok(APP_COPYRIGHT.includes('2026'));
 });
@@ -170,8 +170,8 @@ test('daily NT chapter stays pinned and completed after marking read instead of 
   assert.equal(ntItem.completed, true);
 });
 
-test('NT_CURRICULUM contains at least 200 lessons with 8 lessons per book for all 27 NT books', () => {
-  assert.ok(NT_CURRICULUM.length >= 200, `Expected >= 200 NT lessons, got ${NT_CURRICULUM.length}`);
+test('NT_CURRICULUM contains 170 organic lessons (3–10 per book) across all 27 NT books', () => {
+  assert.equal(NT_CURRICULUM.length, 170, `Expected 170 organic NT lessons, got ${NT_CURRICULUM.length}`);
   const countsByBook = new Map<string, number>();
   const uniqueIds = new Set<string>();
   for (const lesson of NT_CURRICULUM) {
@@ -181,8 +181,9 @@ test('NT_CURRICULUM contains at least 200 lessons with 8 lessons per book for al
   }
   assert.equal(countsByBook.size, 27, `Expected 27 NT books, got ${countsByBook.size}`);
   for (const [bookId, count] of countsByBook.entries()) {
-    assert.ok(count >= 8, `Expected >= 8 lessons for ${bookId}, got ${count}`);
+    assert.ok(count >= 3 && count <= 10, `Expected 3..10 organic lessons for ${bookId}, got ${count}`);
   }
+  assert.ok(new Set(countsByBook.values()).size >= 5, 'NT books must not share a uniform fixed lesson count');
 });
 
 test('pickMegaAdaptiveQuestions supports filtering by specific bookName and chapter', () => {

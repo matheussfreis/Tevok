@@ -472,13 +472,29 @@ export const RichBibleText: React.FC<RichBibleTextProps> = ({
                     >
                       {expanded ? 'Recolher' : 'Ler mais'}
                     </button>
-                    <button
-                      type="button"
-                      onClick={closeAll}
-                      className="px-4 py-2 rounded-xl bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 text-xs font-semibold cursor-pointer"
-                    >
-                      Fechar
-                    </button>
+                    <div className="flex items-center gap-2">
+                      {navCtx.onOpenTerm && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const target = activeGlossary.id ?? activeGlossary.term;
+                            closeAll();
+                            navCtx.onOpenTerm!(target);
+                          }}
+                          className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-gold-300/70 dark:border-gold-500/40 bg-gold-50/80 dark:bg-gold-500/15 text-navy-900 dark:text-gold-200 text-xs font-semibold cursor-pointer"
+                        >
+                          Glossário
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={closeAll}
+                        className="px-4 py-2 rounded-xl bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 text-xs font-semibold cursor-pointer"
+                      >
+                        Fechar
+                      </button>
+                    </div>
                   </div>
                 </>
               )}

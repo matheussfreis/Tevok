@@ -1,4 +1,5 @@
 import { BOOK_EXTRA_INFO } from './booksEnrichment';
+import { OT_BOOKS_META } from './booksAtEnrichment';
 
 export interface BookStudyInfo {
   id: string;
@@ -398,26 +399,29 @@ const AT_PREVIEW_RAW: Array<[string, number, string, string, number, string]> = 
   ['mal', 39, 'Malaquias', 'Profetas Menores', 4, 'Fechamento do AT preparando o caminho para o Sol da Justiça.'],
 ];
 
-const AT_BOOKS: BookStudyInfo[] = AT_PREVIEW_RAW.map(([id, order, name, group, chaptersCount, mainTheme]) => ({
-  id,
-  order,
-  name,
-  testament: 'AT',
-  group,
-  chaptersCount,
-  author: 'Disponível em breve',
-  dateWritten: 'Disponível em breve',
-  audience: 'Povo de Israel e leitores de todas as gerações.',
-  placeWritten: 'Disponível em breve',
-  genre: group,
-  mainTheme,
-  keyVerse: `${name} 1:1`,
-  historicalContext: 'Nosso foco atual é concluir o Novo Testamento. O estudo completo deste livro do Antigo Testamento estará disponível em breve!',
-  outline: ['Contexto completo — disponível em breve', 'Conexões com Jesus Cristo — disponível em breve'],
-  otConnection: 'Prepara e ilumina a vinda de Jesus no Novo Testamento.',
-  todayLesson: 'Você já pode ler todos os capítulos deste livro diretamente na Bíblia Sagrada.',
-  comingSoon: true,
-}));
+const AT_BOOKS: BookStudyInfo[] = AT_PREVIEW_RAW.map(([id, order, name, group, chaptersCount, mainTheme]) => {
+  const meta = OT_BOOKS_META[id];
+  return {
+    id,
+    order,
+    name,
+    testament: 'AT',
+    group,
+    chaptersCount,
+    author: meta?.author ?? 'Autor bíblico inspirado',
+    dateWritten: meta?.dateWritten ?? 'Antigo Testamento',
+    audience: meta?.audience ?? 'Povo de Israel e leitores de todas as gerações.',
+    placeWritten: meta?.placeWritten ?? 'Antigo Oriente Próximo',
+    genre: meta?.genre ?? group,
+    mainTheme,
+    keyVerse: meta?.keyVerse ?? `${name} 1:1`,
+    historicalContext: meta?.historicalContext ?? mainTheme,
+    outline: meta?.outline ?? ['Contexto histórico e literário', 'Mensagem teológica e conexão com Cristo'],
+    otConnection: meta?.otConnection ?? 'Prepara e ilumina a vinda de Jesus no Novo Testamento.',
+    todayLesson: meta?.todayLesson ?? 'Você já pode ler todos os capítulos e estudos deste livro diretamente no Tevok.',
+    comingSoon: false,
+  };
+});
 
 export const BOOKS_INFO: BookStudyInfo[] = [...NT_BOOKS, ...AT_BOOKS].map((b) => {
   const extra = BOOK_EXTRA_INFO[b.id];

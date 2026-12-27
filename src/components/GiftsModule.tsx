@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { MinistryExercisesV040Panel } from './MinistryExercisesV040Panel';
 import { AlertTriangle, ArrowLeft, CheckCircle2, ShieldCheck, SlidersHorizontal, Sparkles, XCircle } from 'lucide-react';
 import { ArrowCarousel } from './ArrowCarousel';
 import { InlineDomainQuiz } from './InlineDomainQuiz';
@@ -449,6 +450,7 @@ export const GiftsModule: React.FC<GiftsModuleProps> = ({
           onOpenBibleChapter={onOpenBibleChapter}
         />
       )}
+      <MinistryExercisesV040Panel kind="gifts" />
     </div>
   );
 };

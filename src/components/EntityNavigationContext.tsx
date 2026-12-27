@@ -10,6 +10,8 @@ export interface EntityNavigationContextValue {
   onOpenBibleChapter?: (chapterId: string) => void;
   onOpenAtlasPlace?: (placeId: string) => void;
   onOpenCharacter?: (charId: string) => void;
+  onOpenTerm?: (termIdOrName: string) => void;
+  onOpenBookStudies?: (bookId: string, studyId?: string) => void;
   onOpenOriginalLanguage?: () => void;
   onCompleteStudyReward?: (req: Omit<StudyRewardRequest, 'dateKey'>) => void;
 }
@@ -30,6 +32,8 @@ export const EntityNavigationProvider: React.FC<
   onOpenBibleChapter,
   onOpenAtlasPlace,
   onOpenCharacter,
+  onOpenTerm,
+  onOpenBookStudies,
   onOpenOriginalLanguage,
   onCompleteStudyReward,
   children,
@@ -44,6 +48,8 @@ export const EntityNavigationProvider: React.FC<
       onOpenBibleChapter,
       onOpenAtlasPlace,
       onOpenCharacter,
+      onOpenTerm,
+      onOpenBookStudies,
       onOpenOriginalLanguage,
       onCompleteStudyReward,
     }}

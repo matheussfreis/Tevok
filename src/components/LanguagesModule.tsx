@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { MinistryExercisesV040Panel } from './MinistryExercisesV040Panel';
 import { ArrowLeft, CheckCircle2, HelpCircle } from 'lucide-react';
 import {
   ORIGINAL_WORDS,
@@ -183,6 +184,7 @@ export const LanguagesModule: React.FC<LanguagesModuleProps> = ({
           );
         })}
       </div>
+      <MinistryExercisesV040Panel kind="languages" />
     </div>
   );
 };

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { MinistryExercisesV040Panel } from './MinistryExercisesV040Panel';
 import {
   ArrowLeft,
   BookOpen,
@@ -728,6 +729,7 @@ export const PreacherModule: React.FC<PreacherModuleProps> = ({
           onOpenBibleChapter={onOpenBibleChapter}
         />
       )}
+      <MinistryExercisesV040Panel kind="preaching" />
     </div>
   );
 };

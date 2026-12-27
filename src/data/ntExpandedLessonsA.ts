@@ -815,7 +815,7 @@ const SEEDS_PART_A: ExpandedLessonSeed[] = [
   },
   {
     id: 'nt-col-8', bookId: 'col', bookName: 'Colossenses', group: 'Cartas Paulinas', order: 12,
-    title: 'Fazer tudo de coração para o Senhor', subtitle: 'Oração vigilante e palavras com graça',
+    title: 'Vocação diária, oração vigilante e palavras com graça', subtitle: 'Fé prática no trabalho e na comunicação',
     keyRef: 'Colossenses 3:23', chapterId: 'col-4',
     whyItMatters: 'Transforma trabalho comum, estudo e cuidado do lar em serviço sagrado.',
     coreIdea: 'Tudo o que fizermos, façamos de coração como para o Senhor — e conversemos sempre com graça e sabedoria.',

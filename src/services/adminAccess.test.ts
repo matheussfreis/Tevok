@@ -93,6 +93,72 @@ test('resolveAdminStatusFromClaimsAndDoc reports both sources when claim and /ad
   );
 });
 
+test('resolveAdminStatusFromClaimsAndDoc accepts authoritative /users/{uid}.isAdmin === true', () => {
+  assert.deepEqual(
+    resolveAdminStatusFromClaimsAndDoc({
+      emailVerified: true,
+      customClaimAdmin: false,
+      adminDocExists: false,
+      adminDocData: null,
+      userDocExists: true,
+      userDocData: { isAdmin: true },
+    }),
+    { isAdmin: true, source: 'firestore_users' },
+  );
+});
+
+test('resolveAdminStatusFromClaimsAndDoc reports multiple when /users doc and another source are active', () => {
+  assert.deepEqual(
+    resolveAdminStatusFromClaimsAndDoc({
+      emailVerified: true,
+      customClaimAdmin: true,
+      adminDocExists: false,
+      adminDocData: null,
+      userDocExists: true,
+      userDocData: { isAdmin: true },
+    }),
+    { isAdmin: true, source: 'multiple' },
+  );
+});
+
+test('resolveAdminStatusFromClaimsAndDoc fails closed on unverified email or non-boolean /users.isAdmin', () => {
+  assert.deepEqual(
+    resolveAdminStatusFromClaimsAndDoc({
+      emailVerified: false,
+      customClaimAdmin: false,
+      adminDocExists: false,
+      adminDocData: null,
+      userDocExists: true,
+      userDocData: { isAdmin: true },
+    }),
+    { isAdmin: false, source: 'none' },
+  );
+
+  assert.deepEqual(
+    resolveAdminStatusFromClaimsAndDoc({
+      emailVerified: true,
+      customClaimAdmin: false,
+      adminDocExists: false,
+      adminDocData: null,
+      userDocExists: true,
+      userDocData: { isAdmin: 'true' },
+    }),
+    { isAdmin: false, source: 'none' },
+  );
+
+  assert.deepEqual(
+    resolveAdminStatusFromClaimsAndDoc({
+      emailVerified: true,
+      customClaimAdmin: false,
+      adminDocExists: false,
+      adminDocData: null,
+      userDocExists: false,
+      userDocData: { isAdmin: true },
+    }),
+    { isAdmin: false, source: 'none' },
+  );
+});
+
 test('createNonAdminAccessState resets cleanly to non-admin on logout', () => {
   const initial = createNonAdminAccessState(false);
   assert.equal(initial.isAdmin, false);

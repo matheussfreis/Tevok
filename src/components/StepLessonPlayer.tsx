@@ -1,23 +1,31 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
 import {
-  ArrowLeft,
   ArrowRight,
   BookOpen,
   CheckCircle2,
   HelpCircle,
+  RotateCcw,
   Sparkles,
-  Volume2,
-  VolumeX,
-  X,
 } from 'lucide-react';
+import { BOOKS_INFO } from '../data/booksData';
 import { NTLesson } from '../data/ntCurriculumData';
 import { ALL_TRANSLATIONS, loadBibleTranslation } from '../engine/bibleLibrary';
 import { parseBibleReference, resolveVerseSnippet } from '../engine/scriptureParser';
 import { playSoundCue } from '../engine/soundEffects';
+import {
+  clearLessonResumeStep,
+  getLessonResumeStep,
+  saveLessonResumeStep,
+} from '../utils/lessonResume';
 import { shuffleQuestionOptions } from '../utils/quizShuffle';
+import { getCrossTestamentConnections } from '../utils/schoolProgress';
 import { AnswerOutcome, TranslationId } from '../types/teolearn';
 import { RichBibleText } from './RichBibleText';
+import {
+  CollapsibleDepthDrawer,
+  LessonPlayerShell,
+  LessonStepFooter,
+} from './pedagogy/LessonPlayerShell';
 
 type StepKind = 'intro' | 'verse' | 'idea' | 'context' | 'quiz' | 'apply' | 'done';
 
@@ -25,10 +33,14 @@ interface StepLessonPlayerProps {
   lesson: NTLesson;
   mode: 'micro' | 'completa';
   initialStepIdx?: number;
+  resumeScopeKey?: string;
   translation: TranslationId;
   glossaryPopovers: boolean;
   scripturePopovers: boolean;
   soundEffects: boolean;
+  isCompleted?: boolean;
+  bookProgressLabel?: string;
+  schoolProgressLabel?: string;
   nextLessonTitle?: string;
   onToggleSound: () => void;
   onOpenBibleChapter: (chapterId: string) => void;
@@ -42,10 +54,14 @@ export const StepLessonPlayer: React.FC<StepLessonPlayerProps> = ({
   lesson,
   mode,
   initialStepIdx,
+  resumeScopeKey,
   translation,
   glossaryPopovers,
   scripturePopovers,
   soundEffects,
+  isCompleted = false,
+  bookProgressLabel,
+  schoolProgressLabel,
   nextLessonTitle,
   onToggleSound,
   onOpenBibleChapter,
@@ -61,16 +77,36 @@ export const StepLessonPlayer: React.FC<StepLessonPlayerProps> = ({
     return ['intro', 'verse', 'idea', 'context', 'quiz', 'apply', 'done'];
   }, [mode]);
 
-  const [stepIdx, setStepIdx] = useState(initialStepIdx ?? 0);
+  const computeStartIdx = () => {
+    if (typeof initialStepIdx === 'number') {
+      return Math.min(Math.max(0, initialStepIdx), steps.length - 1);
+    }
+    if (resumeScopeKey && !isCompleted) {
+      const saved = getLessonResumeStep(resumeScopeKey, lesson.id);
+      if (saved > 0 && saved < steps.length - 1) return saved;
+    }
+    return 0;
+  };
+
+  const [stepIdx, setStepIdx] = useState(computeStartIdx);
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const [quizOutcome, setQuizOutcome] = useState<AnswerOutcome | null>(null);
   const [verseText, setVerseText] = useState<string>('');
   const [loadingVerse, setLoadingVerse] = useState(false);
   const [savedCompletion, setSavedCompletion] = useState(false);
+  const [wasCompletedBeforeOpen, setWasCompletedBeforeOpen] = useState(isCompleted);
 
   const currentStep = steps[stepIdx] ?? steps[0];
   const progressPct = Math.round(((stepIdx + 1) / steps.length) * 100);
   const transMeta = ALL_TRANSLATIONS.find((t) => t.id === translation) ?? ALL_TRANSLATIONS[0];
+  const bookInfo = useMemo(
+    () => BOOKS_INFO.find((b) => b.id === lesson.bookId),
+    [lesson.bookId],
+  );
+  const atConnections = useMemo(
+    () => getCrossTestamentConnections(lesson.bookId),
+    [lesson.bookId],
+  );
 
   const shuffledQuickQuiz = useMemo(
     () => shuffleQuestionOptions(lesson.quickQuiz.options, lesson.quickQuiz.correctIndex),
@@ -82,22 +118,39 @@ export const StepLessonPlayer: React.FC<StepLessonPlayerProps> = ({
     if (typeof document === 'undefined') return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKey);
     return () => {
       document.body.style.overflow = prevOverflow;
+      document.removeEventListener('keydown', onKey);
     };
-  }, []);
+  }, [onClose]);
 
-  // Reset or restore step when lesson/mode/initialStepIdx changes
+  // Reset or restore step when lesson/mode/initialStepIdx changes (never on isCompleted flip)
   useEffect(() => {
     const clamped =
       typeof initialStepIdx === 'number'
         ? Math.min(Math.max(0, initialStepIdx), steps.length - 1)
+        : resumeScopeKey && !isCompleted
+        ? Math.min(getLessonResumeStep(resumeScopeKey, lesson.id), Math.max(0, steps.length - 2))
         : 0;
     setStepIdx(clamped);
     setSelectedIdx(null);
     setQuizOutcome(null);
     setSavedCompletion(false);
-  }, [lesson.id, mode, initialStepIdx, steps.length]);
+    setWasCompletedBeforeOpen(isCompleted);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lesson.id, mode, initialStepIdx, resumeScopeKey, steps.length]);
+
+  // Persist current step locally so students can resume seamlessly
+  useEffect(() => {
+    if (!resumeScopeKey || currentStep === 'done') return;
+    if (stepIdx > 0) {
+      saveLessonResumeStep(resumeScopeKey, lesson.id, stepIdx);
+    }
+  }, [resumeScopeKey, lesson.id, stepIdx, currentStep]);
 
   // Load key verse directly in user's preferred translation
   useEffect(() => {
@@ -144,10 +197,13 @@ export const StepLessonPlayer: React.FC<StepLessonPlayerProps> = ({
 
   const handleNext = () => {
     const nextIdx = stepIdx + 1;
-    if (steps[nextIdx] === 'done' && !savedCompletion) {
-      setSavedCompletion(true);
-      onComplete(lesson, quizOutcome ?? 'idk');
-      playSoundCue('lesson_complete', soundEffects);
+    if (steps[nextIdx] === 'done') {
+      if (!savedCompletion) {
+        setSavedCompletion(true);
+        onComplete(lesson, quizOutcome ?? 'idk');
+        playSoundCue('lesson_complete', soundEffects);
+      }
+      if (resumeScopeKey) clearLessonResumeStep(resumeScopeKey, lesson.id);
     } else if (nextIdx < steps.length) {
       playSoundCue('step', soundEffects);
     }
@@ -159,66 +215,95 @@ export const StepLessonPlayer: React.FC<StepLessonPlayerProps> = ({
   const canContinue = currentStep !== 'quiz' || quizOutcome !== null;
   const activeStepCount = steps.length - 1;
 
-  const content = (
-    <div
-      data-testid="step-lesson-player"
-      className="fixed inset-0 z-40 h-[100dvh] w-screen bg-[#F7F8FB] dark:bg-[#08101E] text-slate-900 dark:text-slate-100 flex flex-col overflow-hidden"
-    >
-      {/* Compact Top Progress Header */}
-      <header className="h-14 px-4 sm:px-6 flex items-center gap-3 max-w-2xl w-full mx-auto shrink-0 border-b border-slate-200/70 dark:border-white/5">
-        <button
-          type="button"
-          onClick={() => {
-            playSoundCue('tap', soundEffects);
-            onClose();
-          }}
-          aria-label="Sair da lição"
-          className="w-9 h-9 -ml-1 flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-200/70 dark:hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
-        >
-          <X className="w-5 h-5" />
-        </button>
-
-        <div className="flex-1 flex items-center gap-2.5 min-w-0">
-          <div className="flex-1 h-2 bg-slate-200 dark:bg-white/10 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-gold-500 dark:bg-gold-400 rounded-full transition-all duration-300"
-              style={{ width: `${progressPct}%` }}
-            />
+  return (
+    <LessonPlayerShell
+      testId="step-lesson-player"
+      progressPct={progressPct}
+      stepCounterLabel={currentStep === 'done' ? 'Fim' : `${stepIdx + 1}/${activeStepCount}`}
+      closeAriaLabel="Sair da lição"
+      soundEffects={soundEffects}
+      onToggleSound={() => {
+        playSoundCue('toggle', true);
+        onToggleSound();
+      }}
+      onClose={() => {
+        playSoundCue('tap', soundEffects);
+        onClose();
+      }}
+      stageKey={`${lesson.id}-${currentStep}`}
+      footer={
+        currentStep === 'done' ? (
+          <div className="w-full flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                playSoundCue('tap', soundEffects);
+                setStepIdx(0);
+                setSelectedIdx(null);
+                setQuizOutcome(null);
+              }}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-3 rounded-2xl border border-slate-300 dark:border-slate-700 text-xs sm:text-sm font-semibold min-h-[48px] cursor-pointer hover:bg-slate-50 dark:hover:bg-white/5"
+            >
+              <RotateCcw className="w-4 h-4" />
+              Revisar estudo
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                playSoundCue('tap', soundEffects);
+                onClose();
+              }}
+              className={`flex-1 py-3 px-4 rounded-2xl text-xs sm:text-sm font-semibold min-h-[48px] cursor-pointer ${
+                onNextLesson
+                  ? 'border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-white/5'
+                  : 'bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950'
+              }`}
+            >
+              Concluir estudo e voltar
+            </button>
+            {onNextLesson && (
+              <button
+                type="button"
+                onClick={() => {
+                  playSoundCue('step', soundEffects);
+                  onNextLesson();
+                }}
+                className="flex-1 inline-flex items-center justify-center gap-2 py-3 px-4 rounded-2xl bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 text-xs sm:text-sm font-semibold min-h-[48px] cursor-pointer"
+              >
+                Próximo estudo
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            )}
           </div>
-          <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
-            {currentStep === 'done' ? 'Fim' : `${stepIdx + 1}/${activeStepCount}`}
+        ) : (
+          <LessonStepFooter
+            canGoBack={stepIdx > 0}
+            canContinue={canContinue}
+            continueLabel={
+              currentStep === 'apply'
+                ? wasCompletedBeforeOpen
+                  ? 'Finalizar revisão'
+                  : 'Concluir estudo'
+                : currentStep === 'quiz' && quizOutcome === null
+                ? 'Escolha uma opção ou “Não sei”'
+                : 'Continuar'
+            }
+            onBack={handleBackStep}
+            onContinue={handleNext}
+          />
+        )
+      }
+    >
+      {currentStep !== 'done' && (
+        <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 px-1">
+          <span className="font-semibold text-navy-900 dark:text-slate-200 truncate">
+            {lesson.bookName} · {lesson.keyRef}
+          </span>
+          <span className="font-medium text-gold-700 dark:text-gold-300 shrink-0">
+            {mode === 'micro' ? 'Micro' : 'Completa'}
           </span>
         </div>
-
-        <button
-          type="button"
-          onClick={() => {
-            playSoundCue('toggle', true);
-            onToggleSound();
-          }}
-          aria-label={soundEffects ? 'Silenciar efeitos sonoros' : 'Ativar efeitos sonoros'}
-          className="w-9 h-9 flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-200/70 dark:hover:bg-white/10 shrink-0 cursor-pointer"
-        >
-          {soundEffects ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
-        </button>
-      </header>
-
-      {/* Main Centered Single-Card Stage */}
-      <main className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 pt-5 pb-28">
-        <div
-          key={`${lesson.id}-${currentStep}`}
-          className="max-w-xl w-full mx-auto space-y-4 animate-teolearn-fade"
-        >
-          {currentStep !== 'done' && (
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 px-1">
-              <span className="font-semibold text-navy-900 dark:text-slate-200 truncate">
-                {lesson.bookName} · {lesson.keyRef}
-              </span>
-              <span className="font-medium text-gold-700 dark:text-gold-300 shrink-0">
-                {mode === 'micro' ? 'Micro' : 'Completa'}
-              </span>
-            </div>
-          )}
+      )}
 
           {/* STEP: INTRO */}
           {currentStep === 'intro' && (
@@ -389,6 +474,39 @@ export const StepLessonPlayer: React.FC<StepLessonPlayerProps> = ({
                   </p>
                 </div>
               )}
+
+              {(bookInfo || atConnections.length > 0) && (
+                <CollapsibleDepthDrawer
+                  title="Aprofundar: cenário histórico e pontes com o AT"
+                  subtitle="Autoria, propósito e conexões canônicas do livro"
+                >
+                  {bookInfo && (
+                    <div className="space-y-2">
+                      <p>
+                        <strong>Autoria e data:</strong> {bookInfo.author} ({bookInfo.dateWritten}) · {bookInfo.audience}
+                      </p>
+                      {bookInfo.historicalContext && <p>{bookInfo.historicalContext}</p>}
+                      {bookInfo.otConnection && (
+                        <p>
+                          <strong>Raízes no Antigo Testamento:</strong> {bookInfo.otConnection}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                  {atConnections.length > 0 && (
+                    <div className="space-y-1.5 pt-1 border-t border-slate-200/70 dark:border-slate-700">
+                      <div className="text-[11px] font-semibold uppercase tracking-wide text-gold-700 dark:text-gold-300">
+                        Pontes com a Escola AT
+                      </div>
+                      {atConnections.map((conn, i) => (
+                        <p key={i} className="text-xs">
+                          <strong>{conn.targetLabel}:</strong> {conn.relation}
+                        </p>
+                      ))}
+                    </div>
+                  )}
+                </CollapsibleDepthDrawer>
+              )}
             </section>
           )}
 
@@ -523,6 +641,21 @@ export const StepLessonPlayer: React.FC<StepLessonPlayerProps> = ({
                   onOpenBibleChapter={onOpenBibleChapter}
                 />
               </p>
+              <CollapsibleDepthDrawer
+                title="Pausa para reflexão e conexão teológica"
+                subtitle="Consolide a mensagem central do livro"
+              >
+                {bookInfo?.christInBook && (
+                  <p>
+                    <strong>Cristo em {lesson.bookName}:</strong> {bookInfo.christInBook}
+                  </p>
+                )}
+                <p className="pl-3 border-l-2 border-gold-400/70">
+                  Qual atitude concreta desta lição de <strong>{lesson.bookName}</strong> você deseja
+                  praticar ainda hoje — e quem poderia ser encorajado se você compartilhasse este
+                  aprendizado?
+                </p>
+              </CollapsibleDepthDrawer>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 Clique em concluir para registrar sua lição de <strong>{lesson.bookName}</strong> e ganhar XP.
               </p>
@@ -531,99 +664,59 @@ export const StepLessonPlayer: React.FC<StepLessonPlayerProps> = ({
 
           {/* STEP: DONE CELEBRATION */}
           {currentStep === 'done' && (
-            <section className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-3xl p-8 text-center shadow-sm space-y-5 animate-pop-in">
+            <section
+              data-testid="nt-lesson-done-card"
+              className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-8 text-center shadow-sm space-y-5 animate-pop-in"
+            >
               <div className="w-16 h-16 rounded-2xl bg-gold-100 dark:bg-gold-500/20 text-gold-600 dark:text-gold-300 flex items-center justify-center mx-auto">
                 <Sparkles className="w-8 h-8" />
               </div>
               <div className="space-y-1.5">
+                <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                  Conclusão registrada
+                </div>
                 <h2 className="font-editorial text-2xl sm:text-3xl font-semibold">
-                  {lesson.bookName} concluído!
+                  {lesson.bookName} — estudo concluído!
                 </h2>
                 <p className="text-sm text-slate-600 dark:text-slate-300">
                   {quizOutcome === 'correct'
-                    ? 'Você respondeu com firmeza e concluiu mais uma lição do Novo Testamento.'
-                    : 'Você estudou com honestidade — o algoritmo programou reforço leve quando precisar.'}
+                    ? `“${lesson.title}” foi concluído e registrado no seu progresso do Novo Testamento.`
+                    : `“${lesson.title}” foi concluído e o algoritmo programou uma revisão leve para fortalecer este tema.`}
                 </p>
               </div>
-              <div className="inline-flex items-center gap-3 px-5 py-2.5 rounded-2xl bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 font-semibold text-sm">
+              <div className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 font-semibold text-sm">
                 <CheckCircle2 className="w-4 h-4" />
-                +{quizOutcome === 'correct' ? 15 : 10} XP conquistados
+                {wasCompletedBeforeOpen
+                  ? 'Revisão concluída · XP já recebido'
+                  : `+${quizOutcome === 'correct' ? 15 : 10} XP conquistados`}
               </div>
+              {(bookProgressLabel || schoolProgressLabel) && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-w-md mx-auto pt-1">
+                  {bookProgressLabel && (
+                    <div className="rounded-xl bg-slate-50 dark:bg-white/[0.04] border border-slate-200/80 dark:border-slate-800 px-3.5 py-2.5">
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">Progresso em {lesson.bookName}</div>
+                      <div className="text-sm font-mono font-semibold text-navy-900 dark:text-white mt-0.5">
+                        {bookProgressLabel}
+                      </div>
+                    </div>
+                  )}
+                  {schoolProgressLabel && (
+                    <div className="rounded-xl bg-slate-50 dark:bg-white/[0.04] border border-slate-200/80 dark:border-slate-800 px-3.5 py-2.5">
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">Escola Bíblica NT</div>
+                      <div className="text-sm font-mono font-semibold text-navy-900 dark:text-white mt-0.5">
+                        {schoolProgressLabel}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
               {nextLessonTitle && (
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Próxima lição: <strong>{nextLessonTitle}</strong>
+                  Próximo estudo recomendado: <strong>{nextLessonTitle}</strong>
                 </p>
               )}
             </section>
           )}
-        </div>
-      </main>
-
-      {/* Bottom Action Bar (kept inside full-viewport flex column — never overlaps content!) */}
-      <footer className="shrink-0 bg-white/95 dark:bg-[#0C1829]/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <div className="max-w-xl mx-auto flex items-center gap-2.5">
-          {currentStep === 'done' ? (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  playSoundCue('tap', soundEffects);
-                  onClose();
-                }}
-                className="flex-1 py-3 rounded-2xl border border-slate-300 dark:border-slate-700 text-sm font-semibold min-h-[48px] cursor-pointer"
-              >
-                Voltar
-              </button>
-              {onNextLesson && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    playSoundCue('step', soundEffects);
-                    onNextLesson();
-                  }}
-                  className="flex-1 inline-flex items-center justify-center gap-2 py-3 rounded-2xl bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 text-sm font-semibold min-h-[48px] cursor-pointer"
-                >
-                  Próxima lição
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-              )}
-            </>
-          ) : (
-            <>
-              {stepIdx > 0 && (
-                <button
-                  type="button"
-                  onClick={handleBackStep}
-                  aria-label="Passo anterior"
-                  className="w-12 h-12 rounded-2xl border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 shrink-0 cursor-pointer"
-                >
-                  <ArrowLeft className="w-4 h-4" />
-                </button>
-              )}
-              <button
-                type="button"
-                disabled={!canContinue}
-                onClick={handleNext}
-                className={`flex-1 inline-flex items-center justify-center gap-2 py-3 rounded-2xl text-sm font-semibold transition-all min-h-[48px] cursor-pointer ${
-                  canContinue
-                    ? 'bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 shadow-sm hover:opacity-95'
-                    : 'bg-slate-200 dark:bg-slate-800 text-slate-400 cursor-not-allowed'
-                }`}
-              >
-                {currentStep === 'apply'
-                  ? 'Concluir lição'
-                  : currentStep === 'quiz' && quizOutcome === null
-                  ? 'Escolha uma opção ou “Não sei”'
-                  : 'Continuar'}
-                {canContinue && <ArrowRight className="w-4 h-4" />}
-              </button>
-            </>
-          )}
-        </div>
-      </footer>
-    </div>
+    </LessonPlayerShell>
   );
-
-  if (typeof document === 'undefined') return content;
-  return createPortal(content, document.body);
 };

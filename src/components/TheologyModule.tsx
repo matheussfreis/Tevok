@@ -11,12 +11,24 @@ import {
   Scale,
   Search,
   Sparkles,
+  Users,
   X,
 } from 'lucide-react';
-import { THEOLOGICAL_PERSPECTIVES } from '../data/advancedData';
+import {
+  ALL_COMPARATIVE_PERSPECTIVES,
+  ComparativePerspective,
+  PERSPECTIVE_CATEGORIES,
+  PerspectiveCategory,
+} from '../data/theologicalPerspectivesExtra';
 import { BOOKS_INFO } from '../data/booksData';
 import { MESSAGE_PERSPECTIVES, MessagePerspective } from '../data/messagePerspectivesData';
+import { ALL_OT_STUDIES } from '../data/otStudies';
 import { PERSPECTIVE_THEMES } from '../data/perspectivesGenerator';
+import {
+  getAtlasPlace,
+  resolveRelatedCharacters,
+  resolveRelatedTerms,
+} from '../utils/bibleCrossRefs';
 import { TranslationId } from '../types/teolearn';
 import { makeStudyActionKey, STUDY_XP_RULES, type StudyRewardRequest } from '../utils/studyXp';
 import { ArrowCarousel } from './ArrowCarousel';
@@ -35,6 +47,9 @@ interface TheologyModuleProps {
   onCompleteStudyReward?: (req: Omit<StudyRewardRequest, 'dateKey'>) => void;
   onOpenBibleChapter?: (chapterId: string) => void;
   onOpenAtlasPlace?: (placeId: string) => void;
+  onOpenCharacter?: (characterId: string) => void;
+  onOpenTerm?: (termId: string) => void;
+  onOpenBookStudies?: (bookId: string, studyId?: string) => void;
 }
 
 export const TheologyModule: React.FC<TheologyModuleProps> = ({
@@ -49,6 +64,9 @@ export const TheologyModule: React.FC<TheologyModuleProps> = ({
   onCompleteStudyReward,
   onOpenBibleChapter,
   onOpenAtlasPlace,
+  onOpenCharacter,
+  onOpenTerm,
+  onOpenBookStudies,
 }) => {
   const [tab, setTab] = useState<'mensagem' | 'tradicoes'>('mensagem');
   const [passageIdx, setPassageIdx] = useState(0);
@@ -57,7 +75,11 @@ export const TheologyModule: React.FC<TheologyModuleProps> = ({
   const [bookFilter, setBookFilter] = useState<string>('Todos');
   const [query, setQuery] = useState('');
   const [showFilters, setShowFilters] = useState(false);
-  const [modalItem, setModalItem] = useState<(typeof THEOLOGICAL_PERSPECTIVES)[number] | null>(null);
+  const [doctrineCatFilter, setDoctrineCatFilter] = useState<'Todas' | PerspectiveCategory>('Todas');
+  const [doctrineQuery, setDoctrineQuery] = useState('');
+  const [doctrineIdx, setDoctrineIdx] = useState(0);
+  const [modalItem, setModalItem] = useState<ComparativePerspective | null>(null);
+  const [modalQuizPick, setModalQuizPick] = useState<number | null>(null);
 
   const exploredSet = useMemo(() => new Set(exploredPerspectiveIds), [exploredPerspectiveIds]);
 
@@ -84,6 +106,22 @@ export const TheologyModule: React.FC<TheologyModuleProps> = ({
 
   const safeIdx = filtered.length > 0 ? Math.min(passageIdx, filtered.length - 1) : 0;
 
+  const filteredDoctrines = useMemo(() => {
+    const q = doctrineQuery.trim().toLowerCase();
+    return ALL_COMPARATIVE_PERSPECTIVES.filter((item) => {
+      if (doctrineCatFilter !== 'Todas' && item.category !== doctrineCatFilter) return false;
+      if (!q) return true;
+      return (
+        item.topic.toLowerCase().includes(q) ||
+        item.introduction.toLowerCase().includes(q) ||
+        item.refs.toLowerCase().includes(q) ||
+        item.positions.some((p) => p.name.toLowerCase().includes(q))
+      );
+    });
+  }, [doctrineCatFilter, doctrineQuery]);
+
+  const safeDoctrineIdx = filteredDoctrines.length > 0 ? Math.min(doctrineIdx, filteredDoctrines.length - 1) : 0;
+
   const resetFilters = () => {
     setTestamentFilter('ALL');
     setThemeFilter('Todos');
@@ -107,7 +145,7 @@ export const TheologyModule: React.FC<TheologyModuleProps> = ({
           <h1 className="font-editorial text-xl sm:text-2xl font-semibold truncate">Perspectivas</h1>
           <InfoPopover
             title="Perspectivas e Doutrinas"
-            body={`${MESSAGE_PERSPECTIVES.length.toLocaleString('pt-BR')} passagens em múltiplos ângulos (${exploredSet.size} exploradas) e ${THEOLOGICAL_PERSPECTIVES.length} temas teológicos comparados entre tradições cristãs.`}
+            body={`${MESSAGE_PERSPECTIVES.length.toLocaleString('pt-BR')} passagens em múltiplos ângulos (${exploredSet.size} exploradas) e ${ALL_COMPARATIVE_PERSPECTIVES.length} temas teológicos comparados entre tradições cristãs.`}
             align="left"
           />
         </div>
@@ -122,7 +160,7 @@ export const TheologyModule: React.FC<TheologyModuleProps> = ({
             {tab === 'mensagem' ? (
               <>
                 <Scale className="w-3.5 h-3.5 text-gold-600 dark:text-gold-300" />
-                <span className="hidden sm:inline">Doutrinas ({THEOLOGICAL_PERSPECTIVES.length})</span>
+                <span className="hidden sm:inline">Doutrinas ({ALL_COMPARATIVE_PERSPECTIVES.length})</span>
               </>
             ) : (
               <>
@@ -424,88 +462,164 @@ export const TheologyModule: React.FC<TheologyModuleProps> = ({
         </div>
       )}
 
-      {/* TAB 2: TRADIÇÕES E DOUTRINAS */}
+      {/* TAB 2: TRADIÇÕES E DOUTRINAS (30 estudos comparativos) */}
       {tab === 'tradicoes' && (
-        <ArrowCarousel
-          items={THEOLOGICAL_PERSPECTIVES}
-          ariaLabel="Tradições e doutrinas"
-          title="Comparativo objetivo"
-          subtitle="Use ← / → ou arraste para alternar temas"
-          renderItem={(item) => (
-            <article className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-4">
-              <header className="space-y-1.5 border-b border-slate-100 dark:border-slate-800 pb-3.5">
-                <div className="text-xs">
-                  <RichBibleText
-                    text={item.refs}
-                    translation={translation}
-                    enableGlossary={false}
-                    enableScripture={scripturePopovers}
-                    onOpenBibleChapter={onOpenBibleChapter}
-                  />
-                </div>
-                <h2 className="font-editorial text-2xl font-semibold">{item.topic}</h2>
-                <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                  <RichBibleText
-                    text={item.definition}
-                    translation={translation}
-                    enableGlossary={glossaryPopovers}
-                    enableScripture={scripturePopovers}
-                    onOpenBibleChapter={onOpenBibleChapter}
-                  />
-                </p>
-              </header>
-
-              <div className="grid sm:grid-cols-2 gap-3">
-                <div className="p-3.5 rounded-xl bg-navy-50 dark:bg-white/[0.04] border border-navy-200/70 dark:border-slate-700 space-y-1">
-                  <div className="text-[11px] font-semibold text-navy-800 dark:text-gold-300">
-                    Referência Batista Pentecostal
-                  </div>
-                  <p className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
-                    <RichBibleText
-                      text={item.baptistPentecostal}
-                      translation={translation}
-                      enableGlossary={glossaryPopovers}
-                      enableScripture={scripturePopovers}
-                      onOpenBibleChapter={onOpenBibleChapter}
-                    />
-                  </p>
-                </div>
-                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-white/[0.02] border border-slate-200 dark:border-slate-800 space-y-1">
-                  <div className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                    Outras interpretações
-                  </div>
-                  <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-                    <RichBibleText
-                      text={item.otherViews}
-                      translation={translation}
-                      enableGlossary={glossaryPopovers}
-                      enableScripture={scripturePopovers}
-                      onOpenBibleChapter={onOpenBibleChapter}
-                    />
-                  </p>
-                </div>
+        <div className="space-y-4">
+          <div className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-4 space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative flex-1 min-w-[200px]">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="search"
+                  value={doctrineQuery}
+                  onChange={(e) => {
+                    setDoctrineQuery(e.target.value);
+                    setDoctrineIdx(0);
+                  }}
+                  placeholder="Buscar tema (ex.: Arminianismo, Arrebatamento, Continuísmo...)"
+                  aria-label="Buscar perspectiva doutrinária"
+                  className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm"
+                />
               </div>
+              <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                {filteredDoctrines.length} de {ALL_COMPARATIVE_PERSPECTIVES.length} temas
+              </span>
+            </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+              {PERSPECTIVE_CATEGORIES.map((cat) => (
                 <button
+                  key={cat}
                   type="button"
-                  onClick={() => setModalItem(item)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-gold-400/70 text-xs font-semibold text-navy-900 dark:text-gold-200 hover:bg-gold-50 dark:hover:bg-gold-500/10 cursor-pointer"
+                  onClick={() => {
+                    setDoctrineCatFilter(cat);
+                    setDoctrineIdx(0);
+                  }}
+                  className={`shrink-0 px-3 py-1.5 min-h-[34px] rounded-xl text-[11px] font-semibold border transition-colors cursor-pointer ${
+                    doctrineCatFilter === cat
+                      ? 'bg-navy-900 text-white border-navy-900 dark:bg-gold-400 dark:text-navy-950 dark:border-gold-400'
+                      : 'bg-slate-50 dark:bg-navy-950 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-gold-400'
+                  }`}
                 >
-                  <BookOpen className="w-3.5 h-3.5" />
-                  Ler mais (argumentos & consenso) →
+                  {cat}
                 </button>
-                <button
-                  type="button"
-                  onClick={onOpenQuiz}
-                  className="text-xs font-semibold text-gold-700 dark:text-gold-300 hover:underline cursor-pointer"
-                >
-                  Praticar este tema →
-                </button>
-              </div>
-            </article>
+              ))}
+            </div>
+          </div>
+
+          {filteredDoctrines.length === 0 ? (
+            <div className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-8 text-center text-sm text-slate-500">
+              Nenhum tema comparativo corresponde aos filtros selecionados.
+            </div>
+          ) : (
+            <ArrowCarousel
+              items={filteredDoctrines}
+              controlledIndex={safeDoctrineIdx}
+              onIndexChange={setDoctrineIdx}
+              ariaLabel="Tradições e doutrinas comparadas"
+              title="Comparativo teológico lado a lado"
+              subtitle="Use ← / → para navegar entre os temas"
+              renderItem={(item) => {
+                const tradId = `trad-${item.id}`;
+                const tradDone =
+                  rewardedActionIds.includes(makeStudyActionKey('perspective', tradId)) ||
+                  exploredSet.has(tradId);
+                return (
+                  <article className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-4">
+                    <header className="space-y-1.5 border-b border-slate-100 dark:border-slate-800 pb-3.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="px-2 py-0.5 rounded-lg bg-gold-50 dark:bg-gold-500/15 border border-gold-200/80 dark:border-gold-500/30 text-gold-800 dark:text-gold-300 font-semibold text-[11px]">
+                          {item.category}
+                        </span>
+                        <RichBibleText
+                          text={item.refs}
+                          translation={translation}
+                          enableGlossary={false}
+                          enableScripture={scripturePopovers}
+                          onOpenBibleChapter={onOpenBibleChapter}
+                        />
+                      </div>
+                      <h2 className="font-editorial text-2xl font-semibold flex items-center gap-2">
+                        {item.topic}
+                        {tradDone && <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />}
+                      </h2>
+                      <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                        <RichBibleText
+                          text={item.introduction}
+                          translation={translation}
+                          enableGlossary={glossaryPopovers}
+                          enableScripture={scripturePopovers}
+                          onOpenBibleChapter={onOpenBibleChapter}
+                        />
+                      </p>
+                    </header>
+
+                    {/* Editorial Reference Clearly Distinguished */}
+                    <div className="p-3.5 rounded-xl bg-navy-50 dark:bg-white/[0.04] border border-navy-200/70 dark:border-slate-700 space-y-1">
+                      <div className="text-[11px] font-semibold text-navy-900 dark:text-gold-300">
+                        Referência Batista Pentecostal (Linha Editorial Tevok)
+                      </div>
+                      <p className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
+                        {item.baptistPentecostalReference}
+                      </p>
+                    </div>
+
+                    {/* Side-by-side Positions Preview */}
+                    <div className={`grid gap-3 ${item.positions.length >= 2 ? 'sm:grid-cols-2' : 'grid-cols-1'}`}>
+                      {item.positions.map((pos) => (
+                        <div
+                          key={pos.name}
+                          className="p-3.5 rounded-xl bg-slate-50 dark:bg-white/[0.02] border border-slate-200 dark:border-slate-800 space-y-1.5"
+                        >
+                          <div className="text-xs font-semibold text-navy-900 dark:text-white">{pos.name}</div>
+                          <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">{pos.summary}</p>
+                          <div className="text-[11px] text-gold-700 dark:text-gold-300 pt-1">
+                            <RichBibleText
+                              text={pos.refs}
+                              translation={translation}
+                              enableGlossary={false}
+                              enableScripture={scripturePopovers}
+                              onOpenBibleChapter={onOpenBibleChapter}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="grid sm:grid-cols-2 gap-2.5 text-xs">
+                      <div className="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-200/80 dark:border-emerald-900/60">
+                        <strong className="text-emerald-800 dark:text-emerald-300 block mb-0.5">Onde concordam</strong>
+                        <span className="text-slate-700 dark:text-slate-200 leading-relaxed">{item.consensus}</span>
+                      </div>
+                      <div className="p-3 rounded-xl bg-amber-50/70 dark:bg-amber-950/25 border border-amber-200/80 dark:border-amber-900/60">
+                        <strong className="text-amber-800 dark:text-amber-300 block mb-0.5">Onde divergem</strong>
+                        <span className="text-slate-700 dark:text-slate-200 leading-relaxed">{item.divergences}</span>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setModalItem(item)}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-gold-400/70 text-xs font-semibold text-navy-900 dark:text-gold-200 hover:bg-gold-50 dark:hover:bg-gold-500/10 cursor-pointer"
+                      >
+                        <BookOpen className="w-3.5 h-3.5" />
+                        Análise completa (críticas, história e conexões) →
+                      </button>
+                      <button
+                        type="button"
+                        onClick={onOpenQuiz}
+                        className="text-xs font-semibold text-gold-700 dark:text-gold-300 hover:underline cursor-pointer"
+                      >
+                        Praticar no quiz →
+                      </button>
+                    </div>
+                  </article>
+                );
+              }}
+            />
           )}
-        />
+        </div>
       )}
 
       {/* Expanded Reading Modal — STICKY HEADER & FOOTER so X is ALWAYS visible */}
@@ -521,11 +635,12 @@ export const TheologyModule: React.FC<TheologyModuleProps> = ({
               role="dialog"
               aria-modal="true"
               aria-label={modalItem.topic}
-              className="fixed z-50 inset-x-3 bottom-4 sm:inset-auto sm:left-1/2 sm:top-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 sm:w-full sm:max-w-xl max-h-[86vh] flex flex-col rounded-2xl bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden"
+              className="fixed z-50 inset-x-3 bottom-4 sm:inset-auto sm:left-1/2 sm:top-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 sm:w-full sm:max-w-2xl max-h-[88vh] flex flex-col rounded-2xl bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden"
             >
               <div className="shrink-0 flex items-start justify-between gap-3 px-5 sm:px-6 pt-5 pb-3 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111C30]">
                 <div className="min-w-0">
-                  <span className="text-[11px] font-medium text-gold-700 dark:text-gold-300">
+                  <span className="text-[11px] font-semibold text-gold-700 dark:text-gold-300">
+                    {modalItem.category} ·{' '}
                     <RichBibleText
                       text={modalItem.refs}
                       translation={translation}
@@ -548,37 +663,241 @@ export const TheologyModule: React.FC<TheologyModuleProps> = ({
                 </button>
               </div>
 
-              <div className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-6 py-4 space-y-3 text-xs sm:text-sm leading-relaxed">
-                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-slate-700">
-                  <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">Contexto</div>
-                  <RichBibleText
-                    text={modalItem.context}
-                    translation={translation}
-                    enableGlossary={glossaryPopovers}
-                    enableScripture={scripturePopovers}
-                    onOpenBibleChapter={onOpenBibleChapter}
-                  />
+              <div className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-6 py-4 space-y-3.5 text-xs sm:text-sm leading-relaxed">
+                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-slate-700 space-y-1">
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    Contexto histórico
+                  </div>
+                  <p>{modalItem.historicalContext}</p>
                 </div>
-                <div className="p-3.5 rounded-xl bg-navy-50 dark:bg-white/[0.04] border border-navy-200/60 dark:border-slate-700">
-                  <div className="text-[11px] font-semibold text-navy-800 dark:text-gold-300 mb-1">Argumentos bíblicos comparados</div>
-                  <RichBibleText
-                    text={modalItem.arguments}
-                    translation={translation}
-                    enableGlossary={glossaryPopovers}
-                    enableScripture={scripturePopovers}
-                    onOpenBibleChapter={onOpenBibleChapter}
-                  />
+
+                <div className="p-3.5 rounded-xl bg-navy-50 dark:bg-white/[0.04] border border-navy-200/70 dark:border-slate-700 space-y-1">
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-navy-900 dark:text-gold-300">
+                    Referência Batista Pentecostal (Distinção Editorial)
+                  </div>
+                  <p>{modalItem.baptistPentecostalReference}</p>
                 </div>
-                <div className="p-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900">
-                  <div className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 mb-1">Consenso cristão</div>
-                  <RichBibleText
-                    text={modalItem.consensus}
-                    translation={translation}
-                    enableGlossary={glossaryPopovers}
-                    enableScripture={scripturePopovers}
-                    onOpenBibleChapter={onOpenBibleChapter}
-                  />
+
+                <div className="space-y-2.5">
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    Posições comparadas ({modalItem.positions.length})
+                  </div>
+                  {modalItem.positions.map((pos) => (
+                    <div
+                      key={pos.name}
+                      className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-navy-950/60 space-y-1.5 text-xs"
+                    >
+                      <div className="font-semibold text-sm text-navy-900 dark:text-white">{pos.name}</div>
+                      <p className="text-slate-700 dark:text-slate-200">{pos.summary}</p>
+                      <p><strong className="text-gold-800 dark:text-gold-300">Argumentos bíblicos:</strong> {pos.biblicalArguments}</p>
+                      <p><strong className="text-slate-600 dark:text-slate-300">Representantes históricos:</strong> {pos.historicalRepresentatives}</p>
+                      <p><strong className="text-amber-700 dark:text-amber-300">Críticas e questionamentos:</strong> {pos.critiques}</p>
+                      <div className="text-[11px] text-gold-700 dark:text-gold-300 pt-0.5">
+                        <RichBibleText
+                          text={pos.refs}
+                          translation={translation}
+                          enableGlossary={false}
+                          enableScripture={scripturePopovers}
+                          onOpenBibleChapter={onOpenBibleChapter}
+                        />
+                      </div>
+                    </div>
+                  ))}
                 </div>
+
+                <div className="grid sm:grid-cols-2 gap-2.5 text-xs">
+                  <div className="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900">
+                    <div className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 mb-0.5">
+                      Consenso cristão
+                    </div>
+                    <p>{modalItem.consensus}</p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900">
+                    <div className="text-[11px] font-semibold text-amber-800 dark:text-amber-300 mb-0.5">
+                      Questões em debate
+                    </div>
+                    <p>{modalItem.openQuestions}</p>
+                  </div>
+                </div>
+
+                {(() => {
+                  const ext = modalItem as Partial<import('../data/theologicalPerspectivesV040').ExtendedComparativePerspectiveV040>;
+                  if (!ext.definition && !ext.theologicalImplications && !ext.comprehensionQuiz) return null;
+                  return (
+                    <div className="space-y-3 pt-2 border-t border-slate-200 dark:border-slate-800">
+                      {ext.definition && (
+                        <div className="p-3 rounded-xl bg-slate-50 dark:bg-navy-950/60 border border-slate-200 dark:border-slate-800 text-xs space-y-1">
+                          <div className="font-semibold text-navy-900 dark:text-gold-300">Definição sintética</div>
+                          <p className="text-slate-600 dark:text-slate-300 leading-relaxed">{ext.definition}</p>
+                        </div>
+                      )}
+                      {ext.theologicalImplications && (
+                        <div className="p-3 rounded-xl bg-slate-50 dark:bg-navy-950/60 border border-slate-200 dark:border-slate-800 text-xs space-y-1">
+                          <div className="font-semibold text-navy-900 dark:text-gold-300">Implicações teológicas e pastorais</div>
+                          <p className="text-slate-600 dark:text-slate-300 leading-relaxed">{ext.theologicalImplications}</p>
+                        </div>
+                      )}
+                      {ext.reflectionQuestions && ext.reflectionQuestions.length > 0 && (
+                        <div className="p-3 rounded-xl bg-gold-50/40 dark:bg-gold-500/10 border border-gold-200/70 dark:border-gold-500/30 text-xs space-y-1">
+                          <div className="font-semibold text-gold-800 dark:text-gold-300">Perguntas para reflexão</div>
+                          <ul className="list-disc pl-4 space-y-0.5 text-slate-700 dark:text-slate-200">
+                            {ext.reflectionQuestions.map((q) => (
+                              <li key={q}>{q}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                      {ext.furtherReadingRefs && ext.furtherReadingRefs.length > 0 && (
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                          <span className="font-semibold">Leituras complementares:</span> {ext.furtherReadingRefs.join(' · ')}
+                        </div>
+                      )}
+                      {ext.comprehensionQuiz && (
+                        <div className="p-3.5 rounded-xl bg-[#0C1829] text-white border border-white/10 space-y-2.5 text-xs">
+                          <div className="font-semibold text-gold-300">Verificação rápida de compreensão</div>
+                          <p className="text-slate-100 leading-relaxed">{ext.comprehensionQuiz.question}</p>
+                          <div className="space-y-1.5">
+                            {ext.comprehensionQuiz.options.map((opt, idx) => {
+                              const picked = modalQuizPick === idx;
+                              const correct = idx === ext.comprehensionQuiz!.correctIndex;
+                              const answered = modalQuizPick !== null;
+                              return (
+                                <button
+                                  key={opt}
+                                  type="button"
+                                  onClick={() => setModalQuizPick(idx)}
+                                  className={`w-full text-left px-3 py-2 rounded-lg border transition-colors cursor-pointer ${
+                                    answered && correct
+                                      ? 'border-emerald-400 bg-emerald-500/20 text-emerald-100'
+                                      : answered && picked && !correct
+                                      ? 'border-rose-400 bg-rose-500/20 text-rose-100'
+                                      : 'border-white/15 hover:border-gold-400/70 bg-white/5 text-slate-200'
+                                  }`}
+                                >
+                                  {opt}
+                                </button>
+                              );
+                            })}
+                          </div>
+                          {modalQuizPick !== null && (
+                            <p className="text-[11px] text-gold-200 leading-relaxed">
+                              {ext.comprehensionQuiz.explanation}
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
+                {/* Cross-module links */}
+                {(() => {
+                  const relTerms = resolveRelatedTerms(modalItem.relatedTermIds);
+                  const relChars = resolveRelatedCharacters(modalItem.relatedCharacterIds);
+                  const relStudies = modalItem.relatedStudyIds
+                    .map((id) => ALL_OT_STUDIES.find((s) => s.id === id))
+                    .filter((s): s is NonNullable<typeof s> => Boolean(s));
+                  const relPlaces = modalItem.relatedAtlasPlaceIds
+                    .map((id) => getAtlasPlace(id))
+                    .filter((p): p is NonNullable<typeof p> => Boolean(p));
+
+                  if (!relTerms.length && !relChars.length && !relStudies.length && !relPlaces.length) return null;
+
+                  return (
+                    <div className="space-y-2.5 pt-2 border-t border-slate-200 dark:border-slate-800 text-xs">
+                      {relTerms.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mr-1">Termos:</span>
+                          {relTerms.map((t) => (
+                            <button
+                              key={t.id ?? t.term}
+                              type="button"
+                              disabled={!onOpenTerm || !t.id}
+                              onClick={() => {
+                                if (t.id && onOpenTerm) {
+                                  setModalItem(null);
+                                  onOpenTerm(t.id);
+                                }
+                              }}
+                              className="px-2 py-1 rounded-lg bg-gold-50 dark:bg-gold-500/15 border border-gold-200 dark:border-gold-500/30 text-gold-900 dark:text-gold-200 font-medium cursor-pointer disabled:cursor-default"
+                            >
+                              {t.term}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      {relChars.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mr-1 inline-flex items-center gap-1">
+                            <Users className="w-3 h-3" /> Personagens:
+                          </span>
+                          {relChars.map((c) => (
+                            <button
+                              key={c.id}
+                              type="button"
+                              disabled={!onOpenCharacter}
+                              onClick={() => {
+                                if (onOpenCharacter) {
+                                  setModalItem(null);
+                                  onOpenCharacter(c.id);
+                                }
+                              }}
+                              className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-slate-700 font-medium cursor-pointer disabled:cursor-default"
+                            >
+                              {c.name}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      {relPlaces.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mr-1 inline-flex items-center gap-1">
+                            <MapPin className="w-3 h-3" /> Atlas:
+                          </span>
+                          {relPlaces.map((pl) => (
+                            <button
+                              key={pl.id}
+                              type="button"
+                              disabled={!onOpenAtlasPlace}
+                              onClick={() => {
+                                if (onOpenAtlasPlace) {
+                                  setModalItem(null);
+                                  onOpenAtlasPlace(pl.id);
+                                }
+                              }}
+                              className="px-2 py-1 rounded-lg bg-sky-50 dark:bg-sky-950/35 border border-sky-200 dark:border-sky-800/60 text-sky-900 dark:text-sky-200 font-medium cursor-pointer disabled:cursor-default"
+                            >
+                              {pl.name}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      {relStudies.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mr-1 inline-flex items-center gap-1">
+                            <BookOpen className="w-3 h-3" /> Estudos AT:
+                          </span>
+                          {relStudies.map((st) => (
+                            <button
+                              key={st.id}
+                              type="button"
+                              disabled={!onOpenBookStudies}
+                              onClick={() => {
+                                if (onOpenBookStudies) {
+                                  setModalItem(null);
+                                  onOpenBookStudies(st.bookId, st.id);
+                                }
+                              }}
+                              className="px-2 py-1 rounded-lg bg-navy-50 dark:bg-white/[0.04] border border-navy-200 dark:border-slate-700 font-medium cursor-pointer disabled:cursor-default"
+                            >
+                              {st.bookName}: {st.title}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
 
               <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-5 sm:px-6 py-3 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111C30]">
@@ -614,7 +933,10 @@ export const TheologyModule: React.FC<TheologyModuleProps> = ({
                 })() : <span />}
                 <button
                   type="button"
-                  onClick={() => setModalItem(null)}
+                  onClick={() => {
+                    setModalQuizPick(null);
+                    setModalItem(null);
+                  }}
                   className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold cursor-pointer"
                 >
                   Fechar

@@ -1,25 +1,17 @@
 import React, { useEffect, useState } from 'react';
-import {
-  ArrowLeft,
-  ChevronLeft,
-  ChevronRight,
-  Clock,
-  Globe2,
-  Landmark,
-  Search,
-  Shuffle,
-  SlidersHorizontal,
-  Users,
-} from 'lucide-react';
-import { BIBLE_PEOPLE, TIMELINE_EVENTS, WORLD_ARTICLES } from '../data/advancedData';
+import { ArrowLeft, ChevronLeft, ChevronRight, Clock, Globe2, Landmark, Search, Shuffle, SlidersHorizontal, Users } from 'lucide-react';
+import { TIMELINE_EVENTS, WORLD_ARTICLES } from '../data/advancedData';
 import { BIBLICAL_CIVILIZATIONS } from '../data/civilizationsData';
+import {
+  CULTURAL_COMPARISONS_V040,
+  WORLD_ENCYCLOPEDIA_V040,
+  type EpistemicLevel,
+} from '../data/worldEncyclopediaV040';
 import { TranslationId } from '../types/teolearn';
 import {
   buildArticleStudyCheck,
   buildTimelineStudyCheck,
-  buildWorldPersonStudyCheck,
   makeStudyActionKey,
-  normalizeStudyItemId,
   STUDY_XP_RULES,
   type StudyRewardRequest,
 } from '../utils/studyXp';
@@ -36,11 +28,18 @@ interface WorldModuleProps {
   studiedCharacterIds?: string[];
   onCompleteStudyReward?: (req: Omit<StudyRewardRequest, 'dateKey'>) => void;
   onOpenBibleChapter?: (chapterId: string) => void;
+  onOpenCharacters?: () => void;
 }
 
-type WorldTab = 'artigos' | 'linha' | 'pessoas' | 'povos';
+type WorldTab = 'povos' | 'artigos' | 'linha' | 'enciclopedia';
 type ArticleSection = 'Todas' | 'História' | 'Arqueologia' | 'Cultura' | 'Política e sociedade';
 type TestamentFilter = 'Todos' | 'AT' | 'NT';
+
+const EPISTEMIC_BADGE: Record<EpistemicLevel, { label: string; cls: string }> = {
+  evidencia: { label: 'Evidência', cls: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30' },
+  interpretacao: { label: 'Interpretação', cls: 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30' },
+  hipotese: { label: 'Hipótese', cls: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30' },
+};
 
 export const WorldModule: React.FC<WorldModuleProps> = ({
   onBack,
@@ -48,9 +47,9 @@ export const WorldModule: React.FC<WorldModuleProps> = ({
   glossaryPopovers = true,
   scripturePopovers = true,
   rewardedActionIds = [],
-  studiedCharacterIds = [],
   onCompleteStudyReward,
   onOpenBibleChapter,
+  onOpenCharacters,
 }) => {
   const rich = (text: string, enableGloss = glossaryPopovers) => (
     <RichBibleText
@@ -64,17 +63,15 @@ export const WorldModule: React.FC<WorldModuleProps> = ({
     />
   );
 
-  const [tab, setTab] = useState<WorldTab>('pessoas');
+  const [tab, setTab] = useState<WorldTab>('povos');
   const [sectionFilter, setSectionFilter] = useState<ArticleSection>('Todas');
   const [testamentFilter, setTestamentFilter] = useState<TestamentFilter>('Todos');
-  const [personQuery, setPersonQuery] = useState('');
   const [timelineQuery, setTimelineQuery] = useState('');
   const [civQuery, setCivQuery] = useState('');
   const [showControls, setShowControls] = useState(false);
 
   const [articleIdx, setArticleIdx] = useState(0);
   const [timelineIdx, setTimelineIdx] = useState(0);
-  const [personIdx, setPersonIdx] = useState(0);
   const [civIdx, setCivIdx] = useState(0);
 
   const articles = WORLD_ARTICLES.filter(
@@ -88,19 +85,6 @@ export const WorldModule: React.FC<WorldModuleProps> = ({
       ev.title.toLowerCase().includes(q) ||
       ev.period.toLowerCase().includes(q) ||
       ev.ref.toLowerCase().includes(q)
-    );
-  });
-
-  const people = BIBLE_PEOPLE.filter((p) => {
-    if (testamentFilter !== 'Todos' && p.testament !== testamentFilter) return false;
-    const q = personQuery.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      p.name.toLowerCase().includes(q) ||
-      p.role.toLowerCase().includes(q) ||
-      p.period.toLowerCase().includes(q) ||
-      (p.summary ?? '').toLowerCase().includes(q) ||
-      p.family.toLowerCase().includes(q)
     );
   });
 
@@ -127,10 +111,6 @@ export const WorldModule: React.FC<WorldModuleProps> = ({
   }, [timelineQuery]);
 
   useEffect(() => {
-    setPersonIdx(0);
-  }, [testamentFilter, personQuery]);
-
-  useEffect(() => {
     setCivIdx(0);
   }, [testamentFilter, civQuery]);
 
@@ -139,26 +119,21 @@ export const WorldModule: React.FC<WorldModuleProps> = ({
       ? articles.length
       : tab === 'linha'
       ? timelineItems.length
-      : tab === 'povos'
-      ? civilizations.length
-      : people.length;
+      : civilizations.length;
 
   const activeIdx =
     tab === 'artigos'
       ? Math.min(articleIdx, Math.max(0, articles.length - 1))
       : tab === 'linha'
       ? Math.min(timelineIdx, Math.max(0, timelineItems.length - 1))
-      : tab === 'povos'
-      ? Math.min(civIdx, Math.max(0, civilizations.length - 1))
-      : Math.min(personIdx, Math.max(0, people.length - 1));
+      : Math.min(civIdx, Math.max(0, civilizations.length - 1));
 
   const setActiveIdx = (next: number) => {
     if (activeListLength === 0) return;
     const wrapped = ((next % activeListLength) + activeListLength) % activeListLength;
     if (tab === 'artigos') setArticleIdx(wrapped);
     else if (tab === 'linha') setTimelineIdx(wrapped);
-    else if (tab === 'povos') setCivIdx(wrapped);
-    else setPersonIdx(wrapped);
+    else setCivIdx(wrapped);
   };
 
   const handleRandom = () => {
@@ -170,13 +145,11 @@ export const WorldModule: React.FC<WorldModuleProps> = ({
 
   const currentArticle = articles[activeIdx];
   const currentEvent = timelineItems[activeIdx];
-  const currentPerson = people[activeIdx];
   const currentCiv = civilizations[activeIdx];
 
   const hasActiveFilter =
     sectionFilter !== 'Todas' ||
     testamentFilter !== 'Todos' ||
-    personQuery.trim().length > 0 ||
     timelineQuery.trim().length > 0 ||
     civQuery.trim().length > 0;
 
@@ -198,7 +171,7 @@ export const WorldModule: React.FC<WorldModuleProps> = ({
           </h1>
           <InfoPopover
             title="Mundo Bíblico e Contexto"
-            body={`${BIBLE_PEOPLE.length} personagens bíblicos, ${BIBLICAL_CIVILIZATIONS.length} povos e civilizações, ${WORLD_ARTICLES.length} artigos históricos e ${TIMELINE_EVENTS.length} marcos na linha do tempo.`}
+            body={`${BIBLICAL_CIVILIZATIONS.length} povos e civilizações, ${WORLD_ARTICLES.length} artigos históricos, ${TIMELINE_EVENTS.length} marcos na linha do tempo e ${WORLD_ENCYCLOPEDIA_V040.length} registros arqueológicos epistêmicos. Biografias individuais ficam centralizadas no módulo Personagens.`}
             align="left"
           />
         </div>
@@ -221,13 +194,13 @@ export const WorldModule: React.FC<WorldModuleProps> = ({
         </button>
       </div>
 
-      {/* Seletor rápido de modo em 4 abas responsivas (2x2 em mobile, 4 em sm+) */}
+      {/* Seletor rápido de modo em 4 abas distintas (sem duplicação com Personagens) */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 bg-white dark:bg-[#111C30] p-1 rounded-2xl border border-slate-200 dark:border-slate-800">
         {[
-          { id: 'pessoas' as const, label: `Pessoas · ${BIBLE_PEOPLE.length}`, icon: Users },
           { id: 'povos' as const, label: `Povos · ${BIBLICAL_CIVILIZATIONS.length}`, icon: Landmark },
           { id: 'artigos' as const, label: `História · ${WORLD_ARTICLES.length}`, icon: Globe2 },
           { id: 'linha' as const, label: `Linha · ${TIMELINE_EVENTS.length}`, icon: Clock },
+          { id: 'enciclopedia' as const, label: `Arqueol. · ${WORLD_ENCYCLOPEDIA_V040.length}`, icon: Landmark },
         ].map((t) => {
           const Icon = t.icon;
           const active = tab === t.id;
@@ -253,21 +226,15 @@ export const WorldModule: React.FC<WorldModuleProps> = ({
       {/* Gaveta oculta por fricção para busca e filtros */}
       {showControls && (
         <div className="bg-white dark:bg-[#132036] border border-slate-200 dark:border-slate-700 rounded-2xl p-3.5 space-y-3 shadow-sm animate-pop-in">
-          {(tab === 'pessoas' || tab === 'povos') && (
+          {tab === 'povos' && (
             <>
               <div className="relative">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="search"
-                  value={tab === 'povos' ? civQuery : personQuery}
-                  onChange={(e) =>
-                    tab === 'povos' ? setCivQuery(e.target.value) : setPersonQuery(e.target.value)
-                  }
-                  placeholder={
-                    tab === 'povos'
-                      ? 'Buscar povo, império ou região...'
-                      : 'Buscar por nome, papel ou época...'
-                  }
+                  value={civQuery}
+                  onChange={(e) => setCivQuery(e.target.value)}
+                  placeholder="Buscar povo, império ou região..."
                   className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1626] text-xs sm:text-sm"
                 />
               </div>
@@ -292,11 +259,10 @@ export const WorldModule: React.FC<WorldModuleProps> = ({
                     </button>
                   ))}
                 </div>
-                {(personQuery || civQuery || testamentFilter !== 'Todos') && (
+                {(civQuery || testamentFilter !== 'Todos') && (
                   <button
                     type="button"
                     onClick={() => {
-                      setPersonQuery('');
                       setCivQuery('');
                       setTestamentFilter('Todos');
                     }}
@@ -348,8 +314,83 @@ export const WorldModule: React.FC<WorldModuleProps> = ({
         </div>
       )}
 
-      {/* Conteúdo principal: SEMPRE 1 card por vez */}
-      {activeListLength === 0 ? (
+      {tab === 'enciclopedia' ? (
+        <div className="space-y-4" data-testid="world-encyclopedia-v040">
+          <div className="p-4 rounded-2xl bg-[#0C1829] text-white border border-white/10 space-y-1">
+            <h2 className="font-editorial text-lg font-semibold">Enciclopédia Epistêmica & Arqueologia (v0.4.0)</h2>
+            <p className="text-xs text-slate-300">
+              Cada registro separa explicitamente o que é <strong>Evidência</strong> material verificável,{' '}
+              <strong>Interpretação</strong> histórica fundamentada e <strong>Hipótese</strong> acadêmica aberta.
+            </p>
+          </div>
+          <div className="grid md:grid-cols-2 gap-3">
+            {WORLD_ENCYCLOPEDIA_V040.map((entry) => {
+              const badge = EPISTEMIC_BADGE[entry.epistemicLevel];
+              return (
+                <article
+                  key={entry.id}
+                  className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 space-y-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-mono text-gold-700 dark:text-gold-300 font-semibold">
+                      {entry.section} · {entry.period}
+                    </span>
+                    <span className={`inline-flex px-2 py-0.5 rounded-lg border text-[10px] font-semibold ${badge.cls}`}>
+                      {badge.label}
+                    </span>
+                  </div>
+                  <h3 className="font-editorial text-base font-semibold text-navy-900 dark:text-white leading-snug">
+                    {entry.title}
+                  </h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">{rich(entry.summary)}</p>
+                  <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
+                    <div>
+                      <span className="font-semibold text-emerald-700 dark:text-emerald-300">Evidência: </span>
+                      <span className="text-slate-600 dark:text-slate-300">{entry.evidence}</span>
+                    </div>
+                    <div>
+                      <span className="font-semibold text-sky-700 dark:text-sky-300">Interpretação: </span>
+                      <span className="text-slate-600 dark:text-slate-300">{entry.interpretation}</span>
+                    </div>
+                    <div>
+                      <span className="font-semibold text-amber-700 dark:text-amber-300">Hipótese aberta: </span>
+                      <span className="text-slate-600 dark:text-slate-300">{entry.hypothesis}</span>
+                    </div>
+                  </div>
+                  <div className="text-[11px] font-mono text-gold-700 dark:text-gold-300 pt-1">
+                    {rich(entry.bibleRefs, false)}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+
+          <section className="space-y-3 pt-2">
+            <h3 className="font-editorial text-lg font-semibold text-navy-900 dark:text-white">
+              Comparações Culturais (Antigo Oriente Próximo × Mundo Greco-Romano)
+            </h3>
+            <div className="grid md:grid-cols-3 gap-3">
+              {CULTURAL_COMPARISONS_V040.map((cmp) => (
+                <div
+                  key={cmp.id}
+                  className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-2 text-xs"
+                >
+                  <h4 className="font-editorial text-sm font-semibold text-navy-900 dark:text-gold-300">
+                    {cmp.topic}
+                  </h4>
+                  <p className="text-slate-600 dark:text-slate-300">
+                    <strong>Israel / AOP:</strong> {cmp.ancientIsraelAndANE}
+                  </p>
+                  <p className="text-slate-600 dark:text-slate-300">
+                    <strong>Mundo NT:</strong> {cmp.grecoRomanNTWorld}
+                  </p>
+                  <p className="text-slate-500 dark:text-slate-400 italic">{cmp.biblicalSignificance}</p>
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
+      ) : activeListLength === 0 ? (
         <div className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-8 text-center space-y-3">
           <p className="text-sm text-slate-600 dark:text-slate-300">
             Nenhum registro encontrado para esse filtro.
@@ -359,7 +400,6 @@ export const WorldModule: React.FC<WorldModuleProps> = ({
             onClick={() => {
               setSectionFilter('Todas');
               setTestamentFilter('Todos');
-              setPersonQuery('');
               setTimelineQuery('');
               setCivQuery('');
             }}
@@ -370,79 +410,6 @@ export const WorldModule: React.FC<WorldModuleProps> = ({
         </div>
       ) : (
         <div className="space-y-3">
-          {tab === 'pessoas' && currentPerson && (
-            <article
-              key={currentPerson.id}
-              className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 space-y-4 shadow-sm animate-pop-in"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400">
-                  <span className="font-bold text-gold-700 dark:text-gold-300">
-                    {currentPerson.testament}
-                  </span>
-                  <span>·</span>
-                  <span className="font-semibold">{currentPerson.period}</span>
-                </div>
-                <span className="font-mono text-slate-500 dark:text-slate-400 tabular-nums">
-                  {activeIdx + 1} / {activeListLength}
-                </span>
-              </div>
-
-              <div className="space-y-1.5">
-                <h2 className="font-editorial text-2xl sm:text-3xl font-semibold text-navy-900 dark:text-white">
-                  {currentPerson.name}
-                </h2>
-                <div className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-                  {rich(currentPerson.family)}
-                </div>
-              </div>
-
-              <p className="text-base text-slate-800 dark:text-slate-100 font-medium leading-relaxed">
-                {rich(currentPerson.role)}
-              </p>
-
-              {currentPerson.summary && (
-                <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed pt-2 border-t border-slate-100 dark:border-slate-800">
-                  {rich(currentPerson.summary)}
-                </p>
-              )}
-
-              <div className="pt-2 flex flex-wrap items-center gap-2 text-xs font-mono text-gold-700 dark:text-gold-300">
-                <span className="font-sans font-semibold text-slate-500 dark:text-slate-400">
-                  Referências:
-                </span>
-                {rich(currentPerson.refs, false)}
-              </div>
-
-              {onCompleteStudyReward && (
-                <StudyVerificationBar
-                  category="character"
-                  itemId={normalizeStudyItemId(currentPerson.name)}
-                  title={currentPerson.name}
-                  xpAmount={STUDY_XP_RULES.character.defaultXp}
-                  isCompleted={
-                    rewardedActionIds.includes(
-                      makeStudyActionKey('character', normalizeStudyItemId(currentPerson.name)),
-                    ) ||
-                    studiedCharacterIds.some(
-                      (id) =>
-                        normalizeStudyItemId(id) === normalizeStudyItemId(currentPerson.name),
-                    )
-                  }
-                  check={buildWorldPersonStudyCheck(currentPerson)}
-                  onConfirmStudy={() =>
-                    onCompleteStudyReward({
-                      category: 'character',
-                      itemId: normalizeStudyItemId(currentPerson.name),
-                      title: currentPerson.name,
-                      subtitle: `${currentPerson.testament} · ${currentPerson.period}`,
-                      verified: true,
-                    })
-                  }
-                />
-              )}
-            </article>
-          )}
 
           {tab === 'povos' && currentCiv && (
             <article
@@ -663,6 +630,29 @@ export const WorldModule: React.FC<WorldModuleProps> = ({
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
+        </div>
+      )}
+
+      {/* Clean contextual bridge to dedicated Personagens module (zero duplicate encyclopedia) */}
+      {onOpenCharacters && (
+        <div
+          data-testid="world-characters-bridge"
+          className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111C30] px-4 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
+        >
+          <div className="flex items-center gap-2.5 text-slate-600 dark:text-slate-300 min-w-0">
+            <Users className="w-4 h-4 text-gold-500 shrink-0" />
+            <span>
+              Biografias, famílias e linhagens ficam reunidas no módulo{' '}
+              <strong className="text-navy-900 dark:text-white">Personagens</strong>.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenCharacters}
+            className="text-xs font-semibold text-gold-700 dark:text-gold-300 hover:underline cursor-pointer shrink-0"
+          >
+            Abrir Personagens →
+          </button>
         </div>
       )}
     </div>

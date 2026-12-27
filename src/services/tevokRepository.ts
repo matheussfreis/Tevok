@@ -297,7 +297,7 @@ export function buildStudyBucketPayload(params: {
         prayedPrayerIds: (state.prayedPrayerIds ?? []).slice(0, 1000),
         dailyPsalmPrayedDates: (state.dailyPsalmPrayedDates ?? []).slice(-400),
         atlasVisitedPlaceIds: (state.atlasVisitedPlaceIds ?? []).slice(0, 300),
-        unlockedAchievementIds: (state.unlockedAchievementIds ?? []).slice(0, 200),
+        unlockedAchievementIds: (state.unlockedAchievementIds ?? []).slice(0, 400),
         interestedATGroups: (state.interestedATGroups ?? []).slice(0, 50),
         dailyAssignedChapters: stripUndefined(state.dailyAssignedChapters ?? {}),
         dailyReadingDone: stripUndefined(state.dailyReadingDone ?? {}),

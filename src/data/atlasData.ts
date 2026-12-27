@@ -1,3 +1,9 @@
+import {
+  ATLAS_METADATA_ENRICHMENT,
+  EXTRA_ATLAS_LOCATIONS,
+  EXTRA_ATLAS_ROUTES,
+} from './atlasExtra';
+
 export type AtlasTestament = 'AT' | 'NT' | 'Ambos';
 
 export type AtlasCertainty = 'confirmed' | 'probable' | 'debated';
@@ -17,6 +23,17 @@ export type AtlasMacroRegion =
   | 'egito_sinai'
   | 'mesopotamia_persia';
 
+export type AtlasCategory =
+  | 'cidade'
+  | 'regiao'
+  | 'reino'
+  | 'imperio'
+  | 'rio'
+  | 'monte'
+  | 'mar'
+  | 'deserto'
+  | 'lugar_evento';
+
 export interface AtlasLocation {
   id: string;
   name: string;
@@ -25,6 +42,12 @@ export interface AtlasLocation {
   disambiguation?: string;
   certainty?: AtlasCertainty;
   certaintyNote?: string;
+  category?: AtlasCategory;
+  coordinates?: { lat: number; lon: number; note?: string };
+  archaeologyNote?: string;
+  biblicalImportance?: string;
+  relatedCharacterIds?: string[];
+  connectedLocationIds?: string[];
   region: string;
   testament: AtlasTestament;
   x: number; // SVG 0..1000
@@ -56,7 +79,7 @@ export interface AtlasRoute {
  * ("terra-santa") focused on Levant (x: 500..650, y: 270..480) where cities
  * spread cleanly with readable labels!
  */
-export const ATLAS_LOCATIONS: AtlasLocation[] = [
+const BASE_ATLAS_LOCATIONS: AtlasLocation[] = [
   // === EUROPA & MEDITERRÂNEO OCIDENTAL (NT) ===
   {
     id: 'roma',
@@ -1486,7 +1509,7 @@ export const ATLAS_LOCATIONS: AtlasLocation[] = [
   },
 ];
 
-export const ATLAS_ROUTES: AtlasRoute[] = [
+const BASE_ATLAS_ROUTES: AtlasRoute[] = [
   {
     id: 'rt-abraao',
     name: 'Viagem de Abraão',
@@ -1727,6 +1750,19 @@ export const ATLAS_ROUTES: AtlasRoute[] = [
     stops: ['patmos', 'efeso', 'esmirna', 'pergamo', 'tiatira', 'sardes', 'filadelfia', 'laodiceia'],
     color: '#BE123C',
   },
+];
+
+export const ATLAS_LOCATIONS: AtlasLocation[] = [
+  ...BASE_ATLAS_LOCATIONS.map((loc) => {
+    const patch = ATLAS_METADATA_ENRICHMENT[loc.id];
+    return patch ? { ...loc, ...patch } : loc;
+  }),
+  ...EXTRA_ATLAS_LOCATIONS,
+];
+
+export const ATLAS_ROUTES: AtlasRoute[] = [
+  ...BASE_ATLAS_ROUTES,
+  ...EXTRA_ATLAS_ROUTES,
 ];
 
 export const ATLAS_LOCATION_BY_ID: Record<string, AtlasLocation> = Object.fromEntries(

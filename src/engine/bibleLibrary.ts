@@ -1,4 +1,9 @@
 import { BibleBookMeta, TranslationId } from '../types/teolearn';
+import {
+  getTranslationBlockReason,
+  isRemoteTranslationFetchEnabled,
+} from '../services/adminConfigService';
+import { recordSessionLog } from '../services/runtimeLogger';
 
 export interface BibleTranslationMeta {
   id: TranslationId;
@@ -392,6 +397,13 @@ function parseRawBible(text: string): RawBibleData {
   return data;
 }
 
+export class TranslationBlockedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'TranslationBlockedError';
+  }
+}
+
 export async function loadBibleTranslation(id: TranslationId): Promise<RawBibleData> {
   const cachedMem = memoryCache.get(id);
   if (cachedMem) return cachedMem;
@@ -409,7 +421,19 @@ export async function loadBibleTranslation(id: TranslationId): Promise<RawBibleD
       return idbData;
     }
 
-    // 2. Fetch exclusively from external Bible databases (jsDelivr CDN -> GitHub Raw fallback)
+    // 2. Enforce global admin lock on new remote translation downloads
+    if (!isRemoteTranslationFetchEnabled()) {
+      const reason = getTranslationBlockReason();
+      recordSessionLog({
+        category: 'translation',
+        module: 'bibleLibrary',
+        severity: 'warn',
+        message: `Download remoto de ${meta.short} bloqueado pela configuração administrativa.`,
+      });
+      throw new TranslationBlockedError(reason);
+    }
+
+    // 3. Fetch exclusively from external Bible databases (jsDelivr CDN -> GitHub Raw fallback)
     let lastError: Error | null = null;
     for (const mirror of REMOTE_MIRRORS) {
       try {
@@ -423,6 +447,13 @@ export async function loadBibleTranslation(id: TranslationId): Promise<RawBibleD
         lastError = err instanceof Error ? err : new Error(String(err));
       }
     }
+    recordSessionLog({
+      category: 'translation',
+      module: 'bibleLibrary',
+      severity: 'error',
+      message: `Falha ao carregar tradução ${meta.short} das bases externas.`,
+      technicalDetails: lastError?.message,
+    });
     throw (
       lastError ??
       new Error(`Não foi possível carregar ${meta.short} da base externa. Verifique sua conexão.`)

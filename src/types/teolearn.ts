@@ -20,6 +20,8 @@ export type ModuleId =
   | 'hub'
   | 'biblia'
   | 'escola'
+  | 'escola_at'
+  | 'escola_nt'
   | 'quizzes'
   | 'revisao'
   | 'pregador'
@@ -341,6 +343,8 @@ export interface UserProfile {
   birthDate?: string;
 }
 
+export type AchievementRarity = 'Comum' | 'Rara' | 'Épica' | 'Lendária';
+
 export interface AchievementDef {
   id: string;
   title: string;
@@ -348,6 +352,7 @@ export interface AchievementDef {
   criteriaLabel: string;
   xpReward: number;
   category?: string;
+  rarity?: AchievementRarity;
 }
 
 export interface RewardNotification {
@@ -468,6 +473,10 @@ export interface TeolearnState {
   bestStreakDays?: number;
   activeStudyDates?: string[];
   rankHistory?: RankHistoryEntry[];
+  /** Version of the XP reward matrix applied to future events (never retroactively wipes XP). */
+  xpRuleVersion?: string;
+  /** Compact, bounded (<= 120 items) per-profile learning milestone events. */
+  learningEvents?: LearningTimelineEvent[];
 }
 
 export type SavedContentCategory =
@@ -500,5 +509,26 @@ export interface RankHistoryEntry {
   badgeLabel: string;
   date: string;
   xp: number;
+}
+
+export type LearningEventKind =
+  | 'first_lesson'
+  | 'first_book'
+  | 'lesson_completed'
+  | 'book_completed'
+  | 'quiz_completed'
+  | 'review_completed'
+  | 'achievement_unlocked'
+  | 'rank_up'
+  | 'milestone';
+
+export interface LearningTimelineEvent {
+  id: string;
+  kind: LearningEventKind;
+  title: string;
+  origin: 'escola_at' | 'escola_nt' | 'biblia' | 'quiz' | 'revisao' | 'conquista' | 'rank' | 'sistema';
+  refId: string;
+  date: string;
+  xp?: number;
 }
 

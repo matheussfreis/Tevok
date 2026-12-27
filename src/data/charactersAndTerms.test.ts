@@ -41,14 +41,14 @@ test('MESSAGE_PERSPECTIVES has 2000+ passages starting with João 13 lava-pés',
   assert.equal(ids.size, MESSAGE_PERSPECTIVES.length);
 });
 
-test('BOOKS_INFO covers all 66 books (27 NT complete + 39 AT previews)', () => {
+test('BOOKS_INFO covers all 66 books (27 NT complete + 39 AT complete)', () => {
   assert.equal(BOOKS_INFO.length, 66);
   const nt = BOOKS_INFO.filter((b) => b.testament === 'NT');
   const at = BOOKS_INFO.filter((b) => b.testament === 'AT');
   assert.equal(nt.length, 27);
   assert.equal(at.length, 39);
   assert.ok(nt.every((b) => !b.comingSoon));
-  assert.ok(at.every((b) => b.comingSoon));
+  assert.ok(at.every((b) => !b.comingSoon));
 });
 
 test('THEOLOGICAL_PERSPECTIVES has 14+ topics and NT_MISSIONS has 20 missions', () => {

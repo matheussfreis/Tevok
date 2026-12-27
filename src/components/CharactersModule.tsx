@@ -17,13 +17,19 @@ import {
 import {
   BIBLICAL_CHARACTERS,
   BiblicalCharacter,
-  CHARACTER_CATEGORIES,
-  CharacterCategory,
+  CHARACTER_GROUPS,
+  CharacterGroup,
 } from '../data/charactersData';
 import { TeolearnState } from '../types/teolearn';
+import {
+  getRelatedStudiesForCharacter,
+  getRelatedTermsForCharacter,
+  resolveRelatedCharacters,
+} from '../utils/bibleCrossRefs';
 import { isContentSavedInState, SaveContentInput } from '../utils/savedItems';
 import { ArrowCarousel } from './ArrowCarousel';
 import { InfoPopover } from './InfoPopover';
+import { KnowledgeNetworkPanel } from './KnowledgeNetworkPanel';
 import { RichBibleText } from './RichBibleText';
 
 type BioTab = 'visao' | 'genealogia' | 'lugares' | 'personalidade';
@@ -36,6 +42,8 @@ interface CharactersModuleProps {
   onToggleSaveContent?: (input: SaveContentInput) => boolean;
   onOpenBibleChapter: (chapterId: string) => void;
   onOpenAtlasPlace?: (placeId: string) => void;
+  onOpenTerm?: (termIdOrName: string) => void;
+  onOpenBookStudies?: (bookId: string, studyId?: string) => void;
 }
 
 export const CharactersModule: React.FC<CharactersModuleProps> = ({
@@ -46,10 +54,12 @@ export const CharactersModule: React.FC<CharactersModuleProps> = ({
   onToggleSaveContent,
   onOpenBibleChapter,
   onOpenAtlasPlace,
+  onOpenTerm,
+  onOpenBookStudies,
 }) => {
   const [query, setQuery] = useState('');
   const [testamentFilter, setTestamentFilter] = useState<'ALL' | 'NT' | 'AT'>('ALL');
-  const [categoryFilter, setCategoryFilter] = useState<'Todas' | CharacterCategory>('Todas');
+  const [groupFilter, setGroupFilter] = useState<'Todas' | CharacterGroup>('Todas');
   const [selected, setSelected] = useState<BiblicalCharacter | null>(() =>
     initialCharId ? BIBLICAL_CHARACTERS.find((c) => c.id === initialCharId) ?? null : null
   );
@@ -82,16 +92,18 @@ export const CharactersModule: React.FC<CharactersModuleProps> = ({
     const q = query.trim().toLowerCase();
     return BIBLICAL_CHARACTERS.filter((c) => {
       if (testamentFilter !== 'ALL' && c.testament !== testamentFilter) return false;
-      if (categoryFilter !== 'Todas' && c.category !== categoryFilter) return false;
+      if (groupFilter !== 'Todas' && c.group !== groupFilter) return false;
       if (!q) return true;
       return (
         c.name.toLowerCase().includes(q) ||
         c.epithet.toLowerCase().includes(q) ||
         c.summary.toLowerCase().includes(q) ||
-        (c.genealogy ?? '').toLowerCase().includes(q)
+        (c.nameMeaning ?? '').toLowerCase().includes(q) ||
+        (c.genealogy ?? '').toLowerCase().includes(q) ||
+        (c.tags ?? []).some((t) => t.toLowerCase().includes(q))
       );
     });
-  }, [query, testamentFilter, categoryFilter]);
+  }, [query, testamentFilter, groupFilter]);
 
   const studiedCount = studiedSet.size;
   const openChapter = (cid: string) => {
@@ -163,32 +175,32 @@ export const CharactersModule: React.FC<CharactersModuleProps> = ({
           <button
             type="button"
             onClick={() => {
-              setCategoryFilter('Todas');
+              setGroupFilter('Todas');
               setCarouselIdx(0);
             }}
             className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
-              categoryFilter === 'Todas'
+              groupFilter === 'Todas'
                 ? 'bg-navy-900 text-white dark:bg-gold-400 dark:text-navy-950'
                 : 'bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
             }`}
           >
             Todas ({BIBLICAL_CHARACTERS.length})
           </button>
-          {CHARACTER_CATEGORIES.map((cat) => (
+          {CHARACTER_GROUPS.map((grp) => (
             <button
-              key={cat}
+              key={grp}
               type="button"
               onClick={() => {
-                setCategoryFilter(cat);
+                setGroupFilter(grp);
                 setCarouselIdx(0);
               }}
               className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
-                categoryFilter === cat
+                groupFilter === grp
                   ? 'bg-navy-900 text-white dark:bg-gold-400 dark:text-navy-950'
                   : 'bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
               }`}
             >
-              {cat}
+              {grp}
             </button>
           ))}
         </div>
@@ -205,7 +217,7 @@ export const CharactersModule: React.FC<CharactersModuleProps> = ({
           controlledIndex={carouselIdx}
           onIndexChange={setCarouselIdx}
           ariaLabel="Personagens bíblicos"
-          title={categoryFilter === 'Todas' ? 'Histórias que transformam' : categoryFilter}
+          title={groupFilter === 'Todas' ? 'Histórias que transformam' : groupFilter}
           subtitle={`${filtered.length} personagens`}
           renderItem={(ch) => {
             const done = studiedSet.has(ch.id);
@@ -411,6 +423,13 @@ export const CharactersModule: React.FC<CharactersModuleProps> = ({
 
                 {bioTab === 'visao' && (
                   <div className="space-y-4">
+                    {selected.nameMeaning && (
+                      <div className="text-xs rounded-xl bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-slate-700 px-3.5 py-2.5">
+                        <strong className="text-navy-900 dark:text-gold-300 mr-1">Significado do nome:</strong>
+                        {selected.nameMeaning}
+                      </div>
+                    )}
+
                     <div className="space-y-1.5">
                       <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                         História e papel bíblico
@@ -425,6 +444,30 @@ export const CharactersModule: React.FC<CharactersModuleProps> = ({
                         />
                       </p>
                     </div>
+
+                    {selected.mainEvents && selected.mainEvents.length > 0 && (
+                      <div className="space-y-1.5">
+                        <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                          Principais acontecimentos
+                        </h3>
+                        <ul className="space-y-1 text-xs text-slate-700 dark:text-slate-200">
+                          {selected.mainEvents.map((ev) => (
+                            <li key={ev} className="pl-3 border-l-2 border-gold-400/70">{ev}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    {selected.theologicalImportance && (
+                      <div className="rounded-xl bg-navy-50/70 dark:bg-white/[0.04] border border-navy-200/60 dark:border-slate-700 p-3.5 text-xs space-y-1">
+                        <div className="font-semibold text-navy-900 dark:text-gold-300">
+                          Importância histórica e teológica
+                        </div>
+                        <p className="text-slate-700 dark:text-slate-200 leading-relaxed">
+                          {selected.theologicalImportance}
+                        </p>
+                      </div>
+                    )}
 
                     <div className="grid sm:grid-cols-2 gap-3">
                       <div className="rounded-xl bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-200 dark:border-emerald-900/50 p-3.5 space-y-1.5">
@@ -452,6 +495,96 @@ export const CharactersModule: React.FC<CharactersModuleProps> = ({
                         <strong>Alerta para nossa vida:</strong> {selected.warning}
                       </div>
                     )}
+
+                    {/* Cross-module Connections */}
+                    {(() => {
+                      const relatedChars = resolveRelatedCharacters(selected.relatedCharacterIds).filter(
+                        (c) => c.id !== selected.id
+                      );
+                      const relatedStudies = getRelatedStudiesForCharacter(selected.id).slice(0, 6);
+                      const relatedTerms = getRelatedTermsForCharacter(selected.id).slice(0, 8);
+                      if (
+                        relatedChars.length === 0 &&
+                        relatedStudies.length === 0 &&
+                        relatedTerms.length === 0
+                      ) {
+                        return null;
+                      }
+                      return (
+                        <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-3">
+                          {relatedChars.length > 0 && (
+                            <div className="space-y-1.5">
+                              <h3 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                                Personagens relacionados
+                              </h3>
+                              <div className="flex flex-wrap gap-1.5">
+                                {relatedChars.map((rc) => (
+                                  <button
+                                    key={rc.id}
+                                    type="button"
+                                    onClick={() => setSelected(rc)}
+                                    className="px-2.5 py-1 rounded-lg border border-gold-300/70 dark:border-gold-500/30 bg-gold-50/70 dark:bg-gold-500/10 text-xs font-semibold text-navy-900 dark:text-gold-200 hover:border-gold-400 cursor-pointer"
+                                  >
+                                    {rc.name}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {relatedTerms.length > 0 && onOpenTerm && (
+                            <div className="space-y-1.5">
+                              <h3 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                                Termos teológicos relacionados
+                              </h3>
+                              <div className="flex flex-wrap gap-1.5">
+                                {relatedTerms.map((term) => (
+                                  <button
+                                    key={term.id ?? term.term}
+                                    type="button"
+                                    onClick={() => {
+                                      setSelected(null);
+                                      onOpenTerm(term.id ?? term.term);
+                                    }}
+                                    className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-navy-950/60 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-gold-400 cursor-pointer"
+                                  >
+                                    {term.term}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {relatedStudies.length > 0 && onOpenBookStudies && (
+                            <div className="space-y-1.5">
+                              <h3 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                                Estudos relacionados ({getRelatedStudiesForCharacter(selected.id).length})
+                              </h3>
+                              <div className="grid sm:grid-cols-2 gap-1.5">
+                                {relatedStudies.map((st) => (
+                                  <button
+                                    key={st.id}
+                                    type="button"
+                                    onClick={() => {
+                                      setSelected(null);
+                                      onOpenBookStudies(st.bookId, st.id);
+                                    }}
+                                    className="text-left p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-gold-400 bg-slate-50/70 dark:bg-white/[0.03] cursor-pointer"
+                                  >
+                                    <div className="text-[10px] font-semibold text-gold-700 dark:text-gold-300">
+                                      {st.bookName} · Estudo {st.orderInBook}
+                                    </div>
+                                    <div className="text-xs font-semibold text-navy-950 dark:text-white line-clamp-1">
+                                      {st.title}
+                                    </div>
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
                 )}
 
@@ -572,6 +705,23 @@ export const CharactersModule: React.FC<CharactersModuleProps> = ({
                     </div>
                   </div>
                 )}
+
+                <KnowledgeNetworkPanel
+                  entityName={selected.name}
+                  refsText={selected.keyRefs}
+                  onNavigate={(mod, id) => {
+                    if (mod === 'atlas' && onOpenAtlasPlace) {
+                      setSelected(null);
+                      onOpenAtlasPlace(id);
+                    } else if (mod === 'termos' && onOpenTerm) {
+                      setSelected(null);
+                      onOpenTerm(id);
+                    } else if (mod === 'escola_at' && onOpenBookStudies) {
+                      setSelected(null);
+                      onOpenBookStudies(id);
+                    }
+                  }}
+                />
               </div>
 
               {/* Sticky Footer */}

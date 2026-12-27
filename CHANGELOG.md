@@ -1,9 +1,114 @@
 # Tevok — CHANGELOG
 
-Versão atual: 0.2.0
+Versão atual: 0.4.2
 
 Registro oficial, permanente e cronológico das alterações concluídas no Tevok.
 Padrão de versionamento: `MAJOR.MINOR.PATCH` (dígitos de `0` a `9` em cada posição, incremento único por ciclo concluído).
+
+---
+
+## [0.4.2] — 27/12/2026
+
+### Changed
+- **Auditoria pedagógica real e reequilíbrio do Novo Testamento (`216 fixas → 170 orgânicas`)** (`src/data/ntExpandedLessonsC.ts`, `src/data/ntCurriculumData.ts`, `src/data/ntLessonMigration.ts`, `src/data/curriculumAudit/index.ts`, `src/engine/adaptiveEngine.ts`): eliminada a distribuição artificial fixa de 8 lições por livro no NT. Os 27 livros agora variam organicamente de `3` a `10` estudos conforme extensão e complexidade (livros de 1 capítulo — `Filemom`, `2 João`, `3 João` e `Judas` — consolidados em `3` sessões densas; livros extensos — `Mateus`, `Lucas`, `João`, `Atos`, `Romanos`, `1 Coríntios` e `Apocalipse` — expandidos para `10` estudos inéditos). Incluído mapeamento automático de migração (`ntLessonMigration.ts`, `74` IDs consolidados → canônicos no mesmo livro) em `storage.ts`, `conflictResolver.ts`, `schoolProgress.ts` e `achievementsData.ts` garantindo preservação integral de progresso, XP, conquistas e Ranks. Total curricular: `468` aulas (`298 AT + 170 NT`), `468/468` referências válidas, `0` duplicatas e `66/66` livros dentro da faixa recomendada. — *Módulo: Currículo NT / Pedagogia · Impacto: Alto*
+- **Limpeza da Página Inicial** (`src/components/Dashboard.tsx`): removido completamente o card `"Mais ferramentas, ministério e prévias do AT"` e seus estados não utilizados, mantendo o espaçamento equilibrado sem substituição. — *Módulo: Página Inicial · Impacto: Médio*
+- Versão oficial atualizada estritamente de `0.4.1` para `0.4.2` (`package.json`, `versioning.ts`, Dossiê Técnico e PDF), mantendo `XP_RULE_VERSION = '0.4.0'` e regras Firestore compatíveis (`468/500` estudos, `310/400` conquistas). — *Módulo: Versionamento · Impacto: Baixo*
+
+### Added
+- **100 Estudos Rápidos (50 AT + 50 NT) e modal discreto dedicado** (`src/data/quickStudiesTypes.ts`, `src/data/quickStudiesOT.ts`, `src/data/quickStudiesNT.ts`, `src/data/quickStudies.ts`, `src/components/QuickStudiesModal.tsx`): novo acesso discreto `"Estudos rápidos (X/50)"` integrado à entrada de ambas as escolas, exibindo 1 estudo objetivo por vez com navegação anterior/próximo, atalho `"Ir para pendente"`, indicador de status, referências clicáveis (`RichBibleText`) e recompensa única de `+10 XP` persistida sem farming. — *Módulo: Estudos Rápidos AT / NT · Impacto: Alto*
+- **10 novas conquistas para Estudos Rápidos (`300 → 310`, limite Firestore 400)** (`src/data/achievementsData.ts`): marcos independentes para AT (`ach-qs-at-1/5/20/30/50`) e NT (`ach-qs-nt-1/5/20/30/50`) — *Primeiro passo*, *Explorador*, *Estudante dedicado*, *Conhecedor* e *Mestre dos estudos rápidos* — contabilizando apenas IDs únicos válidos de cada testamento. — *Módulo: Gamificação / Conquistas · Impacto: Médio*
+- **Recomendações adaptativas unificadas nas Escolas AT e NT** (`src/utils/schoolRecommendations.ts`): seleção automática do próximo estudo recomendado considerando retomada pendente, continuidade do livro em andamento, áreas com revisão/erro no histórico e alinhamento de trilha/interesses do estudante. — *Módulo: Ensino Adaptativo / Escolas · Impacto: Alto*
+
+### Improved
+- **Alinhamento completo entre Escola Bíblica AT e Escola Bíblica NT** (`src/components/OTBibleSchoolModule.tsx`, `src/components/BibleSchoolModule.tsx`, `src/App.tsx`): ambas as escolas compartilham agora a mesma hierarquia de entrada: card de foco `"Próximo estudo recomendado"` seguido de 3 ações limpas (`Escolher outro livro`, `Informações sobre {Livro}` abrindo `Livros Bíblicos` diretamente no livro selecionado, e `Estudos rápidos (X/50)`), removendo o expansor `"Missões rápidas"` do NT e o resumo duplicado de livro no AT. — *Módulo: Escola Bíblica AT / NT · Impacto: Alto*
+- **Auditoria de Conteúdo & Integridade ampliada ao vivo na Central Administrativa** (`src/utils/adminIntegrity.ts`, `src/components/AdminPanelModule.tsx`, `src/components/AdminPedagogyAuditTab.tsx`): exibe métricas dinâmicas em tempo real de ambas as escolas (AT e NT), distribuição por faixa, 100 Estudos Rápidos (concluídos/pendentes), 10 conquistas específicas, integridade de referências, mapa de migração do NT e limites do Firestore, sem números fixos. — *Módulo: Central Administrativa · Impacto: Alto*
+
+### Fixed
+- **Fluxo de conclusão claro e confiável nos players AT e NT** (`src/components/OTStudyReaderModal.tsx`, `src/components/StepLessonPlayer.tsx`, `src/App.tsx`): corrigido o reset indesejado de etapa no `OTStudyReaderModal` ao marcar o estudo como concluído e garantido o registro consistente de conclusão no NT (mantendo revisão espaçada quando a resposta for `"Não sei"` ou incorreta). Ambos exibem confirmação clara de conclusão, XP/revisão, progresso atualizado do livro e da escola e 3 ações explícitas: **Revisar estudo**, **Concluir estudo e voltar** e **Próximo estudo**. — *Módulo: Players de Estudo AT / NT · Impacto: Alto*
+- **Cap de merge de conquistas no sincronizador** (`src/services/conflictResolver.ts`): elevado de `200` para `400` para acompanhar integralmente `firestore.rules` e `tevokRepository.ts` com o catálogo de `310` conquistas. — *Módulo: Sincronização · Impacto: Médio*
+
+---
+
+## [0.4.1] — 27/12/2026
+
+### Improved
+- **Padronização das Escolas Bíblicas AT e NT** (`src/components/pedagogy/LessonPlayerShell.tsx`, `src/components/OTBibleSchoolModule.tsx`, `src/components/OTStudyReaderModal.tsx`, `src/components/BibleSchoolModule.tsx`, `src/components/StepLessonPlayer.tsx`, `src/utils/lessonResume.ts`): unificação visual e pedagógica aplicando *"a profundidade do AT com a experiência de uso do NT"*. Novo player progressivo em tela cheia compartilhado (uma etapa por vez, atalho `Escape`, bloqueio de scroll, botão `"Não sei"` no quiz), gavetas de aprofundamento recolhidas por padrão nos dois testamentos (NT enriquecido com `BOOKS_INFO`, raízes AT, Cristo no livro, conexões cruzadas e reflexão), card de foco calmo Navy `#0C1829` no AT e retomada persistida de etapa isolada por `(uid, profileSlot)`. — *Módulo: Escola Bíblica AT / NT · Impacto: Alto*
+
+### Added
+- **Conclusão dos 6 livros do AT abaixo da faixa recomendada (`285 → 298` AT, `501 → 514` total)** (`src/data/otStudies/`): adicionados `+13` estudos autênticos sem alterar nenhum ID existente — Números (`8 → 10`), 1 Crônicas (`6 → 8`), 2 Crônicas (`8 → 10`), Jó (`8 → 10`), Eclesiastes (`5 → 6`) e Jeremias (`10 → 14`). Auditoria pedagógica confirmada: `514/514` referências válidas, `0` IDs duplicados, `0` títulos duplicados. Os `4` livros curtos do NT (`Filemom`, `2 João`, `3 João` e `Judas`) seguem honestamente sinalizados como `PARCIALMENTE_IMPLEMENTADO` para proteger IDs e progresso do estudante. — *Módulo: Currículo AT · Impacto: Alto*
+
+### Changed
+- **Identidade e desduplicação de módulos** (`src/components/BooksModule.tsx`, `src/components/WorldModule.tsx`, `src/App.tsx`): `Livros Bíblicos` refocado como visão panorâmica dos 66 livros (4 abas, remoção do catálogo/modal duplicado de estudos do AT e inclusão de pontes para Escola AT/NT); `Mundo Bíblico` sem a aba duplicada `'pessoas'` (4 abas distintas: `Povos`, `História`, `Linha`, `Arqueol.`) com card de ponte direta para `Personagens`. — *Módulo: Livros / Mundo Bíblico · Impacto: Médio*
+- Versão oficial atualizada de `0.4.0` para `0.4.1` mantendo `XP_RULE_VERSION` em `'0.4.0'`, regras Firestore intactas e todo XP/histórico preservados. — *Módulo: Versionamento · Impacto: Baixo*
+
+---
+
+## [0.4.0] — 27/12/2026
+
+### Added
+- **Central de Quizzes expandida e 20 modalidades reais** (`src/data/quizExpandedV040.ts`, `src/engine/quizModalities.ts`, `src/components/QuizModule.tsx`): +18 questões curadas com fundamentação acadêmica nas áreas antes finas (Hermenêutica, Exegese, História da Igreja, Arqueologia, Cultura bíblica, Hebraico, Grego, Teologia bíblica/sistemática e Formação Ministerial), elevando o banco consolidado para `3.155` questões, `+4` Verdadeiro/Mito (`32`), `+6` Flashcards (`42`), **20 modalidades** reais selecionáveis e `22` áreas temáticas — mantendo `"Não sei"` em toda sessão. — *Módulo: Central de Quizzes · Impacto: Alto*
+- **Laboratório Bíblico ampliado (`30 → 42` estudos únicos)** (`src/data/bibleLabV040.ts`, `src/data/bibleLabData.ts`): 12 novos estudos investigativos em capítulos estritamente inéditos (`gen-1`, `num-6`, `deu-6`, `2sa-7`, `psa-110`, `isa-61`, `dan-7`, `hab-2`, `jhn-1`, `act-17`, `1co-15`, `heb-11`), zero sobreposição de `chapterId` ou IDs. — *Módulo: Laboratório Bíblico · Impacto: Alto*
+- **Perspectivas Teológicas ampliadas (`30 → 42` temas comparativos)** (`src/data/theologicalPerspectivesV040.ts`, `src/components/TheologyModule.tsx`): 12 novos temas aprofundados em 13 partes (definição, implicações pastorais, perguntas de reflexão, leituras complementares e verificação interativa de compreensão no modal). — *Módulo: Perspectivas Teológicas · Impacto: Alto*
+- **Enciclopédia Epistêmica & Arqueologia no Mundo Bíblico** (`src/data/worldEncyclopediaV040.ts`, `src/components/WorldModule.tsx`): nova aba `Arqueol.` com 6 fichas separando explicitamente **Evidência**, **Interpretação** e **Hipótese aberta**, mais 3 comparações culturais (AOP × Greco-Romano). — *Módulo: Mundo Bíblico · Impacto: Alto*
+- **Exercícios Progressivos de Formação Ministerial** (`src/data/ministryV040.ts`, `src/components/MinistryExercisesV040Panel.tsx`): painéis recolhíveis integrados a Pregação (3), Oratória (4), Idiomas Bíblicos (6) e Dons Espirituais (2 reflexões estritamente não diagnósticas). — *Módulo: Formação Ministerial · Impacto: Médio*
+- **10 Trilhas de Formação Estruturada e Rede de Conhecimento Contextual** (`src/data/learningTrailsV040.ts`, `src/utils/knowledgeNetwork.ts`, `src/components/KnowledgeNetworkPanel.tsx`): 10 trilhas avaliadas ao vivo a partir do estado real do perfil na Trilha Adaptativa e painel clicável de conexões reais entre módulos em Personagens e Termos. — *Módulo: Ensino Adaptativo / Integração · Impacto: Alto*
+- **28 novas conquistas (`272 → 300`, limite Firestore 400)** (`src/data/achievementsData.ts`) e **nova aba "Expansão v0.4.0" na Central Administrativa** (`src/components/AdminV040ExpansionTab.tsx`) com inventário ao vivo, auditoria de integridade do banco de quizzes e exportação JSON/cópia. — *Módulo: Gamificação / Administração · Impacto: Médio*
+
+### Changed
+- `XP_RULE_VERSION` elevado para `'0.4.0'` em `src/config/xpRewardMatrix.ts`, mantendo todo XP histórico, IDs de lição e regras do Firestore intactos. — *Módulo: XP · Impacto: Baixo*
+- Versão oficial atualizada de `0.3.0` para `0.4.0` (`package.json`, `versioning.ts`, Dossiê Técnico e PDF). — *Módulo: Versionamento · Impacto: Baixo*
+
+---
+
+## [0.3.0] — 27/12/2026
+
+### Added
+- **Escola Bíblica — Antigo Testamento independente** (`src/components/OTBibleSchoolModule.tsx`, módulo `escola_at`): 39 livros organizados em 5 divisões (Pentateuco, Históricos, Poéticos e Sapienciais, Profetas Maiores e Profetas Menores) com 285 estudos estruturados em 12 seções, progresso independente e pontes canônicas com o NT. — *Módulo: Escola Bíblica AT · Impacto: Alto*
+- **Matriz curricular auditada dos 66 livros e validador pedagógico** (`src/data/curriculumAudit/`, `src/utils/pedagogicalValidator.ts`): 21 campos por livro com honestidade editorial (teto de 96% pré-revisão humana; 10 livros do NT sinalizados como `PARCIALMENTE_IMPLEMENTADO` pela distribuição uniforme de 8 lições fixas). — *Módulo: Pedagogia / Auditoria · Impacto: Alto*
+- **Aba "Pedagogia (66 livros)" na Central Administrativa** (`src/components/AdminPedagogyAuditTab.tsx`): KPIs reais, busca normalizada, filtros por testamento/atenção, alertas estruturais e exportação em texto, CSV e JSON (restrita a `isAdmin === true`). — *Módulo: Central Administrativa · Impacto: Alto*
+- **Padrão pedagógico TEVOK em 6 etapas** (`src/components/pedagogy/LessonStandardBlocks.tsx`): `CONHECER → COMPREENDER → INTERPRETAR → RELACIONAR → APLICAR → ENSINAR`, integrado ao leitor de estudos do AT (`OTStudyReaderModal.tsx`). — *Módulo: Pedagogia · Impacto: Médio*
+- **8 etapas verificáveis de formação e linha do tempo unificada** (`src/data/learningProgression.ts`, `src/utils/learningTimeline.ts`, `src/components/LearningTimelinePanel.tsx`): etapas `ETAPA 1` a `ETAPA 8` coexistindo com os 8 Ranks invertidos (`8 → 1`) e histórico unificado limitado (`<= 120` eventos) derivado sem alterar regras do Firestore. — *Módulo: Progressão / Perfil · Impacto: Alto*
+- **Matriz central de recompensas XP** (`src/config/xpRewardMatrix.ts`): 18 fontes padronizadas com `XP_RULE_VERSION = '0.3.0'`, preservando intacto todo XP histórico já conquistado. — *Módulo: XP / Gamificação · Impacto: Alto*
+- **Utilitários e componentes compartilhados**: `src/utils/textSearch.ts`, `src/components/ui/ModalShell.tsx`, `src/components/ui/FilterStrip.tsx`, `src/components/ui/TimeWindowSelector.tsx`, `src/hooks/useStudyRewards.ts` e `src/utils/ranksAndAchievementsAudit.ts`. — *Módulo: Arquitetura · Impacto: Médio*
+
+### Changed
+- **Separação definitiva AT/NT** (`src/components/BibleSchoolModule.tsx`, `src/components/Layout.tsx`, `src/components/SchoolHub.tsx`, `src/config/adminModules.ts`, `src/App.tsx`): `escola_at` e `escola_nt` passam a coexistir de forma independente (mantendo `escola` como alias de compatibilidade para `escola_nt`). Removido o bloco obsoleto "Antigo Testamento (em breve)". — *Módulo: Navegação / Escola Bíblica · Impacto: Alto*
+- **Motor adaptativo aprimorado** (`src/engine/adaptiveEngine.ts`, `src/components/AdaptiveModule.tsx`): atualização das contagens reais no comentário técnico, nova avaliação de domínio em 6 dimensões pedagógicas e recomendações contextuais (revisão por esquecimento, equilíbrio AT/NT, reforço e aprofundamento). — *Módulo: Ensino Adaptativo · Impacto: Médio*
+- Versão oficial atualizada de `0.2.1` para `0.3.0` (esquema interno de cache PWA mantido em `v8`). — *Módulo: Versionamento · Impacto: Baixo*
+
+### Fixed
+- **Parser bíblico completo para referências de currículo** (`src/engine/scriptureParser.ts`): adicionado suporte a intervalos entre capítulos (`Gênesis 1:26–2:25`) e livros de capítulo único (`Obadias 10–14`), elevando as referências válidas auditadas de `372/501` para `501/501` (`0` inválidas). — *Módulo: Bíblia / Parser · Impacto: Alto*
+- **Título duplicado no NT corrigido** (`src/data/ntExpandedLessonsA.ts`): `nt-col-8` renomeado para "Vocação diária, oração vigilante e palavras com graça" preservando o ID e o progresso existente (`0` títulos duplicados em 501 aulas). — *Módulo: Escola Bíblica NT · Impacto: Médio*
+- **Divergências documentais da v0.2.1 corrigidas**: `savedContent.ts` → `savedItems.ts`, `studyData.ts` → `booksData.ts` / `booksEnrichment.ts` / `booksAtEnrichment.ts`, e atualização das referências da Escola Bíblica em `DOSSIE_TECNICO_TEVOK.md`, `technicalDossierData.ts` e `adminModules.ts`. — *Módulo: Documentação · Impacto: Médio*
+
+---
+
+## [0.2.1] — 27/12/2026
+
+### Added
+- **Central Administrativa completa** (`src/components/AdminPanelModule.tsx`, `src/services/adminConfigService.ts`, `src/config/adminModules.ts`): 8 áreas integradas (Visão geral, Dossiê técnico expansível + PDF completo, Logs e diagnóstico reais, Gerenciamento de módulos, Controle de traduções, Configurações globais, Histórico administrativo e Diagnóstico de usuários sem PII). — *Módulo: Central Administrativa · Impacto: Alto*
+- **Dossiê Técnico completo em Markdown e PDF** (`DOSSIE_TECNICO_TEVOK.md`, `src/config/technicalDossierData.ts`, `src/utils/auditPdfGenerator.ts`): inventário real de todos os módulos, arquitetura, variáveis de ambiente (apenas nomes), mapeamento de duplicações e oportunidades de reorganização (somente documentadas). — *Módulo: Documentação · Impacto: Médio*
+- **Logger leve de sessão** (`src/services/runtimeLogger.ts`): captura erros reais de execução, Firestore e traduções em memória com saneamento de tokens, chaves e e-mails, separado do histórico persistido em `/admin_logs`. — *Módulo: Diagnóstico · Impacto: Médio*
+- **Controle centralizado de configurações globais e traduções** (`/public_meta/app_config`): bloqueio/liberação real de novos downloads de traduções bíblicas (`src/engine/bibleLibrary.ts`), modo de manutenção, aviso global e ativação/desativação segura de módulos compatíveis. — *Módulo: Configuração Global / Traduções · Impacto: Alto*
+- **Consolidação do conhecimento bíblico (Etapas 1 e 2)**: 285 estudos dos 39 livros do AT, 120 personagens, 161 termos teológicos, Atlas com 118 localidades e 28 rotas, 30 Perspectivas comparativas, 30 estudos únicos no Laboratório (4 ferramentas) e 272 conquistas com raridade e progresso real. — *Módulo: Conteúdo & Gamificação · Impacto: Alto*
+
+### Changed
+- **Posicionamento do acesso administrativo** (`src/components/Layout.tsx`, `src/components/SettingsModule.tsx`): removido o botão "Painel Admin" do menu lateral principal; criada seção discreta **"Administração do Tevok"** ao final de Configurações, visível apenas quando `isAdmin === true`. — *Módulo: Navegação / Configurações · Impacto: Médio*
+- **Limite de conquistas sincronizado** (`firestore.rules`, `src/services/tevokRepository.ts`, `src/engine/storage.ts`): `unlockedAchievementIds` elevado de `200` para `400` para comportar as 272 conquistas sem truncamento. — *Módulo: Conquistas / Persistência · Impacto: Alto*
+- Versão oficial atualizada de `0.2.0` para `0.2.1` (esquema interno de cache PWA mantido em `v8`). — *Módulo: Versionamento · Impacto: Baixo*
+
+### Fixed
+- **Reconhecimento prioritário de `isAdmin` em `/users/{uid}`** (`src/services/adminAccess.ts`, `firestore.rules`): corrigida a divergência onde a aplicação verificava apenas `Custom Claim` e `/admins/{uid}`, ignorando o campo booleano existente `/users/{uid}.isAdmin === true` (que já é protegido contra auto-promoção pelo cliente). Todas as 3 fontes passam a ser verificadas de forma independente. — *Módulo: Autenticação / RBAC · Impacto: Alto*
+- **Duplicidades no Laboratório Bíblico** (`src/data/bibleLabExtra.ts`): substituídos os IDs duplicados `lab-gen-12-1` e `lab-psa-23-1` e a passagem redundante `Isaías 53` por 3 estudos inéditos (`lab-jos-1-8`, `lab-neh-8-8`, `lab-jer-31-31`), alcançando 30 estudos únicos e 25/25 testes aprovados. — *Módulo: Laboratório · Impacto: Médio*
+
+### Security
+- **Validação de `/public_meta/app_config` e `/admin_logs` imutável** (`firestore.rules`): regras estritas por campo/tipo para escrita administrativa em `app_config`, histórico `/admin_logs` append-only (`update, delete: if false`) e listagem `/users` restrita a administradores com `limit <= 50` sem exposição de e-mail ou PII. — *Módulo: Segurança Firestore · Impacto: Alto*
+
+### Improved
+- **Relatório de integridade administrativo** (`src/utils/adminIntegrity.ts`): verificação automática sem PII de contagens, duplicidades, referências cruzadas, limite do Firestore e chaves de XP. — *Módulo: Auditoria · Impacto: Médio*
+
+### Technical
+- **Metadados estruturados de changelog** (`src/config/versioning.ts`): adicionada lista tipada `STRUCTURED_CHANGELOG_ENTRIES` e `APP_VERSION_COMPATIBILITY` mantendo `CHANGELOG.md` e o Dossiê Técnico sincronizados. — *Módulo: Versionamento · Impacto: Baixo*
 
 ---
 

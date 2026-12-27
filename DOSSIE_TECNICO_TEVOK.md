@@ -1,0 +1,276 @@
+# DOSSIÊ TÉCNICO E FUNCIONAL — TEVOK
+
+**Versão oficial:** `0.4.2` (Alpha)  
+**Última atualização:** `27/12/2026`  
+**Esquema de cache PWA:** `v8`  
+**Identidade editorial e teológica:** Batista Pentecostal (com apresentação respeitosa e honesta de outras tradições cristãs)  
+**Aviso de escopo:** Este documento representa fielmente o código real do repositório em `27/12/2026`. Nenhum segredo ou valor confidencial está registrado aqui.
+
+---
+
+## 1. Documentação Geral
+
+- **Nome do projeto:** Tevok (`Te` · Teologia, `Vo` · Voz e Vida, `K` · Foco e Rocha).
+- **Finalidade:** Aplicação web instalável (PWA conectado) para ensino teológico, estudo bíblico, devocional, oração e acompanhamento pedagógico em português.
+- **Arquitetura geral:** SPA em React 19 + TypeScript 7 + Vite 8.3 + Tailwind CSS 4 conectada ao Firebase Authentication (Google OAuth) e Cloud Firestore (até 3 perfis isolados por conta), com fila temporária criptografada em IndexedDB (Web Crypto AES-GCM 256 bits) para tolerância a quedas de rede e cache público separado para traduções bíblicas.
+- **Hospedagem preparada:** Vercel (`vercel.json` com headers COOP/PWA e rewrites SPA) + Firebase CLI (`firebase.json`, `firestore.rules`, `firestore.indexes.json`). Cloud Functions v2 existem apenas como scaffold em `/functions` (exigem plano Blaze, não implantadas).
+
+### 1.1. Principais tecnologias e dependências (`package.json`)
+
+| Tecnologia / Biblioteca | Versão declarada | Função e onde é usada |
+| :--- | :--- | :--- |
+| `react` / `react-dom` | `^19.0.1` | Renderização da interface SPA e hooks de estado. |
+| `typescript` | `^7.0.2` | Tipagem estática e checagem (`npm run lint` → `tsc --noEmit`). |
+| `vite` / `@vitejs/plugin-react` | `^8.3.0` / `^6.1.1` | Bundler de desenvolvimento e build de produção (`dist/`). |
+| `tailwindcss` / `@tailwindcss/vite` | `^4.3.3` | Sistema de estilos utilitários (identidade Navy `#0C1829` & Gold `#D99B26`). |
+| `firebase` | `^13.5.1` | Auth (Google Popup), Cloud Firestore e App Check (ReCaptchaV3Provider). |
+| `vite-plugin-pwa` | `^2.0.0` | Manifest web, Service Worker Workbox e atualização segura. |
+| `jspdf` | `^4.2.1` | Geração 100% client-side do Dossiê Técnico em PDF. |
+| `lucide-react` | `^0.546.0` | Conjunto de ícones da interface. |
+| `tsx` | `^4.21.0` | Execução de testes unitários com `node:test`. |
+| `@firebase/eslint-plugin-security-rules` | `^0.0.2` | Validação estática de `firestore.rules`. |
+
+### 1.2. Estrutura de diretórios
+
+- `src/App.tsx`: Orquestrador principal de navegação, sessão, estado do perfil, sincronização, modais e configurações globais.
+- `src/components/`: Componentes React (módulos de estudo, autenticação, perfis, modais legais, rede contextual, exercícios ministeriais v0.4.0 e Central Administrativa com 10 abas).
+- `src/config/`: Fontes únicas de metadados (`versioning.ts`, `appMeta.ts`, `adminModules.ts`, `technicalDossierData.ts`, `xpRewardMatrix.ts`).
+- `src/data/`: Catálogos bíblicos (39 livros AT em `otStudies/` com 298 estudos, 27 livros NT com 170 estudos orgânicos de 3–10/livro + `ntLessonMigration.ts`, 100 Estudos Rápidos em `quickStudiesOT.ts`/`quickStudiesNT.ts`, 120 personagens, 161 termos, Atlas 118/28, 42 Perspectivas comparativas, 42 estudos únicos do Laboratório, enciclopédia epistêmica do Mundo Bíblico, 10 trilhas estruturadas, 310 conquistas, orações e 3.155 questões em quizzes).
+- `src/engine/`: Motores puros (biblioteca bíblica, retenção adaptativa, desafios, 20 modalidades de quiz, parser bíblico, sons, storage sanitizado).
+- `src/services/`: Firebase, repositório Firestore, `adminAccess.ts`, `adminConfigService.ts`, `runtimeLogger.ts`, fila criptografada, conectividade, consentimento de cookies e ranking.
+- `src/utils/`: Referências cruzadas, integridade administrativa (`adminIntegrity.ts`), recomendações adaptativas das escolas (`schoolRecommendations.ts`), XP verificado, embaralhamento de quiz, geração de PDF, PWA, salvos e retomada de etapa (`lessonResume.ts`).
+- `public/`: Ícones PWA, `icon.svg` e sonda anti-cache `connectivity.json`.
+- `functions/`: Scaffold TypeScript de Cloud Functions v2 (não ativo no plano Spark).
+
+### 1.3. Variáveis de ambiente necessárias (somente nomes)
+
+- `VITE_FIREBASE_API_KEY`
+- `VITE_FIREBASE_AUTH_DOMAIN`
+- `VITE_FIREBASE_PROJECT_ID`
+- `VITE_FIREBASE_STORAGE_BUCKET`
+- `VITE_FIREBASE_MESSAGING_SENDER_ID`
+- `VITE_FIREBASE_APP_ID`
+- `VITE_FIREBASE_DATABASE_ID`
+- `VITE_FIREBASE_APPCHECK_SITE_KEY` (opcional — ativa App Check reCAPTCHA v3)
+- `VITE_APP_ENV` (`development` | `preview` | `production`)
+- `APP_URL` (plataforma)
+
+### 1.4. Coleções do Cloud Firestore
+
+- `/users/{uid}`: Conta Google (sem e-mail/PII; campo `isAdmin` imutável via cliente).
+- `/users/{uid}/private/{docId}`: `account_pii`, `migration_log`, `security_events` (estritamente do próprio `uid`).
+- `/users/{uid}/profiles/{slot_1|slot_2|slot_3}`: Até 3 perfis independentes por conta.
+- `/users/{uid}/profiles/{slot}/study_data/{progress|quizzes|library|ministry}`: Dados de estudo particionados em 4 buckets.
+- `/admins/{uid}`: Coleção opcional de autoridade administrativa (não gravável via cliente).
+- `/public_meta/app_config`: Configuração global única (manutenção, banner, bloqueio de traduções, módulos desativados, diagnósticos).
+- `/admin_logs/{docId}`: Logs administrativos append-only (leitura/criação apenas para `isAdmin()`).
+- `/admin_data/{docId}` e `/admin_reports/{docId}`: Reservadas exclusivamente a administradores.
+- `/leaderboard_entries/{entryId}`: Ranking público Top 100 sem PII com validação anti-fraude de XP.
+- `/test/connection`: Sonda leve de conectividade para usuários autenticados.
+
+---
+
+## 2. Dossiê Individual dos Módulos (Inventário Real)
+
+Cada módulo abaixo descreve identificação, funcionalidades reais, funcionamento técnico, integrações existentes, estado atual e pontos de atenção.
+
+1. **Autenticação e Pré-Login** (`PreAuthConsentGate.tsx`, `AuthScreen.tsx`, `cookieConsent.ts`, `firebase.ts`)
+   - *Fluxo:* Consentimento de cookies → Termos de Uso → Login Google (`signInWithPopup`) exigindo `emailVerified === true`.
+   - *Estado:* Implementada e funcional.
+   - *Atenção:* Pop-up depende do domínio autorizado no Firebase Console e cabeçalho COOP na Vercel.
+
+2. **Página Inicial (Dashboard)** (`Dashboard.tsx`)
+   - *Funcionalidades:* Saudação, resumo de rank/XP/ofensiva, tarefas diárias, leitura do dia e atalhos essenciais (card `"Mais ferramentas"` removido definitivamente na v0.4.2).
+   - *Integrações:* XP, níveis, conquistas, notificações e navegação para todos os módulos.
+   - *Estado:* Implementada e funcional.
+
+3. **Bíblia Sagrada e Sistema de Tradução** (`BibleModule.tsx`, `src/engine/bibleLibrary.ts`)
+   - *Funcionalidades:* 66 livros, 21 traduções baixadas sob demanda (KJA padrão) via jsDelivr / GitHub Raw com cache público em IndexedDB, modo carrossel, destaques, notas, favoritos, marcadores e popovers.
+   - *Controle Administrativo:* Respeita `/public_meta/app_config.translationsEnabled`; quando bloqueado, impede novos `fetch()` externos preservando traduções já salvas em cache.
+   - *Estado:* Implementada e funcional.
+
+4. **Escola Bíblica — Antigo Testamento (`escola_at`)** (`OTBibleSchoolModule.tsx`, `OTStudyReaderModal.tsx`, `QuickStudiesModal.tsx`, `LessonPlayerShell.tsx`, `schoolRecommendations.ts`, `src/data/otStudies/`)
+   - *Funcionalidades:* Módulo independente cobrindo os 39 livros do AT em 5 divisões com 298 estudos (4–16/livro) em player progressivo unificado, card de foco com recomendação adaptativa, barra limpa de 3 ações (`Escolher outro livro`, `Informações sobre {Livro}` abrindo `Livros Bíblicos` e `Estudos rápidos (X/50)`), conclusão explícita com 3 ações (`Revisar estudo`, `Concluir estudo e voltar`, `Próximo estudo`), retomada isolada por `(uid, profileSlot)`, pontes canônicas com o NT e quiz com "Não sei".
+   - *Integrações:* XP verificado (`studyXp.ts`, `xpRewardMatrix.ts`, `XP_RULE_VERSION = 0.4.0`), 5 conquistas de Estudos Rápidos AT, personagens, termos e Atlas.
+   - *Estado:* Implementada e funcional (39/39 livros na faixa recomendada; aguardando revisão editorial humana final).
+
+5. **Escola Bíblica — Novo Testamento (`escola_nt`, alias `escola`)** (`BibleSchoolModule.tsx`, `StepLessonPlayer.tsx`, `QuickStudiesModal.tsx`, `LessonPlayerShell.tsx`, `schoolRecommendations.ts`, `ntLessonMigration.ts`, `src/data/ntCurriculumData.ts`)
+   - *Funcionalidades:* Módulo independente cobrindo os 27 livros do NT em 5 divisões com 170 estudos orgânicos (3–10/livro, eliminando a grade fixa anterior de 8 lições), alinhamento idêntico à entrada do AT (recomendação adaptativa, `Escolher outro livro`, `Informações sobre {Livro}` e `Estudos rápidos (X/50)` com 50 Estudos Rápidos do NT), conclusão explícita com 3 ações, migração automática de IDs legados preservando 100% do progresso e quiz com "Não sei".
+   - *Estado:* Implementada e funcional (27/27 livros na faixa recomendada; aguardando revisão editorial humana final).
+
+6. **Livros Bíblicos** (`BooksModule.tsx`, `src/data/booksData.ts`, `src/data/booksEnrichment.ts`, `src/data/booksAtEnrichment.ts`)
+   - *Funcionalidades:* Panorama dos 66 livros em 4 abas (`Visão Geral`, `Cristo & Mensagem`, `Guia & Curiosidade`, `Temas & Personagens`), filtros AT/NT e pontes diretas para leitura na Bíblia e estudo nas Escolas AT/NT (sem duplicar o catálogo de estudos do AT).
+   - *Estado:* Implementada e funcional.
+
+6. **Personagens Bíblicos** (`CharactersModule.tsx`, `src/data/charactersData.ts`)
+   - *Funcionalidades:* 120 personagens do AT/NT organizados por categorias com conexões cruzadas.
+   - *Integrações:* Estudos AT, Atlas, Termos e XP verificado.
+   - *Estado:* Implementada e funcional.
+
+7. **Glossário e Termos Teológicos** (`TermsModule.tsx`, `src/data/glossaryData.ts`)
+   - *Funcionalidades:* 161 termos com originais hebraico/aramaico/grego, transliteração, contexto e relações doutrinárias.
+   - *Integrações:* `RichBibleText` popovers, Perspectivas e Estudos AT.
+   - *Estado:* Implementada e funcional.
+
+8. **Atlas Bíblico** (`AtlasModule.tsx`, `src/data/atlasData.ts`, `src/data/atlasExtra.ts`, `src/utils/atlasUtils.ts`)
+   - *Funcionalidades:* 118 localidades e 28 rotas, mapa SVG interativo sem APIs pagas, coordenadas reais, certeza arqueológica, filtros por período/região/categoria e links cruzados.
+   - *Estado:* Implementada e funcional.
+
+9. **Laboratório Bíblico** (`BibleLabModule.tsx`, `src/data/bibleLabData.ts`, `src/data/bibleLabExtra.ts`)
+   - *Funcionalidades:* 30 estudos únicos AT/NT + 4 ferramentas práticas: Estudo Estruturado, Comparar Passagens, Conexões Bíblicas e Revisão Prática (quiz com "Não sei").
+   - *Estado:* Implementada e funcional.
+
+10. **Perspectivas Teológicas** (`TheologyModule.tsx`, `src/data/theologicalPerspectivesExtra.ts`)
+    - *Funcionalidades:* 30 temas comparativos entre tradições cristãs lado a lado, destacando claramente a referência editorial Batista Pentecostal, consenso, divergências, representantes históricos e links cruzados.
+    - *Estado:* Implementada e funcional.
+
+11. **Bibliomancias (Palavra Guiada)** (`BibliomancyModule.tsx`)
+    - *Funcionalidades:* Sorteio devocional contextualizado com ações salvar/aplicar.
+    - *Estado:* Implementada e funcional.
+
+12. **Salmo do Dia e Orações** (`PrayersModule.tsx`)
+    - *Funcionalidades:* Biblioteca com 600+ orações temáticas e registro diário do Salmo do Dia.
+    - *Estado:* Implementada e funcional.
+
+13. **Provérbios (31 dias)** (`ProverbsModule.tsx`)
+    - *Funcionalidades:* Leitura diária sincronizada ao dia do mês com marcação de conclusão.
+    - *Estado:* Implementada e funcional.
+
+14. **Quizzes e Tarefas Diárias** (`QuizModule.tsx`, `QuizResultModal.tsx`, `challengeEngine.ts`)
+    - *Funcionalidades:* Quiz adaptativo, Verdadeiro/Mito e Flashcards baseados apenas no histórico real, preservando **"Não sei"** separadamente dos erros e com retomada de partida.
+    - *Estado:* Implementada e funcional.
+
+15. **XP, Níveis, Ranks e Conquistas** (`AchievementsModule.tsx`, `AdaptiveModule.tsx`, `studyXp.ts`, `achievementsData.ts`)
+    - *Funcionalidades:* 8 ranks invertidos (8 → 1), anti-farming com `rewardedActionIds`, 310 conquistas (incluindo 10 conquistas independentes de Estudos Rápidos: 5 AT + 5 NT) em 13 categorias com raridade e progresso real (`unlockedAchievementIds` limitado a `400`).
+    - *Estado:* Implementada e funcional.
+
+16. **Ranking Global Top 100** (`LeaderboardSection.tsx`, `leaderboardService.ts`)
+    - *Funcionalidades:* Lista pública sem PII com opção anônima e validação de XP no Firestore.
+    - *Estado:* Implementada e funcional.
+
+17. **Perfil e Meus Salvos** (`ProfileModule.tsx`, `SavedLibrarySection.tsx`, `src/utils/savedItems.ts`)
+    - *Funcionalidades:* Estatísticas reais, gestão de identidade e centralização de salvos (favoritos, notas, destaques, marcadores, descobertas).
+    - *Estado:* Implementada e funcional.
+
+18. **Pregação, Oratória, Idiomas Originais, Dons e Mundo Bíblico** (`PreacherModule.tsx`, `OratoryModule.tsx`, `LanguagesModule.tsx`, `GiftsModule.tsx`, `WorldModule.tsx`)
+    - *Estado:* Implementadas e funcionais (`Mundo Bíblico` sem aba duplicada `pessoas`, com ponte direta para `Personagens`, e 4 abas: `Povos`, `História`, `Linha`, `Arqueol.`).
+
+19. **Configurações** (`SettingsModule.tsx`)
+    - *Funcionalidades:* Preferências de leitura, tema, sons, lembretes, tradução padrão, privacidade LGPD, teste de conexão e atalho discreto **"Administração do Tevok"** ao final da página (visível apenas para `isAdmin === true`).
+    - *Estado:* Implementada e funcional.
+
+20. **Central Administrativa** (`AdminPanelModule.tsx`, `AdminPedagogyAuditTab.tsx`, `AdminV040ExpansionTab.tsx`, `adminAccess.ts`, `adminConfigService.ts`, `runtimeLogger.ts`, `adminIntegrity.ts`)
+    - *Funcionalidades:* 10 áreas protegidas por RBAC (`custom_claim`, `/admins/{uid}` e `/users/{uid}.isAdmin === true` imutável pelo cliente), incluindo auditoria dinâmica de conteúdo e integridade (AT, NT, 100 Estudos Rápidos, 10 conquistas, equilíbrio pedagógico, mapa de migração NT e limites reais) e aba **"Pedagogia (66 livros)"** com exportação CSV/JSON.
+    - *Estado:* Implementada e funcional.
+
+21. **Instalação PWA e Conectividade** (`usePWA.ts`, `pwaManager.ts`, `connectivityMonitor.ts`, `ConnectionFailureScreen.tsx`)
+    - *Estado:* Implementada e funcional (esquema `v8`).
+
+22. **App Check e Cloud Functions v2** (`src/services/firebase.ts`, `functions/`)
+    - *Estado:* Implementada, mas parcialmente funcional (aguardando chave reCAPTCHA v3 no Console Firebase e plano Blaze para Cloud Functions remotas).
+
+---
+
+## 3. Mapeamento de Funcionalidades Repetidas
+
+| Área | Arquivos envolvidos | Diagnóstico | Recomendação |
+| :--- | :--- | :--- | :--- |
+| **Salvamento / Favoritos** | `favorites`, `bookmarks`, `bibliomancySavedIds`, `savedDiscoveries`, `savedItems` (`savedItems.ts`) | Estruturas legadas distintas coexistem com a lista unificada `savedItems` para retrocompatibilidade. | Unificar gradualmente sob um adaptador único mantendo migração de leitura. |
+| **Histórico de leitura / atividade** | `readingHistory`, `activeStudyDates`, `xpHistory`, `rankHistory`, `attempts`, `learningTimeline.ts` | Camada unificada limitada (`<= 120` eventos) implementada na v0.3.0 sem quebrar arrays legados nem regras Firestore. | Consolidada via `LearningTimelinePanel.tsx`. |
+| **Busca e filtros sem acento** | `src/utils/textSearch.ts` (novo na v0.3.0) | Utilitário central criado (`normalizeSearchText`, `slugifySearchId`, `matchesSearchQuery`). | Migrar gradualmente os módulos legados restantes. |
+| **Lógica de conclusão / XP** | `studyXp.ts`, `xpRewardMatrix.ts`, `useStudyRewards.ts` | Matriz central de XP (`0.3.0`) e hook reutilizável criados preservando todo histórico anterior. | Estender uso aos callbacks restantes em `App.tsx`. |
+| **Estruturas de cards / carrosséis / modais** | `ModalShell.tsx`, `FilterStrip.tsx`, `TimeWindowSelector.tsx`, `LessonStandardBlocks.tsx` | Primitivos compartilhados criados na v0.3.0 com identidade Navy & Gold. | Expandir adoção nos demais módulos. |
+| **Carregamento de traduções** | `src/engine/bibleLibrary.ts` | Serviço único real (não há duplicação de API). | Manter centralizado; agora controlado por `/public_meta/app_config`. |
+
+---
+
+## 4. OPORTUNIDADES DE REORGANIZAÇÃO E REDISTRIBUIÇÃO DE FUNCIONALIDADES
+
+> **Importante:** Nenhuma reorganização estrutural abaixo foi executada automaticamente nesta atualização. Elas estão documentadas para análise e aprovação futura.
+
+1. **Modularizar `src/App.tsx` (4.300+ linhas):** extrair controladores de sessão/auth, sincronização, recompensas/XP e roteamento de módulos para hooks dedicados (`useAuthSession`, `useAppSync`, `useModuleRouter`).
+2. **Utilitário único de busca e normalização:** centralizar normalização de acentos e busca textual em um único helper compartilhado.
+3. **Unificar `savedItems` como índice primário:** criar migração gradual que mantenha leitura de `favorites`/`bookmarks` antigos sem duplicar lógica nas telas.
+4. **Primitivos de UI reutilizáveis:** extrair shell de modal acessível (Escape, lock de scroll, portal) e barra de filtros rolável para eliminar estilos repetidos.
+5. **Segurança e observabilidade de produção:** ativar App Check (reCAPTCHA v3), configurar domínios autorizados na Vercel/Firebase e revisar formalmente os documentos LGPD antes de escala pública.
+
+---
+
+## 5. Auditoria Curricular dos 66 Livros (v0.4.2)
+
+> **Nota de honestidade editorial:** Nenhuma cobertura é declarada como 100% antes de revisão teológica e pedagógica humana completa (teto técnico automático de `96%`). Na v0.4.2, a distribuição uniforme artificial de `8` lições fixas nos 27 livros do NT foi definitivamente corrigida: livros curtos de 1 capítulo (`Filemom`, `2 João`, `3 João`, `Judas`) foram consolidados em `3` sessões densas e livros extensos (`Mateus`, `Lucas`, `João`, `Atos`, `Romanos`, `1 Coríntios`, `Apocalipse`) foram expandidos para `10` estudos inéditos, com migração automática de IDs legados (`ntLessonMigration.ts`) preservando integralmente progresso e XP. Todos os `66/66` livros estão dentro da faixa recomendada.
+
+- **Totais verificados no código:** `66` livros (`39` AT / `27` NT) · `468` aulas (`298` AT / `170` NT orgânicos, `3–10`/livro no NT e `4–16`/livro no AT) + `100` Estudos Rápidos (`50` AT + `50` NT)
+- **Referências bíblicas válidas:** `468 / 468` nas escolas + `100 / 100` nos Estudos Rápidos (`0` inválidas)
+- **Duplicatas:** `0` IDs duplicados · `0` títulos duplicados
+- **Padrão pedagógico oficial TEVOK:** `Conhecer → Compreender → Interpretar → Relacionar → Aplicar → Ensinar`
+- **Progressão verificável:** `8` etapas (`ETAPA 1`–`ETAPA 8`) coexistindo com os `8` Ranks invertidos (`8 → 1`), `310` conquistas (limite Firestore `400`) e matriz central de XP (`xpRewardMatrix.ts`, `ruleVersion: '0.4.0'`)
+
+| Livro | Test. | Divisão | Cap. | Aulas (Rec.) | Temas | Passagens | Contexto | Teologia | Geral | Status | Lacunas |
+| :--- | :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- | :--- |
+| Mateus | NT | Evangelhos | 28 | 10 (8–12) | 94% | 95% | 90% | 90% | 92% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| Marcos | NT | Evangelhos | 16 | 8 (6–10) | 94% | 95% | 90% | 90% | 92% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| Lucas | NT | Evangelhos | 24 | 10 (8–12) | 94% | 95% | 90% | 90% | 92% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| João | NT | Evangelhos | 21 | 10 (8–12) | 94% | 95% | 90% | 90% | 92% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| Atos | NT | História | 28 | 10 (8–12) | 94% | 95% | 90% | 90% | 92% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| Romanos | NT | Cartas Paulinas | 16 | 10 (6–10) | 95% | 95% | 91% | 92% | 93% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| 1 Coríntios | NT | Cartas Paulinas | 16 | 10 (6–10) | 95% | 95% | 91% | 92% | 93% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| 2 Coríntios | NT | Cartas Paulinas | 13 | 7 (6–10) | 94% | 95% | 90% | 90% | 92% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| Gálatas | NT | Cartas Paulinas | 6 | 6 (4–8) | 94% | 95% | 90% | 90% | 92% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| Efésios | NT | Cartas Paulinas | 6 | 6 (4–8) | 94% | 95% | 90% | 90% | 92% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| Filipenses | NT | Cartas Paulinas | 4 | 5 (3–5) | 94% | 95% | 90% | 90% | 92% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| Colossenses | NT | Cartas Paulinas | 4 | 5 (3–5) | 94% | 95% | 90% | 90% | 92% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| 1 Tessalonicenses | NT | Cartas Paulinas | 5 | 5 (4–8) | 94% | 95% | 90% | 90% | 92% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| 2 Tessalonicenses | NT | Cartas Paulinas | 3 | 4 (3–5) | 94% | 95% | 90% | 90% | 92% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| 1 Timóteo | NT | Cartas Paulinas | 6 | 6 (4–8) | 94% | 95% | 90% | 90% | 92% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| 2 Timóteo | NT | Cartas Paulinas | 4 | 5 (3–5) | 94% | 95% | 90% | 90% | 92% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| Tito | NT | Cartas Paulinas | 3 | 4 (3–5) | 94% | 95% | 90% | 90% | 92% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| Filemom | NT | Cartas Paulinas | 1 | 3 (2–4) | 94% | 95% | 90% | 90% | 92% | IMPLEMENTADO | Consolidado em 3 sessões densas na v0.4.2 com migração segura; aguardando revisão humana final. |
+| Hebreus | NT | Cartas Gerais | 13 | 8 (6–10) | 94% | 95% | 90% | 90% | 92% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| Tiago | NT | Cartas Gerais | 5 | 5 (4–8) | 94% | 95% | 90% | 90% | 92% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| 1 Pedro | NT | Cartas Gerais | 5 | 5 (4–8) | 94% | 95% | 90% | 90% | 92% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| 2 Pedro | NT | Cartas Gerais | 3 | 4 (3–5) | 94% | 95% | 90% | 90% | 92% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| 1 João | NT | Cartas Gerais | 5 | 5 (4–8) | 94% | 95% | 90% | 90% | 92% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| 2 João | NT | Cartas Gerais | 1 | 3 (2–4) | 94% | 95% | 90% | 90% | 92% | IMPLEMENTADO | Consolidado em 3 sessões densas na v0.4.2 com migração segura; aguardando revisão humana final. |
+| 3 João | NT | Cartas Gerais | 1 | 3 (2–4) | 94% | 95% | 90% | 90% | 92% | IMPLEMENTADO | Consolidado em 3 sessões densas na v0.4.2 com migração segura; aguardando revisão humana final. |
+| Judas | NT | Cartas Gerais | 1 | 3 (2–4) | 94% | 95% | 90% | 90% | 92% | IMPLEMENTADO | Consolidado em 3 sessões densas na v0.4.2 com migração segura; aguardando revisão humana final. |
+| Apocalipse | NT | Profecia | 22 | 10 (8–12) | 94% | 95% | 90% | 90% | 92% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| Gênesis | AT | Pentateuco | 50 | 16 (14–18) | 96% | 95% | 92% | 92% | 94% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| Êxodo | AT | Pentateuco | 40 | 14 (10–15) | 96% | 95% | 92% | 92% | 94% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| Levítico | AT | Pentateuco | 27 | 8 (8–12) | 88% | 95% | 92% | 84% | 90% | IMPLEMENTADO | Confirmar revisão editorial dedicada de pureza ritual, sacerdócio e festas de Levítico 23. |
+| Números | AT | Pentateuco | 36 | 10 (10–15) | 88% | 95% | 92% | 84% | 90% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| Deuteronômio | AT | Pentateuco | 34 | 10 (8–12) | 96% | 95% | 92% | 92% | 94% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| Josué | AT | Históricos | 24 | 8 (8–12) | 88% | 95% | 92% | 84% | 90% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| Juízes | AT | Históricos | 21 | 8 (8–12) | 88% | 95% | 92% | 84% | 90% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| Rute | AT | Históricos | 4 | 4 (3–5) | 96% | 95% | 92% | 92% | 94% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| 1 Samuel | AT | Históricos | 31 | 10 (8–12) | 96% | 95% | 92% | 92% | 94% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| 2 Samuel | AT | Históricos | 24 | 10 (8–12) | 96% | 95% | 92% | 92% | 94% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| 1 Reis | AT | Históricos | 22 | 9 (8–12) | 96% | 95% | 92% | 92% | 94% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| 2 Reis | AT | Históricos | 25 | 9 (8–12) | 96% | 95% | 92% | 92% | 94% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| 1 Crônicas | AT | Históricos | 29 | 8 (8–12) | 88% | 95% | 92% | 84% | 90% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| 2 Crônicas | AT | Históricos | 36 | 10 (10–15) | 88% | 95% | 92% | 84% | 90% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| Esdras | AT | Históricos | 10 | 5 (4–8) | 96% | 95% | 92% | 92% | 94% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| Neemias | AT | Históricos | 13 | 6 (6–10) | 88% | 95% | 92% | 84% | 90% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| Ester | AT | Históricos | 10 | 5 (4–8) | 96% | 95% | 92% | 92% | 94% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| Jó | AT | Poéticos | 42 | 10 (10–15) | 88% | 95% | 92% | 84% | 90% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| Salmos | AT | Poéticos | 150 | 16 (14–20) | 96% | 95% | 92% | 92% | 94% | IMPLEMENTADO | Ampliar classificação por gêneros (lamento, hino, sabedoria, realeza e imprecação). |
+| Provérbios | AT | Poéticos | 31 | 8 (8–12) | 88% | 95% | 92% | 84% | 90% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| Eclesiastes | AT | Poéticos | 12 | 6 (6–10) | 88% | 95% | 92% | 84% | 90% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| Cânticos | AT | Poéticos | 8 | 4 (4–8) | 88% | 95% | 92% | 84% | 90% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| Isaías | AT | Profetas Maiores | 66 | 14 (14–18) | 88% | 95% | 92% | 84% | 90% | IMPLEMENTADO | Revisar transições entre capítulos 1–39, 40–55 e 56–66 com notas de interpretação. |
+| Jeremias | AT | Profetas Maiores | 52 | 14 (14–18) | 88% | 95% | 92% | 84% | 90% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| Lamentações | AT | Profetas Maiores | 5 | 4 (4–8) | 88% | 95% | 92% | 84% | 90% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| Ezequiel | AT | Profetas Maiores | 48 | 10 (10–15) | 88% | 95% | 92% | 84% | 90% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| Daniel | AT | Profetas Maiores | 12 | 8 (6–10) | 96% | 95% | 92% | 92% | 94% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| Oséias | AT | Profetas Menores | 14 | 6 (6–10) | 88% | 95% | 92% | 84% | 90% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| Joel | AT | Profetas Menores | 3 | 4 (3–5) | 96% | 95% | 92% | 92% | 94% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| Amós | AT | Profetas Menores | 9 | 5 (4–8) | 96% | 95% | 92% | 92% | 94% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| Obadias | AT | Profetas Menores | 1 | 4 (2–4) | 96% | 95% | 92% | 92% | 94% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| Jonas | AT | Profetas Menores | 4 | 4 (3–5) | 96% | 95% | 92% | 92% | 94% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| Miqueias | AT | Profetas Menores | 7 | 5 (4–8) | 96% | 95% | 92% | 92% | 94% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| Naum | AT | Profetas Menores | 3 | 4 (3–5) | 96% | 95% | 92% | 92% | 94% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| Habacuque | AT | Profetas Menores | 3 | 4 (3–5) | 96% | 95% | 92% | 92% | 94% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| Sofonias | AT | Profetas Menores | 3 | 4 (3–5) | 96% | 95% | 92% | 92% | 94% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| Ageu | AT | Profetas Menores | 2 | 4 (3–5) | 96% | 95% | 92% | 92% | 94% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| Zacarias | AT | Profetas Menores | 14 | 6 (6–10) | 88% | 95% | 92% | 84% | 90% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |
+| Malaquias | AT | Profetas Menores | 4 | 4 (3–5) | 96% | 95% | 92% | 92% | 94% | IMPLEMENTADO | Aguardando validação editorial humana final para certificação de 100%. |

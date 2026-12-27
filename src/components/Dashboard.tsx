@@ -1,39 +1,21 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import {
   ArrowRight,
   Award,
-  Bell,
-  BellRing,
-  BookA,
-  BookMarked,
   BookOpen,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  Compass,
   Flame,
   GraduationCap,
   Heart,
-  Languages,
-  Lightbulb,
-  Map,
-  Mic,
   Play,
-  Scale,
-  Settings,
   Sparkles,
   Target,
-  Trophy,
-  Users,
   Zap,
 } from 'lucide-react';
-import { ALL_ACHIEVEMENTS } from '../data/achievementsData';
-import { ATLAS_LOCATIONS } from '../data/atlasData';
-import { AT_PREVIEW_SECTIONS } from '../data/atPreviewData';
-import { BIBLICAL_CHARACTERS } from '../data/charactersData';
-import { MESSAGE_PERSPECTIVES } from '../data/messagePerspectivesData';
 import { getNextNTLesson, NT_CURRICULUM } from '../data/ntCurriculumData';
-import { NT_MISSIONS } from '../data/ntMissionsData';
+import { normalizeCompletedUnitIds } from '../data/ntLessonMigration';
 import { PRAYERS_LIBRARY } from '../data/prayersData';
 import {
   computeRetentionProfile,
@@ -47,7 +29,6 @@ import { useLocalDateKey } from '../hooks/useLocalDateKey';
 import { MainTab, ModuleId, TeolearnState } from '../types/teolearn';
 import { useUiPref } from '../engine/uiPrefs';
 import { computeAccumulatedStudyDays } from '../utils/profileStats';
-import { ArrowCarousel } from './ArrowCarousel';
 import { InfoPopover } from './InfoPopover';
 
 interface DashboardProps {
@@ -63,28 +44,17 @@ interface DashboardProps {
   onOpenTutorial?: () => void;
 }
 
-interface ModuleShortcut {
-  label: string;
-  badge: string;
-  icon: React.FC<{ className?: string }>;
-  action: () => void;
-}
-
 export const Dashboard: React.FC<DashboardProps> = ({
   state,
   onNavigateTab,
   onOpenModule,
   onOpenBibleChapter,
   onStartDailyQuestion,
-  onStartFixationTest,
-  onCompleteMission,
-  onToggleATInterest,
 }) => {
   const [showIdentityDetails, setShowIdentityDetails] = useUiPref('dash:identity', false);
   const [showEssential, setShowEssential] = useUiPref('dash:essential', true);
   const [showDailyTasks, setShowDailyTasks] = useUiPref('dash:daily', true);
   const [showShortcuts, setShowShortcuts] = useUiPref('dash:shortcuts', true);
-  const [showMoreTools, setShowMoreTools] = useUiPref('dash:tools', false);
   const [showStatsStrip, setShowStatsStrip] = useUiPref('dash:stats', false);
   const levelInfo = evaluateRankProgress(state);
   const outcomes = summarizeOutcomes(state.attempts);
@@ -94,13 +64,16 @@ export const Dashboard: React.FC<DashboardProps> = ({
     state.reviews,
     state.preferences.lessonPace
   );
-  const nextNT = getNextNTLesson(state.completedUnitIds);
+  const normalizedUnits = useMemo(
+    () => normalizeCompletedUnitIds(state.completedUnitIds),
+    [state.completedUnitIds],
+  );
+  const nextNT = getNextNTLesson(normalizedUnits);
   const completedNTCount = NT_CURRICULUM.filter((l) =>
-    state.completedUnitIds.includes(l.id)
+    normalizedUnits.includes(l.id)
   ).length;
   const ntPct = Math.round((completedNTCount / NT_CURRICULUM.length) * 100);
   const pendingWeak = state.reviews.filter((r) => !r.mastered).length;
-  const doneMissions = state.completedMissionIds ?? [];
   const transMeta =
     ALL_TRANSLATIONS.find((t) => t.id === state.preferences.defaultTranslation) ??
     ALL_TRANSLATIONS[0];
@@ -110,7 +83,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const displayRankBadge = levelInfo.badgeLabel;
   const todayStr = useLocalDateKey();
   const dailyPlan = useMemo(() => getDailyReadingPlan(state, todayStr), [state, todayStr]);
-  const proverbsDoneCount = (state.proverbsCompletedDays ?? []).length;
   const psalmItem = dailyPlan.items.find((i) => i.kind === 'psalm');
   const psalmPrayedToday = (state.dailyPsalmPrayedDates ?? []).includes(todayStr);
 
@@ -157,34 +129,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
       detail: `${completedNTCount}/${NT_CURRICULUM.length} lições NT`,
       icon: GraduationCap,
       action: () => onOpenModule('escola'),
-    },
-  ];
-
-  // Tier 4: Secondary Exploration Tools organized into 2 clean carousel pages
-  const secondaryToolPages: Array<{ id: string; groupTitle: string; items: ModuleShortcut[] }> = [
-    {
-      id: 'page-study',
-      groupTitle: 'Estudo e Referência',
-      items: [
-        { label: 'Pontos Fracos', badge: `${pendingWeak} pend.`, icon: Target, action: () => onOpenModule('revisao') },
-        { label: 'Livros', badge: `${(state.studiedBookIds ?? []).length}/66`, icon: BookMarked, action: () => onOpenModule('livros') },
-        { label: 'Personagens', badge: `${(state.studiedCharacterIds ?? []).length}/${BIBLICAL_CHARACTERS.length}`, icon: Users, action: () => onOpenModule('personagens') },
-        { label: 'Perspectivas', badge: `${MESSAGE_PERSPECTIVES.length.toLocaleString('pt-BR')}`, icon: Scale, action: () => onOpenModule('teologia') },
-        { label: 'Termos', badge: `${(state.masteredTermIds ?? []).length} dom.`, icon: BookA, action: () => onOpenModule('termos') },
-        { label: 'Conquistas', badge: `${state.unlockedAchievementIds.length}/${ALL_ACHIEVEMENTS.length}`, icon: Trophy, action: () => onOpenModule('conquistas') },
-      ],
-    },
-    {
-      id: 'page-ministry',
-      groupTitle: 'Ministério e Contexto',
-      items: [
-        { label: 'Pregador', badge: `${state.sermons.length} esb.`, icon: Compass, action: () => onOpenModule('pregador') },
-        { label: 'Oratória', badge: `${state.oratoryDrillsCompleted ?? 0} tr.`, icon: Mic, action: () => onOpenModule('oratoria') },
-        { label: 'Atlas', badge: `${(state.atlasVisitedPlaceIds ?? []).length}/${ATLAS_LOCATIONS.length}`, icon: Map, action: () => onOpenModule('atlas') },
-        { label: 'Idiomas', badge: 'Gr/Hb', icon: Languages, action: () => onOpenModule('idiomas') },
-        { label: 'Dons', badge: 'NT', icon: Sparkles, action: () => onOpenModule('dons') },
-        { label: 'Ajustes', badge: 'Fontes', icon: Settings, action: () => onOpenModule('configuracoes') },
-      ],
     },
   ];
 
@@ -553,121 +497,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
               <div className="text-base sm:text-lg font-semibold tabular-nums">
                 {state.minutesStudiedToday}/{state.profile.dailyMinutes}m
               </div>
-            </button>
-          </div>
-        )}
-      </section>
-
-      {/* NÍVEL 5: Mais Ferramentas e Prévias do AT (expansor) */}
-      <section className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
-        <button
-          type="button"
-          onClick={() => setShowMoreTools((v) => !v)}
-          aria-expanded={showMoreTools}
-          className="w-full px-4 py-2.5 flex items-center justify-between gap-3 text-xs font-semibold text-navy-900 dark:text-gold-300 hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
-        >
-          <span className="inline-flex items-center gap-2">
-            <Compass className="w-4 h-4 text-gold-600 dark:text-gold-300 shrink-0" />
-            <span>Mais ferramentas, ministério e prévias do AT</span>
-          </span>
-          {showMoreTools ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
-        </button>
-
-        {showMoreTools && (
-          <div className="px-4 pb-4 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-4 animate-teolearn-fade">
-            <ArrowCarousel
-              items={secondaryToolPages}
-              ariaLabel="Explorar demais módulos do sistema"
-              title="Explorar Biblioteca e Ministério"
-              subtitle="Estudo Bíblico e Formação Ministerial"
-              renderItem={(page) => (
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between px-0.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                    <span>{page.groupTitle}</span>
-                    <button
-                      type="button"
-                      onClick={() => onOpenModule('hub')}
-                      className="text-gold-700 dark:text-gold-300 font-semibold hover:underline cursor-pointer"
-                    >
-                      Ver todos em Aprender →
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
-                    {page.items.map((item) => {
-                      const Icon = item.icon;
-                      return (
-                        <button
-                          key={item.label}
-                          type="button"
-                          onClick={item.action}
-                          className="group text-center bg-slate-50 dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800 rounded-2xl p-2.5 hover:border-gold-400 transition-colors flex flex-col items-center justify-center gap-1 min-h-[82px] cursor-pointer"
-                        >
-                          <div className="w-8 h-8 rounded-xl bg-white dark:bg-white/[0.06] group-hover:bg-gold-50 dark:group-hover:bg-gold-500/15 flex items-center justify-center transition-colors">
-                            <Icon className="w-4 h-4 text-navy-800 dark:text-gold-300" />
-                          </div>
-                          <span className="text-[11px] font-semibold leading-tight w-full break-words">
-                            {item.label}
-                          </span>
-                          <span className="text-[10px] text-slate-500 dark:text-slate-400 w-full font-mono tabular-nums leading-tight">
-                            {item.badge}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-            />
-
-            <ArrowCarousel
-              items={AT_PREVIEW_SECTIONS}
-              ariaLabel="Prévia do Antigo Testamento disponível em breve"
-              title="Antigo Testamento — Disponível em breve"
-              subtitle="Enquanto dominamos o Novo Testamento, o AT já está sendo preparado"
-              renderItem={(sec) => {
-                const interested = (state.interestedATGroups ?? []).includes(sec.id);
-                return (
-                  <div className="bg-slate-50/90 dark:bg-[#0F1B2E] border border-dashed border-slate-300 dark:border-slate-700 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="space-y-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-                        <span className="font-semibold text-gold-800 dark:text-gold-300">{sec.badge}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>{sec.range}</span>
-                        <span aria-hidden="true">·</span>
-                        <span className="tabular-nums">{sec.plannedLessons} lições</span>
-                      </div>
-                      <h3 className="font-editorial text-lg font-semibold leading-snug">{sec.title}</h3>
-                      <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">{sec.summary}</p>
-                    </div>
-                    {onToggleATInterest && (
-                      <button
-                        type="button"
-                        onClick={() => onToggleATInterest(sec.id)}
-                        className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold shrink-0 cursor-pointer transition-colors ${
-                          interested
-                            ? 'bg-emerald-600 text-white'
-                            : 'bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950'
-                        }`}
-                      >
-                        {interested ? <BellRing className="w-3.5 h-3.5" /> : <Bell className="w-3.5 h-3.5" />}
-                        {interested ? 'Aviso ativado' : 'Avise-me'}
-                      </button>
-                    )}
-                  </div>
-                );
-              }}
-            />
-
-            <button
-              type="button"
-              onClick={() => onOpenModule('conquistas')}
-              className="w-full text-left flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-gold-50/70 dark:bg-gold-500/10 border border-gold-200/70 dark:border-gold-500/20 text-xs hover:bg-gold-50 dark:hover:bg-gold-500/15 transition-colors cursor-pointer"
-            >
-              <span className="inline-flex items-center gap-2 text-navy-900 dark:text-gold-200 font-medium tabular-nums">
-                <Award className="w-4 h-4 text-gold-600 dark:text-gold-300 shrink-0" />
-                {state.unlockedAchievementIds.length}/{ALL_ACHIEVEMENTS.length} conquistas · {displayRank}
-              </span>
-              <span className="font-semibold text-gold-700 dark:text-gold-300 shrink-0">Explorar →</span>
             </button>
           </div>
         )}

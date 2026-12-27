@@ -85,8 +85,117 @@ export interface TechnicalDossierDocument {
   closingOpinion: string;
 }
 
+export interface DetailedModuleDossier {
+  name: string;
+  category: string;
+  status: ModuleCompletionStatus;
+  files: string;
+  features: string;
+  persistence: string;
+  integrations: string;
+  notes: string;
+}
+
+export interface DuplicationAuditEntry {
+  area: string;
+  files: string;
+  diagnosis: string;
+  recommendation: string;
+  risk: 'Baixo' | 'Médio' | 'Alto';
+}
+
+export const REQUIRED_ENV_VAR_NAMES: readonly string[] = [
+  'VITE_FIREBASE_API_KEY',
+  'VITE_FIREBASE_AUTH_DOMAIN',
+  'VITE_FIREBASE_PROJECT_ID',
+  'VITE_FIREBASE_STORAGE_BUCKET',
+  'VITE_FIREBASE_MESSAGING_SENDER_ID',
+  'VITE_FIREBASE_APP_ID',
+  'VITE_FIREBASE_DATABASE_ID',
+  'VITE_FIREBASE_APPCHECK_SITE_KEY',
+  'VITE_APP_ENV',
+  'APP_URL',
+];
+
+export const DUPLICATION_AUDIT_ENTRIES: readonly DuplicationAuditEntry[] = [
+  {
+    area: 'Salvamento / Favoritos / Marcadores',
+    files: 'savedItems.ts, storage.ts, ProfileModule.tsx, BibliomancyModule.tsx',
+    diagnosis: 'Coexistem coleções legadas (favorites, bookmarks, bibliomancySavedIds, savedDiscoveries) e o índice unificado savedItems.',
+    recommendation: 'Consolidar gradualmente sob um adaptador único preservando leitura retrocompatível.',
+    risk: 'Médio',
+  },
+  {
+    area: 'Busca e normalização sem acento',
+    files: 'bibleLabData.ts, atlasUtils.ts, CharactersModule.tsx, TermsModule.tsx, TheologyModule.tsx',
+    diagnosis: 'Funções equivalentes de remoção de acentos e filtro textual implementadas em vários arquivos.',
+    recommendation: 'Extrair normalizeSearchText() compartilhado em src/utils/textSearch.ts.',
+    risk: 'Baixo',
+  },
+  {
+    area: 'Orquestração de XP e conclusão',
+    files: 'src/utils/studyXp.ts, src/App.tsx',
+    diagnosis: 'A regra anti-farming é centralizada, mas App.tsx concentra dezenas de handlers individuais.',
+    recommendation: 'Extrair hook useStudyRewards() mantendo studyXp.ts como núcleo puro.',
+    risk: 'Médio',
+  },
+  {
+    area: 'Estruturas de modais e barras de filtro',
+    files: 'AdminPanelModule.tsx, TheologyModule.tsx, OTStudyReaderModal.tsx, AchievementsModule.tsx',
+    diagnosis: 'Cabeçalhos de modal e pílulas de filtro repetem classes e comportamentos de fechamento.',
+    recommendation: 'Criar primitivos compartilhados ModalShell e FilterStrip.',
+    risk: 'Baixo',
+  },
+  {
+    area: 'Históricos temporais',
+    files: 'readingHistory, activeStudyDates, xpHistory, rankHistory, attempts',
+    diagnosis: 'Finalidades legítimas distintas, sem agregador unificado de linha do tempo.',
+    recommendation: 'Manter armazenamentos separados e criar seletor de resumo temporal compartilhado.',
+    risk: 'Baixo',
+  },
+  {
+    area: 'Traduções bíblicas',
+    files: 'src/engine/bibleLibrary.ts',
+    diagnosis: 'Implementação única (não duplicada), agora subordinada ao bloqueio global /public_meta/app_config.',
+    recommendation: 'Manter centralizado em bibleLibrary.ts.',
+    risk: 'Baixo',
+  },
+];
+
+export const REORGANIZATION_OPPORTUNITIES: readonly string[] = [
+  'Modularizar src/App.tsx extraindo hooks de sessão/auth, sincronização, recompensas e roteamento de módulos.',
+  'Unificar utilitários de normalização e busca textual em um único helper compartilhado.',
+  'Promover savedItems como fonte primária de Meus Salvos com migração gradual das listas legadas.',
+  'Extrair componentes base de modal acessível e barra de filtros responsiva para reduzir duplicação visual.',
+  'Ativar App Check (reCAPTCHA v3), configurar domínios autorizados e revisar formalmente documentos LGPD antes de escala pública.',
+];
+
+export const MODULE_DETAILED_DOSSIER: readonly DetailedModuleDossier[] = [
+  { name: 'Autenticação e Pré-Login', category: 'Core', status: 'Implementado', files: 'PreAuthConsentGate.tsx, AuthScreen.tsx, cookieConsent.ts', features: 'Consentimento de cookies, Termos de Uso e login Google verificado.', persistence: 'Firebase Auth + /users/{uid}/private/account_pii', integrations: 'Bloqueio global de sessão e reconhecimento de isAdmin.', notes: 'Requer domínios autorizados no Firebase Console.' },
+  { name: 'Página Inicial (Dashboard)', category: 'Core', status: 'Implementado', files: 'Dashboard.tsx', features: 'Saudação, card de progresso, tarefas diárias, leitura do dia e atalhos essenciais (sem card "Mais ferramentas").', persistence: 'Estado ativo sincronizado no Firestore.', integrations: 'XP, ranks, conquistas e navegação geral.', notes: 'Limpo e alinhado na v0.4.2.' },
+  { name: 'Bíblia Sagrada e Traduções', category: 'Estudo', status: 'Implementado', files: 'BibleModule.tsx, src/engine/bibleLibrary.ts', features: '66 livros, 21 traduções sob demanda, modo carrossel, notas, destaques e popovers.', persistence: 'Cache público IndexedDB + bucket library.', integrations: 'Controle global /public_meta/app_config.translationsEnabled, Atlas, Termos e Personagens.', notes: 'Bloqueio administrativo preserva traduções já em cache.' },
+  { name: 'Escola Bíblica — Antigo Testamento', category: 'Estudo', status: 'Implementado', files: 'OTBibleSchoolModule.tsx, OTStudyReaderModal.tsx, QuickStudiesModal.tsx, LessonPlayerShell.tsx, schoolRecommendations.ts, src/data/otStudies/', features: '39 livros em 5 divisões, 298 estudos (4–16/livro), recomendação adaptativa, acesso direto a Livros Bíblicos e 50 Estudos Rápidos do AT.', persistence: 'Bucket progress (completedUnitIds, completedMissionIds) + retomada de etapa isolada por (uid, slot).', integrations: 'XP verificado (0.4.0), 5 conquistas de Estudos Rápidos AT, personagens, termos, Atlas e padrão 6 etapas.', notes: 'Módulo independente (escola_at) alinhado ao NT; 468/468 refs válidas no conjunto AT+NT.' },
+  { name: 'Escola Bíblica — Novo Testamento', category: 'Estudo', status: 'Implementado', files: 'BibleSchoolModule.tsx, StepLessonPlayer.tsx, QuickStudiesModal.tsx, LessonPlayerShell.tsx, schoolRecommendations.ts, ntLessonMigration.ts, src/data/ntCurriculumData.ts', features: '27 livros em 5 divisões, 170 estudos orgânicos (3–10/livro), recomendação adaptativa, acesso direto a Livros Bíblicos e 50 Estudos Rápidos do NT.', persistence: 'Bucket progress (completedUnitIds com migração automática de IDs legados, completedMissionIds) + retomada isolada por (uid, slot).', integrations: 'XP verificado (0.4.0), 5 conquistas de Estudos Rápidos NT, quizzes com "Não sei", BOOKS_INFO e pontes com o AT.', notes: 'Módulo independente (escola_nt) totalmente equilibrado na v0.4.2 (66/66 livros dentro da faixa recomendada).' },
+  { name: 'Livros Bíblicos', category: 'Referência', status: 'Implementado', files: 'BooksModule.tsx, booksData.ts, booksEnrichment.ts, booksAtEnrichment.ts', features: 'Panorama dos 66 livros em 4 abas com filtros AT/NT e pontes para Bíblia e Escolas AT/NT.', persistence: 'Catálogo estático + bucket progress.', integrations: 'Ponte direta para Escola AT, Escola NT e leitura bíblica (sem duplicar catálogo AT).', notes: 'Refocado na v0.4.1.' },
+  { name: 'Personagens Bíblicos', category: 'Referência', status: 'Implementado', files: 'CharactersModule.tsx, charactersData.ts', features: '120 personagens AT/NT com categorias e referências cruzadas.', persistence: 'Bucket progress (studiedCharacterIds).', integrations: 'Estudos AT, Atlas, Termos e XP verificado.', notes: 'Sem IDs quebrados na auditoria.' },
+  { name: 'Glossário e Termos Teológicos', category: 'Referência', status: 'Implementado', files: 'TermsModule.tsx, glossaryData.ts', features: '161 termos com originais hebraico/grego e contexto.', persistence: 'Bucket progress (masteredTermIds).', integrations: 'Popovers RichBibleText, Perspectivas e Estudos AT.', notes: 'Sem IDs quebrados na auditoria.' },
+  { name: 'Atlas Bíblico', category: 'Referência', status: 'Implementado', files: 'AtlasModule.tsx, atlasData.ts, atlasExtra.ts, atlasUtils.ts', features: '118 localidades, 28 rotas, mapa SVG sem APIs pagas, coordenadas reais e certeza arqueológica.', persistence: 'Bucket progress (atlasVisitedPlaceIds).', integrations: 'Personagens, estudos AT e lugares conectados.', notes: 'Nenhum serviço de mapas pago.' },
+  { name: 'Laboratório Bíblico', category: 'Estudo', status: 'Implementado', files: 'BibleLabModule.tsx, bibleLabData.ts, bibleLabExtra.ts, bibleLabV040.ts', features: '42 estudos únicos AT/NT e 4 ferramentas: Estudo, Comparar, Conexões e Revisão (com "Não sei").', persistence: 'Buckets library e quizzes (rewardedActionIds).', integrations: 'Rede contextual, XP verificado e conquistas.', notes: 'Zero sobreposição de chapterId após expansão v0.4.0.' },
+  { name: 'Perspectivas Teológicas', category: 'Estudo', status: 'Implementado', files: 'TheologyModule.tsx, theologicalPerspectivesExtra.ts, theologicalPerspectivesV040.ts', features: '42 temas comparativos (12 em 13 partes com quiz de compreensão inline) com linha Batista Pentecostal explícita.', persistence: 'Bucket progress (exploredPerspectiveIds).', integrations: 'Termos, Personagens, Atlas, Estudos AT e XP.', notes: 'Honestidade intelectual sobre tradições.' },
+  { name: 'Quizzes e Tarefas Diárias', category: 'Gamificação', status: 'Implementado', files: 'QuizModule.tsx, challengeEngine.ts, megaQuizBank.ts, quizModalities.ts, quizExpandedV040.ts', features: '3.155 questões, 20 modalidades reais, 22 áreas temáticas, 32 Verdadeiro/Mito e 42 Flashcards mantendo "Não sei".', persistence: 'Bucket quizzes.', integrations: 'XP, retenção Ebbinghaus e conquistas.', notes: 'Auditoria de integridade ao vivo na Central Admin.' },
+  { name: 'XP, Níveis, Ranks e Conquistas', category: 'Gamificação', status: 'Implementado', files: 'AchievementsModule.tsx, AdaptiveModule.tsx, achievementsData.ts, xpRewardMatrix.ts', features: '8 ranks invertidos, 10 trilhas estruturadas e 310 conquistas (incluindo 10 de Estudos Rápidos: 5 AT + 5 NT) em 13 categorias com raridade.', persistence: 'Perfil + bucket progress (limite 400).', integrations: 'Todos os módulos educacionais.', notes: 'XP_RULE_VERSION 0.4.0 preservando histórico anterior.' },
+  { name: 'Ranking Global Top 100', category: 'Gamificação', status: 'Implementado', files: 'LeaderboardSection.tsx, leaderboardService.ts', features: 'Top 100 opcional e anônimo sem PII.', persistence: '/leaderboard_entries/{entryId}.', integrations: 'Validação anti-fraude contra XP do perfil.', notes: 'Estável.' },
+  { name: 'Orações, Salmo do Dia, Provérbios e Bibliomancia', category: 'Prática', status: 'Implementado', files: 'PrayersModule.tsx, ProverbsModule.tsx, BibliomancyModule.tsx', features: '600+ orações, Salmo diário, ciclo de 31 dias e palavra devocional guiada.', persistence: 'Buckets progress e library.', integrations: 'Ofensiva e Meus Salvos.', notes: 'Estável.' },
+  { name: 'Pregação, Oratória, Idiomas, Dons e Mundo Bíblico', category: 'Prática', status: 'Implementado', files: 'PreacherModule.tsx, OratoryModule.tsx, LanguagesModule.tsx, GiftsModule.tsx, WorldModule.tsx, MinistryExercisesV040Panel.tsx', features: 'Exercícios progressivos v0.4.0 (Dons não diagnósticos) e Mundo Bíblico em 4 abas (Povos, História, Linha, Arqueol.) sem duplicar Personagens.', persistence: 'Buckets ministry e quizzes.', integrations: 'Referências bíblicas, ponte para Personagens e XP.', notes: 'Desduplicado na v0.4.1.' },
+  { name: 'Perfil e Meus Salvos', category: 'Conta', status: 'Implementado', files: 'ProfileModule.tsx, SavedLibrarySection.tsx, savedItems.ts', features: 'Estatísticas reais, identidade do perfil e centralização de itens salvos.', persistence: 'Buckets library e profile.', integrations: 'Todos os módulos com ação salvar.', notes: 'Candidato à consolidação de listas legadas.' },
+  { name: 'Configurações', category: 'Conta', status: 'Implementado', files: 'SettingsModule.tsx', features: 'Preferências pessoais, LGPD e atalho administrativo discreto ao final (somente admin).', persistence: 'Perfil + cookies locais.', integrations: 'AdminPanelModule apenas se isAdmin === true.', notes: 'Atalho removido do menu lateral principal.' },
+  { name: 'Central Administrativa', category: 'Core', status: 'Implementado', files: 'AdminPanelModule.tsx, AdminPedagogyAuditTab.tsx, AdminV040ExpansionTab.tsx, adminIntegrity.ts, adminAccess.ts, adminConfigService.ts, runtimeLogger.ts', features: '10 abas com auditoria dinâmica AT/NT, 100 Estudos Rápidos, conquistas, equilíbrio pedagógico, migração NT, Dossiê+PDF, Logs, Módulos, Traduções, Config global, Histórico e Usuários.', persistence: '/public_meta/app_config, /admin_logs, /users.', integrations: 'Auditoria pedagógica 66 livros, integridade de quizzes, bloqueio de traduções e módulos.', notes: 'Auditoria de conteúdo ampliada na v0.4.2.' },
+  { name: 'PWA, Conectividade e Fila Criptografada', category: 'Core', status: 'Implementado', files: 'usePWA.ts, pwaManager.ts, connectivityMonitor.ts, encryptedSyncQueue.ts', features: 'Instalação standalone, sonda real HTTP/Firestore e fila AES-GCM em IndexedDB.', persistence: 'IndexedDB dedicado (sem localStorage para dados).', integrations: 'Global.', notes: 'Esquema de cache v8.' },
+  { name: 'App Check e Cloud Functions v2', category: 'Core', status: 'Parcialmente implementado', files: 'src/services/firebase.ts, functions/src/index.ts', features: 'SDK App Check integrado e scaffold server-side.', persistence: 'Variável VITE_FIREBASE_APPCHECK_SITE_KEY.', integrations: 'Proteção de tráfego.', notes: 'Aguardando chave reCAPTCHA v3 e plano Blaze.' },
+];
+
 export const VERIFIED_TEST_SUITES_SUMMARY =
-  'Testes automatizados executados via node:test (tsx --test) e ESLint de regras Firebase (@firebase/eslint-plugin-security-rules), cobrindo versionamento (0.2.0), consistência documental, regras endurecidas do Cloud Firestore com RBAC administrativo (/admins/{uid}, Custom Claim, /users/{uid}.isAdmin imutável, /admin_data, /admin_reports, /admin_logs e /public_meta), verificação fail-closed de acesso admin (adminAccess), isolamento multi-perfil (limite 3), migração segura com rollback, monitoramento centralizado de conectividade (rede HTTP + Firebase), fila local criptografada em IndexedDB (Web Crypto AES-GCM 256 bits) com coalescência, política de prioridade/agrupamento Firebase (immediate/batched/background), motor inteligente de sincronização em 3 vias (13 cenários), registro de atividades suspensas por (uid, profileSlot), persistência isolada de sessão/perfil/quiz em andamento e flags dos modais guiados por perfil, validação contextual de referências bíblicas, auditoria pedagógica do banco de quizzes, motor de desafios adaptativos, precisão geográfica do Atlas, 22 estudos do Laboratório Bíblico, embaralhamento de quizzes, estatísticas reais de perfil, PWA e Dossiê PDF.';
+  'Testes automatizados executados via node:test (tsx --test) e ESLint de regras Firebase (@firebase/eslint-plugin-security-rules), cobrindo versionamento (0.4.2), consistência documental, auditoria curricular dos 66 livros (468/468 referências válidas: 298 AT + 170 NT orgânicos, 0 duplicatas, 66/66 na faixa recomendada), migração segura de IDs legados do NT, 100 Estudos Rápidos (50 AT + 50 NT) e 10 conquistas independentes, recomendações adaptativas AT/NT, player unificado e fluxo de conclusão, 8 etapas de formação, 10 trilhas estruturadas, matriz central de XP (0.4.0), rede de conhecimento contextual, 3.155 questões de quiz em 20 modalidades, 42 estudos únicos do Laboratório, 42 Perspectivas comparativas, enciclopédia epistêmica do Mundo Bíblico, exercícios ministeriais não diagnósticos, 310 conquistas (limite 400), regras Firestore, fila local criptografada e Dossiê PDF.';
 
 export function formatEmissionDateTime(now: Date = new Date()): string {
   return now.toLocaleString('pt-BR', {

@@ -465,7 +465,7 @@ export function mergeTeolearnStates(
     unlockedAchievementIds: unionStrings(
       remote.unlockedAchievementIds,
       local.unlockedAchievementIds,
-      200,
+      400,
     ),
     completedMissionIds: unionStrings(remote.completedMissionIds, local.completedMissionIds, 500),
     masteredTermIds: unionStrings(remote.masteredTermIds, local.masteredTermIds, 500),

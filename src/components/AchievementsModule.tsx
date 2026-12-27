@@ -1,6 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowLeft, Award, CheckCircle2, Lock, Target, Trophy } from 'lucide-react';
-import { ACHIEVEMENT_CATEGORIES, AchievementCategory, ALL_ACHIEVEMENTS } from '../data/achievementsData';
+import {
+  ACHIEVEMENT_CATEGORIES,
+  ACHIEVEMENT_RARITIES,
+  AchievementCategory,
+  AchievementRarity,
+  ALL_ACHIEVEMENTS,
+  getAchievementProgress,
+} from '../data/achievementsData';
 import { ArrowCarousel } from './ArrowCarousel';
 import { InfoPopover } from './InfoPopover';
 import { evaluateRankProgress } from '../engine/adaptiveEngine';
@@ -11,8 +18,16 @@ interface AchievementsModuleProps {
   onBack: () => void;
 }
 
+const RARITY_STYLES: Record<AchievementRarity, string> = {
+  Comum: 'bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300',
+  Rara: 'bg-sky-100 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300',
+  Épica: 'bg-purple-100 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300',
+  Lendária: 'bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300',
+};
+
 export const AchievementsModule: React.FC<AchievementsModuleProps> = ({ state, onBack }) => {
   const [selectedCategory, setSelectedCategory] = useState<'Todas' | AchievementCategory>('Todas');
+  const [rarityFilter, setRarityFilter] = useState<'Todas' | AchievementRarity>('Todas');
   const [statusFilter, setStatusFilter] = useState<'todas' | 'desbloqueadas' | 'pendentes'>('todas');
   const [carouselIdx, setCarouselIdx] = useState(0);
 
@@ -32,6 +47,7 @@ export const AchievementsModule: React.FC<AchievementsModuleProps> = ({ state, o
   const filtered = useMemo(() => {
     return ALL_ACHIEVEMENTS.filter((ach) => {
       if (selectedCategory !== 'Todas' && ach.category !== selectedCategory) return false;
+      if (rarityFilter !== 'Todas' && (ach.rarity ?? 'Comum') !== rarityFilter) return false;
       const unlocked = unlockedSet.has(ach.id);
       if (statusFilter === 'desbloqueadas' && !unlocked) return false;
       if (statusFilter === 'pendentes' && unlocked) return false;
@@ -42,7 +58,7 @@ export const AchievementsModule: React.FC<AchievementsModuleProps> = ({ state, o
       if (aDone !== bDone) return aDone - bDone;
       return a.xpReward - b.xpReward;
     });
-  }, [selectedCategory, statusFilter, unlockedSet]);
+  }, [selectedCategory, rarityFilter, statusFilter, unlockedSet]);
 
   // First pending goal to highlight clearly so users always know their next achievable reward
   const nextGoal = useMemo(() => {
@@ -153,24 +169,44 @@ export const AchievementsModule: React.FC<AchievementsModuleProps> = ({ state, o
         </div>
 
         <div className="flex gap-1 overflow-x-auto pb-0.5 no-scrollbar">
-          {(['Todas', ...ACHIEVEMENT_CATEGORIES] as const).map((cat) => (
+          {(['Todas', ...ACHIEVEMENT_RARITIES] as const).map((r) => (
             <button
-              key={cat}
+              key={r}
               type="button"
               onClick={() => {
-                setSelectedCategory(cat);
+                setRarityFilter(r);
                 setCarouselIdx(0);
               }}
               className={`shrink-0 min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer ${
-                selectedCategory === cat
-                  ? 'border-gold-500 bg-gold-50 dark:bg-gold-500/15 text-navy-900 dark:text-gold-200'
+                rarityFilter === r
+                  ? 'border-navy-900 bg-navy-900 text-white dark:bg-gold-400 dark:text-navy-950 dark:border-gold-400'
                   : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111C30] text-slate-600 dark:text-slate-400'
               }`}
             >
-              {cat}
+              {r === 'Todas' ? 'Raridade: Todas' : r}
             </button>
           ))}
         </div>
+      </div>
+
+      <div className="flex gap-1 overflow-x-auto pb-0.5 no-scrollbar">
+        {(['Todas', ...ACHIEVEMENT_CATEGORIES] as const).map((cat) => (
+          <button
+            key={cat}
+            type="button"
+            onClick={() => {
+              setSelectedCategory(cat);
+              setCarouselIdx(0);
+            }}
+            className={`shrink-0 min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer ${
+              selectedCategory === cat
+                ? 'border-gold-500 bg-gold-50 dark:bg-gold-500/15 text-navy-900 dark:text-gold-200'
+                : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111C30] text-slate-600 dark:text-slate-400'
+            }`}
+          >
+            {cat}
+          </button>
+        ))}
       </div>
 
       {/* Compact Achievement Grid Carousel */}
@@ -193,6 +229,8 @@ export const AchievementsModule: React.FC<AchievementsModuleProps> = ({ state, o
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
               {pageItems.map((ach) => {
                 const unlocked = unlockedSet.has(ach.id);
+                const rarity: AchievementRarity = ach.rarity ?? 'Comum';
+                const prog = !unlocked ? getAchievementProgress(ach.id, state) : null;
                 return (
                   <article
                     key={ach.id}
@@ -215,8 +253,8 @@ export const AchievementsModule: React.FC<AchievementsModuleProps> = ({ state, o
 
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between gap-1.5">
-                          <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400 truncate">
-                            {ach.category}
+                          <span className={`px-1.5 py-0.5 rounded text-[9px] font-semibold shrink-0 ${RARITY_STYLES[rarity]}`}>
+                            {rarity}
                           </span>
                           <span
                             className={`font-mono text-[10px] font-semibold shrink-0 tabular-nums ${
@@ -239,6 +277,21 @@ export const AchievementsModule: React.FC<AchievementsModuleProps> = ({ state, o
                         </p>
                       </div>
                     </div>
+
+                    {prog && (
+                      <div className="space-y-0.5 pt-0.5">
+                        <div className="h-1.5 rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden">
+                          <div
+                            className="h-full bg-gold-500 rounded-full transition-all"
+                            style={{ width: `${prog.percent}%` }}
+                          />
+                        </div>
+                        <div className="flex items-center justify-between text-[10px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                          <span>{prog.current}/{prog.target}</span>
+                          <span>{prog.percent}%</span>
+                        </div>
+                      </div>
+                    )}
 
                     <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-100 dark:border-slate-800/80 text-[10px]">
                       <span className="text-slate-500 dark:text-slate-400 truncate">

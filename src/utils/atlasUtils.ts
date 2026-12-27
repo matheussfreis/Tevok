@@ -1,10 +1,34 @@
 import {
   ATLAS_LOCATIONS,
+  AtlasCategory,
   AtlasCertainty,
   AtlasLocation,
   AtlasMacroRegion,
   AtlasPeriod,
 } from '../data/atlasData';
+import { ATLAS_CATEGORY_LABELS } from '../data/atlasExtra';
+
+export const ATLAS_CATEGORY_OPTIONS: Array<{ id: 'all' | AtlasCategory; label: string }> = [
+  { id: 'all', label: 'Todas as categorias' },
+  ...(Object.entries(ATLAS_CATEGORY_LABELS) as Array<[AtlasCategory, string]>).map(([id, label]) => ({
+    id,
+    label,
+  })),
+];
+
+export function getLocationCategory(loc: AtlasLocation): AtlasCategory {
+  if (loc.category) return loc.category;
+  const id = loc.id.toLowerCase();
+  if (id.startsWith('monte_') || id === 'sinai' || id === 'ararate') return 'monte';
+  if (id.startsWith('rio_') || id === 'jordao') return 'rio';
+  if (id.startsWith('mar_')) return 'mar';
+  if (id.startsWith('deserto_')) return 'deserto';
+  if (['galileia', 'samaria', 'judeia', 'ponto', 'galacia', 'capadocia', 'asia_provincia', 'bitinia', 'chipre', 'creta', 'malta', 'patmos'].includes(id)) {
+    return 'regiao';
+  }
+  if (['edom', 'moabe'].includes(id)) return 'reino';
+  return 'cidade';
+}
 
 export const ATLAS_PERIOD_OPTIONS: Array<{ id: 'all' | AtlasPeriod; label: string }> = [
   { id: 'all', label: 'Todos os períodos' },
@@ -28,16 +52,22 @@ export const ATLAS_MACRO_REGION_OPTIONS: Array<{ id: 'all' | AtlasMacroRegion; l
 const PATRIARCH_EXODUS_IDS = new Set([
   'ur', 'hara', 'siquem', 'betel', 'hebrom', 'berseba', 'gosen', 'menfis',
   'cades', 'sinai', 'edom', 'moabe', 'monte_nebo', 'ararate', 'mar_morto',
+  'rio_eufrates', 'rio_tigre', 'rio_nilo', 'mar_vermelho', 'deserto_sinai',
+  'deserto_para', 'monte_moria', 'zoa', 'sodoma',
 ]);
 
 const JUDGES_MONARCHY_IDS = new Set([
   'jerico', 'silo', 'siquem', 'jerusalem', 'belem', 'hebrom', 'samaria', 'da',
   'berseba', 'megido', 'monte_carmelo', 'en_gedi', 'massada', 'gaza', 'tiro',
   'sidom', 'damasco', 'jope', 'ninive', 'petra', 'jordao', 'moabe', 'betel',
+  'gibeao', 'laquis', 'jezreel', 'rama', 'asdode', 'gate', 'monte_gerizim',
+  'monte_ebal', 'monte_tabor', 'monte_hermom', 'monte_moria', 'imperio_assirio',
+  'assur', 'reino_saba', 'rio_eufrates', 'rio_tigre',
 ]);
 
 const EXILE_RETURN_IDS = new Set([
   'jerusalem', 'carquemis', 'babilonia', 'susa', 'ninive', 'qumran', 'damasco', 'egito', 'menfis',
+  'imperio_babilonico', 'imperio_persa', 'ecbatana', 'persepolis', 'tebas', 'rio_eufrates', 'rio_tigre',
 ]);
 
 const GOSPELS_IDS = new Set([
@@ -75,10 +105,10 @@ export function getLocationMacroRegion(loc: AtlasLocation): AtlasMacroRegion {
   if (['roma', 'malta', 'siracusa', 'filipos', 'tessalonica', 'bereia', 'atenas', 'corinto', 'cencreia', 'creta'].includes(loc.id)) {
     return 'grecia_italia';
   }
-  if (['gosen', 'menfis', 'alexandria', 'cades', 'sinai'].includes(loc.id)) {
+  if (['gosen', 'menfis', 'alexandria', 'cades', 'sinai', 'rio_nilo', 'mar_vermelho', 'deserto_sinai', 'deserto_para', 'tebas', 'zoa'].includes(loc.id)) {
     return 'egito_sinai';
   }
-  if (['hara', 'carquemis', 'ninive', 'babilonia', 'ur', 'susa', 'ararate'].includes(loc.id)) {
+  if (['hara', 'carquemis', 'ninive', 'babilonia', 'ur', 'susa', 'ararate', 'rio_eufrates', 'rio_tigre', 'imperio_assirio', 'imperio_babilonico', 'imperio_persa', 'assur', 'ecbatana', 'persepolis', 'reino_saba'].includes(loc.id)) {
     return 'mesopotamia_persia';
   }
   if (['antioquia', 'seleucia', 'tiro', 'sidom', 'damasco'].includes(loc.id)) {
@@ -114,6 +144,7 @@ export function getCertaintyLabel(certainty: AtlasCertainty): string {
 export interface AtlasFilterOptions {
   period: 'all' | AtlasPeriod;
   macroRegion: 'all' | AtlasMacroRegion;
+  category?: 'all' | AtlasCategory;
   showCitiesAT: boolean;
   showCitiesNT: boolean;
   showUncertainOnly?: boolean;
@@ -140,6 +171,10 @@ export function filterAtlasLocations(
     }
 
     if (opts.macroRegion !== 'all' && getLocationMacroRegion(loc) !== opts.macroRegion) {
+      return false;
+    }
+
+    if (opts.category && opts.category !== 'all' && getLocationCategory(loc) !== opts.category) {
       return false;
     }
 

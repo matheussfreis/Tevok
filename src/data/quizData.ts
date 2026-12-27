@@ -1,5 +1,9 @@
 import { QuizQuestion } from '../types/teolearn';
 import { EXPANDED_FLASHCARDS, EXPANDED_TRUTH_OR_MYTH } from './challengesExpandedData';
+import {
+  EXTRA_FLASHCARDS_V040,
+  EXTRA_TRUTH_OR_MYTH_V040,
+} from './quizExpandedV040';
 
 export const DIAGNOSTIC_QUESTIONS: QuizQuestion[] = [
   {
@@ -617,6 +621,6 @@ export const DAILY_QUESTION: QuizQuestion = {
   competency: 'interpretacao',
 };
 
-export const TRUTH_OR_MYTH = EXPANDED_TRUTH_OR_MYTH;
+export const TRUTH_OR_MYTH = [...EXPANDED_TRUTH_OR_MYTH, ...EXTRA_TRUTH_OR_MYTH_V040];
 
-export const FLASHCARDS = EXPANDED_FLASHCARDS;
+export const FLASHCARDS = [...EXPANDED_FLASHCARDS, ...EXTRA_FLASHCARDS_V040];

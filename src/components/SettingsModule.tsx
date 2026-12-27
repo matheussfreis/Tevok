@@ -1146,33 +1146,6 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
           </label>
         </div>
 
-        {isAdmin && onOpenAdminPanel && (
-          <div
-            data-testid="settings-admin-entry"
-            className="pt-3 border-t border-slate-100 dark:border-white/10 flex flex-wrap items-center justify-between gap-3"
-          >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <ShieldCheck className="w-4 h-4 text-[#DFB858] shrink-0" />
-              <div>
-                <div className="text-sm font-medium text-slate-900 dark:text-white">
-                  Área Administrativa
-                </div>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Dossiê técnico e diagnóstico operacional restrito.
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={onOpenAdminPanel}
-              className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 rounded-xl border border-[#C89E3C]/50 text-[#A77D20] dark:text-[#DFB858] text-xs font-semibold cursor-pointer hover:bg-[#C89E3C]/10"
-            >
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Abrir Painel Admin</span>
-            </button>
-          </div>
-        )}
-
         {(onOpenLegal || onOpenCookieSettings) && (
           <div className="pt-3 border-t border-slate-100 dark:border-white/10 space-y-2">
             <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
@@ -1384,6 +1357,36 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
 
         <p className="text-[11px] text-slate-500 dark:text-slate-400">{APP_COPYRIGHT_FULL}</p>
       </CollapsibleSection>
+
+      {isAdmin && onOpenAdminPanel && (
+        <section
+          data-testid="settings-admin-entry"
+          aria-label="Administração do Tevok"
+          className="mt-4 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-slate-50/70 dark:bg-[#091220]/70 px-4 py-3.5 flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="flex items-start gap-2.5 min-w-0">
+            <ShieldCheck className="w-4 h-4 text-[#C89E3C] dark:text-[#DFB858] shrink-0 mt-0.5" />
+            <div className="min-w-0">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-700 dark:text-slate-200">
+                Administração do Tevok
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Central restrita para dossiê técnico, diagnóstico, traduções e módulos.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            data-testid="settings-open-admin-btn"
+            onClick={onOpenAdminPanel}
+            className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 rounded-xl border border-[#C89E3C]/45 bg-white dark:bg-[#0E1D33] text-[#9A7116] dark:text-[#DFB858] text-xs font-semibold hover:bg-[#C89E3C]/10 transition-colors cursor-pointer shrink-0"
+          >
+            <ShieldCheck className="w-3.5 h-3.5" />
+            <span>Acessar painel administrativo</span>
+          </button>
+        </section>
+      )}
+
       <EditProfileModal
         open={editProfileOpen}
         onClose={() => setEditProfileOpen(false)}

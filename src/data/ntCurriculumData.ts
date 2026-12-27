@@ -1,6 +1,11 @@
 import { NT_EXTRA_LESSONS } from './ntExtraLessons';
 import { NT_EXPANDED_PART_A } from './ntExpandedLessonsA';
 import { NT_EXPANDED_PART_B } from './ntExpandedLessonsB';
+import { NT_EXPANDED_PART_C } from './ntExpandedLessonsC';
+import {
+  CONSOLIDATED_REMOVED_NT_LESSON_IDS,
+  normalizeCompletedUnitIds,
+} from './ntLessonMigration';
 
 export type NTGroup = 'Evangelhos' | 'Atos' | 'Cartas Paulinas' | 'Cartas Gerais' | 'Apocalipse';
 
@@ -750,7 +755,10 @@ export const NT_CURRICULUM: NTLesson[] = [
   ...NT_EXTRA_LESSONS,
   ...NT_EXPANDED_PART_A,
   ...NT_EXPANDED_PART_B,
-].sort((a, b) => a.order - b.order || lessonNumberInBook(a.id) - lessonNumberInBook(b.id) || a.id.localeCompare(b.id));
+  ...NT_EXPANDED_PART_C,
+]
+  .filter((lesson) => !CONSOLIDATED_REMOVED_NT_LESSON_IDS.has(lesson.id))
+  .sort((a, b) => a.order - b.order || lessonNumberInBook(a.id) - lessonNumberInBook(b.id) || a.id.localeCompare(b.id));
 
 export function getNTLessonsByGroup(group: NTGroup): NTLesson[] {
   return NT_CURRICULUM.filter((l) => l.group === group);
@@ -761,5 +769,6 @@ export function getNTLessonsByBook(bookId: string): NTLesson[] {
 }
 
 export function getNextNTLesson(completedUnitIds: string[]): NTLesson {
-  return NT_CURRICULUM.find((l) => !completedUnitIds.includes(l.id)) ?? NT_CURRICULUM[0];
+  const normalized = new Set(normalizeCompletedUnitIds(completedUnitIds));
+  return NT_CURRICULUM.find((l) => !normalized.has(l.id)) ?? NT_CURRICULUM[0];
 }

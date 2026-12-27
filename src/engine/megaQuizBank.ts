@@ -1,6 +1,7 @@
 import { QUIZ_BANK } from '../data/quizData';
 import { CURATED_EXPANDED_QUESTIONS } from '../data/challengesExpandedData';
 import { getDomainQuestions, getMinistryAndAtlasQuizQuestions, QuizDomain } from '../data/ministryQuizData';
+import { EXPANDED_QUIZ_QUESTIONS_V040 } from '../data/quizExpandedV040';
 import { CompetencyKey, Difficulty, QuizQuestion } from '../types/teolearn';
 
 interface BookFact {
@@ -1696,7 +1697,7 @@ export function getMegaQuizBank(): QuizQuestion[] {
   const atPassages = PASSAGE_FACTS.filter((p) => p.testament === 'AT');
   const ntPassages = PASSAGE_FACTS.filter((p) => p.testament === 'NT');
 
-  const combined: QuizQuestion[] = [...QUIZ_BANK];
+  const combined: QuizQuestion[] = [...QUIZ_BANK, ...EXPANDED_QUIZ_QUESTIONS_V040];
 
   // Book-based questions
   atBooks.forEach((b, i) => combined.push(...generateBookQuestions(b, i, atBooks, ntBooks)));

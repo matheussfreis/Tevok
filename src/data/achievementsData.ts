@@ -1,4 +1,9 @@
-import { AchievementDef, TeolearnState } from '../types/teolearn';
+import { AchievementDef, AchievementRarity, TeolearnState } from '../types/teolearn';
+import { countCompletedQuickStudies } from './quickStudies';
+import { normalizeCompletedUnitIds } from './ntLessonMigration';
+
+export type { AchievementRarity };
+export const ACHIEVEMENT_RARITIES: AchievementRarity[] = ['Comum', 'Rara', 'Épica', 'Lendária'];
 
 export type AchievementCategory =
   | 'Constância'
@@ -39,6 +44,7 @@ export interface AchievementEvalContext {
 interface InternalAchievement extends AchievementDef {
   category: AchievementCategory;
   check: (s: TeolearnState, ctx: AchievementEvalContext) => boolean;
+  progress?: (s: TeolearnState, ctx: AchievementEvalContext) => { current: number; target: number };
 }
 
 const GOSPEL_IDS = new Set(['mat', 'mrk', 'luk', 'jhn']);
@@ -60,7 +66,12 @@ const countPaulineRead = (s: TeolearnState) =>
   s.readChapterIds.filter((id) => PAULINE_IDS.has(id.split('-')[0])).length;
 const countGeneralRead = (s: TeolearnState) =>
   s.readChapterIds.filter((id) => GENERAL_IDS.has(id.split('-')[0])).length;
-const countNTLessons = (s: TeolearnState) => s.completedUnitIds.filter((id) => id.startsWith('nt-')).length;
+const countNTLessons = (s: TeolearnState) =>
+  normalizeCompletedUnitIds(s.completedUnitIds).filter((id) => id.startsWith('nt-')).length;
+const countQuickStudiesAT = (s: TeolearnState) =>
+  countCompletedQuickStudies('AT', s.completedMissionIds);
+const countQuickStudiesNT = (s: TeolearnState) =>
+  countCompletedQuickStudies('NT', s.completedMissionIds);
 const countUserSermons = (s: TeolearnState) => s.sermons.filter((x) => !x.isSample).length;
 const countEvCorrect = (s: TeolearnState) =>
   s.attempts.filter((a) => a.category === 'Evangelhos' && a.outcome === 'correct').length;
@@ -109,6 +120,41 @@ const hasBookStudied = (s: TeolearnState, bookId: string) =>
   (s.studiedBookIds ?? []).includes(bookId);
 const hasAttemptCat = (s: TeolearnState, needle: string, min = 1) =>
   s.attempts.filter((a) => a.outcome === 'correct' && a.category.toLowerCase().includes(needle)).length >= min;
+const countOtStudiesDone = (s: TeolearnState) =>
+  s.completedUnitIds.filter((id) => id.startsWith('ot-')).length;
+const countCompletedOtBooks = (s: TeolearnState) => {
+  const byBook = new Set<string>();
+  for (const id of s.completedUnitIds) {
+    if (id.startsWith('ot-')) {
+      const parts = id.split('-');
+      if (parts.length >= 2) byBook.add(parts[1]);
+    }
+  }
+  return byBook.size;
+};
+const countLabActionsDone = (s: TeolearnState) =>
+  (s.rewardedActionIds ?? []).filter((k) => k.startsWith('study:bible_lab:')).length;
+const countLabComparisonsDone = (s: TeolearnState) =>
+  (s.rewardedActionIds ?? []).filter((k) => k.startsWith('study:bible_lab:cmp-')).length;
+const countLabReviewsDone = (s: TeolearnState) =>
+  (s.rewardedActionIds ?? []).filter((k) => k.startsWith('study:bible_lab:rev-')).length;
+const countComparativePerspDone = (s: TeolearnState) =>
+  (s.rewardedActionIds ?? []).filter((k) => k.startsWith('study:perspective:trad-cp-')).length;
+const countVerifiedAtlasDone = (s: TeolearnState) =>
+  (s.rewardedActionIds ?? []).filter(
+    (k) => k.startsWith('study:city:') || k.startsWith('study:place_region:')
+  ).length;
+const countActiveDays = (s: TeolearnState) => new Set(s.activeStudyDates ?? []).size;
+const hasReturnedAfterGap = (s: TeolearnState) => {
+  const dates = Array.from(new Set(s.activeStudyDates ?? [])).sort();
+  if (dates.length < 2) return false;
+  for (let i = 1; i < dates.length; i++) {
+    const a = Date.parse(dates[i - 1]);
+    const b = Date.parse(dates[i]);
+    if (Number.isFinite(a) && Number.isFinite(b) && (b - a) / 86400000 >= 3) return true;
+  }
+  return false;
+};
 
 const INTERNAL_ACHIEVEMENTS: InternalAchievement[] = [
   // === 1. CONSTÂNCIA (12) ===
@@ -1369,6 +1415,89 @@ const INTERNAL_ACHIEVEMENTS: InternalAchievement[] = [
   { id: 'ach-xp-10000', category: 'Ranks', title: 'Dez mil XP', description: 'Um marco notável de aprendizado contínuo.', criteriaLabel: 'Atingir 10.000 XP', xpReward: 300, check: (_, ctx) => ctx.totalXp >= 10000 },
   { id: 'ach-xp-25000', category: 'Ranks', title: 'Vinte e cinco mil XP', description: 'Excelência duradoura na formação bíblica!', criteriaLabel: 'Atingir 25.000 XP', xpReward: 600, check: (_, ctx) => ctx.totalXp >= 25000 },
   { id: 'ach-interp-15', category: 'Ranks', title: 'Hermenêutica madura', description: 'Quinze acertos em Interpretação contextual.', criteriaLabel: '15 acertos em Interpretação', xpReward: 180, check: (s) => countInterpCorrect(s) >= 15 },
+
+  // === 21. ETAPA 2 — ESTUDOS AT, LABORATÓRIO, PERSPECTIVAS, ATLAS E CONSTÂNCIA (21) ===
+  { id: 'ach-ot-study-1', category: 'Livros & Perspectivas', title: 'Primeiro estudo do AT', description: 'Concluiu seu primeiro estudo estruturado do Velho Testamento.', criteriaLabel: '1 estudo do AT concluído', xpReward: 25, check: (s) => countOtStudiesDone(s) >= 1, progress: (s) => ({ current: countOtStudiesDone(s), target: 1 }) },
+  { id: 'ach-ot-study-10', category: 'Livros & Perspectivas', title: 'Dez estudos do AT', description: 'Consolidando fundamentos nos 39 livros do Velho Testamento.', criteriaLabel: '10 estudos do AT concluídos', xpReward: 95, check: (s) => countOtStudiesDone(s) >= 10, progress: (s) => ({ current: countOtStudiesDone(s), target: 10 }) },
+  { id: 'ach-ot-study-50', category: 'Livros & Perspectivas', title: 'Cinquenta estudos do AT', description: 'Jornada profunda pelo Pentateuco, História, Poesia e Profetas.', criteriaLabel: '50 estudos do AT concluídos', xpReward: 280, check: (s) => countOtStudiesDone(s) >= 50, progress: (s) => ({ current: countOtStudiesDone(s), target: 50 }) },
+  { id: 'ach-ot-study-100', category: 'Livros & Perspectivas', title: 'Centenário do AT', description: 'Cem estudos aprofundados do Velho Testamento concluídos!', criteriaLabel: '100 estudos do AT concluídos', xpReward: 550, check: (s) => countOtStudiesDone(s) >= 100, progress: (s) => ({ current: countOtStudiesDone(s), target: 100 }) },
+  { id: 'ach-ot-book-complete-1', category: 'Livros & Perspectivas', title: 'Trilha de livro do AT iniciada', description: 'Avançou em estudos estruturados de um livro do Velho Testamento.', criteriaLabel: 'Concluir estudo em 1 livro do AT', xpReward: 40, check: (s) => countCompletedOtBooks(s) >= 1, progress: (s) => ({ current: countCompletedOtBooks(s), target: 1 }) },
+  { id: 'ach-ot-book-complete-10', category: 'Livros & Perspectivas', title: 'Dez livros do AT explorados', description: 'Percorreu estudos estruturados em dez livros distintos do AT.', criteriaLabel: 'Estudar 10 livros do AT', xpReward: 220, check: (s) => countCompletedOtBooks(s) >= 10, progress: (s) => ({ current: countCompletedOtBooks(s), target: 10 }) },
+
+  { id: 'ach-char-50', category: 'Personagens', title: 'Cinquenta biografias', description: 'Estudou cinquenta personagens entre AT e NT.', criteriaLabel: 'Estudar 50 personagens', xpReward: 320, check: (s) => countChars(s) >= 50, progress: (s) => ({ current: countChars(s), target: 50 }) },
+  { id: 'ach-atlas-50', category: 'Atlas & Geografia', title: 'Cartógrafo completo (50+)', description: 'Visitou cinquenta localidades bíblicas no Atlas expandido.', criteriaLabel: 'Visitar 50 locais no Atlas', xpReward: 520, check: (s) => countAtlasPlaces(s) >= 50, progress: (s) => ({ current: countAtlasPlaces(s), target: 50 }) },
+  { id: 'ach-atlas-verif-10', category: 'Atlas & Geografia', title: 'Dez fichas verificadas no Atlas', description: 'Concluiu verificação de dez localidades históricas.', criteriaLabel: 'Verificar 10 locais no Atlas', xpReward: 130, check: (s) => countVerifiedAtlasDone(s) >= 10, progress: (s) => ({ current: countVerifiedAtlasDone(s), target: 10 }) },
+
+  { id: 'ach-persp-comp-1', category: 'Livros & Perspectivas', title: 'Primeiro diálogo teológico', description: 'Concluiu uma leitura comparativa entre tradições cristãs.', criteriaLabel: '1 perspectiva comparativa concluída', xpReward: 35, check: (s) => countComparativePerspDone(s) >= 1, progress: (s) => ({ current: countComparativePerspDone(s), target: 1 }) },
+  { id: 'ach-persp-comp-5', category: 'Livros & Perspectivas', title: 'Analista equilibrado', description: 'Concluiu cinco estudos comparativos com honestidade exegética.', criteriaLabel: '5 perspectivas comparativas concluídas', xpReward: 140, check: (s) => countComparativePerspDone(s) >= 5, progress: (s) => ({ current: countComparativePerspDone(s), target: 5 }) },
+  { id: 'ach-persp-comp-10', category: 'Livros & Perspectivas', title: 'Mestre das tradições', description: 'Completou dez estudos comparativos aprofundados!', criteriaLabel: '10 perspectivas comparativas concluídas', xpReward: 320, check: (s) => countComparativePerspDone(s) >= 10, progress: (s) => ({ current: countComparativePerspDone(s), target: 10 }) },
+
+  { id: 'ach-lab-action-1', category: 'Dons & Discernimento', title: 'Primeira prática no Laboratório', description: 'Concluiu seu primeiro estudo ou exercício verificado no Laboratório.', criteriaLabel: '1 atividade no Laboratório', xpReward: 30, check: (s) => countLabActionsDone(s) >= 1, progress: (s) => ({ current: countLabActionsDone(s), target: 1 }) },
+  { id: 'ach-lab-action-5', category: 'Dons & Discernimento', title: 'Pesquisador do Laboratório', description: 'Cinco atividades verificadas concluídas no Laboratório Bíblico.', criteriaLabel: '5 atividades no Laboratório', xpReward: 110, check: (s) => countLabActionsDone(s) >= 5, progress: (s) => ({ current: countLabActionsDone(s), target: 5 }) },
+  { id: 'ach-lab-action-15', category: 'Dons & Discernimento', title: 'Exegeta disciplinado', description: 'Quinze estudos ou ferramentas concluídos no Laboratório!', criteriaLabel: '15 atividades no Laboratório', xpReward: 300, check: (s) => countLabActionsDone(s) >= 15, progress: (s) => ({ current: countLabActionsDone(s), target: 15 }) },
+  { id: 'ach-lab-cmp-1', category: 'Dons & Discernimento', title: 'Primeira comparação textual', description: 'Comparou duas passagens lado a lado no Laboratório.', criteriaLabel: '1 comparação concluída', xpReward: 35, check: (s) => countLabComparisonsDone(s) >= 1, progress: (s) => ({ current: countLabComparisonsDone(s), target: 1 }) },
+  { id: 'ach-lab-rev-1', category: 'Dons & Discernimento', title: 'Primeira revisão do AT', description: 'Concluiu uma rodada da Revisão Prática do Antigo Testamento.', criteriaLabel: '1 revisão prática no Laboratório', xpReward: 35, check: (s) => countLabReviewsDone(s) >= 1, progress: (s) => ({ current: countLabReviewsDone(s), target: 1 }) },
+
+  { id: 'ach-dias-ativos-7', category: 'Constância', title: 'Sete dias de estudo acumulados', description: 'Esteve presente estudando a Palavra em sete dias diferentes.', criteriaLabel: '7 dias ativos acumulados', xpReward: 65, check: (s) => countActiveDays(s) >= 7, progress: (s) => ({ current: countActiveDays(s), target: 7 }) },
+  { id: 'ach-dias-ativos-30', category: 'Constância', title: 'Trinta dias na jornada', description: 'Um mês completo somando dias reais de estudo bíblico!', criteriaLabel: '30 dias ativos acumulados', xpReward: 240, check: (s) => countActiveDays(s) >= 30, progress: (s) => ({ current: countActiveDays(s), target: 30 }) },
+  { id: 'ach-dias-ativos-90', category: 'Constância', title: 'Noventa dias de raízes fundas', description: 'Três meses acumulados de constância nas Escrituras.', criteriaLabel: '90 dias ativos acumulados', xpReward: 550, check: (s) => countActiveDays(s) >= 90, progress: (s) => ({ current: countActiveDays(s), target: 90 }) },
+  { id: 'ach-retorno-fiel', category: 'Constância', title: 'Retorno perseverante', description: 'Voltou a estudar após uma pausa — constância real inclui recomeçar.', criteriaLabel: 'Retornar após 3+ dias de pausa', xpReward: 40, check: (s) => hasReturnedAfterGap(s) },
+
+  // --- TEVOK v0.4.0: Trilhas, Investigação, Retenção e Formação Ministerial (28 novas -> 300) ---
+  { id: 'ach-v040-ot-5', category: 'Leitura', title: 'Explorador do AT (5 estudos)', description: 'Concluiu 5 estudos progressivos da Escola Bíblica do Antigo Testamento.', criteriaLabel: '5 estudos AT concluídos', xpReward: 45, check: (s) => s.completedUnitIds.filter((i) => i.startsWith('ot-')).length >= 5 },
+  { id: 'ach-v040-ot-25', category: 'Leitura', title: 'Caminhante do AT (25 estudos)', description: 'Concluiu 25 estudos da Escola Bíblica do Antigo Testamento.', criteriaLabel: '25 estudos AT concluídos', xpReward: 160, check: (s) => s.completedUnitIds.filter((i) => i.startsWith('ot-')).length >= 25 },
+  { id: 'ach-v040-ot-60', category: 'Leitura', title: 'Pesquisador da Antiga Aliança', description: 'Concluiu 60 estudos do Antigo Testamento.', criteriaLabel: '60 estudos AT concluídos', xpReward: 300, check: (s) => s.completedUnitIds.filter((i) => i.startsWith('ot-')).length >= 60 },
+  { id: 'ach-v040-ot-120', category: 'Leitura', title: 'Guardião das Promessas', description: 'Superou 120 estudos no Antigo Testamento.', criteriaLabel: '120 estudos AT concluídos', xpReward: 520, check: (s) => s.completedUnitIds.filter((i) => i.startsWith('ot-')).length >= 120 },
+  { id: 'ach-v040-nt-25', category: 'Escola NT', title: 'Discípulo do NT (25 aulas)', description: 'Concluiu 25 lições independentes da Escola Bíblica do Novo Testamento.', criteriaLabel: '25 aulas NT concluídas', xpReward: 150, check: (s) => s.completedUnitIds.filter((i) => i.startsWith('nt-')).length >= 25 },
+  { id: 'ach-v040-nt-60', category: 'Escola NT', title: 'Estudioso das Cartas e Evangelhos', description: 'Concluiu 60 lições da Escola Bíblica do Novo Testamento.', criteriaLabel: '60 aulas NT concluídas', xpReward: 300, check: (s) => s.completedUnitIds.filter((i) => i.startsWith('nt-')).length >= 60 },
+  { id: 'ach-v040-balance-at-nt', category: 'Leitura', title: 'Equilíbrio Canônico (AT & NT)', description: 'Avançou em ambos os testamentos concluindo pelo menos 10 estudos no AT e 10 no NT.', criteriaLabel: '10 AT + 10 NT concluídos', xpReward: 120, check: (s) => s.completedUnitIds.filter((i) => i.startsWith('ot-')).length >= 10 && s.completedUnitIds.filter((i) => i.startsWith('nt-')).length >= 10 },
+  { id: 'ach-v040-book-master-10', category: 'Livros & Perspectivas', title: 'Panorama de 10 livros', description: 'Estudou 10 livros bíblicos distintos.', criteriaLabel: '10 livros estudados', xpReward: 90, check: (s) => countBooksStudied(s) >= 10 },
+  { id: 'ach-v040-book-master-33', category: 'Livros & Perspectivas', title: 'Metade do cânon (33 livros)', description: 'Estudou metade de toda a biblioteca bíblica.', criteriaLabel: '33 livros estudados', xpReward: 320, check: (s) => countBooksStudied(s) >= 33 },
+  { id: 'ach-v040-book-master-66', category: 'Livros & Perspectivas', title: 'Cânon completo (66 livros)', description: 'Alcançou registro de estudo nos 66 livros das Escrituras.', criteriaLabel: '66 livros estudados', xpReward: 600, check: (s) => countBooksStudied(s) >= 66 },
+  { id: 'ach-v040-persp-15', category: 'Livros & Perspectivas', title: 'Diálogo Teológico Amplo', description: 'Explorou 15 temas em Perspectivas Teológicas.', criteriaLabel: '15 perspectivas exploradas', xpReward: 140, check: (s) => countPersp(s) >= 15 },
+  { id: 'ach-v040-persp-30', category: 'Livros & Perspectivas', title: 'Teólogo Comparativo', description: 'Explorou 30 temas em Perspectivas Teológicas.', criteriaLabel: '30 perspectivas exploradas', xpReward: 320, check: (s) => countPersp(s) >= 30 },
+  { id: 'ach-v040-herm-3', category: 'Quizzes', title: 'Olhar Exegético', description: 'Acertou 3 questões de Hermenêutica ou Exegese.', criteriaLabel: '3 acertos em Hermenêutica/Exegese', xpReward: 70, check: (s) => s.attempts.filter((a) => a.outcome === 'correct' && /herm|exeg/i.test(a.category)).length >= 3 },
+  { id: 'ach-v040-lang-5', category: 'Termos', title: 'Ponte Hebraico-Grego', description: 'Dominou 5 termos do glossário bíblico e idiomas.', criteriaLabel: '5 termos dominados', xpReward: 50, check: (s) => countTerms(s) >= 5 },
+  { id: 'ach-v040-lang-40', category: 'Termos', title: 'Léxico Vivo (40 termos)', description: 'Dominou 40 termos teológicos e expressões originais.', criteriaLabel: '40 termos dominados', xpReward: 260, check: (s) => countTerms(s) >= 40 },
+  { id: 'ach-v040-lang-80', category: 'Termos', title: 'Erudito do Glossário (80)', description: 'Dominou 80 conceitos do Glossário Teológico.', criteriaLabel: '80 termos dominados', xpReward: 520, check: (s) => countTerms(s) >= 80 },
+  { id: 'ach-v040-retention-5', category: 'Quizzes', title: 'Memória Firme (5 revisões)', description: 'Dominou 5 itens no ciclo de revisão espaçada.', criteriaLabel: '5 revisões dominadas', xpReward: 95, check: (s) => s.reviews.filter((r) => r.mastered).length >= 5 },
+  { id: 'ach-v040-retention-20', category: 'Quizzes', title: 'Retenção Consolidada (20)', description: 'Dominou 20 itens na revisão espaçada.', criteriaLabel: '20 revisões dominadas', xpReward: 280, check: (s) => s.reviews.filter((r) => r.mastered).length >= 20 },
+  { id: 'ach-v040-retention-50', category: 'Quizzes', title: 'Memória de Longo Prazo', description: 'Dominou 50 itens no ciclo de retenção ativa.', criteriaLabel: '50 revisões dominadas', xpReward: 520, check: (s) => s.reviews.filter((r) => r.mastered).length >= 50 },
+  { id: 'ach-v040-lab-notes-3', category: 'Dons & Discernimento', title: 'Caderno de Descobertas (3)', description: 'Registrou 3 descobertas pessoais no Laboratório Bíblico.', criteriaLabel: '3 descobertas salvas', xpReward: 65, check: (s) => s.savedDiscoveries.length >= 3 },
+  { id: 'ach-v040-lab-notes-10', category: 'Dons & Discernimento', title: 'Investigador Dedicado (10)', description: 'Registrou 10 anotações no Caderno de Descobertas.', criteriaLabel: '10 descobertas salvas', xpReward: 210, check: (s) => s.savedDiscoveries.length >= 10 },
+  { id: 'ach-v040-sermon-3', category: 'Pregação & Oratória', title: 'Três esboços estruturados', description: 'Construiu 3 esboços de pregação bíblica no módulo.', criteriaLabel: '3 esboços salvos', xpReward: 95, check: (s) => s.sermons.filter((x) => !x.isSample).length >= 3 },
+  { id: 'ach-v040-sermon-10', category: 'Pregação & Oratória', title: 'Dez esboços fiéis ao texto', description: 'Construiu 10 esboços de sermão expositivos ou temáticos.', criteriaLabel: '10 esboços salvos', xpReward: 260, check: (s) => s.sermons.filter((x) => !x.isSample).length >= 10 },
+  { id: 'ach-v040-practice-5', category: 'Missões & Ministério', title: 'Disciplina de Comunicação', description: 'Concluiu 5 práticas ministeriais e de oratória.', criteriaLabel: '5 práticas concluídas', xpReward: 100, check: (s) => s.classSimulations.length >= 5 },
+  { id: 'ach-v040-practice-15', category: 'Missões & Ministério', title: 'Voz Preparada (15 práticas)', description: 'Concluiu 15 exercícios práticos de formação ministerial.', criteriaLabel: '15 práticas concluídas', xpReward: 260, check: (s) => s.classSimulations.length >= 15 },
+  { id: 'ach-v040-atlas-80', category: 'Atlas & Geografia', title: 'Explorador do Mundo Bíblico', description: 'Visitou 80 localidades históricas no Atlas.', criteriaLabel: '80 locais visitados', xpReward: 550, check: (s) => countAtlasPlaces(s) >= 80 },
+  { id: 'ach-v040-char-80', category: 'Personagens', title: 'Historiador das Famílias da Fé', description: 'Estudou 80 personagens bíblicos na enciclopédia central.', criteriaLabel: '80 personagens estudados', xpReward: 500, check: (s) => countChars(s) >= 80 },
+  { id: 'ach-v040-humility-10', category: 'Quizzes', title: 'Humildade para Aprender', description: 'Usou “Não sei” com honestidade em 10 ocasiões para gerar revisões reais.', criteriaLabel: '10 registros “Não sei”', xpReward: 40, check: (s) => countIdk(s) >= 10 },
+
+  // --- TEVOK v0.4.2: Estudos Rápidos AT & NT (10 novas conquistas independentes -> 310) ---
+  { id: 'ach-qs-at-1', category: 'Leitura', title: 'Primeiro passo (Estudos Rápidos AT)', description: 'Concluiu seu primeiro estudo rápido do Antigo Testamento.', criteriaLabel: '1 estudo rápido AT concluído', xpReward: 30, check: (s) => countQuickStudiesAT(s) >= 1, progress: (s) => ({ current: countQuickStudiesAT(s), target: 1 }) },
+  { id: 'ach-qs-at-5', category: 'Leitura', title: 'Explorador (Estudos Rápidos AT)', description: 'Concluiu 5 estudos rápidos do Antigo Testamento.', criteriaLabel: '5 estudos rápidos AT concluídos', xpReward: 60, check: (s) => countQuickStudiesAT(s) >= 5, progress: (s) => ({ current: countQuickStudiesAT(s), target: 5 }) },
+  { id: 'ach-qs-at-20', category: 'Leitura', title: 'Estudante dedicado (Estudos Rápidos AT)', description: 'Concluiu 20 estudos rápidos do Antigo Testamento.', criteriaLabel: '20 estudos rápidos AT concluídos', xpReward: 150, check: (s) => countQuickStudiesAT(s) >= 20, progress: (s) => ({ current: countQuickStudiesAT(s), target: 20 }) },
+  { id: 'ach-qs-at-30', category: 'Leitura', title: 'Conhecedor (Estudos Rápidos AT)', description: 'Concluiu 30 estudos rápidos do Antigo Testamento.', criteriaLabel: '30 estudos rápidos AT concluídos', xpReward: 260, check: (s) => countQuickStudiesAT(s) >= 30, progress: (s) => ({ current: countQuickStudiesAT(s), target: 30 }) },
+  { id: 'ach-qs-at-50', category: 'Leitura', title: 'Mestre dos estudos rápidos (AT)', description: 'Completou todos os 50 estudos rápidos do Antigo Testamento!', criteriaLabel: '50 estudos rápidos AT concluídos', xpReward: 520, check: (s) => countQuickStudiesAT(s) >= 50, progress: (s) => ({ current: countQuickStudiesAT(s), target: 50 }) },
+
+  { id: 'ach-qs-nt-1', category: 'Escola NT', title: 'Primeiro passo (Estudos Rápidos NT)', description: 'Concluiu seu primeiro estudo rápido do Novo Testamento.', criteriaLabel: '1 estudo rápido NT concluído', xpReward: 30, check: (s) => countQuickStudiesNT(s) >= 1, progress: (s) => ({ current: countQuickStudiesNT(s), target: 1 }) },
+  { id: 'ach-qs-nt-5', category: 'Escola NT', title: 'Explorador (Estudos Rápidos NT)', description: 'Concluiu 5 estudos rápidos do Novo Testamento.', criteriaLabel: '5 estudos rápidos NT concluídos', xpReward: 60, check: (s) => countQuickStudiesNT(s) >= 5, progress: (s) => ({ current: countQuickStudiesNT(s), target: 5 }) },
+  { id: 'ach-qs-nt-20', category: 'Escola NT', title: 'Estudante dedicado (Estudos Rápidos NT)', description: 'Concluiu 20 estudos rápidos do Novo Testamento.', criteriaLabel: '20 estudos rápidos NT concluídos', xpReward: 150, check: (s) => countQuickStudiesNT(s) >= 20, progress: (s) => ({ current: countQuickStudiesNT(s), target: 20 }) },
+  { id: 'ach-qs-nt-30', category: 'Escola NT', title: 'Conhecedor (Estudos Rápidos NT)', description: 'Concluiu 30 estudos rápidos do Novo Testamento.', criteriaLabel: '30 estudos rápidos NT concluídos', xpReward: 260, check: (s) => countQuickStudiesNT(s) >= 30, progress: (s) => ({ current: countQuickStudiesNT(s), target: 30 }) },
+  { id: 'ach-qs-nt-50', category: 'Escola NT', title: 'Mestre dos estudos rápidos (NT)', description: 'Completou todos os 50 estudos rápidos do Novo Testamento!', criteriaLabel: '50 estudos rápidos NT concluídos', xpReward: 520, check: (s) => countQuickStudiesNT(s) >= 50, progress: (s) => ({ current: countQuickStudiesNT(s), target: 50 }) },
+];
+
+export const QUICK_STUDY_ACHIEVEMENT_IDS: readonly string[] = [
+  'ach-qs-at-1',
+  'ach-qs-at-5',
+  'ach-qs-at-20',
+  'ach-qs-at-30',
+  'ach-qs-at-50',
+  'ach-qs-nt-1',
+  'ach-qs-nt-5',
+  'ach-qs-nt-20',
+  'ach-qs-nt-30',
+  'ach-qs-nt-50',
 ];
 
 function scaleAchievementXp(rawXp: number): number {
@@ -1379,16 +1508,70 @@ function scaleAchievementXp(rawXp: number): number {
   return 5;
 }
 
-export const ALL_ACHIEVEMENTS: AchievementDef[] = INTERNAL_ACHIEVEMENTS.map(
-  ({ id, title, description, criteriaLabel, xpReward, category }) => ({
-    id,
-    title,
-    description,
-    criteriaLabel,
-    xpReward: scaleAchievementXp(xpReward),
-    category,
-  })
+function deriveRarity(scaledXp: number): AchievementRarity {
+  if (scaledXp >= 25) return 'Lendária';
+  if (scaledXp >= 18) return 'Épica';
+  if (scaledXp >= 12) return 'Rara';
+  return 'Comum';
+}
+
+const INTERNAL_ACH_BY_ID = new Map<string, InternalAchievement>(
+  INTERNAL_ACHIEVEMENTS.map((a) => [a.id, a])
 );
+
+export const ALL_ACHIEVEMENTS: AchievementDef[] = INTERNAL_ACHIEVEMENTS.map(
+  ({ id, title, description, criteriaLabel, xpReward, category, rarity }) => {
+    const scaledXp = scaleAchievementXp(xpReward);
+    return {
+      id,
+      title,
+      description,
+      criteriaLabel,
+      xpReward: scaledXp,
+      category,
+      rarity: rarity ?? deriveRarity(scaledXp),
+    };
+  }
+);
+
+function inferAchievementProgress(
+  ach: InternalAchievement,
+  state: TeolearnState,
+  ctx: AchievementEvalContext
+): { current: number; target: number } | null {
+  if (ach.progress) return ach.progress(state, ctx);
+  const id = ach.id;
+  const numMatch = id.match(/-(\d+)$/);
+  const target = numMatch ? Number(numMatch[1]) : 0;
+  if (target <= 0) return null;
+  if (id.startsWith('ach-streak-')) return { current: state.streakDays, target };
+  if (id.startsWith('ach-char-')) return { current: countChars(state), target };
+  if (id.startsWith('ach-term-')) return { current: countTerms(state), target };
+  if (id.startsWith('ach-atlas-')) return { current: countAtlasPlaces(state), target };
+  if (id.startsWith('ach-persp-')) return { current: countPersp(state), target };
+  if (id.startsWith('ach-book-')) return { current: countBooksStudied(state), target };
+  if (id.startsWith('ach-xp-')) return { current: ctx.totalXp, target };
+  if (id.startsWith('ach-dons-lab-')) return { current: state.savedDiscoveries.length, target };
+  if (id.startsWith('ach-interp-')) return { current: countInterpCorrect(state), target };
+  return null;
+}
+
+export function getAchievementProgress(
+  achievementId: string,
+  state: TeolearnState,
+  readChapterTestaments: Record<string, 'AT' | 'NT'> = {}
+): { current: number; target: number; percent: number } | null {
+  const ach = INTERNAL_ACH_BY_ID.get(achievementId);
+  if (!ach) return null;
+  const raw = inferAchievementProgress(ach, state, {
+    readChapterTestaments,
+    totalXp: state.xp,
+  });
+  if (!raw || raw.target <= 0) return null;
+  const current = Math.max(0, Math.min(raw.target, raw.current));
+  const percent = Math.round((current / raw.target) * 100);
+  return { current, target: raw.target, percent };
+}
 
 export function evaluateAllAchievementIds(
   state: TeolearnState,

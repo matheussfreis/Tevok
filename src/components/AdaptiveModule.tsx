@@ -19,14 +19,19 @@ import {
 } from 'lucide-react';
 import { ALL_ACHIEVEMENTS } from '../data/achievementsData';
 import {
+  buildAdaptiveRecommendations,
   COMPETENCY_LABELS,
   computeCompetencyScores,
   EIGHT_RANKS,
+  evaluateDomainMastery,
   evaluateRankProgress,
   getRankGatesForEntry,
   SPACED_INTERVAL_DAYS,
   summarizeOutcomes,
 } from '../engine/adaptiveEngine';
+import { evaluateStudentProgression } from '../data/learningProgression';
+import { evaluateAllLearningTrails } from '../data/learningTrailsV040';
+import { LearningTimelinePanel } from './LearningTimelinePanel';
 import type { LeaderboardLoadResult } from '../services/leaderboardService';
 import { extractPublicStatsFromState } from '../utils/leaderboard';
 import {
@@ -86,6 +91,10 @@ export const AdaptiveModule: React.FC<AdaptiveModuleProps> = ({
     [state, leaderboardResult],
   );
   const medalGuide = useMemo(() => buildRankingMedalsGuide(), []);
+  const progression = useMemo(() => evaluateStudentProgression(state), [state]);
+  const domainMastery = useMemo(() => evaluateDomainMastery(state), [state]);
+  const adaptiveRecs = useMemo(() => buildAdaptiveRecommendations(state), [state]);
+  const structuredTrails = useMemo(() => evaluateAllLearningTrails(state), [state]);
 
   const toggleDisclosure = (key: RankDisclosureKey) => {
     setDisclosures((prev) => toggleRankDisclosureSection(prev, key));
@@ -189,6 +198,199 @@ export const AdaptiveModule: React.FC<AdaptiveModuleProps> = ({
               </div>
             </div>
           </section>
+
+          {/* 8-Stage Verifiable Competency Progression */}
+          <section className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-editorial text-lg font-semibold text-navy-900 dark:text-white">
+                  Etapas de Formação (Etapa {progression.currentStage} de 8)
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {progression.whereStartedLabel} · {progression.completedStagesCount}/8 etapas concluídas com critérios verificáveis.
+                </p>
+              </div>
+              <span className="font-mono text-xs px-2.5 py-1 rounded-lg bg-gold-500/15 text-gold-700 dark:text-gold-300 font-semibold">
+                {progression.completedStagesCount}/8
+              </span>
+            </div>
+            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              {progression.stages.map((st) => {
+                const isCurrent = st.stage === progression.currentStage && !st.completed;
+                return (
+                  <div
+                    key={st.code}
+                    className={`p-3 rounded-xl border text-xs space-y-1.5 ${
+                      st.completed
+                        ? 'border-emerald-500/40 bg-emerald-50/50 dark:bg-emerald-950/20'
+                        : isCurrent
+                        ? 'border-gold-400 bg-gold-50/40 dark:bg-gold-500/10'
+                        : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-navy-950/40'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[10px] font-semibold text-gold-700 dark:text-gold-300">
+                        {st.code}
+                      </span>
+                      <span className="font-mono text-[10px] tabular-nums text-slate-500">
+                        {st.progressPercent}%
+                      </span>
+                    </div>
+                    <div className="font-semibold text-navy-900 dark:text-white leading-snug">
+                      {st.title}
+                    </div>
+                    <div className="h-1 bg-slate-200 dark:bg-white/10 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${st.completed ? 'bg-emerald-500' : 'bg-gold-400'}`}
+                        style={{ width: `${Math.max(4, st.progressPercent)}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* 6-Domain Mastery + Contextual Recommendations */}
+          <section className="grid lg:grid-cols-2 gap-4">
+            <div className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-3">
+              <h2 className="font-editorial text-lg font-semibold text-navy-900 dark:text-white">
+                Domínio por Dimensão Pedagógica
+              </h2>
+              <div className="space-y-2.5">
+                {domainMastery.map((d) => (
+                  <div key={d.key} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium text-navy-900 dark:text-slate-100">{d.label}</span>
+                      <span className="font-mono text-[11px] tabular-nums text-slate-500">
+                        {d.score}% · {d.evidenceLabel}
+                      </span>
+                    </div>
+                    <div className="h-1.5 bg-slate-100 dark:bg-white/10 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${
+                          d.status === 'solido'
+                            ? 'bg-emerald-500'
+                            : d.status === 'em_evolucao'
+                            ? 'bg-gold-400'
+                            : 'bg-sky-400'
+                        }`}
+                        style={{ width: `${Math.max(3, d.score)}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-3">
+              <h2 className="font-editorial text-lg font-semibold text-navy-900 dark:text-white">
+                Recomendações Adaptativas
+              </h2>
+              <div className="space-y-2">
+                {adaptiveRecs.map((rec) => (
+                  <div
+                    key={rec.id}
+                    className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-navy-950/50 space-y-1"
+                  >
+                    <div className="text-xs font-semibold text-navy-900 dark:text-gold-200">
+                      {rec.title}
+                    </div>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                      {rec.reason}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          {/* 10 Structured Learning Trails (v0.4.0) */}
+          <section
+            data-testid="learning-trails-v040"
+            className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-editorial text-lg font-semibold text-navy-900 dark:text-white">
+                  10 Trilhas de Formação Estruturada
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Percursos progressivos integrados aos seus registros reais de estudo e revisão.
+                </p>
+              </div>
+              <span className="font-mono text-xs px-2.5 py-1 rounded-lg bg-gold-500/15 text-gold-700 dark:text-gold-300 font-semibold tabular-nums">
+                {structuredTrails.filter((t) => t.progress.percent >= 100).length}/{structuredTrails.length} concluídas
+              </span>
+            </div>
+            <div className="grid sm:grid-cols-2 gap-3">
+              {structuredTrails.map((trail) => {
+                const { percent, completed, target } = trail.progress;
+                const isDone = percent >= 100;
+                const isInProgress = completed > 0 && !isDone;
+                return (
+                <div
+                  key={trail.id}
+                  className={`p-4 rounded-xl border space-y-2.5 ${
+                    isDone
+                      ? 'border-emerald-500/40 bg-emerald-50/40 dark:bg-emerald-950/20'
+                      : isInProgress
+                      ? 'border-gold-400/70 bg-gold-50/30 dark:bg-gold-500/10'
+                      : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-navy-950/40'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-mono font-semibold text-gold-700 dark:text-gold-300">
+                        {trail.level} · {trail.steps.length} etapas
+                      </div>
+                      <h3 className="font-editorial text-sm font-semibold text-navy-900 dark:text-white leading-snug">
+                        {trail.title}
+                      </h3>
+                    </div>
+                    <span className="font-mono text-xs font-semibold tabular-nums text-navy-900 dark:text-gold-300 shrink-0">
+                      {percent}%
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                    {trail.objective}
+                  </p>
+                  <div className="h-1.5 bg-slate-200 dark:bg-white/10 rounded-full overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all ${
+                        isDone ? 'bg-emerald-500' : 'bg-gold-500'
+                      }`}
+                      style={{ width: `${Math.max(4, percent)}%` }}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px]">
+                    <span className="text-slate-500 dark:text-slate-400 tabular-nums line-clamp-1">
+                      {completed}/{target} · {trail.deepeningPath}
+                    </span>
+                    {onNavigateTarget && trail.steps[0] && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onNavigateTarget({
+                            moduleId: trail.steps[0].targetModule,
+                            actionLabel: trail.steps[0].label,
+                          })
+                        }
+                        className="shrink-0 inline-flex items-center gap-1 font-semibold text-gold-700 dark:text-gold-300 hover:underline cursor-pointer"
+                      >
+                        Abrir
+                        <ArrowRight className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Bounded Unified Learning Timeline */}
+          <LearningTimelinePanel state={state} />
         </>
       ) : (
         <>

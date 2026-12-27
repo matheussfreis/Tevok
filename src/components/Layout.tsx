@@ -26,7 +26,6 @@ import {
   Scale,
   ScrollText,
   Settings,
-  ShieldCheck,
   Sparkles,
   Sun,
   Target,
@@ -54,7 +53,6 @@ interface LayoutProps {
   pwa?: UsePwaResult;
   syncSnapshot?: SyncUiSnapshot;
   connectivityState?: ConnectivityState;
-  isAdmin?: boolean;
   onManualSync?: () => void;
   backOriginLabel?: string | null;
   onGoBackOrigin?: () => void;
@@ -92,7 +90,8 @@ const JOURNEY_MODULES: Array<{ id: ModuleId; label: string; icon: React.Componen
 const SCHOOL_MODULES: Array<{ id: ModuleId; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { id: 'proverbios', label: 'Provérbios do Dia', icon: Lightbulb },
   { id: 'oracao', label: 'Central de Orações', icon: Heart },
-  { id: 'escola', label: 'Escola Bíblica', icon: GraduationCap },
+  { id: 'escola_at', label: 'Escola Bíblica AT', icon: BookOpen },
+  { id: 'escola_nt', label: 'Escola Bíblica NT', icon: GraduationCap },
   { id: 'livros', label: 'Livros da Bíblia', icon: BookMarked },
   { id: 'personagens', label: 'Personagens', icon: Users },
   { id: 'termos', label: 'Termos Difíceis', icon: BookA },
@@ -114,7 +113,6 @@ export const Layout: React.FC<LayoutProps> = ({
   pwa,
   syncSnapshot,
   connectivityState = 'connected',
-  isAdmin = false,
   onManualSync,
   backOriginLabel,
   onGoBackOrigin,
@@ -144,7 +142,9 @@ export const Layout: React.FC<LayoutProps> = ({
   }, []);
   const isConcentration =
     state.preferences.concentrationMode &&
-    (activeTab === 'biblia' || (activeTab === 'aprender' && activeModule === 'escola'));
+    (activeTab === 'biblia' ||
+      (activeTab === 'aprender' &&
+        (activeModule === 'escola' || activeModule === 'escola_at' || activeModule === 'escola_nt')));
 
   const levelInfo = evaluateRankProgress(state);
   const pendingWeakCount = state.reviews.filter((r) => !r.mastered && r.itemType === 'question').length;
@@ -231,21 +231,6 @@ export const Layout: React.FC<LayoutProps> = ({
                     </button>
                   );
                 })}
-                {isAdmin && (
-                  <button
-                    type="button"
-                    data-testid="sidebar-admin-btn"
-                    onClick={() => onOpenModule('admin')}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] transition-colors text-left cursor-pointer ${
-                      activeTab === 'aprender' && activeModule === 'admin'
-                        ? 'bg-gold-500/20 text-gold-200 font-semibold'
-                        : 'text-gold-300/90 hover:text-gold-200 hover:bg-white/5'
-                    }`}
-                  >
-                    <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                    <span className="leading-snug">Painel Admin</span>
-                  </button>
-                )}
               </div>
             </div>
 
@@ -421,7 +406,9 @@ export const Layout: React.FC<LayoutProps> = ({
               onOpenNotification={onOpenNotification}
               onMarkAllRead={onMarkAllNotificationsRead}
             />
-            {(activeTab === 'biblia' || (activeTab === 'aprender' && activeModule === 'escola')) && (
+            {(activeTab === 'biblia' ||
+              (activeTab === 'aprender' &&
+                (activeModule === 'escola' || activeModule === 'escola_at' || activeModule === 'escola_nt'))) && (
               <button
                 type="button"
                 onClick={onToggleConcentration}

@@ -1,17 +1,42 @@
+import { EXTRA_GLOSSARY_TERMS, GLOSSARY_META_PATCH } from './glossaryExtra';
+
 export interface GlossaryEntry {
+  id?: string;
   term: string;
   aliases?: string[];
   origin?: string;
+  category?: string;
   shortDef: string;
   detail?: string;
+  contextOfUse?: string;
+  theologicalImportance?: string;
   biblicalExample?: string;
+  relatedTerms?: string[];
+  relatedCharacterIds?: string[];
+  interpretiveDifferences?: string;
+  tags?: string[];
+  difficulty?: 'Iniciante' | 'Intermediário' | 'Avançado';
+  estimatedMin?: number;
+  updatedAt?: string;
+}
+
+export function slugifyTermId(name: string): string {
+  return (
+    'term-' +
+    name
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+  );
 }
 
 /**
  * Plain-Portuguese glossary of biblical, historical, and theological terms.
  * Rendered as toggleable popovers inside lessons, perspectives, and explanations.
  */
-export const GLOSSARY_TERMS: GlossaryEntry[] = [
+const BASE_GLOSSARY_TERMS: GlossaryEntry[] = [
   {
     term: 'Aliança',
     aliases: ['Nova Aliança', 'Antiga Aliança'],
@@ -562,18 +587,6 @@ export const GLOSSARY_TERMS: GlossaryEntry[] = [
     biblicalExample: 'Marcos 16:16; Atos 2:38',
   },
   {
-    term: 'Continuísmo',
-    aliases: ['continuísta', 'continuístas'],
-    shortDef: 'Visão bíblica que crê que todos os dons espirituais do Novo Testamento (como profecia, curas e línguas) continuam disponíveis para a Igreja hoje.',
-    biblicalExample: '1 Coríntios 1:7; 1 Coríntios 12:7',
-  },
-  {
-    term: 'Cessacionismo',
-    aliases: ['cessacionista', 'cessacionistas'],
-    shortDef: 'Visão cristã que entende que alguns dons de sinal e revelação cessaram após a era dos apóstolos e o fechamento da Bíblia.',
-    biblicalExample: 'Efésios 2:20; 1 Coríntios 13:8–10',
-  },
-  {
     term: 'Pré-milenismo',
     aliases: ['pré-milenista', 'pré-milenistas'],
     shortDef: 'Interpretação de Apocalipse 20 segundo a qual Jesus voltará visivelmente antes de estabelecer um reinado literal de mil anos de paz na terra.',
@@ -633,8 +646,8 @@ export const GLOSSARY_TERMS: GlossaryEntry[] = [
   },
   {
     term: 'Trinitariano',
-    aliases: ['trinitariana', 'trinitarianas', 'trindade', 'trinitarianos'],
-    shortDef: 'A fé bíblica de que existe um único Deus verdadeiro que subsiste eternamente em três Pessoas: Pai, Filho e Espírito Santo.',
+    aliases: ['trinitariana', 'trinitarianas', 'trinitarianos'],
+    shortDef: 'Pessoa, igreja ou confissão alinhada à fé bíblica de que existe um único Deus verdadeiro que subsiste eternamente em três Pessoas: Pai, Filho e Espírito Santo.',
     biblicalExample: 'Mateus 28:19; 2 Coríntios 13:13',
   },
   {
@@ -667,53 +680,33 @@ export const GLOSSARY_TERMS: GlossaryEntry[] = [
     biblicalExample: 'João 10:28–29; Romanos 8:38–39',
   },
   {
-    term: 'Gentios',
-    aliases: ['gentio'],
-    origin: 'Grego: ethnē ("nações")',
-    shortDef: 'Na Bíblia, todos os povos não judeus. No Novo Testamento, o evangelho derruba o muro entre judeus e gentios formando uma só família.',
-    biblicalExample: 'Atos 10:45; Efésios 2:14',
-  },
-  {
-    term: 'Diáspora',
-    origin: 'Grego: diaspora ("dispersão")',
-    shortDef: 'Comunidades judaicas espalhadas fora de Israel pelo Império Romano — foram portas abertas para a pregação inicial dos apóstolos.',
-    biblicalExample: 'Atos 2:5–11; Tiago 1:1',
-  },
-  {
-    term: 'Propiciação',
-    origin: 'Grego: hilasmos',
-    shortDef: 'Obra de Jesus na cruz que satisfaz plenamente a justiça santa de Deus e nos reconcilia com Seu amor, removendo a culpa do pecado.',
-    biblicalExample: 'Romanos 3:25; 1 João 2:2',
-  },
-  {
-    term: 'Cristologia',
-    shortDef: 'Estudo bíblico centrado na Pessoa, natureza divina e humana e obra salvadora de Jesus Cristo.',
-    biblicalExample: 'Colossenses 1:15–20',
-  },
-  {
     term: 'Soteriologia',
     origin: 'Grego: sōtēria ("salvação")',
     shortDef: 'Ramo da teologia que estuda como Deus salva o ser humano por meio de Jesus Cristo: graça, fé, regeneração e santificação.',
     biblicalExample: 'Efésios 2:4–9',
   },
-  {
-    term: 'Eclesiologia',
-    origin: 'Grego: ekklēsia ("assembleia/Igreja")',
-    shortDef: 'Estudo bíblico sobre a natureza, missão, comunhão, dons e liderança da Igreja de Cristo.',
-    biblicalExample: 'Efésios 4:11–16',
-  },
-  {
-    term: 'Pneumatologia',
-    origin: 'Grego: pneuma ("Espírito")',
-    shortDef: 'Estudo bíblico sobre a Pessoa divina, o batismo, o fruto e os dons do Espírito Santo.',
-    biblicalExample: 'João 14:16–17; Atos 2:1–4',
-  },
+];
+
+export const GLOSSARY_TERMS: GlossaryEntry[] = [
+  ...BASE_GLOSSARY_TERMS.map((entry) => {
+    const patch = GLOSSARY_META_PATCH[entry.term];
+    return {
+      ...entry,
+      ...(patch ?? {}),
+      id: entry.id ?? slugifyTermId(entry.term),
+    };
+  }),
+  ...EXTRA_GLOSSARY_TERMS.map((entry) => ({
+    ...entry,
+    id: entry.id ?? slugifyTermId(entry.term),
+  })),
 ];
 
 export function findGlossaryEntry(word: string): GlossaryEntry | undefined {
   const norm = word.toLowerCase().trim();
   return GLOSSARY_TERMS.find(
     (entry) =>
+      entry.id?.toLowerCase() === norm ||
       entry.term.toLowerCase() === norm ||
       entry.aliases?.some((a) => a.toLowerCase() === norm)
   );

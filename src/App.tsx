@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
-import { AlertTriangle, BellRing, CheckCircle2, Loader2, RefreshCw, X } from 'lucide-react';
+import { AlertTriangle, BellRing, CheckCircle2, Loader2, Megaphone, RefreshCw, Wrench, X } from 'lucide-react';
 import { AchievementsModule } from './components/AchievementsModule';
 import { AdaptiveModule } from './components/AdaptiveModule';
 import { AdminPanelModule } from './components/AdminPanelModule';
@@ -9,7 +9,10 @@ import { AuthScreen } from './components/AuthScreen';
 import { BibleLabModule } from './components/BibleLabModule';
 import { BibleModule } from './components/BibleModule';
 import { BibleSchoolModule } from './components/BibleSchoolModule';
+import { OTBibleSchoolModule } from './components/OTBibleSchoolModule';
 import { BooksModule } from './components/BooksModule';
+import type { QuickStudyItem } from './data/quickStudies';
+import { normalizeCompletedUnitIds } from './data/ntLessonMigration';
 import { CharactersModule } from './components/CharactersModule';
 import { ConnectionFailureScreen } from './components/ConnectionFailureScreen';
 import { CookieConsentBanner } from './components/CookieConsentBanner';
@@ -109,6 +112,14 @@ import {
   createNonAdminAccessState,
 } from './services/adminAccess';
 import {
+  DEFAULT_PUBLIC_APP_CONFIG,
+  isModuleDisabled,
+  loadPublicAppConfig,
+  PublicAppConfig,
+  subscribePublicAppConfig,
+} from './services/adminConfigService';
+import { installGlobalRuntimeErrorListeners } from './services/runtimeLogger';
+import {
   auth,
   mapFirebaseAuthError,
   signOutUser,
@@ -140,6 +151,7 @@ import { BookStudyInfo } from './data/booksData';
 import { BiblicalCharacter } from './data/charactersData';
 import { MessagePerspective } from './data/messagePerspectivesData';
 import { NT_CURRICULUM, NTLesson } from './data/ntCurriculumData';
+import type { OTStudy } from './data/otStudiesTypes';
 import { NT_MISSIONS } from './data/ntMissionsData';
 import { PrayerEntry } from './data/prayersData';
 import { SCHOOL_UNITS } from './data/schoolData';
@@ -218,7 +230,9 @@ const MODULE_ORIGIN_LABELS: Record<ModuleId, string> = {
   biblia: 'Bíblia',
   proverbios: 'Provérbios do Dia',
   oracao: 'Central de Orações',
-  escola: 'Escola Bíblica',
+  escola: 'Escola Bíblica NT',
+  escola_at: 'Escola Bíblica AT',
+  escola_nt: 'Escola Bíblica NT',
   livros: 'Livros da Bíblia',
   personagens: 'Personagens',
   termos: 'Termos Difíceis',
@@ -263,6 +277,8 @@ export default function App() {
   const [prayerTargetId, setPrayerTargetId] = useState<string | null>(null);
   const [bibliomancyTargetId, setBibliomancyTargetId] = useState<string | null>(null);
   const [termTargetId, setTermTargetId] = useState<string | null>(null);
+  const [bookTargetId, setBookTargetId] = useState<string | null>(null);
+  const [studyTargetId, setStudyTargetId] = useState<string | null>(null);
   const [navStack, setNavStack] = useState<NavOrigin[]>([]);
   const [rewardToast, setRewardToast] = useState<RewardNotification | null>(null);
   const [reminderNudge, setReminderNudge] = useState<SmartNotification | null>(null);
@@ -299,6 +315,8 @@ export default function App() {
   const [authReady, setAuthReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [adminAccess, setAdminAccess] = useState<AdminAccessState>(() => createNonAdminAccessState(false));
+  const [publicAppConfig, setPublicAppConfig] = useState<PublicAppConfig>(DEFAULT_PUBLIC_APP_CONFIG);
+  const [dismissedBannerText, setDismissedBannerText] = useState<string>('');
   const [authError, setAuthError] = useState<string | null>(null);
   const [profiles, setProfiles] = useState<ProfileSummaryCard[]>([]);
   const [loadingProfiles, setLoadingProfiles] = useState(false);
@@ -397,6 +415,20 @@ export default function App() {
     uid: user.uid,
     accountCreatedAt: user.metadata?.creationTime ?? null,
   }), []);
+
+  // Install sanitized runtime logger listeners and load authoritative global app config
+  useEffect(() => {
+    installGlobalRuntimeErrorListeners();
+    const unsubCfg = subscribePublicAppConfig((cfg) => {
+      setPublicAppConfig(cfg);
+    });
+    void loadPublicAppConfig().then((res) => {
+      setPublicAppConfig(res.config);
+    });
+    return () => {
+      unsubCfg();
+    };
+  }, []);
 
   // Subscribe to centralized connectivity monitor, sync engine, and browser network events
   useEffect(() => {
@@ -1103,7 +1135,10 @@ export default function App() {
   const isFocusStudyingRef = useRef(false);
   useEffect(() => {
     const quietPref = state.preferences.quietDuringReading ?? true;
-    const inLesson = activeTab === 'aprender' && activeModule === 'escola' && Boolean(schoolUnitPreset);
+    const inLesson =
+      activeTab === 'aprender' &&
+      (activeModule === 'escola' || activeModule === 'escola_at' || activeModule === 'escola_nt') &&
+      Boolean(schoolUnitPreset);
     isFocusStudyingRef.current =
       quietPref && (activeTab === 'biblia' || activeTab === 'desafios' || inLesson);
   }, [state.preferences.quietDuringReading, activeTab, activeModule, schoolUnitPreset]);
@@ -1761,14 +1796,15 @@ export default function App() {
       // Leaving Bible School or Atlas -> suspend current study location
       if (
         activeTab === 'aprender' &&
-        (activeModule === 'escola' || activeModule === 'atlas') &&
+        (activeModule === 'escola' || activeModule === 'escola_at' || activeModule === 'escola_nt' || activeModule === 'atlas') &&
         (nextTab !== 'aprender' || nextModule !== activeModule)
       ) {
         const isAtlas = activeModule === 'atlas';
+        const isOTSchool = activeModule === 'escola_at';
         const nextList = suspendActivity(scopeKey, {
-          id: isAtlas ? 'study-atlas' : 'study-school',
+          id: isAtlas ? 'study-atlas' : isOTSchool ? 'study-school-at' : 'study-school',
           kind: 'study',
-          title: isAtlas ? 'Atlas Bíblico' : 'Escola Bíblica',
+          title: isAtlas ? 'Atlas Bíblico' : isOTSchool ? 'Escola Bíblica AT' : 'Escola Bíblica NT',
           subtitle: isAtlas ? 'Exploração cartográfica' : 'Aula em andamento',
           returnLabel: isAtlas ? 'Voltar ao Atlas' : 'Voltar ao estudo',
           tab: 'aprender',
@@ -1820,9 +1856,11 @@ export default function App() {
         return;
       }
 
-      if (activity.module === 'escola') {
+      if (activity.module === 'escola' || activity.module === 'escola_nt') {
         setSchoolUnitPreset(activity.schoolUnitPreset);
         setSchoolStepPreset(activity.schoolStepPreset);
+      } else if (activity.module === 'escola_at') {
+        setBookTargetId(activity.schoolUnitPreset ?? null);
       } else if (activity.module === 'atlas') {
         setAtlasTargetPlaceId(activity.atlasPlaceId ?? null);
       } else if (activity.module === 'personagens') {
@@ -1907,9 +1945,12 @@ export default function App() {
     }
     setActiveTab('aprender');
     setActiveModule(mod);
-    if (mod === 'escola' && targetId) {
+    if ((mod === 'escola' || mod === 'escola_nt') && targetId) {
       setSchoolUnitPreset(targetId);
       setSchoolStepPreset(undefined);
+    }
+    if (mod === 'escola_at') {
+      setBookTargetId(targetId ?? null);
     }
     if (mod === 'personagens') {
       setCharTargetId(targetId ?? null);
@@ -1955,7 +1996,7 @@ export default function App() {
     const lessonMeta = NT_CURRICULUM.find((l) => l.id === lessonId);
     pushNavOrigin({
       tab: 'aprender',
-      module: 'escola',
+      module: 'escola_nt',
       label: `Aula: ${lessonMeta?.bookName ?? 'NT'} (Passo ${stepIdx + 1})`,
       schoolUnitPreset: lessonId,
       schoolStepIdx: stepIdx,
@@ -2257,6 +2298,25 @@ export default function App() {
     setActiveModule('personagens');
   };
 
+  const handleOpenTerm = (termIdOrName: string) => {
+    if (activeTab !== 'aprender' || activeModule !== 'termos') {
+      pushNavOrigin();
+    }
+    setTermTargetId(termIdOrName);
+    setActiveTab('aprender');
+    setActiveModule('termos');
+  };
+
+  const handleOpenBookStudies = (bookId: string, studyId?: string) => {
+    if (activeTab !== 'aprender' || activeModule !== 'livros') {
+      pushNavOrigin();
+    }
+    setBookTargetId(bookId);
+    setStudyTargetId(studyId ?? null);
+    setActiveTab('aprender');
+    setActiveModule('livros');
+  };
+
   const handleOpenOriginalLanguage = () => {
     if (activeTab !== 'aprender' || activeModule !== 'idiomas') {
       pushNavOrigin();
@@ -2428,6 +2488,42 @@ export default function App() {
         completedMissionIds: [...done, missionId],
       };
     });
+  };
+
+  const handleCompleteQuickStudy = (study: QuickStudyItem) => {
+    const actionKey = `quick_study:${study.id}`;
+    mutateState((prev, addReward) => {
+      const done = prev.completedMissionIds ?? [];
+      if (done.includes(study.id) || !canClaimActionXp(prev, actionKey)) {
+        return prev;
+      }
+      const xpGain = Math.min(study.xpReward, 12);
+      const newXp = prev.xp + xpGain;
+      const nextDone = [...done, study.id];
+      const nextState = {
+        ...prev,
+        ...bumpMinutes(prev, study.estimatedMin ?? 2),
+        xp: newXp,
+        completedMissionIds: nextDone,
+        rewardedActionIds: [...(prev.rewardedActionIds ?? []), actionKey],
+      };
+      const lvl = evaluateRankProgress(nextState);
+      addReward({
+        id: `qs-${study.id}-${Date.now()}`,
+        kind: 'mission',
+        title: `Estudo rápido ${study.testament} #${study.number}`,
+        subtitle: `${study.title} (${study.keyRef})`,
+        praise: `Excelente! Mais um estudo rápido do ${study.testament === 'AT' ? 'Antigo' : 'Novo'} Testamento concluído.`,
+        xpBonus: xpGain,
+        prevXp: prev.xp,
+        newXp,
+        rankTitle: lvl.fullTitle,
+        rankBadge: lvl.badgeLabel,
+        nextRankTitle: lvl.nextSubLevelLabel,
+        progressPercent: lvl.progressPercent,
+      });
+      return nextState;
+    }, true);
   };
 
   const handleToggleATInterest = (groupId: string) => {
@@ -3212,6 +3308,25 @@ export default function App() {
     visibleSuspendedActivities.some(
       (a) => a.tab === latestOrigin.tab && a.module === latestOrigin.module
     );
+  const isVerifiedAdmin = adminAccess.checked && adminAccess.isAdmin;
+  const currentManagedModuleId =
+    activeTab === 'inicio'
+      ? 'inicio'
+      : activeTab === 'biblia'
+      ? 'biblia'
+      : activeTab === 'desafios'
+      ? 'quizzes'
+      : activeTab === 'perfil'
+      ? 'perfil'
+      : activeModule === 'escola'
+      ? 'escola_nt'
+      : activeModule;
+  const showMaintenanceGate = publicAppConfig.maintenanceMode && !isVerifiedAdmin;
+  const showGlobalBanner =
+    publicAppConfig.globalBannerEnabled &&
+    publicAppConfig.globalBannerMessage.trim().length > 0 &&
+    dismissedBannerText !== publicAppConfig.globalBannerMessage.trim();
+  const isCurrentModuleDisabled = isModuleDisabled(currentManagedModuleId, publicAppConfig);
 
   return (
     <EntityNavigationProvider
@@ -3223,6 +3338,8 @@ export default function App() {
       onOpenBibleChapter={(cid) => handleOpenBibleChapter(cid)}
       onOpenAtlasPlace={(pid) => handleOpenAtlasPlace(pid)}
       onOpenCharacter={handleOpenCharacter}
+      onOpenTerm={handleOpenTerm}
+      onOpenBookStudies={handleOpenBookStudies}
       onOpenOriginalLanguage={handleOpenOriginalLanguage}
       onCompleteStudyReward={handleCompleteStudyReward}
     >
@@ -3234,7 +3351,6 @@ export default function App() {
         pwa={pwa}
         syncSnapshot={syncSnap}
         connectivityState={connectivitySnap.state}
-        isAdmin={adminAccess.isAdmin}
         onManualSync={() => void flushCloudSync(undefined, true)}
         backOriginLabel={originAlreadyInDock ? null : (latestOrigin?.label ?? null)}
         onGoBackOrigin={handleGoBackOrigin}
@@ -3256,7 +3372,9 @@ export default function App() {
             activities={visibleSuspendedActivities}
             isConcentration={
               state.preferences.concentrationMode &&
-              (activeTab === 'biblia' || (activeTab === 'aprender' && activeModule === 'escola'))
+              (activeTab === 'biblia' ||
+                (activeTab === 'aprender' &&
+                  (activeModule === 'escola' || activeModule === 'escola_at' || activeModule === 'escola_nt')))
             }
             onResume={handleResumeSuspendedActivity}
             onDismiss={handleDismissSuspendedActivity}
@@ -3286,7 +3404,82 @@ export default function App() {
             </button>
           </div>
         )}
+        {showGlobalBanner && (
+          <div
+            role="status"
+            data-testid="global-admin-banner"
+            className="mb-4 rounded-2xl border border-[#C89E3C]/45 bg-[#C89E3C]/10 dark:bg-[#0E1D33] px-4 py-3 flex items-start justify-between gap-3 text-xs text-slate-900 dark:text-slate-100"
+          >
+            <div className="flex items-start gap-2.5 min-w-0">
+              <Megaphone className="w-4 h-4 text-[#C89E3C] dark:text-[#DFB858] shrink-0 mt-0.5" />
+              <span className="leading-relaxed font-medium">
+                {publicAppConfig.globalBannerMessage}
+              </span>
+            </div>
+            <button
+              type="button"
+              aria-label="Dispensar aviso"
+              onClick={() => setDismissedBannerText(publicAppConfig.globalBannerMessage.trim())}
+              className="p-1 rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white cursor-pointer shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
         <div key={`${activeTab}-${activeModule}`} className="animate-teolearn-fade">
+        {showMaintenanceGate ? (
+          <div
+            data-testid="maintenance-mode-screen"
+            className="my-8 max-w-xl mx-auto rounded-3xl border border-[#C89E3C]/40 bg-[#0C1829] text-white p-8 text-center shadow-xl space-y-4"
+          >
+            <div className="w-12 h-12 mx-auto rounded-2xl bg-[#C89E3C]/15 border border-[#C89E3C]/40 flex items-center justify-center">
+              <Wrench className="w-6 h-6 text-[#DFB858]" />
+            </div>
+            <h2 className="font-serif text-2xl font-bold text-[#DFB858]">
+              Tevok em manutenção temporária
+            </h2>
+            <p className="text-sm text-slate-300 leading-relaxed">
+              {publicAppConfig.maintenanceMessage}
+            </p>
+            <div className="pt-2 flex flex-wrap justify-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  void loadPublicAppConfig().then((res) => setPublicAppConfig(res.config));
+                }}
+                className="min-h-[42px] inline-flex items-center gap-2 px-4 rounded-xl bg-[#C89E3C] hover:bg-[#DFB858] text-[#08101C] text-xs font-semibold cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Verificar novamente</span>
+              </button>
+            </div>
+          </div>
+        ) : isCurrentModuleDisabled ? (
+          <div
+            data-testid="module-disabled-notice"
+            className="my-8 max-w-xl mx-auto rounded-3xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0E1D33] p-8 text-center space-y-4"
+          >
+            <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 flex items-center justify-center">
+              <AlertTriangle className="w-6 h-6 text-amber-600 dark:text-amber-400" />
+            </div>
+            <h2 className="font-serif text-xl font-bold text-slate-900 dark:text-white">
+              Módulo temporariamente indisponível
+            </h2>
+            <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+              Este módulo foi pausado pela administração do Tevok para manutenção ou atualização. Seu progresso está salvo com segurança.
+            </p>
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={() => setActiveTab('inicio')}
+                className="min-h-[42px] inline-flex items-center gap-2 px-4 rounded-xl bg-[#0C1829] dark:bg-[#C89E3C] text-white dark:text-[#08101C] text-xs font-semibold cursor-pointer"
+              >
+                Voltar para o Início
+              </button>
+            </div>
+          </div>
+        ) : (
+        <>
         {activeTab === 'inicio' && (
           <Dashboard
             state={state}
@@ -3465,11 +3658,74 @@ export default function App() {
         />
       )}
 
-      {activeTab === 'aprender' && activeModule === 'escola' && (
+      {activeTab === 'aprender' && activeModule === 'escola_at' && (
+        <OTBibleSchoolModule
+          state={state}
+          initialBookId={bookTargetId ?? undefined}
+          resumeScopeKey={`${firebaseUser?.uid ?? 'guest'}:${activeProfileSlot ?? 'default'}`}
+          onBack={() => {
+            setBookTargetId(null);
+            setActiveModule('hub');
+          }}
+          onToggleSound={() =>
+            mutateState((prev) => ({
+              ...prev,
+              preferences: {
+                ...prev.preferences,
+                soundEffects: !prev.preferences.soundEffects,
+              },
+            }))
+          }
+          onToggleSaveContent={handleToggleSavedContent}
+          onCompleteOTStudy={(study: OTStudy) => {
+            handleCompleteStudyReward({
+              category: 'book',
+              itemId: study.id,
+              title: `${study.bookName} — ${study.title}`,
+              subtitle: `Estudo ${study.orderInBook} do Antigo Testamento concluído (${study.keyRef}).`,
+              verified: true,
+              minutesOverride: study.estimatedMin ?? 8,
+            });
+            mutateState((prev) => {
+              if (prev.completedUnitIds.includes(study.id)) return prev;
+              return {
+                ...prev,
+                ...bumpMinutes(prev, study.estimatedMin ?? 8),
+                completedUnitIds: [...prev.completedUnitIds, study.id],
+              };
+            }, true);
+          }}
+          onOpenBibleChapter={handleOpenBibleChapter}
+          onCompleteQuickStudy={handleCompleteQuickStudy}
+          onOpenBookInfo={(bookId) => {
+            setBookTargetId(bookId);
+            setActiveModule('livros');
+          }}
+          onOpenNTSchool={(ntBookId) => {
+            setSchoolUnitPreset(undefined);
+            setSchoolStepPreset(undefined);
+            setActiveModule('escola_nt');
+            if (ntBookId) {
+              const firstLesson = NT_CURRICULUM.find((l) => l.bookId === ntBookId);
+              if (firstLesson) setSchoolUnitPreset(firstLesson.id);
+            }
+          }}
+          onOpenAtlasPlace={handleOpenAtlasPlace}
+          onOpenCharacter={handleOpenCharacter}
+          onOpenTerm={handleOpenTerm}
+        />
+      )}
+
+      {activeTab === 'aprender' && (activeModule === 'escola' || activeModule === 'escola_nt') && (
         <BibleSchoolModule
           state={state}
           initialUnitId={schoolUnitPreset}
           initialStepIdx={schoolStepPreset}
+          resumeScopeKey={`${firebaseUser?.uid ?? 'guest'}:${activeProfileSlot ?? 'default'}`}
+          onOpenATSchool={(otBookId) => {
+            setBookTargetId(otBookId ?? null);
+            setActiveModule('escola_at');
+          }}
           onBack={() => {
             setSchoolUnitPreset(undefined);
             setSchoolStepPreset(undefined);
@@ -3514,9 +3770,10 @@ export default function App() {
           onCompleteNTLesson={(lesson: NTLesson, outcome: AnswerOutcome) => {
             const actionKey = `nt-${lesson.id}`;
             mutateState((prev, addReward) => {
-              const alreadyDone = prev.completedUnitIds.includes(lesson.id);
-              const canClaim = !alreadyDone && outcome === 'correct' && canClaimActionXp(prev, actionKey);
-              const xpGain = canClaim ? 15 : 0;
+              const normalizedDone = normalizeCompletedUnitIds(prev.completedUnitIds);
+              const alreadyDone = normalizedDone.includes(lesson.id);
+              const canClaim = !alreadyDone && canClaimActionXp(prev, actionKey);
+              const xpGain = canClaim ? (outcome === 'correct' ? 15 : 10) : 0;
               const newXp = prev.xp + xpGain;
               const lvl = evaluateRankProgress({ ...prev, xp: newXp });
               if (canClaim) {
@@ -3524,8 +3781,11 @@ export default function App() {
                   id: `nt-${lesson.id}-${Date.now()}`,
                   kind: 'lesson',
                   title: `${lesson.bookName} — ${lesson.title}`,
-                  subtitle: `Mais um livro do Novo Testamento concluído (${lesson.keyRef}).`,
-                  praise: 'Parabéns! Você evoluiu em mais uma lição do Novo Testamento.',
+                  subtitle: `Estudo do Novo Testamento concluído (${lesson.keyRef}).`,
+                  praise:
+                    outcome === 'correct'
+                      ? 'Parabéns! Você concluiu mais um estudo do Novo Testamento com firmeza.'
+                      : 'Estudo concluído! Registramos uma revisão leve para fortalecer este tema.',
                   xpBonus: xpGain,
                   prevXp: prev.xp,
                   newXp,
@@ -3562,15 +3822,14 @@ export default function App() {
                 ...prev,
                 ...bumpMinutes(prev, canClaim ? lesson.estimatedMicroMin : 0),
                 xp: newXp,
-                completedUnitIds:
-                  alreadyDone || outcome !== 'correct'
-                    ? prev.completedUnitIds
-                    : [...prev.completedUnitIds, lesson.id],
+                completedUnitIds: alreadyDone
+                  ? normalizedDone
+                  : [...normalizedDone, lesson.id],
                 rewardedActionIds: canClaim ? [...(prev.rewardedActionIds ?? []), actionKey] : prev.rewardedActionIds,
                 attempts: [nextAttempt, ...prev.attempts],
                 reviews: nextReviews,
               };
-            });
+            }, true);
           }}
           onToggleSound={() =>
             mutateState(
@@ -3587,6 +3846,11 @@ export default function App() {
           onOpenBibleChapter={handleOpenBibleChapter}
           onOpenBibleChapterFromLesson={handleOpenBibleChapterFromLesson}
           onCompleteMission={handleCompleteMission}
+          onCompleteQuickStudy={handleCompleteQuickStudy}
+          onOpenBookInfo={(bookId) => {
+            setBookTargetId(bookId);
+            setActiveModule('livros');
+          }}
           onToggleATInterest={handleToggleATInterest}
           onOpenSettings={() => handleOpenModule('configuracoes')}
           onStartUnitQuiz={(category) => {
@@ -3748,13 +4012,36 @@ export default function App() {
       {activeTab === 'aprender' && activeModule === 'livros' && (
         <BooksModule
           studiedBookIds={state.studiedBookIds ?? []}
+          rewardedActionIds={state.rewardedActionIds ?? []}
+          initialBookId={bookTargetId}
+          initialStudyId={studyTargetId}
           translation={state.preferences.defaultTranslation}
           glossaryPopovers={state.preferences.glossaryPopovers}
           scripturePopovers={state.preferences.scripturePopovers}
-          onBack={() => setActiveModule('hub')}
+          onBack={() => {
+            setBookTargetId(null);
+            setStudyTargetId(null);
+            setActiveModule('hub');
+          }}
           onMarkStudied={handleMarkBookStudied}
+          onCompleteStudyReward={handleCompleteStudyReward}
           onOpenBibleChapter={handleOpenBibleChapter}
           onOpenAtlasPlace={handleOpenAtlasPlace}
+          onOpenCharacter={handleOpenCharacter}
+          onOpenTerm={handleOpenTerm}
+          onOpenATSchool={(otBookId) => {
+            setBookTargetId(otBookId ?? null);
+            setActiveModule('escola_at');
+          }}
+          onOpenNTSchool={(ntBookId) => {
+            setSchoolUnitPreset(undefined);
+            setSchoolStepPreset(undefined);
+            setActiveModule('escola_nt');
+            if (ntBookId) {
+              const firstLesson = NT_CURRICULUM.find((l) => l.bookId === ntBookId);
+              if (firstLesson) setSchoolUnitPreset(firstLesson.id);
+            }
+          }}
         />
       )}
 
@@ -3795,6 +4082,11 @@ export default function App() {
           glossaryPopovers={state.preferences.glossaryPopovers}
           scripturePopovers={state.preferences.scripturePopovers}
           onOpenBibleChapter={handleOpenBibleChapter}
+          onOpenCharacter={handleOpenCharacter}
+          onOpenTerm={handleOpenTerm}
+          onOpenAtlasPlace={handleOpenAtlasPlace}
+          onOpenBookStudies={handleOpenBookStudies}
+          onCompleteStudyReward={handleCompleteStudyReward}
           onBack={() => setActiveModule('hub')}
           onSaveDiscovery={(studyId, title, note) =>
             mutateState((prev, addReward) => {
@@ -3857,6 +4149,8 @@ export default function App() {
           onCompleteStudyReward={handleCompleteStudyReward}
           onOpenBibleChapter={handleOpenBibleChapter}
           onToggleSaveContent={handleToggleSavedContent}
+          onOpenCharacter={handleOpenCharacter}
+          onOpenBookStudies={handleOpenBookStudies}
         />
       )}
 
@@ -3870,6 +4164,7 @@ export default function App() {
           studiedCharacterIds={state.studiedCharacterIds ?? []}
           onCompleteStudyReward={handleCompleteStudyReward}
           onOpenBibleChapter={handleOpenBibleChapter}
+          onOpenCharacters={() => setActiveModule('personagens')}
         />
       )}
 
@@ -3893,6 +4188,9 @@ export default function App() {
           scripturePopovers={state.preferences.scripturePopovers}
           onOpenBibleChapter={handleOpenBibleChapter}
           onOpenAtlasPlace={handleOpenAtlasPlace}
+          onOpenCharacter={handleOpenCharacter}
+          onOpenTerm={handleOpenTerm}
+          onOpenBookStudies={handleOpenBookStudies}
           exploredPerspectiveIds={state.exploredPerspectiveIds ?? []}
           rewardedActionIds={state.rewardedActionIds ?? []}
           onExplorePerspective={handleExplorePerspective}
@@ -3911,12 +4209,12 @@ export default function App() {
         <SettingsModule
           state={state}
           pwa={pwa}
-          isAdmin={adminAccess.isAdmin}
+          isAdmin={isVerifiedAdmin}
           activeProfileSlot={activeProfileSlot}
           activeProfileDisplayName={activeProfileMeta?.displayName}
           activeProfileAvatarId={activeProfileMeta?.avatarId}
           onUpdateProfileIdentity={handleUpdateProfileIdentity}
-          onOpenAdminPanel={adminAccess.isAdmin ? () => handleOpenModule('admin') : undefined}
+          onOpenAdminPanel={isVerifiedAdmin ? () => handleOpenModule('admin') : undefined}
           onBack={() => setActiveTab('inicio')}
           onUpdatePreferences={(partial: Partial<AppPreferences>) =>
             mutateState(
@@ -3941,6 +4239,7 @@ export default function App() {
           state={state}
           pwa={pwa}
           adminAccess={adminAccess}
+          actorUid={firebaseUser?.uid ?? null}
           onBack={() => setActiveTab('inicio')}
         />
       )}
@@ -3975,6 +4274,8 @@ export default function App() {
           onMarkStudied={handleMarkCharacterStudied}
           onOpenBibleChapter={handleOpenBibleChapter}
           onOpenAtlasPlace={handleOpenAtlasPlace}
+          onOpenTerm={handleOpenTerm}
+          onOpenBookStudies={handleOpenBookStudies}
           onToggleSaveContent={handleToggleSavedContent}
         />
       )}
@@ -3989,6 +4290,8 @@ export default function App() {
           }}
           onMasterTerm={handleMasterTerm}
           onOpenBibleChapter={handleOpenBibleChapter}
+          onOpenCharacter={handleOpenCharacter}
+          onOpenBookStudies={handleOpenBookStudies}
           onToggleSaveContent={handleToggleSavedContent}
         />
       )}
@@ -4190,6 +4493,8 @@ export default function App() {
           onResetAll={() => void handleSwitchProfile()}
         />
       )}
+        </>
+        )}
         </div>
 
       {reminderNudge && !rewardToast && (

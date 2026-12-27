@@ -1,41 +1,41 @@
-import React, { useMemo, useState } from 'react';
-import {
-  ArrowLeft,
-  BookMarked,
-  BookOpen,
-  Calendar,
-  CheckCircle2,
-  Clock,
-  Compass,
-  Languages,
-  MapPin,
-  SlidersHorizontal,
-  Sparkles,
-  Tag,
-  Users,
-} from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, BookOpen, Calendar, CheckCircle2, Clock, Compass, GraduationCap, Languages, MapPin, Search, SlidersHorizontal, Sparkles, Tag, Users } from 'lucide-react';
 import { BOOKS_INFO, BookStudyInfo } from '../data/booksData';
+import { BIBLICAL_CHARACTERS } from '../data/charactersData';
+import { OT_TOTAL_STUDIES } from '../data/otStudies';
 import { getPlacesForBook } from '../engine/bibleLocationMap';
 import { TranslationId } from '../types/teolearn';
+import { getRelatedStudiesForBook, resolveTermByIdOrName } from '../utils/bibleCrossRefs';
+import type { StudyRewardRequest } from '../utils/studyXp';
 import { ArrowCarousel } from './ArrowCarousel';
 import { InfoPopover } from './InfoPopover';
 import { RichBibleText } from './RichBibleText';
 
 interface BooksModuleProps {
   studiedBookIds: string[];
+  rewardedActionIds?: string[];
+  initialBookId?: string | null;
+  initialStudyId?: string | null;
   translation?: TranslationId;
   glossaryPopovers?: boolean;
   scripturePopovers?: boolean;
   onBack: () => void;
   onMarkStudied: (book: BookStudyInfo) => void;
+  onCompleteStudyReward?: (req: Omit<StudyRewardRequest, 'dateKey'>) => void;
   onOpenBibleChapter?: (chapterId: string) => void;
   onOpenAtlasPlace?: (placeId: string) => void;
+  onOpenCharacter?: (charId: string) => void;
+  onOpenTerm?: (termIdOrName: string) => void;
+  onOpenATSchool?: (bookId?: string) => void;
+  onOpenNTSchool?: (bookId?: string) => void;
 }
 
 type BookDetailTab = 'visao' | 'cristo' | 'leitura' | 'mapa';
 
 export const BooksModule: React.FC<BooksModuleProps> = ({
   studiedBookIds,
+  initialBookId,
+  initialStudyId,
   translation = 'kja',
   glossaryPopovers = true,
   scripturePopovers = true,
@@ -43,9 +43,14 @@ export const BooksModule: React.FC<BooksModuleProps> = ({
   onMarkStudied,
   onOpenBibleChapter,
   onOpenAtlasPlace,
+  onOpenCharacter,
+  onOpenTerm,
+  onOpenATSchool,
+  onOpenNTSchool,
 }) => {
   const [testamentFilter, setTestamentFilter] = useState<'ALL' | 'NT' | 'AT'>('NT');
   const [groupFilter, setGroupFilter] = useState<string>('Todos');
+  const [query, setQuery] = useState('');
   const [carouselIdx, setCarouselIdx] = useState(0);
   const [detailTab, setDetailTab] = useState<BookDetailTab>('visao');
   const [showFilters, setShowFilters] = useState(false);
@@ -61,18 +66,48 @@ export const BooksModule: React.FC<BooksModuleProps> = ({
   }, [testamentFilter]);
 
   const filteredBooks = useMemo(() => {
+    const q = query.trim().toLowerCase();
     return BOOKS_INFO.filter((b) => {
       if (testamentFilter !== 'ALL' && b.testament !== testamentFilter) return false;
       if (groupFilter !== 'Todos' && b.group !== groupFilter) return false;
-      return true;
+      if (!q) return true;
+      return (
+        b.name.toLowerCase().includes(q) ||
+        b.group.toLowerCase().includes(q) ||
+        b.mainTheme.toLowerCase().includes(q)
+      );
     });
-  }, [testamentFilter, groupFilter]);
+  }, [testamentFilter, groupFilter, query]);
+
+  // Handle cross-module deep link directly to a panoramic book card (redirecting study deep links to Escola AT)
+  useEffect(() => {
+    if (!initialBookId) return;
+    const targetBook = BOOKS_INFO.find((b) => b.id === initialBookId);
+    if (!targetBook) return;
+    if (initialStudyId && targetBook.testament === 'AT' && onOpenATSchool) {
+      onOpenATSchool(targetBook.id);
+      return;
+    }
+    setTestamentFilter(targetBook.testament);
+    setGroupFilter('Todos');
+    setQuery('');
+    const listInTestament = BOOKS_INFO.filter((b) => b.testament === targetBook.testament);
+    const idx = listInTestament.findIndex((b) => b.id === targetBook.id);
+    if (idx >= 0) setCarouselIdx(idx);
+    setDetailTab('visao');
+  }, [initialBookId, initialStudyId, onOpenATSchool]);
 
   const ntStudiedCount = BOOKS_INFO.filter((b) => b.testament === 'NT' && studiedSet.has(b.id)).length;
+  const atStudiedCount = BOOKS_INFO.filter((b) => b.testament === 'AT' && studiedSet.has(b.id)).length;
+
+  const findCharacterIdByName = (name: string): string | undefined => {
+    const norm = name.toLowerCase().trim();
+    return BIBLICAL_CHARACTERS.find((c) => c.name.toLowerCase() === norm || c.name.toLowerCase().includes(norm))?.id;
+  };
 
   return (
     <div className="max-w-4xl mx-auto space-y-4">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
@@ -84,26 +119,69 @@ export const BooksModule: React.FC<BooksModuleProps> = ({
           </button>
           <h1 className="font-editorial text-xl sm:text-2xl font-semibold truncate">Livros da Bíblia</h1>
           <InfoPopover
-            title={`${BOOKS_INFO.length} Livros da Bíblia`}
-            body={`Autoria, idioma original, Cristo no livro, curiosidades, palavras-chave e guia prático de leitura para todos os 39 livros do AT e 27 do NT. Você já estudou ${ntStudiedCount}/27 do NT.`}
+            title="Visão panorâmica dos 66 livros"
+            body={`Resumo editorial dos 39 livros do AT (${atStudiedCount}/39) e 27 livros do NT (${ntStudiedCount}/27): autoria, data, estrutura, propósito e conexões. Para estudos guiados passo a passo (${OT_TOTAL_STUDIES} no AT e 216 no NT), use as Escolas Bíblicas AT e NT.`}
             align="left"
           />
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowFilters((v) => !v)}
-          aria-label="Filtrar testamento e grupo"
-          title="Filtrar livros"
-          className={`inline-flex items-center gap-1.5 px-3 h-9 rounded-xl border text-xs font-semibold cursor-pointer transition-colors shrink-0 ${
-            showFilters || groupFilter !== 'Todos' || testamentFilter !== 'NT'
-              ? 'border-gold-400 bg-gold-50 dark:bg-gold-500/15 text-gold-700 dark:text-gold-300'
-              : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#132036] text-slate-700 dark:text-slate-200'
-          }`}
-        >
-          <SlidersHorizontal className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">{testamentFilter === 'ALL' ? 'Todos' : testamentFilter}</span>
-        </button>
+        <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1 bg-slate-200/70 dark:bg-white/10 rounded-xl p-1">
+            {([
+              { id: 'NT' as const, label: 'NT (27)' },
+              { id: 'AT' as const, label: 'AT (39)' },
+              { id: 'ALL' as const, label: 'Todos' },
+            ]).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setTestamentFilter(tab.id);
+                  setGroupFilter('Todos');
+                  setCarouselIdx(0);
+                  setDetailTab('visao');
+                }}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                  testamentFilter === tab.id
+                    ? 'bg-white dark:bg-navy-900 text-navy-900 dark:text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowFilters((v) => !v)}
+            aria-label="Filtrar grupo literário"
+            title="Filtrar por grupo"
+            className={`inline-flex items-center gap-1.5 px-3 h-9 rounded-xl border text-xs font-semibold cursor-pointer transition-colors shrink-0 ${
+              showFilters || groupFilter !== 'Todos'
+                ? 'border-gold-400 bg-gold-50 dark:bg-gold-500/15 text-gold-700 dark:text-gold-300'
+                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#132036] text-slate-700 dark:text-slate-200'
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+
+      {/* Search bar */}
+      <div className="relative">
+        <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+        <input
+          type="text"
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setCarouselIdx(0);
+          }}
+          placeholder="Buscar livro ou estudo (ex.: Gênesis, Isaías, Aliança, Salmos, Filipenses...)"
+          aria-label="Buscar livro bíblico ou estudo"
+          className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 text-sm"
+        />
       </div>
 
       {/* Collapsible Filters */}
@@ -158,6 +236,11 @@ export const BooksModule: React.FC<BooksModuleProps> = ({
       )}
 
       {/* Swipeable Book Study Carousel */}
+      {filteredBooks.length === 0 ? (
+        <div className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-8 text-center text-sm text-slate-500">
+          Nenhum livro ou estudo encontrado para “{query}”.
+        </div>
+      ) : (
       <ArrowCarousel
         items={filteredBooks}
         controlledIndex={carouselIdx}
@@ -167,6 +250,8 @@ export const BooksModule: React.FC<BooksModuleProps> = ({
         renderItem={(book) => {
           const isStudied = studiedSet.has(book.id);
           const places = getPlacesForBook(book.id);
+          const bookStudies = book.testament === 'AT' ? getRelatedStudiesForBook(book.id) : [];
+          const activeTab: BookDetailTab = detailTab;
           return (
             <article className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-4">
               <header className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
@@ -227,20 +312,20 @@ export const BooksModule: React.FC<BooksModuleProps> = ({
                 </div>
               </header>
 
-              {/* Detail Tabs inside each Book Card */}
+              {/* Detail Tabs inside each Book Card (panoramic role) */}
               <div className="flex flex-wrap gap-1.5 p-1 bg-slate-100 dark:bg-white/5 rounded-xl">
                 {([
                   { id: 'visao' as const, label: 'Visão Geral' },
                   { id: 'cristo' as const, label: 'Cristo & Mensagem' },
                   { id: 'leitura' as const, label: 'Guia & Curiosidade' },
-                  { id: 'mapa' as const, label: 'Palavras & Personagens' },
+                  { id: 'mapa' as const, label: 'Temas & Personagens' },
                 ]).map((t) => (
                   <button
                     key={t.id}
                     type="button"
                     onClick={() => setDetailTab(t.id)}
                     className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
-                      detailTab === t.id
+                      activeTab === t.id
                         ? 'bg-white dark:bg-navy-900 text-navy-900 dark:text-gold-300 shadow-sm'
                         : 'text-slate-600 dark:text-slate-300 hover:text-navy-900 dark:hover:text-white'
                     }`}
@@ -250,7 +335,7 @@ export const BooksModule: React.FC<BooksModuleProps> = ({
                 ))}
               </div>
 
-              {detailTab === 'visao' && (
+              {activeTab === 'visao' && (
                 <div className="space-y-3">
                   <div className="grid sm:grid-cols-2 gap-2.5 text-xs">
                     <div className="p-3 rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-100 dark:border-slate-800 space-y-1">
@@ -324,7 +409,7 @@ export const BooksModule: React.FC<BooksModuleProps> = ({
                 </div>
               )}
 
-              {detailTab === 'cristo' && (
+              {activeTab === 'cristo' && (
                 <div className="space-y-3 text-xs sm:text-sm">
                   {book.christInBook && (
                     <div className="p-4 rounded-xl bg-[#0C1829] text-white space-y-1.5">
@@ -378,7 +463,7 @@ export const BooksModule: React.FC<BooksModuleProps> = ({
                 </div>
               )}
 
-              {detailTab === 'leitura' && (
+              {activeTab === 'leitura' && (
                 <div className="space-y-3 text-xs sm:text-sm">
                   {book.literaryNote && (
                     <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-slate-800 space-y-1">
@@ -418,7 +503,7 @@ export const BooksModule: React.FC<BooksModuleProps> = ({
                 </div>
               )}
 
-              {detailTab === 'mapa' && (
+              {activeTab === 'mapa' && (
                 <div className="grid sm:grid-cols-2 gap-3 text-xs">
                   <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-slate-800 space-y-2">
                     <div className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
@@ -426,19 +511,31 @@ export const BooksModule: React.FC<BooksModuleProps> = ({
                       Palavras-chave e temas
                     </div>
                     <div className="flex flex-wrap gap-1.5">
-                      {(book.keyWords ?? [book.group]).map((kw) => (
-                        <span
-                          key={kw}
-                          className="px-2.5 py-1 rounded-lg bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 font-medium text-slate-800 dark:text-slate-100"
-                        >
-                          <RichBibleText
-                            text={kw}
-                            translation={translation}
-                            enableGlossary={glossaryPopovers}
-                            enableScripture={false}
-                          />
-                        </span>
-                      ))}
+                      {(book.keyWords ?? [book.group]).map((kw) => {
+                        const matchedTerm = resolveTermByIdOrName(kw);
+                        return matchedTerm && onOpenTerm ? (
+                          <button
+                            key={kw}
+                            type="button"
+                            onClick={() => onOpenTerm(matchedTerm.id ?? matchedTerm.term)}
+                            className="px-2.5 py-1 rounded-lg bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 font-medium text-slate-800 dark:text-slate-100 hover:border-gold-400 cursor-pointer"
+                          >
+                            {kw}
+                          </button>
+                        ) : (
+                          <span
+                            key={kw}
+                            className="px-2.5 py-1 rounded-lg bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 font-medium text-slate-800 dark:text-slate-100"
+                          >
+                            <RichBibleText
+                              text={kw}
+                              translation={translation}
+                              enableGlossary={glossaryPopovers}
+                              enableScripture={false}
+                            />
+                          </span>
+                        );
+                      })}
                     </div>
                   </div>
 
@@ -448,29 +545,67 @@ export const BooksModule: React.FC<BooksModuleProps> = ({
                       Personagens em destaque
                     </div>
                     <div className="flex flex-wrap gap-1.5">
-                      {(book.keyCharacters ?? ['Em breve']).map((ch) => (
-                        <span
-                          key={ch}
-                          className="px-2.5 py-1 rounded-lg bg-gold-50/80 dark:bg-gold-500/10 border border-gold-200/70 dark:border-gold-500/25 font-medium text-navy-900 dark:text-gold-200"
-                        >
-                          {ch}
-                        </span>
-                      ))}
+                      {(
+                        book.keyCharacters ??
+                        Array.from(
+                          new Set(
+                            bookStudies.flatMap((st) => st.charactersInvolved.map((c) => c.name))
+                          )
+                        ).slice(0, 8)
+                      ).map((ch) => {
+                        const charId = findCharacterIdByName(ch);
+                        return charId && onOpenCharacter ? (
+                          <button
+                            key={ch}
+                            type="button"
+                            onClick={() => onOpenCharacter(charId)}
+                            className="px-2.5 py-1 rounded-lg bg-gold-50/80 dark:bg-gold-500/10 border border-gold-200/70 dark:border-gold-500/25 font-medium text-navy-900 dark:text-gold-200 hover:border-gold-400 cursor-pointer"
+                          >
+                            {ch} →
+                          </button>
+                        ) : (
+                          <span
+                            key={ch}
+                            className="px-2.5 py-1 rounded-lg bg-gold-50/80 dark:bg-gold-500/10 border border-gold-200/70 dark:border-gold-500/25 font-medium text-navy-900 dark:text-gold-200"
+                          >
+                            {ch}
+                          </span>
+                        );
+                      })}
                     </div>
                   </div>
                 </div>
               )}
 
-              {/* Footer Action */}
+              {/* Footer Action + School Bridge (single source of truth for step-by-step studies) */}
               <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                {book.comingSoon ? (
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Você já pode ler <strong>{book.name}</strong> inteiro na Bíblia enquanto expandimos as lições do AT.
-                  </p>
-                ) : isStudied ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  {book.testament === 'AT' && onOpenATSchool && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenATSchool(book.id)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-gold-300/70 dark:border-gold-500/35 bg-gold-50/80 dark:bg-gold-500/10 text-xs font-semibold text-navy-900 dark:text-gold-200 hover:border-gold-400 cursor-pointer"
+                    >
+                      <GraduationCap className="w-3.5 h-3.5 text-gold-600 dark:text-gold-300" />
+                      Estudar na Escola AT
+                    </button>
+                  )}
+                  {book.testament === 'NT' && onOpenNTSchool && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenNTSchool(book.id)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-gold-300/70 dark:border-gold-500/35 bg-gold-50/80 dark:bg-gold-500/10 text-xs font-semibold text-navy-900 dark:text-gold-200 hover:border-gold-400 cursor-pointer"
+                    >
+                      <GraduationCap className="w-3.5 h-3.5 text-gold-600 dark:text-gold-300" />
+                      Estudar na Escola NT
+                    </button>
+                  )}
+                </div>
+
+                {isStudied ? (
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
                     <CheckCircle2 className="w-4 h-4" />
-                    Livro já estudado — excelente trabalho!
+                    Panorama concluído
                   </span>
                 ) : (
                   <button
@@ -479,7 +614,7 @@ export const BooksModule: React.FC<BooksModuleProps> = ({
                     className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 text-xs font-semibold cursor-pointer"
                   >
                     <CheckCircle2 className="w-4 h-4" />
-                    Marcar {book.name} como estudado (+8 XP)
+                    Marcar panorama como lido (+8 XP)
                   </button>
                 )}
               </div>
@@ -487,6 +622,7 @@ export const BooksModule: React.FC<BooksModuleProps> = ({
           );
         }}
       />
+      )}
     </div>
   );
 };

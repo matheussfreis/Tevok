@@ -205,9 +205,10 @@ export interface RankLadderEntry {
 /**
  * 8 Algorithm Ranks × 5 Sub-levels (5 → 4 → 3 → 2 → 1) = 40 tiers!
  * Inverted ordinal scale: Rank 8 (Novo Convertido) → Rank 1 (Mestre).
- * Harder, mastery-gated progression calibrated to the full app (216 NT lessons,
- * 3,080+ quiz questions, 66 books, 110 terms, 73 characters, 84 Atlas spots,
- * 2,067 perspectives, 600 prayers, 31 proverbs, ministry & oratory practice).
+ * Harder, mastery-gated progression calibrated to the full app (298 AT studies,
+ * 170 NT lessons, 100 quick studies, 3,080+ quiz questions, 66 books, 161 terms,
+ * 120 characters, 118 Atlas spots, 28 routes, 30 Lab studies, 30 comparative
+ * perspectives, 600 prayers, 31 proverbs, ministry & oratory practice).
  */
 export const EIGHT_RANKS: RankLadderEntry[] = [
   {
@@ -359,7 +360,7 @@ export const EIGHT_RANKS: RankLadderEntry[] = [
     description: 'Interpreta com equilíbrio, contexto histórico e discernimento maduro.',
     requirements: {
       minChaptersRead: 180,
-      minNTLessons: 160,
+      minNTLessons: 135,
       minCorrectQuizzes: 650,
       minAccuracyPercent: 80,
       minTermsMastered: 78,
@@ -382,7 +383,7 @@ export const EIGHT_RANKS: RankLadderEntry[] = [
     description: 'Patamar máximo: exige domínio amplo das Escrituras, alta precisão e prática ministerial e devocional.',
     requirements: {
       minChaptersRead: 300,
-      minNTLessons: 216,
+      minNTLessons: 170,
       minCorrectQuizzes: 1000,
       minAccuracyPercent: 85,
       minTermsMastered: 95,
@@ -1496,4 +1497,195 @@ export function getAdaptiveRecommendations(
 export function evaluateAchievements(state: TeolearnState, readChapterTestaments: Record<string, 'AT' | 'NT'>): string[] {
   return evaluateAllAchievementIds(state, readChapterTestaments);
 }
+
+export type PedagogicalDomainKey =
+  | 'conhecimento'
+  | 'compreensao'
+  | 'interpretacao'
+  | 'relacao'
+  | 'aplicacao'
+  | 'retencao';
+
+export interface DomainMasteryItem {
+  key: PedagogicalDomainKey;
+  label: string;
+  score: number; // 0..100
+  evidenceLabel: string;
+  status: 'solido' | 'em_evolucao' | 'prioridade';
+}
+
+export interface AdaptiveLearningRecommendation {
+  id: string;
+  kind: 'reforco' | 'revisao' | 'aprofundamento' | 'equilibrio';
+  title: string;
+  reason: string;
+  targetModule: 'escola_at' | 'escola_nt' | 'quizzes' | 'revisao' | 'laboratorio' | 'termos' | 'teologia';
+  priority: number;
+}
+
+/**
+ * Evaluates mastery across the 6 pedagogical domains of Tevok 0.3.0.
+ * Never penalizes "Não sei" honesty — treats confirmed reviews as recovery evidence.
+ */
+export function evaluateDomainMastery(state: TeolearnState): DomainMasteryItem[] {
+  const outcomes = summarizeOutcomes(state.attempts);
+  const otDone = state.completedUnitIds.filter((id) => id.startsWith('ot-')).length;
+  const ntDone = state.completedUnitIds.filter((id) => id.startsWith('nt-')).length;
+  const readCount = state.readChapterIds.length;
+  const termsCount = (state.masteredTermIds ?? []).length;
+  const charsCount = (state.studiedCharacterIds ?? []).length;
+  const atlasCount = (state.atlasVisitedPlaceIds ?? []).length;
+  const perspectivesCount = (state.exploredPerspectiveIds ?? []).length;
+  const practicedCount =
+    (state.prayedPrayerIds ?? []).length +
+    (state.proverbsCompletedDays ?? []).length +
+    (state.bibliomancyAppliedIds ?? []).length +
+    state.sermons.filter((s) => !s.isSample).length;
+  const masteredReviews = state.reviews.filter((r) => r.mastered).length;
+  const pendingReviews = state.reviews.filter((r) => !r.mastered).length;
+  const learnedIdk = (state.learnedIdkQuestionIds ?? []).length;
+
+  const scoreFor = (val: number) => Math.max(0, Math.min(100, Math.round(val)));
+  const statusFor = (score: number): DomainMasteryItem['status'] =>
+    score >= 70 ? 'solido' : score >= 35 ? 'em_evolucao' : 'prioridade';
+
+  const conhecimento = scoreFor(Math.min(100, readCount * 2 + (otDone + ntDone) * 1.5));
+  const compreensao = scoreFor(outcomes.total > 0 ? outcomes.accuracyPercent * 0.7 + Math.min(30, ntDone + otDone) : (otDone + ntDone) * 2);
+  const interpretacao = scoreFor(Math.min(100, termsCount * 4 + perspectivesCount * 5 + (state.savedDiscoveries?.length ?? 0) * 6));
+  const relacao = scoreFor(Math.min(100, charsCount * 2.5 + atlasCount * 2 + (state.studiedBookIds?.length ?? 0) * 4));
+  const aplicacao = scoreFor(Math.min(100, practicedCount * 6 + state.classSimulations.length * 10));
+  const retencaoRaw =
+    masteredReviews + pendingReviews > 0
+      ? (masteredReviews / Math.max(1, masteredReviews + pendingReviews)) * 75 + Math.min(25, learnedIdk * 5)
+      : state.streakDays > 1
+      ? Math.min(45, state.streakDays * 6)
+      : 0;
+  const retencao = scoreFor(retencaoRaw);
+
+  return [
+    {
+      key: 'conhecimento',
+      label: 'Conhecimento',
+      score: conhecimento,
+      evidenceLabel: `${readCount} cap. · ${otDone} AT · ${ntDone} NT`,
+      status: statusFor(conhecimento),
+    },
+    {
+      key: 'compreensao',
+      label: 'Compreensão',
+      score: compreensao,
+      evidenceLabel: `${outcomes.correct} acertos · ${outcomes.accuracyPercent}% precisão`,
+      status: statusFor(compreensao),
+    },
+    {
+      key: 'interpretacao',
+      label: 'Interpretação',
+      score: interpretacao,
+      evidenceLabel: `${termsCount} termos · ${perspectivesCount} perspectivas`,
+      status: statusFor(interpretacao),
+    },
+    {
+      key: 'relacao',
+      label: 'Relação Canônica',
+      score: relacao,
+      evidenceLabel: `${charsCount} personagens · ${atlasCount} locais`,
+      status: statusFor(relacao),
+    },
+    {
+      key: 'aplicacao',
+      label: 'Aplicação Prática',
+      score: aplicacao,
+      evidenceLabel: `${practicedCount} práticas registradas`,
+      status: statusFor(aplicacao),
+    },
+    {
+      key: 'retencao',
+      label: 'Retenção Ativa',
+      score: retencao,
+      evidenceLabel: `${masteredReviews} fixadas · ${pendingReviews} pendentes`,
+      status: statusFor(retencao),
+    },
+  ];
+}
+
+/**
+ * Contextual recommendation engine detecting forgotten content, AT/NT imbalance,
+ * and deciding between reinforcement vs. deepening.
+ */
+export function buildAdaptiveRecommendations(
+  state: TeolearnState,
+  nowMs = Date.now(),
+): AdaptiveLearningRecommendation[] {
+  const recs: AdaptiveLearningRecommendation[] = [];
+  const dueReviews = state.reviews.filter((r) => {
+    if (r.mastered) return false;
+    const dueMs = Date.parse(r.dueAt);
+    return Number.isFinite(dueMs) && dueMs <= nowMs;
+  });
+
+  if (dueReviews.length > 0) {
+    recs.push({
+      id: 'due-spaced-reviews',
+      kind: 'revisao',
+      priority: 1,
+      title: `Revisar ${dueReviews.length} item(ns) com risco de esquecimento`,
+      reason: 'A janela de revisão espaçada expirou; uma sessão curta restaura a memória de longo prazo.',
+      targetModule: 'revisao',
+    });
+  }
+
+  const otDone = state.completedUnitIds.filter((id) => id.startsWith('ot-')).length;
+  const ntDone = state.completedUnitIds.filter((id) => id.startsWith('nt-')).length;
+  if (ntDone >= otDone + 4) {
+    recs.push({
+      id: 'balance-ot',
+      kind: 'equilibrio',
+      priority: 2,
+      title: 'Equilibrar sua trilha com o Antigo Testamento',
+      reason: `Você concluiu ${ntDone} lições no NT e ${otDone} no AT. Aprofundar o AT ilumina profecias e alianças.`,
+      targetModule: 'escola_at',
+    });
+  } else if (otDone >= ntDone + 4) {
+    recs.push({
+      id: 'balance-nt',
+      kind: 'equilibrio',
+      priority: 2,
+      title: 'Conectar o AT ao Novo Testamento',
+      reason: `Você concluiu ${otDone} estudos no AT e ${ntDone} no NT. Veja o cumprimento em Cristo na Escola NT.`,
+      targetModule: 'escola_nt',
+    });
+  }
+
+  const domains = evaluateDomainMastery(state);
+  const weakDomain = [...domains].sort((a, b) => a.score - b.score)[0];
+  if (weakDomain && weakDomain.score < 35) {
+    recs.push({
+      id: `reinforce-${weakDomain.key}`,
+      kind: 'reforco',
+      priority: 3,
+      title: `Fortalecer domínio: ${weakDomain.label}`,
+      reason: `Pontuação atual em ${weakDomain.score}% (${weakDomain.evidenceLabel}). Foque em sessões curtas e consistentes.`,
+      targetModule:
+        weakDomain.key === 'interpretacao'
+          ? 'termos'
+          : weakDomain.key === 'relacao'
+          ? 'laboratorio'
+          : weakDomain.key === 'retencao'
+          ? 'revisao'
+          : 'quizzes',
+    });
+  } else {
+    recs.push({
+      id: 'deepen-theology',
+      kind: 'aprofundamento',
+      priority: 4,
+      title: 'Aprofundar com Perspectivas Comparadas',
+      reason: 'Sua base está crescendo bem; compare interpretações bíblicas e doutrinárias no módulo de Perspectivas.',
+      targetModule: 'teologia',
+    });
+  }
+
+  return recs.sort((a, b) => a.priority - b.priority).slice(0, 4);
+}
+
 

@@ -26,15 +26,19 @@ import {
   ArrowRight,
   Star,
 } from 'lucide-react';
-import { AT_PREVIEW_SECTIONS } from '../data/atPreviewData';
+import { ALL_ACHIEVEMENTS } from '../data/achievementsData';
+import { ATLAS_LOCATIONS, ATLAS_ROUTES } from '../data/atlasData';
+import { LAB_STUDIES } from '../data/bibleLabData';
+import { BIBLICAL_CHARACTERS } from '../data/charactersData';
+import { GLOSSARY_TERMS } from '../data/glossaryData';
+import { OT_TOTAL_STUDIES } from '../data/otStudies';
+import { ALL_COMPARATIVE_PERSPECTIVES } from '../data/theologicalPerspectivesExtra';
 import { MainTab, ModuleId } from '../types/teolearn';
 import { useUiPref } from '../engine/uiPrefs';
 import { playSoundCue } from '../engine/soundEffects';
 import {
-  hasSeenGuideModal,
   markGuideModalSeen,
 } from '../services/navigationSession';
-import { ArrowCarousel } from './ArrowCarousel';
 import { SchoolFavoritesIntroModal } from './GuidedIntroModals';
 
 interface SchoolHubProps {
@@ -54,25 +58,26 @@ const MODULES: Array<{
   icon: React.ComponentType<{ className?: string }>;
 }> = [
   { num: '01', id: 'goto-biblia', title: 'Bíblia Sagrada Completa', shortTitle: 'Bíblia', group: 'Base', desc: '66 livros, 1.189 capítulos e 21 traduções externas com modo carrossel.', detail: 'Acesse o texto completo das Escrituras com marcação de versículos, histórico de leitura, modo carrossel ajustável e traduções comparadas.', icon: BookOpen },
-  { num: '02', id: 'escola', title: 'Escola Bíblica (NT)', shortTitle: 'Escola NT', group: 'Base', desc: '27 livros do Novo Testamento com lições passo a passo e 20 missões.', detail: 'Trilha estruturada do Novo Testamento com 216 lições passo a passo, verificação de aprendizado e missões práticas diárias.', icon: GraduationCap },
-  { num: '03', id: 'goto-desafios', title: 'Central de Quizzes', shortTitle: 'Quizzes', group: 'Avaliação honesta', desc: 'Mais de 3.000 questões, filtro por livro/capítulo e opção “Não sei”.', detail: 'Treine seu conhecimento bíblico com correção adaptativa, sem punição por "Não sei" e agendamento automático de revisão espaçada.', icon: HelpCircle },
-  { num: '04', id: 'oracao', title: 'Central de Orações', shortTitle: 'Orações', group: 'Vida devocional', desc: '600 orações por temas bíblicos e oração diária do Salmo do Dia em nome de Jesus.', detail: 'Orações guiadas por temas bíblicos e o Salmo do Dia com oração em nome de Jesus.', icon: Heart },
-  { num: '05', id: 'proverbios', title: 'Provérbios do Dia', shortTitle: 'Provérbios', group: 'Sabedoria diária', desc: 'Um capítulo por dia do mês (1–31) com reflexão, desafio prático e oração.', detail: 'Leia o capítulo de Provérbios correspondente ao dia do mês com reflexão e oração.', icon: Lightbulb },
-  { num: '06', id: 'revisao', title: 'Pontos Fracos e Revisão', shortTitle: 'Revisão', group: 'Inteligência local', desc: 'Diagnóstico por categoria, explicação guiada e Testes de Fixação rápidos.', detail: 'O algoritmo identifica suas lacunas de estudo e monta sessões de fixação personalizadas.', icon: Compass },
-  { num: '07', id: 'livros', title: 'Livros da Bíblia', shortTitle: 'Livros', group: 'Contexto', desc: 'Autor, data, propósito e temas dos 27 livros do NT e 39 do AT.', detail: 'Panorama completo dos 66 livros bíblicos para orientar sua leitura devocional.', icon: BookMarked },
-  { num: '08', id: 'personagens', title: 'Estudo de Personagens', shortTitle: 'Personagens', group: 'Enciclopédia', desc: '73 perfis (AT + NT) com genealogia, família, lugares no Atlas e intenções.', detail: 'Conheça biografias detalhadas de figuras bíblicas, datas, sucessos e lições.', icon: Users },
-  { num: '09', id: 'termos', title: 'Termos e Palavras Difíceis', shortTitle: 'Termos', group: 'Glossário ativo', desc: '110 termos clicáveis em todo o app com popover explicativo e flashcards.', detail: 'Glossário interativo de termos teológicos e bíblicos com popovers em todo o app.', icon: BookA },
-  { num: '10', id: 'atlas', title: 'Atlas e Geografia Bíblica', shortTitle: 'Atlas', group: 'Investigação', desc: 'Cartografia histórica interativa com 89 locais, 24 rotas, filtros e precisão arqueológica.', detail: 'Explore cidades, regiões e caminhos percorridos pelos personagens bíblicos com navegação por arraste e zoom.', icon: Map },
-  { num: '11', id: 'mundo', title: 'Mundo Bíblico', shortTitle: 'Mundo', group: 'Investigação', desc: '48 personalidades, história, cultura e linha do tempo bíblica.', detail: 'Entenda o pano de fundo histórico e cultural dos impérios, personagens e costumes nas Escrituras.', icon: Globe },
-  { num: '12', id: 'laboratorio', title: 'Laboratório Bíblico', shortTitle: 'Laboratório', group: 'Investigação', desc: '22 estudos estruturados (texto, contexto, interpretação e aplicação) e 7 níveis de análise.', detail: 'Ferramenta avançada de pesquisa textual, conexões temáticas, comparações e profundidade exegética.', icon: FlaskConical },
-  { num: '13', id: 'teologia', title: 'Perspectivas da Mensagem', shortTitle: 'Perspectivas', group: 'Doutrina', desc: '2.000+ perspectivas (AT + NT) com filtros por tema, livro e tradições.', detail: 'Analise um mesmo versículo sob múltiplas perspectivas exegéticas e pastorais.', icon: Scale },
-  { num: '14', id: 'idiomas', title: 'Idiomas Originais', shortTitle: 'Idiomas', group: 'Investigação', desc: 'Hebraico bíblico, aramaico e grego koiné com rigor lexical.', detail: 'Estude o significado profundo de palavras originais como logos, agape, parakletos e hesed.', icon: Languages },
-  { num: '15', id: 'pregador', title: 'Escola do Pregador', shortTitle: 'Pregador', group: 'Ministério', desc: 'Trilha de homilética em carrossel, exemplos reais, construtor e quiz.', detail: 'Aprenda a estruturar mensagens bíblicas com introdução, pontos centrais, apelo e aplicação prática.', icon: ScrollText },
-  { num: '16', id: 'oratoria', title: 'Oratória e Comunicação', shortTitle: 'Oratória', group: 'Ministério', desc: 'Laboratório de voz e pausas, treinos com rubrica, simulador e quiz.', detail: 'Desenvolva clareza na transmissão da Palavra com exercícios cronometrados e rubrica de avaliação.', icon: Mic },
-  { num: '17', id: 'dons', title: 'Escola dos Dons Espirituais', shortTitle: 'Dons', group: 'Ministério', desc: 'Discernimento Espírito vs. carne, catálogo, perfil visual e quiz.', detail: 'Descubra e avalie a aplicação dos dons espirituais para a edificação da Igreja.', icon: Sparkles },
-  { num: '18', id: 'bibliomancy', title: 'Bibliomancia e Direção', shortTitle: 'Bibliomancia', group: 'Guia devocional', desc: '240+ passagens aleatórias com reflexão profunda, lente de Cristo e aplicação.', detail: 'Gere passagens aleatórias com orientação devocional, reflexão bíblica e aplicação prática imediata.', icon: Sparkles },
-  { num: '19', id: 'gamificacao', title: '8 Ranks × 5 Níveis', shortTitle: 'Ranks', group: 'Acompanhamento', desc: 'De Rank 8 (Novo Convertido) a Rank 1 (Mestre) com metas reais de domínio.', detail: 'Evolua com base em leitura bíblica, lições concluídas, acertos em quizzes e constância diária.', icon: Award },
-  { num: '20', id: 'conquistas', title: 'Conquistas (200+)', shortTitle: 'Conquistas', group: 'Recompensas', desc: 'Mais de 240 medalhas em 13 categorias com progresso em carrossel.', detail: 'Desbloqueie mais de 240 medalhas em 13 categorias superando desafios e quizzes.', icon: Trophy },
+  { num: '02', id: 'escola_at', title: 'Escola Bíblica — Antigo Testamento', shortTitle: 'Escola AT', group: 'Antigo Testamento', desc: `39 livros do AT em 5 divisões com ${OT_TOTAL_STUDIES} estudos estruturados.`, detail: `Trilha completa e independente do Antigo Testamento com ${OT_TOTAL_STUDIES} estudos em 12 seções cobrindo Pentateuco, Históricos, Poéticos, Profetas Maiores e Menores.`, icon: BookOpen },
+  { num: '03', id: 'escola_nt', title: 'Escola Bíblica — Novo Testamento', shortTitle: 'Escola NT', group: 'Novo Testamento', desc: '27 livros do Novo Testamento com 216 lições passo a passo e 20 missões.', detail: 'Trilha independente do Novo Testamento com 216 lições passo a passo, verificação de aprendizado com "Não sei" e pontes com o AT.', icon: GraduationCap },
+  { num: '04', id: 'goto-desafios', title: 'Central de Quizzes', shortTitle: 'Quizzes', group: 'Avaliação honesta', desc: 'Mais de 3.000 questões, filtro por livro/capítulo e opção “Não sei”.', detail: 'Treine seu conhecimento bíblico com correção adaptativa, sem punição por "Não sei" e agendamento automático de revisão espaçada.', icon: HelpCircle },
+  { num: '05', id: 'oracao', title: 'Central de Orações', shortTitle: 'Orações', group: 'Vida devocional', desc: '600 orações por temas bíblicos e oração diária do Salmo do Dia em nome de Jesus.', detail: 'Orações guiadas por temas bíblicos e o Salmo do Dia com oração em nome de Jesus.', icon: Heart },
+  { num: '06', id: 'proverbios', title: 'Provérbios do Dia', shortTitle: 'Provérbios', group: 'Sabedoria diária', desc: 'Um capítulo por dia do mês (1–31) com reflexão, desafio prático e oração.', detail: 'Leia o capítulo de Provérbios correspondente ao dia do mês com reflexão e oração.', icon: Lightbulb },
+  { num: '07', id: 'revisao', title: 'Pontos Fracos e Revisão', shortTitle: 'Revisão', group: 'Inteligência local', desc: 'Diagnóstico por categoria, explicação guiada e Testes de Fixação rápidos.', detail: 'O algoritmo identifica suas lacunas de estudo e monta sessões de fixação personalizadas.', icon: Compass },
+  { num: '08', id: 'livros', title: 'Livros da Bíblia', shortTitle: 'Livros', group: 'Contexto', desc: `66 livros completos com ${OT_TOTAL_STUDIES} estudos nos 39 livros do AT.`, detail: `Autoria, data, propósito, conexões com Cristo e ${OT_TOTAL_STUDIES} estudos progressivos integrados para os 39 livros do AT além dos 27 do NT.`, icon: BookMarked },
+  { num: '09', id: 'personagens', title: 'Estudo de Personagens', shortTitle: 'Personagens', group: 'Enciclopédia', desc: `${BIBLICAL_CHARACTERS.length} perfis (AT + NT) com conexões cruzadas, Atlas e estudos.`, detail: `Enciclopédia com ${BIBLICAL_CHARACTERS.length} personagens categorizados, significado do nome, acontecimentos, referências cruzadas e estudos relacionados.`, icon: Users },
+  { num: '10', id: 'termos', title: 'Termos e Palavras Difíceis', shortTitle: 'Termos', group: 'Glossário ativo', desc: `${GLOSSARY_TERMS.length} termos teológicos com originais, conexões e quiz.`, detail: `Glossário interativo com ${GLOSSARY_TERMS.length} conceitos bíblicos e teológicos em hebraico, aramaico e grego, diferenças interpretativas, flashcards e quiz com “Não sei”.`, icon: BookA },
+  { num: '11', id: 'atlas', title: 'Atlas e Geografia Bíblica', shortTitle: 'Atlas', group: 'Investigação', desc: `Cartografia histórica com ${ATLAS_LOCATIONS.length} locais, ${ATLAS_ROUTES.length} rotas, categorias, coordenadas e arqueologia.`, detail: `Explore ${ATLAS_LOCATIONS.length} cidades, montes, rios, mares, impérios e regiões bíblicas com ${ATLAS_ROUTES.length} rotas, filtros e conexões com personagens e estudos.`, icon: Map },
+  { num: '12', id: 'mundo', title: 'Mundo Bíblico', shortTitle: 'Mundo', group: 'Investigação', desc: '48 personalidades, história, cultura e linha do tempo bíblica.', detail: 'Entenda o pano de fundo histórico e cultural dos impérios, personagens e costumes nas Escrituras.', icon: Globe },
+  { num: '13', id: 'laboratorio', title: 'Laboratório Bíblico', shortTitle: 'Laboratório', group: 'Investigação', desc: `${LAB_STUDIES.length} estudos estruturados, comparador de passagens, conexões e revisão prática.`, detail: `Ferramenta interativa com ${LAB_STUDIES.length} estudos bíblicos, comparador lado a lado, explorador de conexões (AT, personagens, termos e Atlas) e revisão com “Não sei”.`, icon: FlaskConical },
+  { num: '14', id: 'teologia', title: 'Perspectivas da Mensagem', shortTitle: 'Perspectivas', group: 'Doutrina', desc: `2.000+ perspectivas (AT + NT) e ${ALL_COMPARATIVE_PERSPECTIVES.length} temas teológicos comparados lado a lado.`, detail: `Analise passagens sob múltiplos ângulos e compare ${ALL_COMPARATIVE_PERSPECTIVES.length} tradições e doutrinas com honestidade exegética e linha editorial Batista Pentecostal.`, icon: Scale },
+  { num: '15', id: 'idiomas', title: 'Idiomas Originais', shortTitle: 'Idiomas', group: 'Investigação', desc: 'Hebraico bíblico, aramaico e grego koiné com rigor lexical.', detail: 'Estude o significado profundo de palavras originais como logos, agape, parakletos e hesed.', icon: Languages },
+  { num: '16', id: 'pregador', title: 'Escola do Pregador', shortTitle: 'Pregador', group: 'Ministério', desc: 'Trilha de homilética em carrossel, exemplos reais, construtor e quiz.', detail: 'Aprenda a estruturar mensagens bíblicas com introdução, pontos centrais, apelo e aplicação prática.', icon: ScrollText },
+  { num: '17', id: 'oratoria', title: 'Oratória e Comunicação', shortTitle: 'Oratória', group: 'Ministério', desc: 'Laboratório de voz e pausas, treinos com rubrica, simulador e quiz.', detail: 'Desenvolva clareza na transmissão da Palavra com exercícios cronometrados e rubrica de avaliação.', icon: Mic },
+  { num: '18', id: 'dons', title: 'Escola dos Dons Espirituais', shortTitle: 'Dons', group: 'Ministério', desc: 'Discernimento Espírito vs. carne, catálogo, perfil visual e quiz.', detail: 'Descubra e avalie a aplicação dos dons espirituais para a edificação da Igreja.', icon: Sparkles },
+  { num: '19', id: 'bibliomancy', title: 'Bibliomancia e Direção', shortTitle: 'Bibliomancia', group: 'Guia devocional', desc: '240+ passagens aleatórias com reflexão profunda, lente de Cristo e aplicação.', detail: 'Gere passagens aleatórias com orientação devocional, reflexão bíblica e aplicação prática imediata.', icon: Sparkles },
+  { num: '20', id: 'gamificacao', title: '8 Ranks × 5 Níveis', shortTitle: 'Ranks', group: 'Acompanhamento', desc: 'De Rank 8 (Novo Convertido) a Rank 1 (Mestre) com metas reais de domínio.', detail: 'Evolua com base em leitura bíblica, lições concluídas, acertos em quizzes e constância diária.', icon: Award },
+  { num: '21', id: 'conquistas', title: `Conquistas (${ALL_ACHIEVEMENTS.length})`, shortTitle: 'Conquistas', group: 'Recompensas', desc: `${ALL_ACHIEVEMENTS.length} medalhas em 13 categorias com raridades e barras de progresso.`, detail: `Desbloqueie ${ALL_ACHIEVEMENTS.length} medalhas (Comum, Rara, Épica e Lendária) com progresso em tempo real e validação anti-farming.`, icon: Trophy },
 ];
 
 export const SchoolHub: React.FC<SchoolHubProps> = ({
@@ -81,12 +86,11 @@ export const SchoolHub: React.FC<SchoolHubProps> = ({
   onNavigateTab,
 }) => {
   const [activeModalModule, setActiveModalModule] = useState<(typeof MODULES)[number] | null>(null);
-  const [showATPreview, setShowATPreview] = useState(false);
   const [showFavoritesGuide, setShowFavoritesGuide] = useState(false);
   const [favorites, setFavorites] = useUiPref<string[]>('teolearn_favorites_v1', [
     'goto-biblia',
-    'escola',
-    'proverbios',
+    'escola_nt',
+    'escola_at',
     'oracao',
   ]);
 
@@ -325,50 +329,24 @@ export const SchoolHub: React.FC<SchoolHubProps> = ({
           document.body
         )}
 
-      {/* Collapsible AT preview section (friction to keep hub uncluttered) */}
-      <section className="pt-2 border-t border-slate-200 dark:border-slate-800">
+      {/* Direct shortcut comparing both independent Bible Schools */}
+      <section className="pt-2 border-t border-slate-200 dark:border-slate-800 grid sm:grid-cols-2 gap-2.5">
         <button
           type="button"
-          onClick={() => setShowATPreview((v) => !v)}
-          aria-expanded={showATPreview}
-          className="w-full py-2.5 px-4 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 flex items-center justify-between text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/[0.03] cursor-pointer"
+          onClick={() => onOpenModule('escola_at')}
+          className="py-3 px-4 rounded-xl border border-gold-300/60 dark:border-gold-500/30 bg-gold-50/50 dark:bg-gold-500/10 flex items-center justify-between text-left text-xs font-semibold text-navy-900 dark:text-gold-200 hover:border-gold-400 cursor-pointer"
         >
-          <span>Antigo Testamento — Guias de Estudo ({AT_PREVIEW_SECTIONS.length} seções)</span>
-          {showATPreview ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+          <span>Escola Bíblica AT · 39 livros / {OT_TOTAL_STUDIES} estudos</span>
+          <ArrowRight className="w-4 h-4 shrink-0 text-gold-600 dark:text-gold-300" />
         </button>
-        {showATPreview && (
-          <div className="pt-3 animate-teolearn-fade">
-            <ArrowCarousel
-              items={AT_PREVIEW_SECTIONS}
-              ariaLabel="Prévia dos módulos do Antigo Testamento"
-              title="Antigo Testamento — Disponível em breve"
-              subtitle="Confira as 5 grandes seções em preparação"
-              renderItem={(sec) => (
-                <div className="bg-slate-50/80 dark:bg-[#0F1B2E] border border-dashed border-slate-300 dark:border-slate-700 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                      <span className="px-2 py-0.5 rounded-md bg-gold-100 dark:bg-gold-900/40 text-gold-800 dark:text-gold-300 font-semibold">
-                        {sec.badge}
-                      </span>
-                      <span className="text-slate-500 dark:text-slate-400">
-                        {sec.range} · {sec.plannedLessons} lições planejadas
-                      </span>
-                    </div>
-                    <h3 className="font-editorial text-xl font-semibold">{sec.title}</h3>
-                    <p className="text-xs text-slate-600 dark:text-slate-400">{sec.summary}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onOpenModule('escola')}
-                    className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold shrink-0 hover:bg-white dark:hover:bg-white/5 cursor-pointer"
-                  >
-                    Ver prévia →
-                  </button>
-                </div>
-              )}
-            />
-          </div>
-        )}
+        <button
+          type="button"
+          onClick={() => onOpenModule('escola_nt')}
+          className="py-3 px-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111C30] flex items-center justify-between text-left text-xs font-semibold text-navy-900 dark:text-white hover:border-gold-400 cursor-pointer"
+        >
+          <span>Escola Bíblica NT · 27 livros / 216 lições</span>
+          <ArrowRight className="w-4 h-4 shrink-0 text-gold-600 dark:text-gold-300" />
+        </button>
       </section>
 
       <SchoolFavoritesIntroModal

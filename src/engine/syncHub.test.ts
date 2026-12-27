@@ -178,14 +178,14 @@ test('Scenario 12: Activity history and daily progress reflect both Psalm readin
   assert.equal(summary.dailyCompleted, 1);
 });
 
-test('buildAppProgressSummary exposes live totals matching 216 NT lessons and 600 prayers', () => {
+test('buildAppProgressSummary exposes live totals matching 170 organic NT lessons and 600 prayers', () => {
   const state = createInitialState();
   state.completedUnitIds = [NT_CURRICULUM[0].id, NT_CURRICULUM[1].id];
   state.prayedPrayerIds = [PRAYERS_LIBRARY[0].id, PRAYERS_LIBRARY[1].id, PRAYERS_LIBRARY[2].id];
   const summary = buildAppProgressSummary(state, '2026-12-26');
 
   assert.equal(summary.ntTotal, NT_CURRICULUM.length);
-  assert.ok(summary.ntTotal >= 200);
+  assert.equal(summary.ntTotal, 170);
   assert.equal(summary.ntCompleted, 2);
   assert.equal(summary.prayersTotal, PRAYERS_LIBRARY.length);
   assert.ok(summary.prayersTotal >= 600);

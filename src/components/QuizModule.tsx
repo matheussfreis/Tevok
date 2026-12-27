@@ -56,6 +56,11 @@ import {
   getMegaQuizStats,
   pickMegaAdaptiveQuestions,
 } from '../engine/megaQuizBank';
+import {
+  QUIZ_MODALITIES,
+  selectQuestionsForModality,
+  V040_QUIZ_CATEGORIES,
+} from '../engine/quizModalities';
 import { useLocalDateKey } from '../hooks/useLocalDateKey';
 import { playSoundCue } from '../engine/soundEffects';
 import { parseBibleReference } from '../engine/scriptureParser';
@@ -178,6 +183,7 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
     })
   );
   const [showQuizStats, setShowQuizStats] = useState(false);
+  const [showAllModalities, setShowAllModalities] = useState(false);
   const [sessionTitle, setSessionTitle] = useState(() =>
     restoredSession ? restoredSession.sessionTitle : 'Desafio Bíblico'
   );
@@ -981,6 +987,52 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
                 </p>
               </div>
             </button>
+          </div>
+
+          {/* 20 Modalidades v0.4.0 */}
+          <div className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-white/10 rounded-2xl p-4 space-y-3" data-testid="quiz-modalities-v040">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-editorial text-sm sm:text-base font-semibold text-navy-900 dark:text-white">
+                  {QUIZ_MODALITIES.length} Modalidades Especializadas ({V040_QUIZ_CATEGORIES.length} áreas)
+                </h3>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Selecione qualquer modalidade para iniciar uma sessão focada mantendo a opção “Não sei”.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAllModalities((v) => !v)}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold cursor-pointer hover:border-gold-400"
+              >
+                {showAllModalities ? 'Recolher' : 'Ver todas as 20'}
+                {showAllModalities ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+              {(showAllModalities ? QUIZ_MODALITIES : QUIZ_MODALITIES.slice(0, 8)).map((mod) => (
+                <button
+                  key={mod.id}
+                  type="button"
+                  onClick={() => {
+                    const picked = selectQuestionsForModality(mod.id, megaBank, state, 8);
+                    if (picked.length > 0) {
+                      launchSession(picked, {
+                        source: 'quiz',
+                        title: mod.label,
+                        note: mod.description,
+                        adaptive: false,
+                        targetCount: picked.length,
+                      });
+                    }
+                  }}
+                  className="text-left p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-gold-400/70 bg-slate-50/70 dark:bg-navy-950/50 transition-colors cursor-pointer space-y-0.5"
+                >
+                  <div className="text-xs font-semibold text-navy-900 dark:text-white truncate">{mod.label}</div>
+                  <div className="text-[10px] text-slate-500 dark:text-slate-400 line-clamp-2">{mod.description}</div>
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       )}

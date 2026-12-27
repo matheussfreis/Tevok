@@ -1,4 +1,5 @@
 import { CHARACTER_BIO_MAP, EXTRA_BIBLICAL_CHARACTERS } from './charactersEnrichment';
+import { CHARACTER_CROSS_REFS, EXTRA_OT_NT_CHARACTERS } from './charactersExtra';
 
 export type CharacterCategory =
   | 'Centro da Fé'
@@ -11,6 +12,31 @@ export type CharacterCategory =
   | 'Reis & Profetas'
   | 'Heróis da Fé (AT)'
   | 'Antigo Testamento (Prévia)';
+
+export type CharacterGroup =
+  | 'Patriarcas'
+  | 'Profetas'
+  | 'Reis'
+  | 'Juízes'
+  | 'Sacerdotes'
+  | 'Apóstolos'
+  | 'Discípulos'
+  | 'Mulheres da Bíblia'
+  | 'Líderes e Personagens Históricos'
+  | 'Outros Grupos Relevantes';
+
+export const CHARACTER_GROUPS: CharacterGroup[] = [
+  'Patriarcas',
+  'Profetas',
+  'Reis',
+  'Juízes',
+  'Sacerdotes',
+  'Apóstolos',
+  'Discípulos',
+  'Mulheres da Bíblia',
+  'Líderes e Personagens Históricos',
+  'Outros Grupos Relevantes',
+];
 
 export interface CharacterPlace {
   name: string;
@@ -40,6 +66,15 @@ export interface BiblicalCharacter {
   spouseFamily?: string;
   personality?: string;
   intentions?: string;
+  group?: CharacterGroup;
+  nameMeaning?: string;
+  mainEvents?: string[];
+  theologicalImportance?: string;
+  relatedCharacterIds?: string[];
+  tags?: string[];
+  difficulty?: 'Iniciante' | 'Intermediário' | 'Avançado';
+  estimatedMin?: number;
+  updatedAt?: string;
 }
 
 export const CHARACTER_CATEGORIES: CharacterCategory[] = [
@@ -52,7 +87,6 @@ export const CHARACTER_CATEGORIES: CharacterCategory[] = [
   'Patriarcas & Êxodo',
   'Reis & Profetas',
   'Heróis da Fé (AT)',
-  'Antigo Testamento (Prévia)',
 ];
 
 const BASE_BIBLICAL_CHARACTERS: BiblicalCharacter[] = [
@@ -422,119 +456,114 @@ const BASE_BIBLICAL_CHARACTERS: BiblicalCharacter[] = [
     mainLesson: 'Grandes comunicadores continuam sempre aprendendo com quem tem mais maturidade.',
     xpReward: 25,
   },
-  // AT Preview Characters (Coming soon deep lessons)
+  // AT Full Characters (promoted from preview)
   {
     id: 'ch-abraao',
     name: 'Abraão',
     testament: 'AT',
-    category: 'Antigo Testamento (Prévia)',
+    category: 'Patriarcas & Êxodo',
     epithet: 'Pai da fé chamado a caminhar pela promessa',
     period: 'c. 2000 a.C.',
-    keyRefs: 'Gênesis 12:1–4; Romanos 4:3; Hebreus 11:8–10',
+    keyRefs: 'Gênesis 12:1–4; 15:1–6; 22:1–18; Romanos 4:3; Hebreus 11:8–10',
     chapterId: 'gen-12',
     summary: 'Saiu sem saber para onde ia, confiando na aliança de Deus que abençoaria todas as famílias da terra.',
-    story: 'Prévia do módulo do Antigo Testamento: em breve traremos estudos aprofundados da jornada patriarcal, conectando as promessas a Abraão ao cumprimento em Jesus Cristo.',
-    strengths: ['Fé obediente', 'Hospitalidade'],
+    story: 'Chamado de Ur dos caldeus e Harã para a terra de Canaã, Abraão recebeu de Deus promessas de terra, descendência numerosa e bênção universal. Embora tenha vacilado em momentos de medo (como no Egito e com Agar), creu no Senhor e isso lhe foi creditado como justiça (Gn 15:6). No monte Moriá, demonstrou obediência radical confiando que Deus proveria o cordeiro — apontando para a entrega do Filho unigênito.',
+    strengths: ['Fé obediente', 'Hospitalidade generosa', 'Intercessão persistente'],
+    warning: 'O medo e a pressa humana em cumprir promessas geram meias-verdades e conflitos familiares duradouros.',
     mainLesson: 'Crer em Deus significa dar passos concretos antes de ver o mapa inteiro.',
-    xpReward: 20,
-    comingSoonDeep: true,
+    xpReward: 25,
   },
   {
     id: 'ch-moises',
     name: 'Moisés',
     testament: 'AT',
-    category: 'Antigo Testamento (Prévia)',
+    category: 'Patriarcas & Êxodo',
     epithet: 'Libertador do Êxodo e mediador da Antiga Aliança',
-    period: 'c. 1400 a.C.',
-    keyRefs: 'Êxodo 3:1–15; Deuteronômio 18:15; João 1:17',
+    period: 'c. século XV ou XIII a.C.',
+    keyRefs: 'Êxodo 3:1–15; 33:11–18; Números 12:3; Deuteronômio 18:15; João 1:17',
     chapterId: 'exo-3',
-    summary: 'Conduziu Israel para fora do Egito e recebeu o Pentateuco no monte Sinai.',
-    story: 'Prévia do Antigo Testamento (estudo completo disponível em breve): mostra como a libertação do Egito e a Páscoa prefiguram a redenção maior realizada por Cristo.',
-    strengths: ['Mansidão', 'Intercessão pelo povo'],
-    mainLesson: 'A Lei veio por Moisés, mas a graça e a verdade vieram por Jesus Cristo.',
-    xpReward: 20,
-    comingSoonDeep: true,
+    summary: 'Conduziu Israel para fora do Egito e recebeu a Lei e o Tabernáculo no monte Sinai.',
+    story: 'Preservado nas águas do Nilo e educado na corte egípcia, Moisés fugiu para Midiã após matar um opressor egípcio. Na sarça ardente, foi chamado para libertar Israel — resistindo a princípio, mas crescendo em intimidade com Deus a ponto de interceder por um povo rebelde. Conduziu a nação por quarenta anos no deserto e proclamou os discursos de Deuteronômio antes de contemplar a Terra Prometida do monte Nebo.',
+    strengths: ['Mansidão', 'Intercessão sacrificial pelo povo', 'Fidelidade no ensino da Palavra'],
+    warning: 'A ira e a frustração com o povo podem levar até líderes maduros a desonrar publicamente a santidade de Deus (Nm 20:12).',
+    mainLesson: 'A Lei veio por Moisés, mas a graça e a verdade vieram por Jesus Cristo — o Profeta maior anunciado em Deuteronômio 18:15.',
+    xpReward: 25,
   },
   {
     id: 'ch-davi',
     name: 'Davi',
     testament: 'AT',
-    category: 'Antigo Testamento (Prévia)',
+    category: 'Reis & Profetas',
     epithet: 'Pastor, rei e salmista segundo o coração de Deus',
-    period: 'c. 1000 a.C.',
-    keyRefs: '1 Samuel 16:7; Salmos 23; 51',
+    period: 'c. 1040 – 970 a.C.',
+    keyRefs: '1 Samuel 16:7; 2 Samuel 7:12–16; Salmos 23; 51; Atos 13:22',
     chapterId: 'psa-23',
     summary: 'Aprendeu a adorar no campo antes do trono e buscou perdão sincero quando falhou.',
-    story: 'Prévia do Antigo Testamento (disponível em breve): as promessas do trono eterno de Davi cumprem-se no Messias, Filho de Davi.',
-    strengths: ['Adoração honesta', 'Arrependimento verdadeiro'],
-    warning: 'A ociosidade e o poder sem prestação de contas levam a quedas graves.',
-    mainLesson: 'Um coração quebrantado e contrito Deus não despreza.',
-    xpReward: 20,
-    comingSoonDeep: true,
+    story: 'Filho mais novo de Jessé em Belém, Davi foi ungido por Samuel ainda jovem e confiou no Senhor contra Golias. Durante anos como fugitivo, recusou vingar-se do rei Saul. Como rei, unificou as tribos, estabeleceu Jerusalém e recebeu a aliança do trono eterno (2 Sm 7). Seu grave pecado com Bate-Seba e Urias trouxe consequências dolorosas para sua casa, mas seu arrependimento genuíno no Salmo 51 revela o coração quebrantado que Deus acolhe.',
+    strengths: ['Adoração honesta e profunda', 'Arrependimento verdadeiro', 'Coragem fundamentada em Deus'],
+    warning: 'A ociosidade e o poder sem prestação de contas levam a quedas graves com consequências familiares duradouras.',
+    mainLesson: 'Um coração quebrantado e contrito Deus não despreza — mas o perdão não apaga o dever de viver com integridade.',
+    xpReward: 25,
   },
   {
     id: 'ch-isaias',
     name: 'Isaías',
     testament: 'AT',
-    category: 'Antigo Testamento (Prévia)',
+    category: 'Reis & Profetas',
     epithet: 'Profeta messiânico da santidade e do Servo Sofredor',
     period: 'Século VIII a.C.',
-    keyRefs: 'Isaías 6:1–8; 53:1–6; Atos 8:32–35',
+    keyRefs: 'Isaías 6:1–8; 9:6; 53:1–6; 61:1–2; Atos 8:32–35',
     chapterId: 'isa-53',
     summary: 'Anunciou com clareza impressionante o nascimento, o sofrimento e o reinado do Messias.',
-    story: 'Prévia do Antigo Testamento (disponível em breve): o estudo mostrará como Isaías 53 é um dos elos mais claros entre o AT e a cruz de Cristo.',
-    strengths: ['Visão da santidade de Deus', 'Disponibilidade (“Eis-me aqui”)'],
-    mainLesson: 'Ver a grandeza de Deus nos torna humildes e prontos para servir.',
-    xpReward: 20,
-    comingSoonDeep: true,
+    story: 'Ministrando em Jerusalém durante os reinados de Uzias, Jotão, Acaz e Ezequias, Isaías foi transformado pela visão da santidade do Senhor no templo e respondeu: “Eis-me aqui, envia-me a mim”. Confrontou idolatria, hipocrisia social e confiança em alianças humanas, enquanto apontava para o Emanuel, o Príncipe da Paz, o Servo Sofredor traspassado pelas nossas transgressões e a nova criação gloriosa.',
+    strengths: ['Visão da santidade de Deus', 'Disponibilidade imediata (“Eis-me aqui”)', 'Esperança messiânica luminosa'],
+    mainLesson: 'Ver a grandeza de Deus nos torna humildes e prontos para servir com coragem e esperança.',
+    xpReward: 25,
   },
   {
     id: 'ch-daniel',
     name: 'Daniel',
     testament: 'AT',
-    category: 'Antigo Testamento (Prévia)',
+    category: 'Reis & Profetas',
     epithet: 'Servo íntegro na Babilônia e homem de oração',
     period: 'Século VI a.C.',
-    keyRefs: 'Daniel 1:8; 6:10; 7:13–14',
+    keyRefs: 'Daniel 1:8; 2:20–23; 6:10; 7:13–14; 9:1–19',
     chapterId: 'dan-6',
     summary: 'Manteve fidelidade a Deus em um império pagão sem perder respeito, excelência e coragem.',
-    story: 'Prévia do Antigo Testamento (disponível em breve): a visão do “Filho do Homem” em Daniel 7 ilumina o título favorito de Jesus nos Evangelhos.',
-    strengths: ['Integridade sob pressão', 'Disciplina de oração'],
+    story: 'Deportado ainda jovem para a Babilônia em 605 a.C., Daniel decidiu em seu coração não se contaminar, mantendo disciplina de oração e integridade exemplar sob múltiplos monarcas babilônicos e persas. Deus concedeu-lhe sabedoria para interpretar sonhos e visões históricas que culminam na vinda do Filho do Homem e no Reino eterno que jamais será destruído. Sobreviveu à cova dos leões confiando somente no Senhor.',
+    strengths: ['Integridade sob pressão', 'Disciplina constante de oração', 'Excelência respeitosa no serviço público'],
     mainLesson: 'É possível viver com excelência no mundo sem negociar valores diante de Deus.',
-    xpReward: 20,
-    comingSoonDeep: true,
+    xpReward: 25,
   },
   {
     id: 'ch-rute',
     name: 'Rute',
     testament: 'AT',
-    category: 'Antigo Testamento (Prévia)',
+    category: 'Mulheres da Bíblia',
     epithet: 'Estrangeira leal incluída na linhagem do Messias',
     period: 'Época dos Juízes',
-    keyRefs: 'Rute 1:16–17; Mateus 1:5',
+    keyRefs: 'Rute 1:16–17; 2:10–12; 4:13–17; Mateus 1:5',
     chapterId: 'rut-1',
     summary: 'Escolheu fidelidade e amor prático junto à sogra Noemi e encontrou redenção em Belém.',
-    story: 'Prévia do Antigo Testamento (disponível em breve): Rute aparece na genealogia de Jesus em Mateus 1, provando a graça inclusiva de Deus.',
-    strengths: ['Lealdade sacrificial', 'Trabalho diligente'],
+    story: 'Viúva moabita em uma época sombria da história de Israel, Rute recusou abandonar sua sogra Noemi e abraçou o Deus de Israel com votos de lealdade. Trabalhou humildemente respigando nos campos de Boaz, onde foi acolhida sob as asas do Senhor. Por meio do resgate de Boaz, tornou-se bisavó do rei Davi e é nomeada por Mateus na genealogia de Jesus Cristo.',
+    strengths: ['Lealdade sacrificial', 'Trabalho diligente', 'Humildade confiante'],
     mainLesson: 'Deus tece grandes promessas usando fidelidade silenciosa no dia a dia.',
-    xpReward: 20,
-    comingSoonDeep: true,
+    xpReward: 25,
   },
   {
     id: 'ch-ester',
     name: 'Ester',
     testament: 'AT',
-    category: 'Antigo Testamento (Prévia)',
+    category: 'Mulheres da Bíblia',
     epithet: 'Rainha corajosa chamada “para um tempo como este”',
     period: 'Século V a.C.',
-    keyRefs: 'Ester 4:14–16',
+    keyRefs: 'Ester 2:7; 4:14–16; 7:3–6; 9:20–28',
     chapterId: 'est-4',
     summary: 'Arriscou a própria posição e vida para interceder pela preservação do seu povo.',
-    story: 'Prévia do Antigo Testamento (disponível em breve): revela a providência fiel de Deus agindo nos bastidores da história.',
-    strengths: ['Coragem estratégica', 'Oração e jejum antes de agir'],
+    story: 'Órfã judia criada pelo primo Mardoqueu em Susã, Hadassa (Ester) tornou-se rainha no império persa. Quando o decreto de Hamã ameaçou exterminar todos os judeus, Mardoqueu a lembrou de que talvez ela tivesse chegado ao reino “para um tempo como este”. Após três dias de jejum comunitário, Ester apresentou-se ao rei sem ser chamada, agiu com prudência estratégica e tornou-se instrumento de Deus para o livramento do povo.',
+    strengths: ['Coragem estratégica', 'Oração e jejum antes de agir', 'Identidade fiel junto ao povo'],
     mainLesson: 'A posição que ocupamos é oportunidade de servir e proteger outros, não apenas conforto.',
-    xpReward: 20,
-    comingSoonDeep: true,
+    xpReward: 25,
   },
 ];
 
@@ -542,6 +571,14 @@ export const BIBLICAL_CHARACTERS: BiblicalCharacter[] = [
   ...BASE_BIBLICAL_CHARACTERS.map((ch) => ({
     ...ch,
     ...(CHARACTER_BIO_MAP[ch.id] ?? {}),
+    ...(CHARACTER_CROSS_REFS[ch.id] ?? {}),
   })),
-  ...EXTRA_BIBLICAL_CHARACTERS,
+  ...EXTRA_BIBLICAL_CHARACTERS.map((ch) => ({
+    ...ch,
+    ...(CHARACTER_CROSS_REFS[ch.id] ?? {}),
+  })),
+  ...EXTRA_OT_NT_CHARACTERS.map((ch) => ({
+    ...ch,
+    ...(CHARACTER_CROSS_REFS[ch.id] ?? {}),
+  })),
 ];

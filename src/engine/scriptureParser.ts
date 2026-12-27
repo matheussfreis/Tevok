@@ -268,6 +268,43 @@ function parseVerseSpec(spec: string): {
 
 export function parseBibleReference(raw: string): ParsedScriptureRef | null {
   const cleaned = raw.trim();
+
+  // Support cross-chapter verse ranges (e.g. "Gênesis 1:26–2:25", "Êxodo 1:1–2:25")
+  const crossChapterMatch = new RegExp(
+    `^(${FULL_BOOK_NAME_LIST.join('|')})\\s+(\\d{1,3})[:.](\\d{1,3})\\s*[–—-]\\s*(\\d{1,3})[:.](\\d{1,3})$`,
+    'iu'
+  ).exec(cleaned);
+  if (crossChapterMatch) {
+    const book = findBookByRawName(crossChapterMatch[1]);
+    if (!book) return null;
+    const ch1 = Number(crossChapterMatch[2]);
+    const v1 = Number(crossChapterMatch[3]);
+    const ch2 = Number(crossChapterMatch[4]);
+    const v2 = Number(crossChapterMatch[5]);
+    if (
+      !Number.isFinite(ch1) ||
+      !Number.isFinite(ch2) ||
+      ch1 < 1 ||
+      ch2 < ch1 ||
+      ch2 > book.chaptersCount ||
+      !Number.isFinite(v1) ||
+      v1 < 1 ||
+      !Number.isFinite(v2) ||
+      v2 < 1
+    ) {
+      return null;
+    }
+    return {
+      raw: cleaned,
+      bookId: book.id,
+      bookName: book.name,
+      chapter: ch1,
+      verseStart: v1,
+      chapterId: `${book.id}-${ch1}`,
+      label: `${book.name} ${ch1}:${v1}–${ch2}:${v2}`,
+    };
+  }
+
   const match = new RegExp(
     `^(${FULL_BOOK_NAME_LIST.join('|')})\\s+(\\d{1,3})(?:[:.]${VERSE_LIST_GROUP}|[–—-](\\d{1,3}))?$`,
     'iu'
@@ -278,7 +315,26 @@ export function parseBibleReference(raw: string): ParsedScriptureRef | null {
   if (!book) return null;
 
   const chapter = Number(match[2]);
-  if (!Number.isFinite(chapter) || chapter < 1 || chapter > book.chaptersCount) return null;
+  if (!Number.isFinite(chapter) || chapter < 1) return null;
+
+  // For single-chapter books (Obadias, Filemom, 2 João, 3 João, Judas), "Obadias 10–14" means chapter 1, verses 10–14
+  if (!match[3] && book.chaptersCount === 1 && (chapter > 1 || match[4])) {
+    const vStart = chapter;
+    const vEnd = match[4] ? Number(match[4]) : undefined;
+    if (vEnd && (!Number.isFinite(vEnd) || vEnd < vStart)) return null;
+    return {
+      raw: cleaned,
+      bookId: book.id,
+      bookName: book.name,
+      chapter: 1,
+      verseStart: vStart,
+      verseEnd: vEnd,
+      chapterId: `${book.id}-1`,
+      label: vEnd ? `${book.name} 1:${vStart}–${vEnd}` : `${book.name} 1:${vStart}`,
+    };
+  }
+
+  if (chapter > book.chaptersCount) return null;
 
   if (!match[3]) {
     const chapterEnd = match[4] ? Number(match[4]) : undefined;

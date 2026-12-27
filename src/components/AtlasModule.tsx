@@ -19,6 +19,7 @@ import {
   Move,
   Route,
   Search,
+  Users,
   X,
   ZoomIn,
   ZoomOut,
@@ -27,17 +28,25 @@ import {
   ATLAS_LOCATION_BY_ID,
   ATLAS_LOCATIONS,
   ATLAS_ROUTES,
+  AtlasCategory,
   AtlasLocation,
   AtlasMacroRegion,
   AtlasPeriod,
 } from '../data/atlasData';
+import { ATLAS_CATEGORY_LABELS } from '../data/atlasExtra';
 import {
+  ATLAS_CATEGORY_OPTIONS,
   ATLAS_MACRO_REGION_OPTIONS,
   ATLAS_PERIOD_OPTIONS,
   filterAtlasLocations,
   getCertaintyLabel,
+  getLocationCategory,
   getLocationCertainty,
 } from '../utils/atlasUtils';
+import {
+  getRelatedStudiesForAtlasPlace,
+  resolveRelatedCharacters,
+} from '../utils/bibleCrossRefs';
 import { SavedContentItem, TranslationId } from '../types/teolearn';
 import { type SaveContentInput } from '../utils/savedItems';
 import {
@@ -81,6 +90,8 @@ interface AtlasModuleProps {
   onCompleteStudyReward?: (req: Omit<StudyRewardRequest, 'dateKey'>) => void;
   onOpenBibleChapter?: (chapterId: string) => void;
   onToggleSaveContent?: (input: SaveContentInput) => boolean;
+  onOpenCharacter?: (characterId: string) => void;
+  onOpenBookStudies?: (bookId: string, studyId?: string) => void;
 }
 
 export const AtlasModule: React.FC<AtlasModuleProps> = ({
@@ -95,6 +106,8 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
   onCompleteStudyReward,
   onOpenBibleChapter,
   onToggleSaveContent,
+  onOpenCharacter,
+  onOpenBookStudies,
 }) => {
   const [selectedLocId, setSelectedLocId] = useState<string>(
     initialPlaceId && ATLAS_LOCATION_BY_ID[initialPlaceId] ? initialPlaceId : 'jerusalem'
@@ -118,9 +131,10 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
   } | null>(null);
   const suppressPinClickRef = useRef(false);
 
-  // Filters: period, macro-region, route testament, search
+  // Filters: period, macro-region, category, route testament, search
   const [periodFilter, setPeriodFilter] = useState<'all' | AtlasPeriod>('all');
   const [macroRegionFilter, setMacroRegionFilter] = useState<'all' | AtlasMacroRegion>('all');
+  const [categoryFilter, setCategoryFilter] = useState<'all' | AtlasCategory>('all');
   const [routeFilter, setRouteFilter] = useState<'ALL' | 'NT' | 'AT'>('ALL');
   const [query, setQuery] = useState('');
   const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
@@ -222,18 +236,19 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
     [routeFilter]
   );
 
-  // Filtered locations honoring period, macro-region, AT/NT layers, uncertainty filter, and search
+  // Filtered locations honoring period, macro-region, category, AT/NT layers, uncertainty filter, and search
   const filteredPool = useMemo(
     () =>
       filterAtlasLocations(ATLAS_LOCATIONS, {
         period: periodFilter,
         macroRegion: macroRegionFilter,
+        category: categoryFilter,
         showCitiesAT,
         showCitiesNT,
         showUncertainOnly,
         query,
       }),
-    [periodFilter, macroRegionFilter, showCitiesAT, showCitiesNT, showUncertainOnly, query]
+    [periodFilter, macroRegionFilter, categoryFilter, showCitiesAT, showCitiesNT, showUncertainOnly, query]
   );
 
   // Dynamic viewBox with zoom & pan
@@ -316,7 +331,12 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
 
   // Smart pin visibility avoiding clutter in world view while preserving selected & filtered locations
   const visibleLocations = useMemo(() => {
-    const hasSpecificFilter = periodFilter !== 'all' || macroRegionFilter !== 'all' || showUncertainOnly || query.trim().length > 0;
+    const hasSpecificFilter =
+      periodFilter !== 'all' ||
+      macroRegionFilter !== 'all' ||
+      categoryFilter !== 'all' ||
+      showUncertainOnly ||
+      query.trim().length > 0;
     const base = filteredPool.some((l) => l.id === selectedLoc.id)
       ? filteredPool
       : [selectedLoc, ...filteredPool];
@@ -334,7 +354,7 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
       }
       return true;
     });
-  }, [filteredPool, selectedLoc, viewPreset, isClose, showRoutes, activeRoute, periodFilter, macroRegionFilter, showUncertainOnly, query]);
+  }, [filteredPool, selectedLoc, viewPreset, isClose, showRoutes, activeRoute, periodFilter, macroRegionFilter, categoryFilter, showUncertainOnly, query]);
 
   // Curved path segments for active route
   const routeSegments = useMemo(() => {
@@ -421,11 +441,31 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
   };
 
   const selectedCertainty = getLocationCertainty(selectedLoc);
+  const selectedCategory = getLocationCategory(selectedLoc);
+  const relatedCharacters = useMemo(
+    () => resolveRelatedCharacters(selectedLoc.relatedCharacterIds),
+    [selectedLoc.relatedCharacterIds]
+  );
+  const connectedLocations = useMemo(
+    () =>
+      (selectedLoc.connectedLocationIds ?? [])
+        .map((id) => ATLAS_LOCATION_BY_ID[id])
+        .filter((l): l is AtlasLocation => Boolean(l)),
+    [selectedLoc.connectedLocationIds]
+  );
+  const relatedStudies = useMemo(
+    () => getRelatedStudiesForAtlasPlace(selectedLoc.id).slice(0, 5),
+    [selectedLoc.id]
+  );
 
   const renderDetailContent = () => (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-gold-700 dark:text-gold-300">
         <MapPin className="w-3.5 h-3.5" />
+        <span className="px-1.5 py-0.5 rounded bg-gold-50 dark:bg-gold-500/15 border border-gold-200/80 dark:border-gold-500/30 text-[10px] font-semibold">
+          {ATLAS_CATEGORY_LABELS[selectedCategory]}
+        </span>
+        <span>·</span>
         <span>{selectedLoc.region}</span>
         <span>·</span>
         <span>{selectedLoc.testament}</span>
@@ -436,6 +476,20 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
           </>
         )}
       </div>
+
+      {selectedLoc.coordinates && (
+        <div className="text-[11px] font-mono text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-white/[0.03] border border-slate-200/70 dark:border-slate-800 rounded-xl px-3 py-1.5 flex flex-wrap items-center justify-between gap-1">
+          <span>
+            {Math.abs(selectedLoc.coordinates.lat).toFixed(3)}°{selectedLoc.coordinates.lat >= 0 ? 'N' : 'S'},{' '}
+            {Math.abs(selectedLoc.coordinates.lon).toFixed(3)}°{selectedLoc.coordinates.lon >= 0 ? 'E' : 'O'}
+          </span>
+          {selectedLoc.coordinates.note && (
+            <span className="font-sans text-[10px] text-slate-500 dark:text-slate-400">
+              {selectedLoc.coordinates.note}
+            </span>
+          )}
+        </div>
+      )}
 
       {/* Archaeological / Historical Certainty Banner */}
       <div
@@ -493,6 +547,24 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
         />
       </div>
 
+      {selectedLoc.biblicalImportance && (
+        <div className="text-xs text-slate-700 dark:text-slate-200 bg-navy-50/70 dark:bg-white/[0.03] border border-navy-200/60 dark:border-slate-800 rounded-xl px-3 py-2">
+          <div className="text-[11px] font-semibold text-navy-900 dark:text-gold-300 mb-0.5">
+            Importância bíblica
+          </div>
+          <p className="leading-relaxed">{selectedLoc.biblicalImportance}</p>
+        </div>
+      )}
+
+      {selectedLoc.archaeologyNote && (
+        <div className="text-xs text-slate-700 dark:text-slate-200 bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200/70 dark:border-amber-800/40 rounded-xl px-3 py-2">
+          <div className="text-[11px] font-semibold text-amber-900 dark:text-amber-300 mb-0.5">
+            Nota arqueológica documentada
+          </div>
+          <p className="leading-relaxed">{selectedLoc.archaeologyNote}</p>
+        </div>
+      )}
+
       <div className="space-y-1.5">
         <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
           Acontecimentos bíblicos
@@ -506,6 +578,78 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
           ))}
         </ul>
       </div>
+
+      {relatedCharacters.length > 0 && (
+        <div className="space-y-1.5">
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 flex items-center gap-1">
+            <Users className="w-3 h-3" />
+            Personagens associados
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {relatedCharacters.map((ch) => (
+              <button
+                key={ch.id}
+                type="button"
+                onClick={() => {
+                  setMobileDetailOpen(false);
+                  onOpenCharacter?.(ch.id);
+                }}
+                disabled={!onOpenCharacter}
+                className="px-2 py-1 rounded-lg text-[11px] font-medium bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-gold-400 disabled:cursor-default cursor-pointer"
+              >
+                {ch.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {connectedLocations.length > 0 && (
+        <div className="space-y-1.5">
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+            Lugares conectados
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {connectedLocations.map((cl) => (
+              <button
+                key={cl.id}
+                type="button"
+                onClick={() => selectPlace(cl, false)}
+                className="px-2 py-1 rounded-lg text-[11px] font-medium bg-gold-50/70 dark:bg-gold-500/10 border border-gold-200/70 dark:border-gold-500/30 text-gold-900 dark:text-gold-200 hover:border-gold-500 cursor-pointer"
+              >
+                {cl.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {relatedStudies.length > 0 && (
+        <div className="space-y-1.5">
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+            Estudos relacionados
+          </div>
+          <div className="space-y-1">
+            {relatedStudies.map((st) => (
+              <button
+                key={st.id}
+                type="button"
+                disabled={!onOpenBookStudies}
+                onClick={() => {
+                  setMobileDetailOpen(false);
+                  onOpenBookStudies?.(st.bookId, st.id);
+                }}
+                className="w-full text-left px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-950/60 hover:border-gold-400 text-[11px] flex items-center justify-between gap-2 disabled:cursor-default cursor-pointer"
+              >
+                <span className="truncate font-medium text-slate-800 dark:text-slate-100">
+                  {st.bookName}: {st.title}
+                </span>
+                <span className="text-[10px] text-gold-700 dark:text-gold-300 shrink-0">{st.keyRef}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {onCompleteStudyReward && (() => {
         const atlasCategory = classifyAtlasLocationCategory(selectedLoc);
@@ -598,7 +742,10 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
   const approxKm = Math.max(15, Math.round((vb.w / 1000) * 320));
 
   const hasActiveFilters =
-    viewPreset !== 'completo' || periodFilter !== 'all' || macroRegionFilter !== 'all';
+    viewPreset !== 'completo' ||
+    periodFilter !== 'all' ||
+    macroRegionFilter !== 'all' ||
+    categoryFilter !== 'all';
   const hasActiveLayerFilter = showUncertainOnly || !showCitiesAT || !showCitiesNT;
   const hasSearchQuery = query.trim().length > 0;
 
@@ -761,7 +908,21 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
               ))}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <label className="space-y-1 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                <span>Categoria</span>
+                <select
+                  aria-label="Filtrar Atlas por categoria"
+                  value={categoryFilter}
+                  onChange={(e) => setCategoryFilter(e.target.value as 'all' | AtlasCategory)}
+                  className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-950 text-xs font-medium text-slate-800 dark:text-slate-100"
+                >
+                  {ATLAS_CATEGORY_OPTIONS.map((c) => (
+                    <option key={c.id} value={c.id}>{c.label}</option>
+                  ))}
+                </select>
+              </label>
+
               <label className="space-y-1 text-[11px] font-medium text-slate-600 dark:text-slate-300">
                 <span>Período bíblico</span>
                 <select
@@ -815,6 +976,7 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
                     setViewPreset('completo');
                     setPeriodFilter('all');
                     setMacroRegionFilter('all');
+                    setCategoryFilter('all');
                     setZoomScale(1.1);
                     setPanOffset({ x: 0, y: 0 });
                   }}

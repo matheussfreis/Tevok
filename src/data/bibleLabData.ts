@@ -1,3 +1,6 @@
+import { EXTRA_LAB_STUDIES } from './bibleLabExtra';
+import { LAB_STUDIES_V040 } from './bibleLabV040';
+
 export type LabCategoryId =
   | 'passagens'
   | 'personagens'
@@ -1102,6 +1105,8 @@ export const LAB_STUDIES: LabStudy[] = [
     ],
     connectedRefs: ['Gênesis 2:9', 'Isaías 25:8', 'Isaías 65:17', 'Apocalipse 22:1–5'],
   },
+  ...EXTRA_LAB_STUDIES,
+  ...LAB_STUDIES_V040,
 ];
 
 export function filterLabStudies(

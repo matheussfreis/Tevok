@@ -13,9 +13,16 @@ import {
 } from 'lucide-react';
 import { GLOSSARY_TERMS, GlossaryEntry } from '../data/glossaryData';
 import { TeolearnState } from '../types/teolearn';
+import {
+  getRelatedCharactersForTerm,
+  getRelatedStudiesForTerm,
+  resolveRelatedTerms,
+  resolveTermByIdOrName,
+} from '../utils/bibleCrossRefs';
 import { isContentSavedInState, type SaveContentInput } from '../utils/savedItems';
 import { ArrowCarousel } from './ArrowCarousel';
 import { InfoPopover } from './InfoPopover';
+import { KnowledgeNetworkPanel } from './KnowledgeNetworkPanel';
 import { RichBibleText } from './RichBibleText';
 
 interface TermsModuleProps {
@@ -24,29 +31,52 @@ interface TermsModuleProps {
   onBack: () => void;
   onMasterTerm: (term: string) => void;
   onOpenBibleChapter: (chapterId: string) => void;
+  onOpenCharacter?: (charId: string) => void;
+  onOpenBookStudies?: (bookId: string, studyId?: string) => void;
   onToggleSaveContent?: (input: SaveContentInput) => boolean;
 }
 
 type TermCategory =
   | 'Todos'
+  | 'Salvação'
+  | 'Doutrina'
+  | 'Espírito Santo'
+  | 'Aliança'
+  | 'Antigo Testamento'
+  | 'Escatologia'
+  | 'Igreja'
+  | 'Vida Cristã'
+  | 'Ética Bíblica'
+  | 'Escrituras'
+  | 'Estudo Bíblico'
   | 'Festas & Liturgia'
   | 'Estrutura & Cânon'
-  | 'Doutrina & Salvação'
   | 'Idiomas & Origens'
-  | 'Cultura & Cargos'
-  | 'Interpretação';
+  | 'Cultura & Cargos';
 
 const CATEGORIES: TermCategory[] = [
   'Todos',
+  'Salvação',
+  'Doutrina',
+  'Espírito Santo',
+  'Aliança',
+  'Antigo Testamento',
+  'Escatologia',
+  'Igreja',
+  'Vida Cristã',
+  'Ética Bíblica',
+  'Escrituras',
+  'Estudo Bíblico',
   'Festas & Liturgia',
   'Estrutura & Cânon',
-  'Doutrina & Salvação',
   'Idiomas & Origens',
   'Cultura & Cargos',
-  'Interpretação',
 ];
 
 function classifyTerm(entry: GlossaryEntry): TermCategory {
+  if (entry.category && CATEGORIES.includes(entry.category as TermCategory)) {
+    return entry.category as TermCategory;
+  }
   const t = entry.term.toLowerCase();
   if (['pentecostes', 'ceia', 'batismo', 'ordenança', 'tabernáculo', 'maná', 'aleluia', 'amém', 'maranata', 'shemá'].some((k) => t.includes(k))) {
     return 'Festas & Liturgia';
@@ -55,7 +85,7 @@ function classifyTerm(entry: GlossaryEntry): TermCategory {
     return 'Estrutura & Cânon';
   }
   if (['exegese', 'hermenêutica', 'tipologia', 'metáfora', 'alegoria', 'parábola', 'homilética'].some((k) => t.includes(k))) {
-    return 'Interpretação';
+    return 'Estudo Bíblico';
   }
   if (['koinonia', 'logos', 'agape', 'shalom', 'kenosis', 'doxologia'].some((k) => t.includes(k))) {
     return 'Idiomas & Origens';
@@ -63,7 +93,10 @@ function classifyTerm(entry: GlossaryEntry): TermCategory {
   if (['fariseu', 'saduceu', 'escriba', 'samaritano', 'gentio', 'publicano', 'centurião', 'prosélito', 'sinagoga', 'sinédrio', 'diáspora', 'presbítero', 'diácono', 'bispo'].some((k) => t.includes(k))) {
     return 'Cultura & Cargos';
   }
-  return 'Doutrina & Salvação';
+  if (['arrebatamento', 'escatologia', 'milênio', 'parúsia', 'milenismo'].some((k) => t.includes(k))) {
+    return 'Escatologia';
+  }
+  return 'Doutrina';
 }
 
 export const TermsModule: React.FC<TermsModuleProps> = ({
@@ -72,6 +105,8 @@ export const TermsModule: React.FC<TermsModuleProps> = ({
   onBack,
   onMasterTerm,
   onOpenBibleChapter,
+  onOpenCharacter,
+  onOpenBookStudies,
   onToggleSaveContent,
 }) => {
   const [view, setView] = useState<'explorar' | 'flashcards' | 'quiz'>('explorar');
@@ -81,10 +116,12 @@ export const TermsModule: React.FC<TermsModuleProps> = ({
   const [cardIndex, setCardIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
 
-  // Quick Quiz state
+  // Quick Quiz state — "Não sei" tracked separately from wrong answers
   const [quizIdx, setQuizIdx] = useState(0);
   const [quizAnswered, setQuizAnswered] = useState<number | 'idk' | null>(null);
   const [quizScore, setQuizScore] = useState(0);
+  const [quizWrong, setQuizWrong] = useState(0);
+  const [quizUnknown, setQuizUnknown] = useState(0);
 
   const masteredSet = useMemo(
     () => new Set(state.masteredTermIds ?? []),
@@ -93,8 +130,7 @@ export const TermsModule: React.FC<TermsModuleProps> = ({
 
   useEffect(() => {
     if (!initialTermId) return;
-    const normalized = initialTermId.trim().toLowerCase();
-    const match = GLOSSARY_TERMS.find((entry) => entry.term.toLowerCase() === normalized);
+    const match = resolveTermByIdOrName(initialTermId);
     if (match) {
       setView('explorar');
       setSelected(match);
@@ -413,9 +449,11 @@ export const TermsModule: React.FC<TermsModuleProps> = ({
       {/* Quick Terms Quiz */}
       {view === 'quiz' && currentQ && (
         <div className="max-w-xl mx-auto bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-5">
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
             <span>Desafio de Vocabulário · {quizIdx + 1}/{quizDeck.length}</span>
-            <span className="font-mono">Acertos: {quizScore}</span>
+            <span className="font-mono">
+              Acertos: {quizScore} · Erros: {quizWrong} · Não sei: {quizUnknown}
+            </span>
           </div>
           <div className="space-y-1">
             <p className="text-xs text-gold-700 dark:text-gold-300 font-medium">
@@ -447,6 +485,8 @@ export const TermsModule: React.FC<TermsModuleProps> = ({
                     if (isCorrect) {
                       setQuizScore((s) => s + 1);
                       onMasterTerm(currentQ.target.term);
+                    } else {
+                      setQuizWrong((w) => w + 1);
                     }
                   }}
                   className={`w-full text-left p-3.5 rounded-xl border text-xs sm:text-sm leading-relaxed cursor-pointer ${cls}`}
@@ -459,11 +499,14 @@ export const TermsModule: React.FC<TermsModuleProps> = ({
             <button
               type="button"
               disabled={quizAnswered !== null}
-              onClick={() => setQuizAnswered('idk')}
+              onClick={() => {
+                setQuizAnswered('idk');
+                setQuizUnknown((u) => u + 1);
+              }}
               className="w-full text-left p-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-600 text-xs font-medium flex items-center gap-2 cursor-pointer"
             >
               <HelpCircle className="w-4 h-4 text-gold-600" />
-              NÃO SEI
+              NÃO SEI (registrado separado dos erros)
             </button>
           </div>
 
@@ -564,6 +607,28 @@ export const TermsModule: React.FC<TermsModuleProps> = ({
                   </div>
                 )}
 
+                {selected.contextOfUse && (
+                  <div className="text-xs space-y-1">
+                    <div className="font-semibold uppercase tracking-wide text-[10px] text-slate-500 dark:text-slate-400">
+                      Contexto de utilização
+                    </div>
+                    <p className="text-slate-700 dark:text-slate-200 leading-relaxed">
+                      {selected.contextOfUse}
+                    </p>
+                  </div>
+                )}
+
+                {selected.theologicalImportance && (
+                  <div className="rounded-xl bg-navy-50/70 dark:bg-white/[0.04] border border-navy-200/60 dark:border-slate-700 p-3.5 text-xs space-y-1">
+                    <div className="font-semibold text-navy-900 dark:text-gold-300">
+                      Importância teológica
+                    </div>
+                    <p className="text-slate-700 dark:text-slate-200 leading-relaxed">
+                      {selected.theologicalImportance}
+                    </p>
+                  </div>
+                )}
+
                 {selected.biblicalExample && (
                   <div className="text-xs rounded-xl bg-gold-50 dark:bg-gold-500/10 border border-gold-200 dark:border-gold-500/30 p-3">
                     <strong className="mr-1 text-gold-800 dark:text-gold-200">Exemplo bíblico:</strong>
@@ -579,6 +644,119 @@ export const TermsModule: React.FC<TermsModuleProps> = ({
                     />
                   </div>
                 )}
+
+                {selected.interpretiveDifferences && (
+                  <div className="rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-dashed border-slate-300 dark:border-slate-700 p-3 text-xs space-y-1">
+                    <div className="font-semibold text-slate-700 dark:text-slate-200">
+                      Diferenças interpretativas entre tradições cristãs
+                    </div>
+                    <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                      {selected.interpretiveDifferences}
+                    </p>
+                  </div>
+                )}
+
+                {/* Cross-module links */}
+                {(() => {
+                  const relatedTerms = resolveRelatedTerms(selected.relatedTerms).filter(
+                    (t) =>
+                      (t.id && selected.id ? t.id !== selected.id : true) &&
+                      t.term.toLowerCase() !== selected.term.toLowerCase()
+                  );
+                  const relatedChars = getRelatedCharactersForTerm(selected);
+                  const relatedStudies = getRelatedStudiesForTerm(selected.id ?? selected.term).slice(0, 5);
+                  if (relatedTerms.length === 0 && relatedChars.length === 0 && relatedStudies.length === 0) {
+                    return null;
+                  }
+                  return (
+                    <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-3">
+                      {relatedTerms.length > 0 && (
+                        <div className="space-y-1.5">
+                          <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                            Conceitos relacionados
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {relatedTerms.map((rt) => (
+                              <button
+                                key={rt.id ?? rt.term}
+                                type="button"
+                                onClick={() => setSelected(rt)}
+                                className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-navy-950/60 text-xs font-medium text-navy-900 dark:text-gold-200 hover:border-gold-400 cursor-pointer"
+                              >
+                                {rt.term}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {relatedChars.length > 0 && onOpenCharacter && (
+                        <div className="space-y-1.5">
+                          <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                            Personagens relacionados
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {relatedChars.map((ch) => (
+                              <button
+                                key={ch.id}
+                                type="button"
+                                onClick={() => {
+                                  setSelected(null);
+                                  onOpenCharacter(ch.id);
+                                }}
+                                className="px-2.5 py-1 rounded-lg border border-gold-300/70 dark:border-gold-500/30 bg-gold-50/70 dark:bg-gold-500/10 text-xs font-semibold text-navy-900 dark:text-gold-200 hover:border-gold-400 cursor-pointer"
+                              >
+                                {ch.name}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {relatedStudies.length > 0 && onOpenBookStudies && (
+                        <div className="space-y-1.5">
+                          <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                            Estudos relacionados ({getRelatedStudiesForTerm(selected.id ?? selected.term).length})
+                          </div>
+                          <div className="space-y-1.5">
+                            {relatedStudies.map((st) => (
+                              <button
+                                key={st.id}
+                                type="button"
+                                onClick={() => {
+                                  setSelected(null);
+                                  onOpenBookStudies(st.bookId, st.id);
+                                }}
+                                className="w-full text-left p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-gold-400 bg-slate-50/70 dark:bg-white/[0.03] cursor-pointer"
+                              >
+                                <div className="text-[10px] font-semibold text-gold-700 dark:text-gold-300">
+                                  {st.bookName} · Estudo {st.orderInBook}
+                                </div>
+                                <div className="text-xs font-semibold text-navy-950 dark:text-white line-clamp-1">
+                                  {st.title}
+                                </div>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
+                <KnowledgeNetworkPanel
+                  entityName={selected.term}
+                  refsText={selected.biblicalExample}
+                  onNavigate={(mod, id) => {
+                    if (mod === 'personagens' && onOpenCharacter) {
+                      setSelected(null);
+                      onOpenCharacter(id);
+                    } else if (mod === 'escola_at' && onOpenBookStudies) {
+                      setSelected(null);
+                      onOpenBookStudies(id);
+                    }
+                  }}
+                />
               </div>
 
               <div className="shrink-0 px-5 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-[#0F1B2E]">

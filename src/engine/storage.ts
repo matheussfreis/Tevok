@@ -10,6 +10,8 @@ import { TeolearnState } from '../types/teolearn';
 import { getLocalDateKey } from '../utils/localDate';
 import { createProfileCreationTimestamps } from '../utils/profileIdentity';
 import { sanitizeSavedItemsList } from '../utils/savedItems';
+import { XP_RULE_VERSION } from '../config/xpRewardMatrix';
+import { normalizeCompletedUnitIds } from '../data/ntLessonMigration';
 
 export function getTodayDateStr(now?: Date, timeZone?: string): string {
   return getLocalDateKey(now, timeZone);
@@ -120,6 +122,7 @@ export function createInitialState(): TeolearnState {
     bestStreakDays: 1,
     activeStudyDates: [],
     rankHistory: [],
+    xpRuleVersion: XP_RULE_VERSION,
   };
 }
 
@@ -204,10 +207,10 @@ export function hydrateState(parsed: Partial<TeolearnState>): TeolearnState {
     sermons: Array.isArray(parsed.sermons)
       ? parsed.sermons.filter((s) => s && !s.isSample).slice(0, 500)
       : [],
-    completedUnitIds: safeStringArray(parsed.completedUnitIds, 500),
+    completedUnitIds: normalizeCompletedUnitIds(safeStringArray(parsed.completedUnitIds, 500)).slice(0, 500),
     readChapterIds: safeStringArray(parsed.readChapterIds, 1500),
     readingHistory: Array.isArray(parsed.readingHistory) ? parsed.readingHistory.slice(0, 100) : [],
-    unlockedAchievementIds: safeStringArray(parsed.unlockedAchievementIds, 200),
+    unlockedAchievementIds: safeStringArray(parsed.unlockedAchievementIds, 400),
     favorites: Array.isArray(parsed.favorites) ? parsed.favorites.slice(0, 1000) : [],
     notes: Array.isArray(parsed.notes) ? parsed.notes.slice(0, 1000) : [],
     highlights: Array.isArray(parsed.highlights) ? parsed.highlights.slice(0, 2000) : [],
@@ -300,5 +303,9 @@ export function hydrateState(parsed: Partial<TeolearnState>): TeolearnState {
     tutorialSeen: Boolean(parsed.tutorialSeen),
     activeStudyDates: safeStringArray(parsed.activeStudyDates, 366),
     rankHistory: Array.isArray(parsed.rankHistory) ? parsed.rankHistory.slice(-50) : [],
+    xpRuleVersion:
+      typeof parsed.xpRuleVersion === 'string' && parsed.xpRuleVersion.trim()
+        ? parsed.xpRuleVersion.trim().slice(0, 24)
+        : XP_RULE_VERSION,
   };
 }

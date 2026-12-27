@@ -1,43 +1,53 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
-  Bell,
-  BellRing,
   Bookmark,
+  BookMarked,
   BookOpen,
   CheckCircle2,
   ChevronDown,
   Layers,
   Play,
+  Search,
   SlidersHorizontal,
+  Zap,
 } from 'lucide-react';
+import { BOOKS_INFO } from '../data/booksData';
 import {
-  getNextNTLesson,
-  getNTLessonsByGroup,
+  getNTLessonsByBook,
   NT_CURRICULUM,
   NT_GROUPS,
   NTGroup,
   NTLesson,
 } from '../data/ntCurriculumData';
-import { AT_PREVIEW_SECTIONS } from '../data/atPreviewData';
-import { NT_MISSIONS } from '../data/ntMissionsData';
+import { normalizeCompletedUnitIds } from '../data/ntLessonMigration';
+import { getQuickStudyProgress, type QuickStudyItem } from '../data/quickStudies';
 import { computeRetentionProfile } from '../engine/adaptiveEngine';
 import { playSoundCue } from '../engine/soundEffects';
 import { AnswerOutcome, TeolearnState } from '../types/teolearn';
 import { isContentSavedInState, type SaveContentInput } from '../utils/savedItems';
-import { ArrowCarousel } from './ArrowCarousel';
+import {
+  getBookNTProgress,
+  getCrossTestamentConnections,
+  getNTSchoolStats,
+} from '../utils/schoolProgress';
+import { recommendNextNTStudy } from '../utils/schoolRecommendations';
+import { matchesSearchQuery } from '../utils/textSearch';
 import { InfoPopover } from './InfoPopover';
-import { RichBibleText } from './RichBibleText';
+import { QuickStudiesModal } from './QuickStudiesModal';
 import { StepLessonPlayer } from './StepLessonPlayer';
 
 interface BibleSchoolModuleProps {
   state: TeolearnState;
   initialUnitId?: string;
   initialStepIdx?: number;
+  resumeScopeKey?: string;
   onBack: () => void;
   onCompleteUnit: (unitId: string) => void;
   onCompleteNTLesson: (lesson: NTLesson, outcome: AnswerOutcome) => void;
   onCompleteMission?: (missionId: string, xpReward: number) => void;
+  onCompleteQuickStudy?: (study: QuickStudyItem) => void;
+  onOpenBookInfo?: (bookId: string) => void;
   onToggleSound: () => void;
   onOpenBibleChapter: (chapterId: string) => void;
   onOpenBibleChapterFromLesson?: (chapterId: string, lessonId: string, stepIdx: number) => void;
@@ -45,24 +55,38 @@ interface BibleSchoolModuleProps {
   onStartUnitQuiz: (category: string) => void;
   onOpenSettings: () => void;
   onToggleATInterest?: (groupId: string) => void;
+  onOpenATSchool?: (bookId?: string) => void;
   onToggleSaveContent?: (input: SaveContentInput) => boolean;
 }
 
+/**
+ * Independent New Testament Bible School module (27 books, 5 divisions).
+ * Shares identical entry layout, adaptive recommendation card, 3-action bar
+ * (Escolher outro livro, Informações sobre o livro, Estudos rápidos), and
+ * step-by-step completion flow with Escola Bíblica AT.
+ */
 export const BibleSchoolModule: React.FC<BibleSchoolModuleProps> = ({
   state,
   initialUnitId,
   initialStepIdx,
+  resumeScopeKey,
   onBack,
   onCompleteNTLesson,
-  onCompleteMission,
+  onCompleteQuickStudy,
+  onOpenBookInfo,
   onToggleSound,
   onOpenBibleChapter,
   onOpenBibleChapterFromLesson,
   onCloseLessonPreset,
   onOpenSettings,
-  onToggleATInterest,
+  onOpenATSchool,
   onToggleSaveContent,
 }) => {
+  const ntBooks = useMemo(
+    () => BOOKS_INFO.filter((b) => b.testament === 'NT'),
+    [],
+  );
+
   const initialLesson = useMemo(() => {
     if (initialUnitId?.startsWith('nt-')) {
       return NT_CURRICULUM.find((l) => l.id === initialUnitId) ?? null;
@@ -70,19 +94,21 @@ export const BibleSchoolModule: React.FC<BibleSchoolModuleProps> = ({
     return null;
   }, [initialUnitId]);
 
-  const [selectedGroup, setSelectedGroup] = useState<NTGroup>(initialLesson?.group ?? 'Evangelhos');
-  const [selectedBookId, setSelectedBookId] = useState<string>('all');
+  const [selectedGroup, setSelectedGroup] = useState<'Todos' | NTGroup>(
+    initialLesson?.group ?? 'Evangelhos',
+  );
+  const [selectedBookId, setSelectedBookId] = useState<string>(initialLesson?.bookId ?? 'mat');
+  const [searchQuery, setSearchQuery] = useState('');
   const [activeLesson, setActiveLesson] = useState<NTLesson | null>(initialLesson);
   const [activeStepIdx, setActiveStepIdx] = useState<number | undefined>(initialStepIdx);
 
-  // Friction toggles: keep next-lesson focus card uncluttered
   const [showCurriculum, setShowCurriculum] = useState(false);
-  const [showMissions, setShowMissions] = useState(false);
-  const [showATPreview, setShowATPreview] = useState(false);
+  const [showQuickStudies, setShowQuickStudies] = useState(false);
 
   useEffect(() => {
     if (initialLesson) {
       setSelectedGroup(initialLesson.group);
+      setSelectedBookId(initialLesson.bookId);
       setActiveLesson(initialLesson);
       setActiveStepIdx(initialStepIdx);
     }
@@ -90,54 +116,84 @@ export const BibleSchoolModule: React.FC<BibleSchoolModuleProps> = ({
 
   const retention = useMemo(
     () => computeRetentionProfile(state.attempts, state.reviews, state.preferences.lessonPace),
-    [state.attempts, state.reviews, state.preferences.lessonPace]
+    [state.attempts, state.reviews, state.preferences.lessonPace],
   );
 
-  const groupLessonsAll = useMemo(() => getNTLessonsByGroup(selectedGroup), [selectedGroup]);
-  const booksInGroup = useMemo(() => {
-    const seen = new Map<string, { bookId: string; bookName: string; done: number; total: number }>();
-    for (const l of groupLessonsAll) {
-      const existing = seen.get(l.bookId);
-      const isDone = state.completedUnitIds.includes(l.id) ? 1 : 0;
-      if (existing) {
-        existing.done += isDone;
-        existing.total += 1;
-      } else {
-        seen.set(l.bookId, { bookId: l.bookId, bookName: l.bookName, done: isDone, total: 1 });
-      }
-    }
-    return Array.from(seen.values());
-  }, [groupLessonsAll, state.completedUnitIds]);
-
-  const lessons = useMemo(
-    () =>
-      selectedBookId === 'all'
-        ? groupLessonsAll
-        : groupLessonsAll.filter((l) => l.bookId === selectedBookId),
-    [groupLessonsAll, selectedBookId]
+  const normalizedCompletedSet = useMemo(
+    () => new Set(normalizeCompletedUnitIds(state.completedUnitIds)),
+    [state.completedUnitIds],
   );
-  const completedNTCount = NT_CURRICULUM.filter((l) => state.completedUnitIds.includes(l.id)).length;
-  const ntPct = Math.round((completedNTCount / NT_CURRICULUM.length) * 100);
-  const nextLesson = getNextNTLesson(state.completedUnitIds);
-  const lessonsPerBook = Math.round(NT_CURRICULUM.length / 27);
+
+  const ntStats = useMemo(() => getNTSchoolStats(state), [state]);
+  const quickProgress = useMemo(
+    () => getQuickStudyProgress('NT', state.completedMissionIds),
+    [state.completedMissionIds],
+  );
+
+  const recommendation = useMemo(
+    () => recommendNextNTStudy(state, resumeScopeKey),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [state, resumeScopeKey, activeLesson],
+  );
+  const nextLesson = recommendation.item;
+
+  const filteredBooks = useMemo(() => {
+    return ntBooks.filter((b) => {
+      const bookLessons = getNTLessonsByBook(b.id);
+      const bookGroup = bookLessons[0]?.group;
+      const matchesGrp = selectedGroup === 'Todos' || bookGroup === selectedGroup;
+      if (!matchesGrp) return false;
+      return matchesSearchQuery(searchQuery, [b.name, b.mainTheme, b.author, b.group]);
+    });
+  }, [ntBooks, selectedGroup, searchQuery]);
+
+  const activeBook = useMemo(
+    () => ntBooks.find((b) => b.id === selectedBookId) ?? filteredBooks[0] ?? ntBooks[0],
+    [ntBooks, selectedBookId, filteredBooks],
+  );
+
+  const bookForInfo = showCurriculum
+    ? activeBook
+    : (ntBooks.find((b) => b.id === nextLesson.bookId) ?? activeBook);
+
+  const activeBookLessons = useMemo(
+    () => (activeBook ? getNTLessonsByBook(activeBook.id) : []),
+    [activeBook],
+  );
+  const activeBookProgress = useMemo(
+    () => getBookNTProgress(activeBook.id, state.completedUnitIds ?? []),
+    [activeBook.id, state.completedUnitIds],
+  );
+  const nextConnections = useMemo(
+    () => getCrossTestamentConnections(nextLesson.bookId),
+    [nextLesson.bookId],
+  );
 
   const nextAfterActive = useMemo(() => {
     if (!activeLesson) return undefined;
+    const sameBook = getNTLessonsByBook(activeLesson.bookId);
+    const bookIdx = sameBook.findIndex((l) => l.id === activeLesson.id);
+    if (bookIdx >= 0 && bookIdx < sameBook.length - 1) return sameBook[bookIdx + 1];
     const idx = NT_CURRICULUM.findIndex((l) => l.id === activeLesson.id);
     return idx >= 0 ? NT_CURRICULUM[idx + 1] : undefined;
   }, [activeLesson]);
 
   if (activeLesson) {
+    const activeLessonBookProg = getBookNTProgress(activeLesson.bookId, state.completedUnitIds ?? []);
     return (
       <StepLessonPlayer
         lesson={activeLesson}
         mode={retention.lessonMode}
         initialStepIdx={activeStepIdx}
+        resumeScopeKey={resumeScopeKey}
+        isCompleted={normalizedCompletedSet.has(activeLesson.id)}
+        bookProgressLabel={`${activeLessonBookProg.completedLessons}/${activeLessonBookProg.totalLessons} (${activeLessonBookProg.completionPercent}%)`}
+        schoolProgressLabel={`${ntStats.completedLessons}/${ntStats.totalLessons} (${ntStats.completionPercent}%)`}
         translation={state.preferences.defaultTranslation}
         glossaryPopovers={state.preferences.glossaryPopovers}
         scripturePopovers={state.preferences.scripturePopovers}
         soundEffects={state.preferences.soundEffects}
-        nextLessonTitle={nextAfterActive?.bookName}
+        nextLessonTitle={nextAfterActive ? `${nextAfterActive.bookName}: ${nextAfterActive.title}` : undefined}
         onToggleSound={onToggleSound}
         onOpenBibleChapter={onOpenBibleChapter}
         onOpenBibleChapterFromLesson={onOpenBibleChapterFromLesson}
@@ -146,6 +202,7 @@ export const BibleSchoolModule: React.FC<BibleSchoolModuleProps> = ({
           nextAfterActive
             ? () => {
                 setSelectedGroup(nextAfterActive.group);
+                setSelectedBookId(nextAfterActive.bookId);
                 setActiveStepIdx(undefined);
                 setActiveLesson(nextAfterActive);
               }
@@ -161,8 +218,8 @@ export const BibleSchoolModule: React.FC<BibleSchoolModuleProps> = ({
   }
 
   return (
-    <div className="space-y-4">
-      {/* Compact Header */}
+    <div className="space-y-4" data-testid="nt-school-view">
+      {/* Compact Header (identical to Escola AT) */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex items-center gap-2 min-w-0">
           <button
@@ -173,12 +230,13 @@ export const BibleSchoolModule: React.FC<BibleSchoolModuleProps> = ({
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
-          <h1 className="font-editorial text-xl sm:text-2xl font-semibold truncate">
-            Escola Bíblica (NT)
+          <h1 className="font-editorial text-xl sm:text-2xl font-semibold">
+            <span className="sm:hidden">Escola Bíblica — NT</span>
+            <span className="hidden sm:inline">Escola Bíblica — Novo Testamento</span>
           </h1>
           <InfoPopover
-            title="Por que começamos pelo Novo Testamento?"
-            body={`27 livros com ${lessonsPerBook} lições cada (${NT_CURRICULUM.length} lições). Jesus cumpriu a Lei e inaugurou a Nova Aliança — compreender o NT ilumina toda a Escritura.`}
+            title="Currículo independente do Novo Testamento"
+            body={`${ntStats.totalBooks} livros organizados em 5 divisões (${ntStats.totalLessons} estudos progressivos + ${quickProgress.total} estudos rápidos). O progresso do NT é independente da Escola Bíblica do Antigo Testamento, com pontes canônicas entre ambos.`}
             footer={`Ritmo atual: ${retention.label}. ${retention.reason}`}
             align="left"
           />
@@ -186,7 +244,7 @@ export const BibleSchoolModule: React.FC<BibleSchoolModuleProps> = ({
 
         <div className="flex items-center gap-2 shrink-0">
           <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
-            {completedNTCount}/{NT_CURRICULUM.length} · {ntPct}%
+            {ntStats.completedLessons}/{ntStats.totalLessons} · {ntStats.completionPercent}%
           </span>
           <button
             type="button"
@@ -199,22 +257,25 @@ export const BibleSchoolModule: React.FC<BibleSchoolModuleProps> = ({
         </div>
       </div>
 
-      {/* Primary Calm Focus Card: Next Step */}
+      {/* 1. Primary Calm Focus Card: Próximo estudo recomendado (identical to AT) */}
       <section className="bg-[#0C1829] text-white rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="space-y-1">
+        <div className="space-y-1.5 min-w-0">
           <div className="text-xs text-gold-300 font-medium">
-            Próximo passo · {nextLesson.group} ·{' '}
+            {recommendation.isResumed ? 'Retomar de onde parou' : 'Próximo estudo recomendado'} · {nextLesson.group} ·{' '}
             {retention.lessonMode === 'micro'
               ? `${nextLesson.estimatedMicroMin} min (curta)`
               : `${nextLesson.estimatedFullMin} min`}
           </div>
-          <h2 className="font-editorial text-xl sm:text-2xl font-semibold">
-            {nextLesson.order}. {nextLesson.bookName}: {nextLesson.title}
+          <h2 className="font-editorial text-xl sm:text-2xl font-semibold leading-snug">
+            {nextLesson.bookName}: {nextLesson.title}
           </h2>
+          <p className="text-xs text-slate-300 leading-snug">
+            {recommendation.reason}
+          </p>
           <div className="h-1.5 bg-white/10 rounded-full overflow-hidden max-w-xs mt-2">
             <div
               className="h-full bg-gold-400 rounded-full transition-all"
-              style={{ width: `${Math.max(4, ntPct)}%` }}
+              style={{ width: `${Math.max(4, ntStats.completionPercent)}%` }}
             />
           </div>
         </div>
@@ -232,7 +293,7 @@ export const BibleSchoolModule: React.FC<BibleSchoolModuleProps> = ({
                     subtitle: `${nextLesson.group} · ${nextLesson.keyRef}`,
                     reference: nextLesson.keyRef,
                     excerpt: nextLesson.subtitle,
-                    moduleId: 'escola',
+                    moduleId: 'escola_nt',
                     targetId: nextLesson.id,
                   })
                 }
@@ -252,6 +313,8 @@ export const BibleSchoolModule: React.FC<BibleSchoolModuleProps> = ({
             type="button"
             onClick={() => {
               playSoundCue('tap', state.preferences.soundEffects);
+              setSelectedGroup(nextLesson.group);
+              setSelectedBookId(nextLesson.bookId);
               setActiveLesson(nextLesson);
             }}
             className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-gold-400 text-navy-950 font-semibold text-sm shrink-0 hover:bg-gold-300 transition-colors min-h-[48px] cursor-pointer"
@@ -262,7 +325,7 @@ export const BibleSchoolModule: React.FC<BibleSchoolModuleProps> = ({
         </div>
       </section>
 
-      {/* Progressive Disclosure Friction Bar */}
+      {/* 2. Unified 3-Action Bar (identical to Escola AT) */}
       <div className="grid sm:grid-cols-3 gap-2.5">
         <button
           type="button"
@@ -274,48 +337,56 @@ export const BibleSchoolModule: React.FC<BibleSchoolModuleProps> = ({
               : 'bg-white dark:bg-[#111C30] border-slate-200 dark:border-slate-800 hover:border-gold-400'
           }`}
         >
-          <span>Escolher livro ou aula ({NT_CURRICULUM.length})</span>
-          <ChevronDown className={`w-4 h-4 shrink-0 transition-transform ${showCurriculum ? 'rotate-180' : ''}`} />
+          <span>Escolher outro livro ({NT_CURRICULUM.length})</span>
+          <ChevronDown
+            className={`w-4 h-4 shrink-0 transition-transform ${showCurriculum ? 'rotate-180' : ''}`}
+          />
         </button>
 
         <button
           type="button"
-          onClick={() => setShowMissions((v) => !v)}
-          aria-expanded={showMissions}
-          className={`flex items-center justify-between gap-2 px-4 py-3 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
-            showMissions
-              ? 'bg-navy-900 text-white border-navy-900 dark:bg-gold-400 dark:text-navy-950 dark:border-gold-400'
-              : 'bg-white dark:bg-[#111C30] border-slate-200 dark:border-slate-800 hover:border-gold-400'
-          }`}
+          onClick={() => {
+            if (onOpenBookInfo) onOpenBookInfo(bookForInfo.id);
+            else onOpenBibleChapter(`${bookForInfo.id}-1`);
+          }}
+          className="flex items-center justify-between gap-2 px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111C30] hover:border-gold-400 text-xs font-semibold text-navy-900 dark:text-slate-100 cursor-pointer transition-colors"
         >
-          <span>Missões rápidas ({(state.completedMissionIds ?? []).length}/{NT_MISSIONS.length})</span>
-          <ChevronDown className={`w-4 h-4 shrink-0 transition-transform ${showMissions ? 'rotate-180' : ''}`} />
+          <span className="truncate">Informações sobre {bookForInfo.name}</span>
+          <BookMarked className="w-4 h-4 shrink-0 text-gold-600 dark:text-gold-300" />
         </button>
 
         <button
           type="button"
-          onClick={() => setShowATPreview((v) => !v)}
-          aria-expanded={showATPreview}
-          className={`flex items-center justify-between gap-2 px-4 py-3 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
-            showATPreview
-              ? 'bg-navy-900 text-white border-navy-900 dark:bg-gold-400 dark:text-navy-950 dark:border-gold-400'
-              : 'bg-white dark:bg-[#111C30] border-slate-200 dark:border-slate-800 hover:border-gold-400'
-          }`}
+          data-testid="open-quick-studies-nt-btn"
+          onClick={() => setShowQuickStudies(true)}
+          className="flex items-center justify-between gap-2 px-4 py-3 rounded-xl border border-gold-300/70 dark:border-gold-500/35 bg-gold-50/70 dark:bg-gold-500/10 text-xs font-semibold text-navy-900 dark:text-gold-200 cursor-pointer hover:border-gold-400 transition-colors"
         >
-          <span>Antigo Testamento (em breve)</span>
-          <ChevronDown className={`w-4 h-4 shrink-0 transition-transform ${showATPreview ? 'rotate-180' : ''}`} />
+          <span>
+            Estudos rápidos ({quickProgress.completed}/{quickProgress.total})
+          </span>
+          <Zap className="w-4 h-4 shrink-0 text-gold-600 dark:text-gold-300" />
         </button>
       </div>
 
-      {/* Collapsible NT Curriculum Selector */}
+      {/* Collapsible NT Book & Study Explorer (identical pattern to Escola AT) */}
       {showCurriculum && (
-        <div className="space-y-4 animate-fadeIn">
-          {/* Scroll-safe Group Tabs */}
+        <div className="space-y-3.5 animate-fadeIn">
+          {/* Scroll-safe Division Tabs */}
           <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1">
-            {NT_GROUPS.map((group) => {
-              const groupLessons = getNTLessonsByGroup(group);
-              const done = groupLessons.filter((l) => state.completedUnitIds.includes(l.id)).length;
+            {(['Todos', ...NT_GROUPS] as const).map((group) => {
               const active = selectedGroup === group;
+              const grpBooks =
+                group === 'Todos'
+                  ? ntBooks
+                  : ntBooks.filter((b) => (getNTLessonsByBook(b.id)[0]?.group) === group);
+              const done = grpBooks.reduce(
+                (sum, b) => sum + getBookNTProgress(b.id, state.completedUnitIds ?? []).completedLessons,
+                0,
+              );
+              const total = grpBooks.reduce(
+                (sum, b) => sum + getNTLessonsByBook(b.id).length,
+                0,
+              );
               return (
                 <button
                   key={group}
@@ -323,7 +394,9 @@ export const BibleSchoolModule: React.FC<BibleSchoolModuleProps> = ({
                   onClick={() => {
                     playSoundCue('toggle', state.preferences.soundEffects);
                     setSelectedGroup(group);
-                    setSelectedBookId('all');
+                    if (grpBooks.length > 0 && !grpBooks.some((b) => b.id === selectedBookId)) {
+                      setSelectedBookId(grpBooks[0].id);
+                    }
                   }}
                   className={`px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors shrink-0 flex items-center gap-2 cursor-pointer ${
                     active
@@ -333,298 +406,183 @@ export const BibleSchoolModule: React.FC<BibleSchoolModuleProps> = ({
                 >
                   <span>{group}</span>
                   <span className={`font-mono tabular-nums ${active ? 'opacity-80' : 'text-slate-400'}`}>
-                    {done}/{groupLessons.length}
+                    {done}/{total}
                   </span>
                 </button>
               );
             })}
           </div>
 
-          {/* Book Filter inside selected group (especially helpful for Cartas Paulinas / Gerais) */}
-          {booksInGroup.length > 1 && (
+          {/* Search */}
+          <div className="relative">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Buscar livro ou tema do Novo Testamento..."
+              aria-label="Buscar livro do Novo Testamento"
+              className="w-full min-h-[40px] pl-10 pr-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111C30] text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-gold-400"
+            />
+          </div>
+
+          {/* Horizontal Book Picker Strip */}
+          {filteredBooks.length === 0 ? (
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111C30] p-5 text-center text-xs text-slate-500">
+              Nenhum livro encontrado para esta busca.
+            </div>
+          ) : (
             <div className="flex gap-1.5 overflow-x-auto pb-1 -mx-1 px-1">
-              <button
-                type="button"
-                onClick={() => {
-                  playSoundCue('toggle', state.preferences.soundEffects);
-                  setSelectedBookId('all');
-                }}
-                className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-                  selectedBookId === 'all'
-                    ? 'bg-gold-100 dark:bg-gold-500/20 text-gold-800 dark:text-gold-300 border border-gold-300 dark:border-gold-500/40'
-                    : 'bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-300 border border-transparent'
-                }`}
-              >
-                Todos os livros ({groupLessonsAll.length})
-              </button>
-              {booksInGroup.map((b) => {
-                const active = selectedBookId === b.bookId;
+              {filteredBooks.map((b) => {
+                const prog = getBookNTProgress(b.id, state.completedUnitIds ?? []);
+                const active = b.id === activeBook.id;
                 return (
                   <button
-                    key={b.bookId}
+                    key={b.id}
                     type="button"
                     onClick={() => {
                       playSoundCue('toggle', state.preferences.soundEffects);
-                      setSelectedBookId(b.bookId);
+                      setSelectedBookId(b.id);
                     }}
                     className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                       active
                         ? 'bg-gold-100 dark:bg-gold-500/20 text-gold-800 dark:text-gold-300 border border-gold-300 dark:border-gold-500/40'
-                        : 'bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-300 border border-transparent'
+                        : 'bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-300 border border-transparent hover:border-slate-300 dark:hover:border-slate-700'
                     }`}
                   >
-                    {b.bookName} <span className="font-mono opacity-75">{b.done}/{b.total}</span>
+                    {b.name} <span className="font-mono opacity-75">{prog.completedLessons}/{prog.totalLessons}</span>
                   </button>
                 );
               })}
             </div>
           )}
 
-          {/* Focused Lesson Arrow Carousel for the selected NT group / book */}
-          <ArrowCarousel
-            key={`${selectedGroup}-${selectedBookId}`}
-            items={lessons}
-            ariaLabel={`Lições de ${selectedGroup}`}
-            title={
-              selectedBookId === 'all'
-                ? selectedGroup
-                : booksInGroup.find((b) => b.bookId === selectedBookId)?.bookName ?? selectedGroup
-            }
-            subtitle={`${lessonsPerBook} lições por livro · use ← / → para navegar`}
-            renderItem={(lesson) => {
-              const done = state.completedUnitIds.includes(lesson.id);
-              const duration =
-                retention.lessonMode === 'micro' ? lesson.estimatedMicroMin : lesson.estimatedFullMin;
-              const sameBookLessons = groupLessonsAll.filter((l) => l.bookId === lesson.bookId);
-              const lessonNumInBook = sameBookLessons.findIndex((l) => l.id === lesson.id) + 1;
-              return (
-                <div className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-slate-500 dark:text-slate-400">
-                      <span className="px-2 py-0.5 rounded-md bg-gold-100/80 dark:bg-gold-500/15 text-gold-800 dark:text-gold-300 font-semibold">
-                        Aula {lessonNumInBook}/{sameBookLessons.length}
+          {/* Focused Study Cards for Selected Book (identical to Escola AT) */}
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-slate-500 dark:text-slate-400">
+              <span className="font-semibold text-navy-900 dark:text-white">
+                {activeBook.name} · {activeBookLessons.length} estudos progressivos
+              </span>
+              <div className="flex items-center gap-3">
+                {onOpenBookInfo && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenBookInfo(activeBook.id)}
+                    className="text-xs font-semibold text-gold-700 dark:text-gold-300 hover:underline cursor-pointer"
+                  >
+                    Sobre {activeBook.name} →
+                  </button>
+                )}
+                <span className="font-mono tabular-nums">
+                  {activeBookProgress.completedLessons}/{activeBookProgress.totalLessons} ({activeBookProgress.completionPercent}%)
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {activeBookLessons.map((lesson, idx) => {
+                const done = normalizedCompletedSet.has(lesson.id);
+                const duration =
+                  retention.lessonMode === 'micro' ? lesson.estimatedMicroMin : lesson.estimatedFullMin;
+                return (
+                  <button
+                    key={lesson.id}
+                    type="button"
+                    onClick={() => {
+                      playSoundCue('tap', state.preferences.soundEffects);
+                      setActiveLesson(lesson);
+                    }}
+                    className={`rounded-2xl border p-4 text-left transition-all cursor-pointer flex flex-col gap-1.5 ${
+                      done
+                        ? 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-300/60 dark:border-emerald-700/50'
+                        : 'bg-white dark:bg-[#111C30] border-slate-200 dark:border-slate-800 hover:border-gold-400'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="font-mono font-semibold text-gold-700 dark:text-gold-300">
+                        Estudo {idx + 1}/{activeBookLessons.length} · {duration} min
                       </span>
-                      <span>
-                        Livro {String(lesson.order).padStart(2, '0')} ·{' '}
-                        <RichBibleText
-                          text={lesson.keyRef}
-                          translation={state.preferences.defaultTranslation}
-                          enableGlossary={false}
-                          enableScripture={state.preferences.scripturePopovers}
-                          onOpenBibleChapter={onOpenBibleChapter}
-                        />{' '}
-                        · {duration} min
-                      </span>
+                      {done ? (
+                        <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-300 font-semibold">
+                          <CheckCircle2 className="w-3.5 h-3.5" /> Concluído
+                        </span>
+                      ) : (
+                        <span className="text-slate-400">{lesson.group}</span>
+                      )}
                     </div>
-                    <h3 className="font-editorial text-2xl font-semibold">
-                      {lesson.bookName} — {lesson.title}
+                    <h3 className="text-sm font-semibold text-slate-900 dark:text-white leading-snug">
+                      {lesson.title}
                     </h3>
-                    <p className="text-xs text-slate-600 dark:text-slate-400">
-                      <RichBibleText
-                        text={lesson.subtitle}
-                        translation={state.preferences.defaultTranslation}
-                        enableGlossary={state.preferences.glossaryPopovers}
-                        enableScripture={state.preferences.scripturePopovers}
-                        onOpenBibleChapter={onOpenBibleChapter}
-                      />
+                    <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2">
+                      {lesson.keyRef}
                     </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {onToggleSaveContent && (() => {
-                      const isSavedLesson = isContentSavedInState(state, 'estudo', lesson.id);
-                      return (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onToggleSaveContent({
-                              category: 'estudo',
-                              sourceId: lesson.id,
-                              title: `${lesson.bookName} — ${lesson.title}`,
-                              subtitle: `${lesson.group} · ${lesson.keyRef}`,
-                              reference: lesson.keyRef,
-                              excerpt: lesson.subtitle,
-                              moduleId: 'escola',
-                              targetId: lesson.id,
-                            })
-                          }
-                          aria-pressed={isSavedLesson}
-                          className={`inline-flex items-center justify-center gap-1.5 px-3 py-3 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
-                            isSavedLesson
-                              ? 'bg-gold-50 dark:bg-gold-500/15 border-gold-400 text-gold-800 dark:text-gold-200'
-                              : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-gold-400'
-                          }`}
-                        >
-                          <Bookmark className={`w-3.5 h-3.5 ${isSavedLesson ? 'fill-current' : ''}`} />
-                          {isSavedLesson ? 'Salvo' : 'Salvar'}
-                        </button>
-                      );
-                    })()}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        playSoundCue('tap', state.preferences.soundEffects);
-                        setActiveLesson(lesson);
-                      }}
-                      className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 font-semibold text-xs shrink-0 cursor-pointer"
-                    >
-                      <Play className="w-3.5 h-3.5 fill-current" />
-                      {done ? 'Revisar lição' : 'Estudar agora'}
-                    </button>
-                  </div>
-                </div>
-              );
-            }}
-          />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       )}
 
-      {/* Collapsible Missões do Novo Testamento */}
-      {showMissions && (
-        <div className="animate-fadeIn">
-          <ArrowCarousel
-            items={NT_MISSIONS}
-            ariaLabel="Missões do Novo Testamento"
-            title={`Missões do NT (${(state.completedMissionIds ?? []).length}/${NT_MISSIONS.length})`}
-            subtitle="Use as setas para percorrer objetivos rápidos"
-            renderItem={(m) => {
-              const done = (state.completedMissionIds ?? []).includes(m.id);
-              return (
-                <div className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="space-y-1 min-w-0">
-                    <div className="text-[11px] font-medium text-gold-700 dark:text-gold-300">
-                      {m.group} ·{' '}
-                      <RichBibleText
-                        text={m.reference}
-                        translation={state.preferences.defaultTranslation}
-                        enableGlossary={false}
-                        enableScripture={state.preferences.scripturePopovers}
-                        onOpenBibleChapter={onOpenBibleChapter}
-                      />{' '}
-                      · {m.durationMin} min
-                    </div>
-                    <h3 className="font-editorial text-lg font-semibold leading-snug">{m.title}</h3>
-                    <p className="text-xs text-slate-600 dark:text-slate-400">
-                      <RichBibleText
-                        text={m.objective}
-                        translation={state.preferences.defaultTranslation}
-                        enableGlossary={state.preferences.glossaryPopovers}
-                        enableScripture={state.preferences.scripturePopovers}
-                        onOpenBibleChapter={onOpenBibleChapter}
-                      />
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap sm:flex-col gap-2 shrink-0 sm:min-w-[155px]">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (m.targetChapterId) onOpenBibleChapter(m.targetChapterId);
-                      }}
-                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 text-xs font-semibold cursor-pointer"
-                    >
-                      <BookOpen className="w-3.5 h-3.5" />
-                      Abrir passagem
-                    </button>
-                    {onCompleteMission && (
-                      <button
-                        type="button"
-                        disabled={done}
-                        onClick={() => onCompleteMission(m.id, m.xpReward)}
-                        className={`inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-xl text-[11px] font-semibold cursor-pointer ${
-                          done
-                            ? 'bg-emerald-50 dark:bg-emerald-950/35 text-emerald-700 dark:text-emerald-300'
-                            : 'border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-white/5'
-                        }`}
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        {done ? 'Concluída' : `Marcar (+${Math.min(m.xpReward, 12)} XP)`}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            }}
-          />
+      {/* Subtle Cross-Testament Bridge Strip */}
+      {nextConnections.length > 0 && onOpenATSchool && (
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111C30] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-slate-600 dark:text-slate-300">
+            <span className="font-semibold text-navy-900 dark:text-gold-300">
+              Ponte com o Antigo Testamento ({nextLesson.bookName} → {nextConnections[0].targetLabel}):
+            </span>
+            <span>{nextConnections[0].relation}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => onOpenATSchool(nextConnections[0].targetBookId)}
+            className="text-xs font-semibold text-gold-700 dark:text-gold-300 hover:underline cursor-pointer shrink-0"
+          >
+            Abrir na Escola AT →
+          </button>
         </div>
       )}
 
-      {/* Collapsible Antigo Testamento — Disponível em breve */}
-      {showATPreview && (
-        <section className="pt-2 space-y-3 animate-fadeIn">
-          <ArrowCarousel
-            items={AT_PREVIEW_SECTIONS}
-            ariaLabel="Prévia do Antigo Testamento disponível em breve"
-            title="Antigo Testamento — Disponível em breve"
-            subtitle="Nosso foco atual é concluir o Novo Testamento. Veja o que está sendo preparado:"
-            renderItem={(sec) => {
-              const interested = (state.interestedATGroups ?? []).includes(sec.id);
-              return (
-                <div className="bg-slate-50/80 dark:bg-[#0F1B2E] border border-dashed border-slate-300 dark:border-slate-700 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="space-y-1.5 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                      <span className="px-2 py-0.5 rounded-md bg-gold-100 dark:bg-gold-900/40 text-gold-800 dark:text-gold-300 font-semibold">
-                        {sec.badge}
-                      </span>
-                      <span className="text-slate-500 dark:text-slate-400">
-                        {sec.range} · {sec.booksCount} livros · {sec.plannedLessons} lições planejadas
-                      </span>
-                    </div>
-                    <h3 className="font-editorial text-xl font-semibold">{sec.title}</h3>
-                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                      <RichBibleText
-                        text={sec.summary}
-                        translation={state.preferences.defaultTranslation}
-                        enableGlossary={state.preferences.glossaryPopovers}
-                        enableScripture={state.preferences.scripturePopovers}
-                        onOpenBibleChapter={onOpenBibleChapter}
-                      />
-                    </p>
-                    <p className="text-[11px] text-navy-800 dark:text-gold-300/90">
-                      <strong>Ponte com Jesus:</strong>{' '}
-                      <RichBibleText
-                        text={sec.bridgeToJesus}
-                        translation={state.preferences.defaultTranslation}
-                        enableGlossary={state.preferences.glossaryPopovers}
-                        enableScripture={state.preferences.scripturePopovers}
-                        onOpenBibleChapter={onOpenBibleChapter}
-                      />
-                    </p>
-                  </div>
-                  {onToggleATInterest && (
-                    <button
-                      type="button"
-                      onClick={() => onToggleATInterest(sec.id)}
-                      className={`inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-semibold shrink-0 cursor-pointer transition-colors ${
-                        interested
-                          ? 'bg-emerald-600 text-white'
-                          : 'bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950'
-                      }`}
-                    >
-                      {interested ? <BellRing className="w-3.5 h-3.5" /> : <Bell className="w-3.5 h-3.5" />}
-                      {interested ? 'Aviso ativado' : 'Quero ser avisado'}
-                    </button>
-                  )}
-                </div>
-              );
-            }}
-          />
-        </section>
-      )}
-
-      {/* Subtle shortcut to read Bible */}
+      {/* Subtle Footer Shortcut (identical to Escola AT) */}
       <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
         <span className="inline-flex items-center gap-1.5">
           <Layers className="w-3.5 h-3.5" />
           Todos os versículos e termos difíceis podem ser tocados para abrir explicação.
         </span>
-        <button
-          type="button"
-          onClick={() => onOpenBibleChapter(nextLesson.chapterId)}
-          className="inline-flex items-center gap-1.5 font-semibold text-navy-800 dark:text-gold-300 hover:underline"
-        >
-          <BookOpen className="w-3.5 h-3.5" />
-          Abrir {nextLesson.bookName} na Bíblia →
-        </button>
+        <div className="flex flex-wrap items-center gap-4">
+          {onOpenATSchool && (
+            <button
+              type="button"
+              onClick={() => onOpenATSchool()}
+              className="font-semibold text-slate-600 dark:text-slate-300 hover:text-navy-900 dark:hover:text-gold-300 cursor-pointer"
+            >
+              Escola Bíblica AT (39 livros)
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => onOpenBibleChapter(nextLesson.chapterId)}
+            className="inline-flex items-center gap-1.5 font-semibold text-navy-800 dark:text-gold-300 hover:underline cursor-pointer"
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            Abrir {nextLesson.bookName} na Bíblia →
+          </button>
+        </div>
       </div>
+
+      {/* Quick Studies Modal (NT: 50 estudos rápidos) */}
+      {showQuickStudies && (
+        <QuickStudiesModal
+          testament="NT"
+          completedMissionIds={state.completedMissionIds ?? []}
+          translation={state.preferences.defaultTranslation}
+          glossaryPopovers={state.preferences.glossaryPopovers}
+          scripturePopovers={state.preferences.scripturePopovers}
+          onCompleteQuickStudy={(item) => onCompleteQuickStudy?.(item)}
+          onOpenBibleChapter={onOpenBibleChapter}
+          onClose={() => setShowQuickStudies(false)}
+        />
+      )}
     </div>
   );
 };
