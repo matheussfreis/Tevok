@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   ArrowLeft,
+  Bookmark,
   BookOpen,
   CheckCircle2,
   ChevronDown,
@@ -37,7 +38,8 @@ import {
   getCertaintyLabel,
   getLocationCertainty,
 } from '../utils/atlasUtils';
-import { TranslationId } from '../types/teolearn';
+import { SavedContentItem, TranslationId } from '../types/teolearn';
+import { type SaveContentInput } from '../utils/savedItems';
 import {
   buildAtlasStudyCheck,
   classifyAtlasLocationCategory,
@@ -72,11 +74,13 @@ interface AtlasModuleProps {
   initialPlaceId?: string | null;
   visitedPlaceIds?: string[];
   rewardedActionIds?: string[];
+  savedItems?: SavedContentItem[];
   translation?: TranslationId;
   scripturePopovers?: boolean;
   onVisitPlace?: (placeId: string) => void;
   onCompleteStudyReward?: (req: Omit<StudyRewardRequest, 'dateKey'>) => void;
   onOpenBibleChapter?: (chapterId: string) => void;
+  onToggleSaveContent?: (input: SaveContentInput) => boolean;
 }
 
 export const AtlasModule: React.FC<AtlasModuleProps> = ({
@@ -84,11 +88,13 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
   initialPlaceId,
   visitedPlaceIds = [],
   rewardedActionIds = [],
+  savedItems = [],
   translation = 'kja',
   scripturePopovers = true,
   onVisitPlace,
   onCompleteStudyReward,
   onOpenBibleChapter,
+  onToggleSaveContent,
 }) => {
   const [selectedLocId, setSelectedLocId] = useState<string>(
     initialPlaceId && ATLAS_LOCATION_BY_ID[initialPlaceId] ? initialPlaceId : 'jerusalem'
@@ -528,6 +534,38 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
       })()}
 
       <div className="flex flex-wrap gap-2 pt-1">
+        {onToggleSaveContent && (() => {
+          const isSavedPlace = savedItems.some(
+            (i) => i.category === 'lugar' && i.sourceId === selectedLoc.id
+          );
+          return (
+            <button
+              type="button"
+              onClick={() =>
+                onToggleSaveContent({
+                  category: 'lugar',
+                  sourceId: selectedLoc.id,
+                  title: selectedLoc.name,
+                  subtitle: `${selectedLoc.region} · ${selectedLoc.testament}`,
+                  reference: selectedLoc.refs,
+                  excerpt: selectedLoc.description,
+                  moduleId: 'atlas',
+                  targetId: selectedLoc.id,
+                  chapterId: selectedLoc.chapterId,
+                })
+              }
+              aria-pressed={isSavedPlace}
+              className={`inline-flex items-center justify-center gap-1.5 px-3 py-2.5 min-h-[42px] rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
+                isSavedPlace
+                  ? 'bg-gold-50 dark:bg-gold-500/15 border-gold-400 text-gold-800 dark:text-gold-200'
+                  : 'border-slate-200 dark:border-slate-700 hover:border-gold-400 text-slate-700 dark:text-slate-200'
+              }`}
+            >
+              <Bookmark className={`w-3.5 h-3.5 ${isSavedPlace ? 'fill-current' : ''}`} />
+              {isSavedPlace ? 'Salvo' : 'Salvar'}
+            </button>
+          );
+        })()}
         <button
           type="button"
           onClick={() => {

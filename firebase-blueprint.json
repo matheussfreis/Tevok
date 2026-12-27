@@ -98,12 +98,35 @@
     },
     "ProfileStudyBucket": {
       "title": "ProfileStudyBucket",
-      "description": "Subdocumento particionado de dados de estudo de um perfil específico (progress, quizzes, library, ministry).",
+      "description": "Subdocumento particionado de dados de estudo de um perfil específico (progress, quizzes, library, ministry). O bucket library concentra a biblioteca centralizada Meus Salvos (savedItems) vinculada exclusivamente ao UID autenticado e ao slot do perfil.",
       "type": "object",
       "properties": {
         "ownerUid": { "type": "string" },
         "profileSlot": { "type": "string", "enum": ["slot_1", "slot_2", "slot_3"] },
         "bucket": { "type": "string", "enum": ["progress", "quizzes", "library", "ministry"] },
+        "savedItems": {
+          "type": "array",
+          "maxItems": 500,
+          "description": "Coleção centralizada de conteúdos salvos (orações, bibliomancias, estudos, personagens, lugares, termos, bíblia e outros) presente no bucket library.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string", "maxLength": 140 },
+              "category": { "type": "string", "enum": ["oracao", "bibliomancy", "estudo", "personagem", "lugar", "termo", "biblia", "outro"] },
+              "sourceId": { "type": "string", "maxLength": 120 },
+              "title": { "type": "string", "maxLength": 160 },
+              "subtitle": { "type": "string", "maxLength": 160 },
+              "excerpt": { "type": "string", "maxLength": 320 },
+              "reference": { "type": "string", "maxLength": 80 },
+              "moduleId": { "type": "string", "maxLength": 40 },
+              "targetId": { "type": "string", "maxLength": 120 },
+              "chapterId": { "type": "string", "maxLength": 32 },
+              "verseNumber": { "type": "integer" },
+              "savedAt": { "type": "string", "format": "date-time", "maxLength": 40 }
+            },
+            "required": ["id", "category", "sourceId", "title", "moduleId", "savedAt"]
+          }
+        },
         "revision": { "type": "integer" },
         "schemaVersion": { "type": "integer" },
         "updatedAt": { "type": "string", "format": "date-time" }

@@ -288,13 +288,14 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'ownerUid', 'profileSlot', 'bucket', 'revision', 'schemaVersion', 'updatedAt',
           'favorites', 'highlights', 'notes', 'bookmarks', 'journal',
-          'savedDiscoveries', 'bibliomancySavedIds', 'bibliomancyAppliedIds'
+          'savedDiscoveries', 'bibliomancySavedIds', 'bibliomancyAppliedIds', 'savedItems'
         ])
         && data.favorites is list && data.favorites.size() <= 1000
         && data.highlights is list && data.highlights.size() <= 2000
         && data.notes is list && data.notes.size() <= 1000
         && data.bookmarks is list && data.bookmarks.size() <= 500
-        && data.journal is list && data.journal.size() <= 1000)
+        && data.journal is list && data.journal.size() <= 1000
+        && (!('savedItems' in data) || (data.savedItems is list && data.savedItems.size() <= 500)))
       ||
       (bucketId == 'ministry'
         && data.keys().hasOnly([

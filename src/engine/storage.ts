@@ -9,6 +9,7 @@
 import { TeolearnState } from '../types/teolearn';
 import { getLocalDateKey } from '../utils/localDate';
 import { createProfileCreationTimestamps } from '../utils/profileIdentity';
+import { sanitizeSavedItemsList } from '../utils/savedItems';
 
 export function getTodayDateStr(now?: Date, timeZone?: string): string {
   return getLocalDateKey(now, timeZone);
@@ -112,6 +113,7 @@ export function createInitialState(): TeolearnState {
     pendingRewards: [],
     bibliomancySavedIds: [],
     bibliomancyAppliedIds: [],
+    savedItems: [],
     rewardedQuestionAt: {},
     rewardedActionIds: [],
     tutorialSeen: false,
@@ -287,6 +289,7 @@ export function hydrateState(parsed: Partial<TeolearnState>): TeolearnState {
     pendingRewards: [],
     bibliomancySavedIds: safeStringArray(parsed.bibliomancySavedIds, 300),
     bibliomancyAppliedIds: safeStringArray(parsed.bibliomancyAppliedIds, 300),
+    savedItems: sanitizeSavedItemsList(parsed.savedItems),
     rewardedQuestionAt:
       parsed.rewardedQuestionAt &&
       typeof parsed.rewardedQuestionAt === 'object' &&

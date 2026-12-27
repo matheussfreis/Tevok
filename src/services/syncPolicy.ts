@@ -136,6 +136,7 @@ export function classifyStateChange(
   if (prev.savedDiscoveries !== next.savedDiscoveries) immediateReasons.push('saved_discoveries');
   if (prev.bibliomancySavedIds !== next.bibliomancySavedIds) immediateReasons.push('bibliomancy_saved');
   if (prev.bibliomancyAppliedIds !== next.bibliomancyAppliedIds) immediateReasons.push('bibliomancy_applied');
+  if (prev.savedItems !== next.savedItems) immediateReasons.push('saved_items');
   if (prev.sermons !== next.sermons) immediateReasons.push('sermons');
   if (prev.classSimulations !== next.classSimulations) immediateReasons.push('class_simulations');
   if (prev.giftAssessmentAnswers !== next.giftAssessmentAnswers) immediateReasons.push('gift_assessment');

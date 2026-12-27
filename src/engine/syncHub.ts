@@ -79,22 +79,44 @@ export function buildAppProgressSummary(state: TeolearnState, dateStr?: string):
     achievementsUnlocked,
     achievementsTotal,
     dailyCompleted: daily?.completedCount ?? 0,
-    dailyTotal: daily?.totalCount ?? 4,
+    dailyTotal: daily?.totalCount ?? 5,
     bibliomancySavedCount: (state.bibliomancySavedIds ?? []).length,
     bibliomancyAppliedCount: (state.bibliomancyAppliedIds ?? []).length,
   };
 }
 
 /**
+ * Verifies that every single verse (1..totalVerses) of a chapter has been visited.
+ * Partial reading or simply opening a chapter never passes this check.
+ */
+export function isFullChapterRead(
+  visitedVerses: readonly number[] | undefined,
+  totalVerses: number
+): boolean {
+  if (!Number.isInteger(totalVerses) || totalVerses <= 0) return false;
+  if (!visitedVerses || visitedVerses.length < totalVerses) return false;
+  const valid = new Set<number>();
+  for (const n of visitedVerses) {
+    if (Number.isInteger(n) && n >= 1 && n <= totalVerses) {
+      valid.add(n);
+    }
+  }
+  return valid.size >= totalVerses;
+}
+
+/**
  * Pure helper computing all cross-module side effects when a Bible chapter is marked read.
  * Keeps Daily Reading Plan, Proverbs module, and Bible reader perfectly synchronized.
+ * Strictly decoupled from Daily Psalm prayer completion.
  */
 export function applyChapterReadSync(
   prev: TeolearnState,
   chapterId: string,
-  today: string
+  today: string,
+  options?: { visitedVerses?: readonly number[]; totalVerses?: number }
 ): {
   alreadyRead: boolean;
+  xpGain: number;
   readChapterIds: string[];
   dailyAssignedChapters: NonNullable<TeolearnState['dailyAssignedChapters']>;
   dailyReadingDone: NonNullable<TeolearnState['dailyReadingDone']>;
@@ -102,6 +124,23 @@ export function applyChapterReadSync(
   proverbsCompletedDates: string[];
   didUpdateAny: boolean;
 } {
+  // Guard against partial reading when chapter verse count is supplied
+  if (
+    typeof options?.totalVerses === 'number' &&
+    !isFullChapterRead(options.visitedVerses, options.totalVerses)
+  ) {
+    return {
+      alreadyRead: prev.readChapterIds.includes(chapterId),
+      xpGain: 0,
+      readChapterIds: prev.readChapterIds,
+      dailyAssignedChapters: prev.dailyAssignedChapters ?? {},
+      dailyReadingDone: prev.dailyReadingDone ?? {},
+      proverbsCompletedDays: prev.proverbsCompletedDays ?? [],
+      proverbsCompletedDates: prev.proverbsCompletedDates ?? [],
+      didUpdateAny: false,
+    };
+  }
+
   const plan = getDailyReadingPlan(prev, today);
   const ntItem = plan.items.find((i) => i.kind === 'nt');
   const psalmItem = plan.items.find((i) => i.kind === 'psalm');
@@ -111,14 +150,17 @@ export function applyChapterReadSync(
   const pinnedPsalmNum =
     existingPin?.psalmNum ??
     (psalmItem ? Number(psalmItem.chapterId.replace('psa-', '')) || 1 : 1);
+  const dailyPsalmChapterId = `psa-${pinnedPsalmNum}`;
 
   const prevDaily = prev.dailyReadingDone?.[today] ?? [];
   const nextDaily = [...prevDaily];
+  let completedDailyPsalmNow = false;
   if (chapterId === pinnedNtId && !nextDaily.includes(`nt-${chapterId}`)) {
     nextDaily.push(`nt-${chapterId}`);
   }
-  if (chapterId === `psa-${pinnedPsalmNum}` && !nextDaily.includes(`psalm-${chapterId}`)) {
+  if (chapterId === dailyPsalmChapterId && !nextDaily.includes(`psalm-${chapterId}`)) {
     nextDaily.push(`psalm-${chapterId}`);
+    completedDailyPsalmNow = true;
   }
 
   let proverbsDays = prev.proverbsCompletedDays ?? [];
@@ -148,8 +190,12 @@ export function applyChapterReadSync(
   const dailyChanged = nextDaily.length !== prevDaily.length;
   const didUpdateAny = !alreadyRead || dailyChanged || !existingPin || proverbChanged;
 
+  // Award +10 XP once when first reading a chapter OR once per daily cycle when completing today's Daily Psalm reading
+  const xpGain = !alreadyRead || completedDailyPsalmNow ? 10 : 0;
+
   return {
     alreadyRead,
+    xpGain,
     readChapterIds: nextRead,
     dailyAssignedChapters: {
       ...(prev.dailyAssignedChapters ?? {}),
@@ -162,6 +208,60 @@ export function applyChapterReadSync(
     proverbsCompletedDays: proverbsDays,
     proverbsCompletedDates: proverbsDates,
     didUpdateAny,
+  };
+}
+
+/**
+ * Pure helper computing all side effects when the user concludes the Daily Psalm PRAYER.
+ * CRITICAL: Strictly decoupled from full Psalm chapter reading — NEVER writes `psalm-${chapterId}`
+ * or touches `readChapterIds`. Idempotent per local day (zero duplicate XP or duplicate entries).
+ */
+export function applyDailyPsalmPrayerSync(
+  prev: TeolearnState,
+  psalmNumber: number,
+  chapterId: string,
+  today: string
+): {
+  didUpdate: boolean;
+  xpGain: number;
+  dailyPsalmPrayedDates: string[];
+  dailyAssignedChapters: NonNullable<TeolearnState['dailyAssignedChapters']>;
+  dailyReadingDone: NonNullable<TeolearnState['dailyReadingDone']>;
+} {
+  const dates = prev.dailyPsalmPrayedDates ?? [];
+  const prevDaily = prev.dailyReadingDone?.[today] ?? [];
+  const prayerKey = `psalm-prayer-${chapterId}`;
+  const alreadyPrayedToday = dates.includes(today) || prevDaily.includes(prayerKey);
+
+  if (alreadyPrayedToday) {
+    return {
+      didUpdate: false,
+      xpGain: 0,
+      dailyPsalmPrayedDates: dates,
+      dailyAssignedChapters: prev.dailyAssignedChapters ?? {},
+      dailyReadingDone: prev.dailyReadingDone ?? {},
+    };
+  }
+
+  const plan = getDailyReadingPlan(prev, today);
+  const ntItem = plan.items.find((i) => i.kind === 'nt');
+  const existingPin = prev.dailyAssignedChapters?.[today];
+
+  return {
+    didUpdate: true,
+    xpGain: 8,
+    dailyPsalmPrayedDates: [...dates, today],
+    dailyAssignedChapters: {
+      ...(prev.dailyAssignedChapters ?? {}),
+      [today]: {
+        ntChapterId: existingPin?.ntChapterId ?? ntItem?.chapterId ?? 'mat-1',
+        psalmNum: existingPin?.psalmNum ?? psalmNumber,
+      },
+    },
+    dailyReadingDone: {
+      ...(prev.dailyReadingDone ?? {}),
+      [today]: [...prevDaily, prayerKey],
+    },
   };
 }
 

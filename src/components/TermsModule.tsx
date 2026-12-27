@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
+  Bookmark,
   BookOpen,
   CheckCircle2,
   HelpCircle,
@@ -12,15 +13,18 @@ import {
 } from 'lucide-react';
 import { GLOSSARY_TERMS, GlossaryEntry } from '../data/glossaryData';
 import { TeolearnState } from '../types/teolearn';
+import { isContentSavedInState, type SaveContentInput } from '../utils/savedItems';
 import { ArrowCarousel } from './ArrowCarousel';
 import { InfoPopover } from './InfoPopover';
 import { RichBibleText } from './RichBibleText';
 
 interface TermsModuleProps {
   state: TeolearnState;
+  initialTermId?: string | null;
   onBack: () => void;
   onMasterTerm: (term: string) => void;
   onOpenBibleChapter: (chapterId: string) => void;
+  onToggleSaveContent?: (input: SaveContentInput) => boolean;
 }
 
 type TermCategory =
@@ -64,9 +68,11 @@ function classifyTerm(entry: GlossaryEntry): TermCategory {
 
 export const TermsModule: React.FC<TermsModuleProps> = ({
   state,
+  initialTermId,
   onBack,
   onMasterTerm,
   onOpenBibleChapter,
+  onToggleSaveContent,
 }) => {
   const [view, setView] = useState<'explorar' | 'flashcards' | 'quiz'>('explorar');
   const [category, setCategory] = useState<TermCategory>('Todos');
@@ -84,6 +90,16 @@ export const TermsModule: React.FC<TermsModuleProps> = ({
     () => new Set(state.masteredTermIds ?? []),
     [state.masteredTermIds]
   );
+
+  useEffect(() => {
+    if (!initialTermId) return;
+    const normalized = initialTermId.trim().toLowerCase();
+    const match = GLOSSARY_TERMS.find((entry) => entry.term.toLowerCase() === normalized);
+    if (match) {
+      setView('explorar');
+      setSelected(match);
+    }
+  }, [initialTermId]);
 
   useEffect(() => {
     if (!selected) return;
@@ -496,14 +512,45 @@ export const TermsModule: React.FC<TermsModuleProps> = ({
                     </p>
                   )}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setSelected(null)}
-                  aria-label="Fechar termo"
-                  className="shrink-0 p-1.5 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {onToggleSaveContent && (() => {
+                    const isSavedTerm = isContentSavedInState(state, 'termo', selected.term);
+                    return (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onToggleSaveContent({
+                            category: 'termo',
+                            sourceId: selected.term,
+                            title: selected.term,
+                            subtitle: selected.origin ?? classifyTerm(selected),
+                            reference: selected.biblicalExample,
+                            excerpt: selected.shortDef,
+                            moduleId: 'termos',
+                            targetId: selected.term,
+                          })
+                        }
+                        aria-pressed={isSavedTerm}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
+                          isSavedTerm
+                            ? 'bg-gold-50 dark:bg-gold-500/15 border-gold-400 text-gold-800 dark:text-gold-200'
+                            : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-gold-400'
+                        }`}
+                      >
+                        <Bookmark className={`w-3.5 h-3.5 ${isSavedTerm ? 'fill-current' : ''}`} />
+                        <span>{isSavedTerm ? 'Salvo' : 'Salvar'}</span>
+                      </button>
+                    );
+                  })()}
+                  <button
+                    type="button"
+                    onClick={() => setSelected(null)}
+                    aria-label="Fechar termo"
+                    className="shrink-0 p-1.5 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
 
               <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-4">

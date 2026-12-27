@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   Bell,
   BellRing,
+  Bookmark,
   BookOpen,
   CheckCircle2,
   ChevronDown,
@@ -23,6 +24,7 @@ import { NT_MISSIONS } from '../data/ntMissionsData';
 import { computeRetentionProfile } from '../engine/adaptiveEngine';
 import { playSoundCue } from '../engine/soundEffects';
 import { AnswerOutcome, TeolearnState } from '../types/teolearn';
+import { isContentSavedInState, type SaveContentInput } from '../utils/savedItems';
 import { ArrowCarousel } from './ArrowCarousel';
 import { InfoPopover } from './InfoPopover';
 import { RichBibleText } from './RichBibleText';
@@ -43,6 +45,7 @@ interface BibleSchoolModuleProps {
   onStartUnitQuiz: (category: string) => void;
   onOpenSettings: () => void;
   onToggleATInterest?: (groupId: string) => void;
+  onToggleSaveContent?: (input: SaveContentInput) => boolean;
 }
 
 export const BibleSchoolModule: React.FC<BibleSchoolModuleProps> = ({
@@ -58,6 +61,7 @@ export const BibleSchoolModule: React.FC<BibleSchoolModuleProps> = ({
   onCloseLessonPreset,
   onOpenSettings,
   onToggleATInterest,
+  onToggleSaveContent,
 }) => {
   const initialLesson = useMemo(() => {
     if (initialUnitId?.startsWith('nt-')) {
@@ -214,17 +218,48 @@ export const BibleSchoolModule: React.FC<BibleSchoolModuleProps> = ({
             />
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            playSoundCue('tap', state.preferences.soundEffects);
-            setActiveLesson(nextLesson);
-          }}
-          className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-gold-400 text-navy-950 font-semibold text-sm shrink-0 hover:bg-gold-300 transition-colors min-h-[48px] cursor-pointer"
-        >
-          <Play className="w-4 h-4 fill-current" />
-          Estudar agora
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {onToggleSaveContent && (() => {
+            const isSavedNext = isContentSavedInState(state, 'estudo', nextLesson.id);
+            return (
+              <button
+                type="button"
+                onClick={() =>
+                  onToggleSaveContent({
+                    category: 'estudo',
+                    sourceId: nextLesson.id,
+                    title: `${nextLesson.bookName}: ${nextLesson.title}`,
+                    subtitle: `${nextLesson.group} · ${nextLesson.keyRef}`,
+                    reference: nextLesson.keyRef,
+                    excerpt: nextLesson.subtitle,
+                    moduleId: 'escola',
+                    targetId: nextLesson.id,
+                  })
+                }
+                aria-pressed={isSavedNext}
+                className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-3.5 rounded-xl border text-xs font-semibold min-h-[48px] cursor-pointer transition-colors ${
+                  isSavedNext
+                    ? 'bg-gold-400/20 border-gold-300 text-gold-200'
+                    : 'bg-white/10 border-white/20 text-white hover:bg-white/15'
+                }`}
+              >
+                <Bookmark className={`w-4 h-4 ${isSavedNext ? 'fill-current' : ''}`} />
+                {isSavedNext ? 'Salvo' : 'Salvar'}
+              </button>
+            );
+          })()}
+          <button
+            type="button"
+            onClick={() => {
+              playSoundCue('tap', state.preferences.soundEffects);
+              setActiveLesson(nextLesson);
+            }}
+            className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-gold-400 text-navy-950 font-semibold text-sm shrink-0 hover:bg-gold-300 transition-colors min-h-[48px] cursor-pointer"
+          >
+            <Play className="w-4 h-4 fill-current" />
+            Estudar agora
+          </button>
+        </div>
       </section>
 
       {/* Progressive Disclosure Friction Bar */}
@@ -394,17 +429,48 @@ export const BibleSchoolModule: React.FC<BibleSchoolModuleProps> = ({
                       />
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playSoundCue('tap', state.preferences.soundEffects);
-                      setActiveLesson(lesson);
-                    }}
-                    className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 font-semibold text-xs shrink-0 cursor-pointer"
-                  >
-                    <Play className="w-3.5 h-3.5 fill-current" />
-                    {done ? 'Revisar lição' : 'Estudar agora'}
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {onToggleSaveContent && (() => {
+                      const isSavedLesson = isContentSavedInState(state, 'estudo', lesson.id);
+                      return (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onToggleSaveContent({
+                              category: 'estudo',
+                              sourceId: lesson.id,
+                              title: `${lesson.bookName} — ${lesson.title}`,
+                              subtitle: `${lesson.group} · ${lesson.keyRef}`,
+                              reference: lesson.keyRef,
+                              excerpt: lesson.subtitle,
+                              moduleId: 'escola',
+                              targetId: lesson.id,
+                            })
+                          }
+                          aria-pressed={isSavedLesson}
+                          className={`inline-flex items-center justify-center gap-1.5 px-3 py-3 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
+                            isSavedLesson
+                              ? 'bg-gold-50 dark:bg-gold-500/15 border-gold-400 text-gold-800 dark:text-gold-200'
+                              : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-gold-400'
+                          }`}
+                        >
+                          <Bookmark className={`w-3.5 h-3.5 ${isSavedLesson ? 'fill-current' : ''}`} />
+                          {isSavedLesson ? 'Salvo' : 'Salvar'}
+                        </button>
+                      );
+                    })()}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playSoundCue('tap', state.preferences.soundEffects);
+                        setActiveLesson(lesson);
+                      }}
+                      className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 font-semibold text-xs shrink-0 cursor-pointer"
+                    >
+                      <Play className="w-3.5 h-3.5 fill-current" />
+                      {done ? 'Revisar lição' : 'Estudar agora'}
+                    </button>
+                  </div>
                 </div>
               );
             }}

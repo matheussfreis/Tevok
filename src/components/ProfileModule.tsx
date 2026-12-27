@@ -12,6 +12,7 @@ import {
   Download,
   Flame,
   GraduationCap,
+  Heart,
   HelpCircle,
   Loader2,
   Moon,
@@ -56,6 +57,7 @@ import {
   JournalEntry,
   MainTab,
   ModuleId,
+  SavedContentItem,
   TeolearnState,
 } from '../types/teolearn';
 import { APP_COPYRIGHT, APP_VERSION_LABEL } from '../config/appMeta';
@@ -63,6 +65,7 @@ import { EditProfileModal } from './EditProfileModal';
 import { InfoPopover } from './InfoPopover';
 import { RichBibleText } from './RichBibleText';
 import { RankingMedalBadge } from './RankingMedalBadge';
+import { SavedLibrarySection } from './SavedLibrarySection';
 import { globalLeaderboardLoader } from '../services/leaderboardService';
 import {
   getRankingMedalById,
@@ -103,6 +106,11 @@ const ACTIVITY_META: Record<
     tone: 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/20',
     label: 'Diário',
   },
+  prayer: {
+    icon: Heart,
+    tone: 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/20',
+    label: 'Oração',
+  },
 };
 
 export interface ProfileModuleProps {
@@ -127,6 +135,8 @@ export interface ProfileModuleProps {
   onOpenConquistas?: () => void;
   onOpenRanks?: () => void;
   onOpenBibleChapter?: (chapterId: string) => void;
+  onOpenSavedItem?: (item: SavedContentItem) => void;
+  onRemoveSavedItem?: (savedId: string) => void;
   onNavigateTarget?: (target: {
     tab?: MainTab;
     module?: ModuleId;
@@ -151,6 +161,8 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
   onOpenConquistas,
   onOpenRanks,
   onOpenBibleChapter,
+  onOpenSavedItem,
+  onRemoveSavedItem,
 }) => {
   // Progressive disclosure sections — collapsed by default for clean scanning
   const [showDetailedStats, setShowDetailedStats] = useState(false);
@@ -246,7 +258,7 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
   const stats = useMemo(() => buildRealProfileStats(state), [state]);
   const recentActivities = useMemo(
     () => buildRecentProfileActivities(state, 5),
-    [state.readingHistory, state.attempts, state.journal]
+    [state.readingHistory, state.attempts, state.journal, state.dailyPsalmPrayedDates]
   );
 
   const learnedIdkCount = state.learnedIdkQuestionIds?.length ?? 0;
@@ -886,6 +898,13 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
           )}
         </div>
       </section>
+
+      {/* B2. MEUS SALVOS */}
+      <SavedLibrarySection
+        state={state}
+        onOpenItem={onOpenSavedItem}
+        onRemoveItem={onRemoveSavedItem}
+      />
 
       {/* C. MINHA ATIVIDADE */}
       <section aria-labelledby="profile-activity-heading" className="space-y-3.5">

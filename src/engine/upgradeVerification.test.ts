@@ -138,17 +138,19 @@ test('proverbsData provides all 31 days with reflection, Christ lens, challenge,
   }
 });
 
-test('getDailyReadingPlan pairs Proverb, unread NT, Psalm with daily prayer, and Pergunta do Dia', () => {
+test('getDailyReadingPlan pairs Proverb, unread NT, Psalm reading, independent Psalm prayer, and Pergunta do Dia', () => {
   const state = createInitialState();
   const plan = getDailyReadingPlan(state, '2026-12-30');
   assert.equal(plan.dayOfMonth, 30);
-  assert.equal(plan.items.length, 4);
+  assert.equal(plan.items.length, 5);
   assert.equal(plan.items[0].chapterId, 'pro-30');
   assert.equal(plan.items[1].kind, 'nt');
   assert.equal(plan.items[2].kind, 'psalm');
   assert.ok(plan.items[2].chapterId.startsWith('psa-'));
-  assert.ok(plan.items[2].dailyPrayer?.endsWith('Em nome de Jesus, amém.'));
-  assert.equal(plan.items[3].kind, 'question');
+  assert.equal(plan.items[3].kind, 'psalm_prayer');
+  assert.equal(plan.items[3].chapterId, plan.items[2].chapterId);
+  assert.ok(plan.items[3].dailyPrayer?.endsWith('Em nome de Jesus, amém.'));
+  assert.equal(plan.items[4].kind, 'question');
 });
 
 test('daily NT chapter stays pinned and completed after marking read instead of advancing to chapter 2', () => {

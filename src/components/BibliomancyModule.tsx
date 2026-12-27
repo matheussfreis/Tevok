@@ -28,6 +28,7 @@ import { InfoPopover } from './InfoPopover';
 
 interface BibliomancyModuleProps {
   translation: TranslationId;
+  initialEntryId?: string | null;
   savedIds?: string[];
   appliedIds?: string[];
   soundEffects?: boolean;
@@ -40,6 +41,7 @@ interface BibliomancyModuleProps {
 
 export const BibliomancyModule: React.FC<BibliomancyModuleProps> = ({
   translation,
+  initialEntryId,
   savedIds: controlledSavedIds,
   appliedIds: controlledAppliedIds,
   soundEffects = true,
@@ -50,7 +52,13 @@ export const BibliomancyModule: React.FC<BibliomancyModuleProps> = ({
   onBack,
 }) => {
   const [selectedTheme, setSelectedTheme] = useState<string>('Todos');
-  const [currentEntry, setCurrentEntry] = useState<BibliomancyEntry>(() => getRandomBibliomancy());
+  const [currentEntry, setCurrentEntry] = useState<BibliomancyEntry>(() => {
+    if (initialEntryId) {
+      const found = BIBLIOMANCY_LIBRARY.find((e) => e.id === initialEntryId);
+      if (found) return found;
+    }
+    return getRandomBibliomancy();
+  });
   const [animating, setAnimating] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
   const [showSavedDrawer, setShowSavedDrawer] = useState(false);
@@ -58,6 +66,16 @@ export const BibliomancyModule: React.FC<BibliomancyModuleProps> = ({
   const [showGuidance, setShowGuidance] = useState(false);
   const [localSavedIds, setLocalSavedIds] = useState<string[]>([]);
   const [localAppliedIds, setLocalAppliedIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!initialEntryId) return;
+    const found = BIBLIOMANCY_LIBRARY.find((e) => e.id === initialEntryId);
+    if (found) {
+      setCurrentEntry(found);
+      setShowGuidance(false);
+      setShowSavedDrawer(false);
+    }
+  }, [initialEntryId]);
 
   const savedIds = controlledSavedIds ?? localSavedIds;
   const appliedIds = controlledAppliedIds ?? localAppliedIds;

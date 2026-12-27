@@ -331,7 +331,7 @@ export function computeAgeFromBirthDate(
   return age >= 0 && age <= MAX_SUPPORTED_AGE ? age : null;
 }
 
-export type RecentActivityKind = 'reading' | 'quiz' | 'journal';
+export type RecentActivityKind = 'reading' | 'quiz' | 'journal' | 'prayer';
 
 export interface RecentProfileActivity {
   id: string;
@@ -369,7 +369,9 @@ function toComparableTimestamp(iso?: string | null): number {
  * Never fabricates entries or dates; returns `[]` for fresh/empty profiles.
  */
 export function buildRecentProfileActivities(
-  state: Pick<TeolearnState, 'readingHistory' | 'attempts' | 'journal'>,
+  state: Pick<TeolearnState, 'readingHistory' | 'attempts' | 'journal'> & {
+    dailyPsalmPrayedDates?: string[];
+  },
   maxItems = 5
 ): RecentProfileActivity[] {
   const limit = Math.max(0, Math.floor(maxItems));
@@ -425,6 +427,23 @@ export function buildRecentProfileActivities(
       subtitle: `${entry.kind}${refPart}`,
       timestampIso: entry.createdAt,
       dateLabel: formatShortActivityDate(entry.createdAt),
+      sortMs,
+    });
+  }
+
+  for (const dateKey of state.dailyPsalmPrayedDates ?? []) {
+    if (typeof dateKey !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey.trim())) continue;
+    const cleanDate = dateKey.trim();
+    const syntheticIso = `${cleanDate}T12:00:00.000Z`;
+    const sortMs = toComparableTimestamp(syntheticIso);
+    if (sortMs <= 0) continue;
+    events.push({
+      id: `prayer:daily-psalm:${cleanDate}`,
+      kind: 'prayer',
+      title: 'Oração do Salmo do Dia',
+      subtitle: 'Oração diária concluída',
+      timestampIso: syntheticIso,
+      dateLabel: formatShortActivityDate(cleanDate),
       sortMs,
     });
   }

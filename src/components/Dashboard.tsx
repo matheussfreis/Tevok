@@ -395,7 +395,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <p className="text-xs text-slate-500 dark:text-slate-400 leading-snug">
               {dailyPlan.encouragement}
             </p>
-            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2">
+            <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-2">
               {dailyPlan.items.map((item) => (
                 <button
                   key={item.id}
@@ -405,6 +405,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   onClick={() => {
                     if (item.kind === 'proverb') onOpenModule('proverbios');
                     else if (item.kind === 'question') onStartDailyQuestion();
+                    else if (item.kind === 'psalm_prayer') onOpenModule('oracao', 'daily-psalm');
                     else onOpenBibleChapter(item.chapterId);
                   }}
                   className={`text-left p-3 rounded-xl border transition-colors flex flex-col justify-between gap-1.5 cursor-pointer ${

@@ -157,11 +157,22 @@ import {
 import { getChapterTestamentMap, parseChapterId } from './engine/bibleLibrary';
 import { getDailyReadingPlan } from './engine/dailyReadingPlan';
 import { buildSmartNotifications, SmartNotification } from './engine/notificationsEngine';
+import { BIBLIOMANCY_LIBRARY } from './data/bibliomancyData';
 import { playSoundCue } from './engine/soundEffects';
-import { applyChapterReadSync, applyDailyQuestionSync } from './engine/syncHub';
+import {
+  applyChapterReadSync,
+  applyDailyPsalmPrayerSync,
+  applyDailyQuestionSync,
+} from './engine/syncHub';
 import { createInitialState, getTodayDateStr } from './engine/storage';
 import { useLocalDateKey } from './hooks/useLocalDateKey';
 import { getLocalDayOfMonth, getPreviousDateKey } from './utils/localDate';
+import {
+  isContentSavedInState,
+  removeSavedItemFromState,
+  toggleSavedItemInState,
+  type SaveContentInput,
+} from './utils/savedItems';
 import {
   applyVerifiedStudyReward,
   makeStudyActionKey,
@@ -184,6 +195,7 @@ import {
   QuizQuestion,
   ReadingViewMode,
   RewardNotification,
+  SavedContentItem,
   SermonOutline,
   TeolearnState,
   TranslationId,
@@ -248,6 +260,9 @@ export default function App() {
   const [sermonPreset, setSermonPreset] = useState<{ baseText: string; theme: string } | null>(null);
   const [atlasTargetPlaceId, setAtlasTargetPlaceId] = useState<string | null>(null);
   const [charTargetId, setCharTargetId] = useState<string | null>(null);
+  const [prayerTargetId, setPrayerTargetId] = useState<string | null>(null);
+  const [bibliomancyTargetId, setBibliomancyTargetId] = useState<string | null>(null);
+  const [termTargetId, setTermTargetId] = useState<string | null>(null);
   const [navStack, setNavStack] = useState<NavOrigin[]>([]);
   const [rewardToast, setRewardToast] = useState<RewardNotification | null>(null);
   const [reminderNudge, setReminderNudge] = useState<SmartNotification | null>(null);
@@ -1899,6 +1914,18 @@ export default function App() {
     if (mod === 'personagens') {
       setCharTargetId(targetId ?? null);
     }
+    if (mod === 'atlas') {
+      setAtlasTargetPlaceId(targetId ?? null);
+    }
+    if (mod === 'oracao') {
+      setPrayerTargetId(targetId ?? null);
+    }
+    if (mod === 'bibliomancy') {
+      setBibliomancyTargetId(targetId ?? null);
+    }
+    if (mod === 'termos') {
+      setTermTargetId(targetId ?? null);
+    }
   };
 
   const handleOpenBibleChapter = (chapterId: string, verseNumber?: number) => {
@@ -2100,26 +2127,22 @@ export default function App() {
   const handleMarkDailyPsalmPrayed = (psalmNumber: number, chapterId: string) => {
     const today = getTodayDateStr();
     mutateState((prev, addReward) => {
-      const plan = getDailyReadingPlan(prev, today);
-      const ntItem = plan.items.find((i) => i.kind === 'nt');
-      const dates = prev.dailyPsalmPrayedDates ?? [];
-      const already = dates.includes(today);
-      const xpGain = already ? 0 : 8;
-      const newXp = prev.xp + xpGain;
-      const lvl = evaluateRankProgress({ ...prev, xp: newXp });
-      const prevDaily = prev.dailyReadingDone?.[today] ?? [];
-      const dailyKey = `psalm-${chapterId}`;
-      const nextDaily = prevDaily.includes(dailyKey) ? prevDaily : [...prevDaily, dailyKey];
-      const existingPin = prev.dailyAssignedChapters?.[today];
+      const sync = applyDailyPsalmPrayerSync(prev, psalmNumber, chapterId, today);
+      if (!sync.didUpdate) {
+        return prev;
+      }
 
-      if (!already) {
+      const newXp = prev.xp + sync.xpGain;
+      const lvl = evaluateRankProgress({ ...prev, xp: newXp });
+
+      if (sync.xpGain > 0) {
         addReward({
           id: `psalm-pray-${today}-${Date.now()}`,
           kind: 'prayer',
           title: `Oração do Salmo ${psalmNumber} concluída!`,
-          subtitle: 'Você orou a Palavra no dever espiritual de hoje.',
+          subtitle: 'Você concluiu a oração do Salmo de hoje. A leitura do capítulo segue independente.',
           praise: 'Que a paz de Deus guarde seu coração! Em nome de Jesus, amém.',
-          xpBonus: xpGain,
+          xpBonus: sync.xpGain,
           prevXp: prev.xp,
           newXp,
           rankTitle: lvl.fullTitle,
@@ -2133,20 +2156,39 @@ export default function App() {
         ...prev,
         ...bumpMinutes(prev, 3),
         xp: newXp,
-        dailyPsalmPrayedDates: already ? dates : [...dates, today],
-        dailyAssignedChapters: {
-          ...(prev.dailyAssignedChapters ?? {}),
-          [today]: {
-            ntChapterId: existingPin?.ntChapterId ?? ntItem?.chapterId ?? 'mat-1',
-            psalmNum: existingPin?.psalmNum ?? psalmNumber,
-          },
-        },
-        dailyReadingDone: {
-          ...(prev.dailyReadingDone ?? {}),
-          [today]: nextDaily,
-        },
+        dailyPsalmPrayedDates: sync.dailyPsalmPrayedDates,
+        dailyAssignedChapters: sync.dailyAssignedChapters,
+        dailyReadingDone: sync.dailyReadingDone,
       };
     });
+  };
+
+  const handleToggleSavedContent = (input: SaveContentInput): boolean => {
+    const willBeSaved = !isContentSavedInState(state, input.category, input.sourceId);
+    playSoundCue('bookmark', soundRef.current);
+    mutateState((prev) => toggleSavedItemInState(prev, input).nextState, true);
+    return willBeSaved;
+  };
+
+  const handleRemoveSavedContent = (savedId: string) => {
+    playSoundCue('toggle', soundRef.current);
+    mutateState((prev) => removeSavedItemFromState(prev, savedId), true);
+  };
+
+  const handleOpenSavedItem = (item: SavedContentItem) => {
+    if (item.category === 'biblia' && item.chapterId) {
+      handleOpenBibleChapter(item.chapterId, item.verseNumber);
+      return;
+    }
+    if (item.category === 'lugar' && item.targetId) {
+      handleOpenAtlasPlace(item.targetId);
+      return;
+    }
+    if (item.category === 'personagem' && item.targetId) {
+      handleOpenCharacter(item.targetId);
+      return;
+    }
+    handleOpenModule(item.moduleId, item.targetId ?? item.sourceId);
   };
 
   const handleMarkVersesVisited = useCallback((chapterId: string, verseNumbers: number[]) => {
@@ -3298,19 +3340,26 @@ export default function App() {
             mutateState((prev) => ({ ...prev, preferences: { ...prev.preferences, defaultTranslation } }), true)
           }
           onMarkVersesVisited={handleMarkVersesVisited}
-          onMarkChapterRead={(chapterId) =>
+          onMarkChapterRead={(chapterId, visitedVerses, totalVerses) =>
             mutateState((prev, addReward) => {
               const today = getTodayDateStr();
-              const sync = applyChapterReadSync(prev, chapterId, today);
+              const sync = applyChapterReadSync(
+                prev,
+                chapterId,
+                today,
+                typeof totalVerses === 'number'
+                  ? { visitedVerses, totalVerses }
+                  : undefined
+              );
               if (!sync.didUpdateAny) {
                 return prev;
               }
 
-              const xpGain = sync.alreadyRead ? 0 : 10;
+              const xpGain = sync.xpGain;
               const newXp = prev.xp + xpGain;
               const nextState: TeolearnState = {
                 ...prev,
-                ...(sync.alreadyRead ? {} : bumpMinutes(prev, 5)),
+                ...(xpGain > 0 ? bumpMinutes(prev, 5) : {}),
                 xp: newXp,
                 readChapterIds: sync.readChapterIds,
                 dailyAssignedChapters: sync.dailyAssignedChapters,
@@ -3319,7 +3368,7 @@ export default function App() {
                 proverbsCompletedDates: sync.proverbsCompletedDates,
               };
 
-              if (!sync.alreadyRead) {
+              if (xpGain > 0) {
                 const { book, chapter } = parseChapterId(chapterId);
                 const lvl = evaluateRankProgress(nextState);
                 addReward({
@@ -3328,6 +3377,8 @@ export default function App() {
                   title: `${book.name} ${chapter} lido`,
                   subtitle: chapterId.startsWith('pro-')
                     ? 'Também registrado no seu progresso de Provérbios.'
+                    : chapterId.startsWith('psa-')
+                    ? 'Leitura completa do Salmo registrada na tarefa de hoje.'
                     : 'Sua constância nas Escrituras faz toda a diferença.',
                   praise: 'Parabéns por concluir mais um capítulo da Palavra!',
                   xpBonus: xpGain,
@@ -3343,16 +3394,22 @@ export default function App() {
               return nextState;
             })
           }
+          onToggleSaveContent={handleToggleSavedContent}
           onToggleFavorite={(chapterId, verseNumber, reference, text) =>
             mutateState((prev) => {
               const key = `${chapterId}:${verseNumber}`;
               const exists = prev.favorites.some((f) => f.key === key);
               playSoundCue('bookmark', soundRef.current);
+              const nextFavorites = exists
+                ? prev.favorites.filter((f) => f.key !== key)
+                : [{ key, chapterId, verseNumber, reference, text, createdAt: new Date().toISOString() }, ...prev.favorites];
+              const nextSavedItems = exists
+                ? (prev.savedItems ?? []).filter((item) => !(item.category === 'biblia' && item.sourceId === key))
+                : prev.savedItems;
               return {
                 ...prev,
-                favorites: exists
-                  ? prev.favorites.filter((f) => f.key !== key)
-                  : [{ key, chapterId, verseNumber, reference, text, createdAt: new Date().toISOString() }, ...prev.favorites],
+                favorites: nextFavorites,
+                ...(nextSavedItems !== prev.savedItems ? { savedItems: nextSavedItems } : {}),
               };
             }, true)
           }
@@ -3422,6 +3479,7 @@ export default function App() {
             setSchoolUnitPreset(undefined);
             setSchoolStepPreset(undefined);
           }}
+          onToggleSaveContent={handleToggleSavedContent}
           onCompleteUnit={(unitId) =>
             mutateState((prev, addReward) => {
               if (prev.completedUnitIds.includes(unitId)) return prev;
@@ -3717,10 +3775,16 @@ export default function App() {
       {activeTab === 'aprender' && activeModule === 'oracao' && (
         <PrayersModule
           state={state}
-          onBack={() => setActiveModule('hub')}
+          initialPrayerId={prayerTargetId && !prayerTargetId.startsWith('daily-psalm') ? prayerTargetId : null}
+          initialShowDailyPsalm={Boolean(prayerTargetId?.startsWith('daily-psalm'))}
+          onBack={() => {
+            setPrayerTargetId(null);
+            setActiveModule('hub');
+          }}
           onMarkPrayerPrayed={handleMarkPrayerPrayed}
           onMarkDailyPsalmPrayed={handleMarkDailyPsalmPrayed}
           onOpenBibleChapter={handleOpenBibleChapter}
+          onToggleSaveContent={handleToggleSavedContent}
         />
       )}
 
@@ -3779,15 +3843,20 @@ export default function App() {
 
       {activeTab === 'aprender' && activeModule === 'atlas' && (
         <AtlasModule
-          onBack={() => setActiveModule('hub')}
+          onBack={() => {
+            setAtlasTargetPlaceId(null);
+            setActiveModule('hub');
+          }}
           initialPlaceId={atlasTargetPlaceId}
           visitedPlaceIds={state.atlasVisitedPlaceIds ?? []}
           rewardedActionIds={state.rewardedActionIds ?? []}
+          savedItems={state.savedItems ?? []}
           translation={state.preferences.defaultTranslation}
           scripturePopovers={state.preferences.scripturePopovers}
           onVisitPlace={handleVisitAtlasPlace}
           onCompleteStudyReward={handleCompleteStudyReward}
           onOpenBibleChapter={handleOpenBibleChapter}
+          onToggleSaveContent={handleToggleSavedContent}
         />
       )}
 
@@ -3906,37 +3975,44 @@ export default function App() {
           onMarkStudied={handleMarkCharacterStudied}
           onOpenBibleChapter={handleOpenBibleChapter}
           onOpenAtlasPlace={handleOpenAtlasPlace}
+          onToggleSaveContent={handleToggleSavedContent}
         />
       )}
 
       {activeTab === 'aprender' && activeModule === 'termos' && (
         <TermsModule
           state={state}
-          onBack={() => setActiveModule('hub')}
+          initialTermId={termTargetId}
+          onBack={() => {
+            setTermTargetId(null);
+            setActiveModule('hub');
+          }}
           onMasterTerm={handleMasterTerm}
           onOpenBibleChapter={handleOpenBibleChapter}
+          onToggleSaveContent={handleToggleSavedContent}
         />
       )}
 
       {activeTab === 'aprender' && activeModule === 'bibliomancy' && (
         <BibliomancyModule
           translation={state.preferences.defaultTranslation}
+          initialEntryId={bibliomancyTargetId}
           savedIds={state.bibliomancySavedIds ?? []}
           appliedIds={state.bibliomancyAppliedIds ?? []}
           soundEffects={state.preferences.soundEffects}
-          onToggleSave={(entryId) =>
-            mutateState((prev) => {
-              const list = prev.bibliomancySavedIds ?? [];
-              const exists = list.includes(entryId);
-              playSoundCue('bookmark', soundRef.current);
-              return {
-                ...prev,
-                bibliomancySavedIds: exists
-                  ? list.filter((id) => id !== entryId)
-                  : [entryId, ...list],
-              };
-            }, true)
-          }
+          onToggleSave={(entryId) => {
+            const entry = BIBLIOMANCY_LIBRARY.find((e) => e.id === entryId);
+            handleToggleSavedContent({
+              category: 'bibliomancy',
+              sourceId: entryId,
+              title: entry ? `${entry.reference} — ${entry.theme}` : `Bibliomancia (${entryId})`,
+              subtitle: entry?.theme,
+              reference: entry?.reference,
+              excerpt: entry?.verseText ?? entry?.reflection,
+              moduleId: 'bibliomancy',
+              targetId: entryId,
+            });
+          }}
           onToggleApplied={(entryId, reference) =>
             mutateState((prev, addReward) => {
               const list = prev.bibliomancyAppliedIds ?? [];
@@ -4076,6 +4152,8 @@ export default function App() {
           onOpenConquistas={() => handleOpenModule('conquistas')}
           onOpenRanks={() => handleOpenModule('gamificacao')}
           onOpenBibleChapter={handleOpenBibleChapter}
+          onOpenSavedItem={handleOpenSavedItem}
+          onRemoveSavedItem={handleRemoveSavedContent}
           onNavigateTarget={(target) => {
             if (target.action === 'fixation') {
               handleStartFixationTest();

@@ -332,6 +332,34 @@ export function mergeTeolearnStates(
     500,
   );
 
+  const mergedSavedItems = mergeKeyedCollection(
+    base.savedItems,
+    local.savedItems,
+    remote.savedItems,
+    (s) => s.id,
+    (s) => s.savedAt,
+    500,
+  );
+
+  const baseBibSet = new Set(base.bibliomancySavedIds ?? []);
+  const localBibSet = new Set(local.bibliomancySavedIds ?? []);
+  const remoteBibSet = new Set(remote.bibliomancySavedIds ?? []);
+  const mergedBibliomancySavedIds: string[] = [];
+  for (const id of [...(local.bibliomancySavedIds ?? []), ...(remote.bibliomancySavedIds ?? [])]) {
+    if (mergedBibliomancySavedIds.includes(id)) continue;
+    const inBase = baseBibSet.has(id);
+    const inLocal = localBibSet.has(id);
+    const inRemote = remoteBibSet.has(id);
+    if (inLocal && inRemote) {
+      mergedBibliomancySavedIds.push(id);
+    } else if (!inBase && (inLocal || inRemote)) {
+      // Added on one device
+      mergedBibliomancySavedIds.push(id);
+    }
+    // If inBase && (!inLocal || !inRemote), it was explicitly removed on one device -> omit
+    if (mergedBibliomancySavedIds.length >= 300) break;
+  }
+
   const mergedPendingRewards = mergeKeyedCollection(
     base.pendingRewards,
     local.pendingRewards,
@@ -534,12 +562,13 @@ export function mergeTeolearnStates(
       500,
     ),
     pendingRewards: mergedPendingRewards,
-    bibliomancySavedIds: unionStrings(remote.bibliomancySavedIds, local.bibliomancySavedIds, 200),
+    bibliomancySavedIds: mergedBibliomancySavedIds,
     bibliomancyAppliedIds: unionStrings(
       remote.bibliomancyAppliedIds,
       local.bibliomancyAppliedIds,
       200,
     ),
+    savedItems: mergedSavedItems,
     rewardedQuestionAt: mergeStringMap(
       base.rewardedQuestionAt,
       local.rewardedQuestionAt,
@@ -570,7 +599,8 @@ export function inferSyncOperationType(
     next.notes.length !== prev.notes.length ||
     next.journal.length !== prev.journal.length ||
     next.sermons.length !== prev.sermons.length ||
-    (next.bookmarks?.length ?? 0) !== (prev.bookmarks?.length ?? 0)
+    (next.bookmarks?.length ?? 0) !== (prev.bookmarks?.length ?? 0) ||
+    (next.savedItems?.length ?? 0) !== (prev.savedItems?.length ?? 0)
   ) {
     return 'note_updated';
   }

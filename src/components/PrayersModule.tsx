@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  Bookmark,
   BookOpen,
   CheckCircle2,
   ChevronLeft,
@@ -24,45 +25,91 @@ import { useLocalDateKey } from '../hooks/useLocalDateKey';
 import { parseBibleReference } from '../engine/scriptureParser';
 import { playSoundCue } from '../engine/soundEffects';
 import { TeolearnState } from '../types/teolearn';
+import { isContentSavedInState, SaveContentInput } from '../utils/savedItems';
 import { InfoPopover } from './InfoPopover';
 import { RichBibleText } from './RichBibleText';
 
 interface PrayersModuleProps {
   state: TeolearnState;
+  initialPrayerId?: string | null;
+  initialShowDailyPsalm?: boolean;
   onBack: () => void;
   onMarkPrayerPrayed: (prayer: PrayerEntry) => void;
   onMarkDailyPsalmPrayed: (psalmNumber: number, chapterId: string) => void;
+  onToggleSaveContent?: (input: SaveContentInput) => boolean;
   onOpenBibleChapter: (chapterId: string) => void;
 }
 
 export const PrayersModule: React.FC<PrayersModuleProps> = ({
   state,
+  initialPrayerId,
+  initialShowDailyPsalm = false,
   onBack,
   onMarkPrayerPrayed,
   onMarkDailyPsalmPrayed,
+  onToggleSaveContent,
   onOpenBibleChapter,
 }) => {
+  const isDailyPsalmTarget =
+    initialShowDailyPsalm ||
+    initialPrayerId === 'daily-psalm' ||
+    Boolean(initialPrayerId?.startsWith('daily-psalm-'));
+
   const [selectedTheme, setSelectedTheme] = useState<'Todas' | PrayerTheme>('Todas');
   const [query, setQuery] = useState('');
   const [onlyUnprayed, setOnlyUnprayed] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
-  const [showDailyPsalm, setShowDailyPsalm] = useState(false);
+  const [showDailyPsalm, setShowDailyPsalm] = useState(isDailyPsalmTarget);
   const [showStepHint, setShowStepHint] = useState(false);
   const [animating, setAnimating] = useState(false);
+  const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
 
-  // Pick a gentle random prayer on first visit so each session feels fresh and decoupled from the daily Psalm
+  // Pick requested prayer when opened from "Meus Salvos", otherwise a gentle random prayer
   const [activeId, setActiveId] = useState<string>(() => {
+    if (initialPrayerId && PRAYERS_LIBRARY.some((p) => p.id === initialPrayerId)) {
+      return initialPrayerId;
+    }
     const idx = Math.floor(Math.random() * PRAYERS_LIBRARY.length);
     return PRAYERS_LIBRARY[idx]?.id ?? PRAYERS_LIBRARY[0].id;
   });
+
+  useEffect(() => {
+    if (
+      initialShowDailyPsalm ||
+      initialPrayerId === 'daily-psalm' ||
+      initialPrayerId?.startsWith('daily-psalm-')
+    ) {
+      setShowDailyPsalm(true);
+      return;
+    }
+    if (initialPrayerId && PRAYERS_LIBRARY.some((p) => p.id === initialPrayerId)) {
+      setSelectedTheme('Todas');
+      setQuery('');
+      setOnlyUnprayed(false);
+      setActiveId(initialPrayerId);
+      setShowDailyPsalm(false);
+    }
+  }, [initialPrayerId, initialShowDailyPsalm]);
+
+  useEffect(() => {
+    if (!saveFeedback) return;
+    const t = window.setTimeout(() => setSaveFeedback(null), 2600);
+    return () => window.clearTimeout(t);
+  }, [saveFeedback]);
 
   const soundOn = state.preferences.soundEffects;
   const todayStr = useLocalDateKey();
   const dailyPlan = useMemo(() => getDailyReadingPlan(state, todayStr), [state, todayStr]);
   const psalmItem = dailyPlan.items.find((i) => i.kind === 'psalm');
+  const psalmPrayerItem = dailyPlan.items.find((i) => i.kind === 'psalm_prayer');
   const psalmNum = psalmItem ? Number(psalmItem.chapterId.replace('psa-', '')) || 23 : 23;
   const dailyPsalmPrayer = useMemo(() => getDailyPsalmPrayer(psalmNum), [psalmNum]);
-  const dailyPsalmDone = (state.dailyPsalmPrayedDates ?? []).includes(todayStr);
+  const dailyPsalmDone =
+    Boolean(psalmPrayerItem?.completed) || (state.dailyPsalmPrayedDates ?? []).includes(todayStr);
+  const dailyPsalmReadDone = Boolean(psalmItem?.completed);
+
+  const dailyPsalmSavedId = `daily-psalm-${dailyPsalmPrayer.psalmNumber}`;
+  const isDailyPsalmSaved = isContentSavedInState(state, 'oracao', dailyPsalmSavedId);
 
   const prayedSet = useMemo(() => new Set(state.prayedPrayerIds ?? []), [state.prayedPrayerIds]);
 
@@ -89,6 +136,44 @@ export const PrayersModule: React.FC<PrayersModuleProps> = ({
 
   const currentPrayer = activeIndex >= 0 ? filtered[activeIndex] : null;
   const isCurrentPrayed = currentPrayer ? prayedSet.has(currentPrayer.id) : false;
+  const isCurrentSaved = currentPrayer
+    ? isContentSavedInState(state, 'oracao', currentPrayer.id)
+    : false;
+
+  const handleToggleSavePrayer = (prayer: PrayerEntry) => {
+    if (!onToggleSaveContent) return;
+    const saved = onToggleSaveContent({
+      category: 'oracao',
+      sourceId: prayer.id,
+      title: prayer.title,
+      subtitle: prayer.theme,
+      excerpt: prayer.prayerText,
+      reference: prayer.reference,
+      moduleId: 'oracao',
+      targetId: prayer.id,
+    });
+    setSaveFeedback(
+      saved ? 'Oração salva em Meus Salvos.' : 'Oração removida de Meus Salvos.'
+    );
+  };
+
+  const handleToggleSaveDailyPsalm = () => {
+    if (!onToggleSaveContent) return;
+    const saved = onToggleSaveContent({
+      category: 'oracao',
+      sourceId: dailyPsalmSavedId,
+      title: `Oração de ${dailyPsalmPrayer.reference}`,
+      subtitle: dailyPsalmPrayer.focus,
+      excerpt: dailyPsalmPrayer.prayerText,
+      reference: dailyPsalmPrayer.reference,
+      moduleId: 'oracao',
+      targetId: dailyPsalmSavedId,
+      chapterId: dailyPsalmPrayer.chapterId,
+    });
+    setSaveFeedback(
+      saved ? 'Oração do Salmo salva em Meus Salvos.' : 'Oração do Salmo removida de Meus Salvos.'
+    );
+  };
 
   const transitionToPrayer = (nextPrayer: PrayerEntry, sound: 'page_turn' | 'draw' = 'page_turn') => {
     playSoundCue(sound, soundOn);
@@ -321,9 +406,34 @@ export const PrayersModule: React.FC<PrayersModuleProps> = ({
         </button>
       </div>
 
+      {saveFeedback && (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="prayer-save-feedback"
+          className="rounded-xl border border-gold-400/50 bg-gold-50 dark:bg-gold-500/15 px-3.5 py-2 text-xs font-medium text-navy-900 dark:text-gold-200 flex items-center justify-between gap-2 animate-teolearn-fade"
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <Bookmark className="w-3.5 h-3.5 text-gold-600 dark:text-gold-300 shrink-0" />
+            {saveFeedback}
+          </span>
+          <button
+            type="button"
+            onClick={() => setSaveFeedback(null)}
+            aria-label="Fechar aviso"
+            className="p-0.5 text-slate-500 hover:text-navy-900 dark:hover:text-white cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
       {/* Optional Collapsible Daily Psalm Drawer */}
       {showDailyPsalm && (
-        <section className="rounded-2xl bg-[#0C1829] text-white border border-gold-400/35 p-5 space-y-3 animate-pop-in">
+        <section
+          data-testid="daily-psalm-prayer-drawer"
+          className="rounded-2xl bg-[#0C1829] text-white border border-gold-400/35 p-5 space-y-3 animate-pop-in"
+        >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs font-semibold text-gold-300">
               <Sparkles className="w-4 h-4 shrink-0" />
@@ -341,28 +451,53 @@ export const PrayersModule: React.FC<PrayersModuleProps> = ({
           <p className="font-editorial text-sm text-slate-100 leading-relaxed border-l-2 border-gold-400/70 pl-3">
             “{dailyPsalmPrayer.prayerText}”
           </p>
+          <p className="text-[11px] text-slate-300">
+            Tarefa independente: concluir esta oração registra apenas a <strong>Oração do Salmo</strong>. A leitura integral do capítulo é concluída na Bíblia.
+          </p>
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              data-testid="complete-daily-psalm-prayer-btn"
               disabled={dailyPsalmDone}
               onClick={() => onMarkDailyPsalmPrayed(dailyPsalmPrayer.psalmNumber, dailyPsalmPrayer.chapterId)}
               className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer transition-colors ${
                 dailyPsalmDone
-                  ? 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/30'
+                  ? 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/30 cursor-default'
                   : 'bg-gold-400 hover:bg-gold-300 text-navy-950'
               }`}
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
-              {dailyPsalmDone ? 'Registrado hoje' : 'Orar este Salmo (+8 XP)'}
+              {dailyPsalmDone ? 'Oração concluída hoje' : 'Concluir oração do Salmo (+8 XP)'}
             </button>
             <button
               type="button"
               onClick={() => onOpenBibleChapter(dailyPsalmPrayer.chapterId)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-white/20 hover:bg-white/10 text-white text-xs font-medium cursor-pointer"
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-medium cursor-pointer transition-colors ${
+                dailyPsalmReadDone
+                  ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200'
+                  : 'border-white/20 hover:bg-white/10 text-white'
+              }`}
             >
               <BookOpen className="w-3.5 h-3.5 text-gold-300" />
-              Ler {dailyPsalmPrayer.reference}
+              {dailyPsalmReadDone
+                ? `Leitura de ${dailyPsalmPrayer.reference} concluída`
+                : `Ler ${dailyPsalmPrayer.reference} na Bíblia`}
             </button>
+            {onToggleSaveContent && (
+              <button
+                type="button"
+                onClick={handleToggleSaveDailyPsalm}
+                aria-pressed={isDailyPsalmSaved}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
+                  isDailyPsalmSaved
+                    ? 'border-gold-400 bg-gold-400/20 text-gold-200'
+                    : 'border-white/20 hover:bg-white/10 text-slate-200'
+                }`}
+              >
+                <Bookmark className={`w-3.5 h-3.5 ${isDailyPsalmSaved ? 'fill-current' : ''}`} />
+                {isDailyPsalmSaved ? 'Salva' : 'Salvar'}
+              </button>
+            )}
           </div>
         </section>
       )}
@@ -470,7 +605,24 @@ export const PrayersModule: React.FC<PrayersModuleProps> = ({
               {isCurrentPrayed ? 'Oração registrada' : 'Orar e registrar (+8 XP)'}
             </button>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {onToggleSaveContent && (
+                <button
+                  type="button"
+                  data-testid="toggle-save-prayer-btn"
+                  aria-pressed={isCurrentSaved}
+                  onClick={() => handleToggleSavePrayer(currentPrayer)}
+                  className={`inline-flex items-center gap-1.5 px-3.5 h-11 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
+                    isCurrentSaved
+                      ? 'border-gold-400 bg-gold-50 dark:bg-gold-500/15 text-gold-800 dark:text-gold-200'
+                      : 'border-slate-200 dark:border-slate-700 hover:border-gold-400 hover:text-gold-700 dark:hover:text-gold-300'
+                  }`}
+                >
+                  <Bookmark className={`w-3.5 h-3.5 ${isCurrentSaved ? 'fill-current' : ''}`} />
+                  {isCurrentSaved ? 'Salva' : 'Salvar'}
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => openRefChapter(currentPrayer.reference)}

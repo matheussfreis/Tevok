@@ -461,12 +461,38 @@ export interface TeolearnState {
   pendingRewards?: RewardNotification[];
   bibliomancySavedIds?: string[];
   bibliomancyAppliedIds?: string[];
+  savedItems?: SavedContentItem[];
   rewardedQuestionAt?: Record<string, string>;
   rewardedActionIds?: string[];
   tutorialSeen?: boolean;
   bestStreakDays?: number;
   activeStudyDates?: string[];
   rankHistory?: RankHistoryEntry[];
+}
+
+export type SavedContentCategory =
+  | 'oracao'
+  | 'bibliomancy'
+  | 'estudo'
+  | 'personagem'
+  | 'lugar'
+  | 'termo'
+  | 'biblia'
+  | 'outro';
+
+export interface SavedContentItem {
+  id: string;
+  category: SavedContentCategory;
+  sourceId: string;
+  title: string;
+  subtitle?: string;
+  excerpt?: string;
+  reference?: string;
+  moduleId: ModuleId;
+  targetId?: string;
+  chapterId?: string;
+  verseNumber?: number;
+  savedAt: string;
 }
 
 export interface RankHistoryEntry {

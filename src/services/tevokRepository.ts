@@ -41,6 +41,7 @@ import {
   PROFILE_AVATAR_CATALOG,
   validateBirthDate,
 } from '../utils/profileIdentity';
+import { sanitizeSavedItemsList } from '../utils/savedItems';
 import { getLocalDateKey } from '../utils/localDate';
 import { clearAdminAccessCache } from './adminAccess';
 import {
@@ -335,6 +336,7 @@ export function buildStudyBucketPayload(params: {
         savedDiscoveries: (state.savedDiscoveries ?? []).slice(0, 500),
         bibliomancySavedIds: (state.bibliomancySavedIds ?? []).slice(0, 300),
         bibliomancyAppliedIds: (state.bibliomancyAppliedIds ?? []).slice(0, 300),
+        savedItems: sanitizeSavedItemsList(state.savedItems),
       });
     case 'ministry':
       return stripUndefined({
@@ -419,7 +421,8 @@ export function detectDirtyScopes(
     prev.journal !== next.journal ||
     prev.savedDiscoveries !== next.savedDiscoveries ||
     prev.bibliomancySavedIds !== next.bibliomancySavedIds ||
-    prev.bibliomancyAppliedIds !== next.bibliomancyAppliedIds
+    prev.bibliomancyAppliedIds !== next.bibliomancyAppliedIds ||
+    prev.savedItems !== next.savedItems
   ) {
     buckets.push('library');
   }

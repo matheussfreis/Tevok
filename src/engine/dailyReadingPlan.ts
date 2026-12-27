@@ -7,7 +7,7 @@ import { getLocalDayOfMonth } from '../utils/localDate';
 
 export interface DailyReadingItem {
   id: string;
-  kind: 'proverb' | 'nt' | 'psalm' | 'question';
+  kind: 'proverb' | 'nt' | 'psalm' | 'psalm_prayer' | 'question';
   label: string;
   chapterId: string;
   reference: string;
@@ -68,7 +68,7 @@ export function getDailyReadingPlan(state: TeolearnState, dateStr: string): Dail
     NT_READING_ORDER[hashDate(dateStr) % NT_READING_ORDER.length];
   const ntParsed = parseChapterId(ntChapterId);
 
-  // Psalm of the day: rotates gracefully across all 150 Psalms with daily prayer
+  // Psalm of the day: rotates gracefully across all 150 Psalms with an independent daily prayer
   const psalmNum = pinnedForDay?.psalmNum ?? (((hashDate(dateStr) + dayOfMonth) % 150) + 1);
   const psalmChapterId = `psa-${psalmNum}`;
   const psalmPrayer = getDailyPsalmPrayer(psalmNum);
@@ -90,9 +90,13 @@ export function getDailyReadingPlan(state: TeolearnState, dateStr: string): Dail
   const proverbDoneToday =
     doneSet.has(`proverb-${proverb.chapterId}`) ||
     (state.proverbsCompletedDates ?? []).includes(dateStr);
-  const psalmDoneToday =
-    doneSet.has(`psalm-${psalmChapterId}`) ||
-    prayedPsalmDates.has(dateStr);
+
+  // CRITICAL SEPARATION:
+  // 1) Psalm reading is completed ONLY when the full Psalm chapter is read today (never by praying).
+  // 2) Psalm prayer is completed ONLY when today's Psalm prayer is concluded (never by reading).
+  const psalmReadDoneToday = doneSet.has(`psalm-${psalmChapterId}`);
+  const psalmPrayerDoneToday =
+    prayedPsalmDates.has(dateStr) || doneSet.has(`psalm-prayer-${psalmChapterId}`);
 
   const items: DailyReadingItem[] = [
     {
@@ -124,14 +128,29 @@ export function getDailyReadingPlan(state: TeolearnState, dateStr: string): Dail
     {
       id: `psalm-${psalmChapterId}`,
       kind: 'psalm',
-      label: 'Salmo do Dia',
+      label: 'Leitura do Salmo',
       chapterId: psalmChapterId,
       reference: `Salmos ${psalmNum}`,
       title: psalmPrayer.focus,
-      reason: psalmDoneToday ? 'Concluído hoje' : 'Leitura diária (oração na Central)',
+      reason: psalmReadDoneToday
+        ? 'Leitura integral concluída hoje'
+        : 'Leia o capítulo completo do Salmo',
+      xpReward: 10,
+      completed: psalmReadDoneToday,
+    },
+    {
+      id: `psalm-prayer-${psalmChapterId}`,
+      kind: 'psalm_prayer',
+      label: 'Oração do Salmo',
+      chapterId: psalmChapterId,
+      reference: `Orar Salmos ${psalmNum}`,
+      title: psalmPrayer.focus,
+      reason: psalmPrayerDoneToday
+        ? 'Oração concluída hoje'
+        : 'Ore o Salmo na Central de Orações',
       dailyPrayer: psalmPrayer.prayerText,
       xpReward: 8,
-      completed: psalmDoneToday,
+      completed: psalmPrayerDoneToday,
     },
     {
       id: `daily-question-${dateStr}`,
@@ -150,16 +169,17 @@ export function getDailyReadingPlan(state: TeolearnState, dateStr: string): Dail
   const totalCount = items.length;
   const progressPercent = Math.round((completedCount / totalCount) * 100);
   const allDone = completedCount === totalCount;
+  const remaining = totalCount - completedCount;
 
   const encouragement = allDone
     ? 'Deveres diários concluídos! Sua constância na Palavra e na oração está criando raízes profundas.'
     : completedCount === 0
-    ? 'Seus 4 deveres diários: Provérbio, capítulo do NT, Salmo do Dia e Pergunta do Dia.'
+    ? 'Seus 5 deveres diários: Provérbio, capítulo do NT, Leitura do Salmo, Oração do Salmo e Pergunta do Dia.'
+    : remaining === 1
+    ? 'Quase lá! Falta apenas 1 dever diário para concluir o seu dia com chave de ouro.'
     : completedCount === 1
-    ? 'Ótimo começo! Faltam 3 deveres curtos para fechar sua jornada diária.'
-    : completedCount === 2
-    ? 'Na metade do caminho! Continue firme nos deveres de hoje.'
-    : 'Quase lá! Falta apenas 1 dever diário para concluir o seu dia com chave de ouro.';
+    ? `Ótimo começo! Faltam ${remaining} deveres curtos para fechar sua jornada diária.`
+    : `Bom ritmo! Faltam ${remaining} deveres para concluir sua jornada diária.`;
 
   return {
     dateStr,

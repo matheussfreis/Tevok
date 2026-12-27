@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
+  Bookmark,
   BookOpen,
   CheckCircle2,
   Clock,
@@ -20,6 +21,7 @@ import {
   CharacterCategory,
 } from '../data/charactersData';
 import { TeolearnState } from '../types/teolearn';
+import { isContentSavedInState, SaveContentInput } from '../utils/savedItems';
 import { ArrowCarousel } from './ArrowCarousel';
 import { InfoPopover } from './InfoPopover';
 import { RichBibleText } from './RichBibleText';
@@ -31,6 +33,7 @@ interface CharactersModuleProps {
   initialCharId?: string | null;
   onBack: () => void;
   onMarkStudied: (character: BiblicalCharacter) => void;
+  onToggleSaveContent?: (input: SaveContentInput) => boolean;
   onOpenBibleChapter: (chapterId: string) => void;
   onOpenAtlasPlace?: (placeId: string) => void;
 }
@@ -40,6 +43,7 @@ export const CharactersModule: React.FC<CharactersModuleProps> = ({
   initialCharId,
   onBack,
   onMarkStudied,
+  onToggleSaveContent,
   onOpenBibleChapter,
   onOpenAtlasPlace,
 }) => {
@@ -327,14 +331,46 @@ export const CharactersModule: React.FC<CharactersModuleProps> = ({
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400">{selected.epithet}</p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setSelected(null)}
-                  aria-label="Fechar estudo do personagem"
-                  className="p-2 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 shrink-0 cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {onToggleSaveContent && (() => {
+                    const isSaved = isContentSavedInState(state, 'personagem', selected.id);
+                    return (
+                      <button
+                        type="button"
+                        aria-pressed={isSaved}
+                        onClick={() =>
+                          onToggleSaveContent({
+                            category: 'personagem',
+                            sourceId: selected.id,
+                            title: selected.name,
+                            subtitle: selected.epithet,
+                            excerpt: selected.summary,
+                            reference: selected.keyRefs,
+                            moduleId: 'personagens',
+                            targetId: selected.id,
+                            chapterId: selected.chapterId,
+                          })
+                        }
+                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
+                          isSaved
+                            ? 'border-gold-400 bg-gold-50 dark:bg-gold-500/15 text-gold-800 dark:text-gold-200'
+                            : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-gold-400'
+                        }`}
+                      >
+                        <Bookmark className={`w-3.5 h-3.5 ${isSaved ? 'fill-current' : ''}`} />
+                        <span>{isSaved ? 'Salvo' : 'Salvar'}</span>
+                      </button>
+                    );
+                  })()}
+                  <button
+                    type="button"
+                    onClick={() => setSelected(null)}
+                    aria-label="Fechar estudo do personagem"
+                    className="p-2 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 shrink-0 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
 
               {/* Sticky Tab Bar */}

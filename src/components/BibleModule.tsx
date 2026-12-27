@@ -34,11 +34,14 @@ import {
 } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { getPlacesForChapter } from '../engine/bibleLocationMap';
+import { getDailyReadingPlan } from '../engine/dailyReadingPlan';
 import { playSoundCue } from '../engine/soundEffects';
+import { useLocalDateKey } from '../hooks/useLocalDateKey';
 import {
   hasSeenGuideModal,
   markGuideModalSeen,
 } from '../services/navigationSession';
+import { isContentSavedInState, type SaveContentInput } from '../utils/savedItems';
 import { ArrowCarousel } from './ArrowCarousel';
 import {
   BibleGospelsIntroModal,
@@ -88,8 +91,9 @@ interface BibleModuleProps {
   onToggleConcentration: () => void;
   onSetTranslation: (t: TranslationId) => void;
   onMarkVersesVisited?: (chapterId: string, verseNumbers: number[]) => void;
-  onMarkChapterRead: (chapterId: string) => void;
+  onMarkChapterRead: (chapterId: string, visitedVerses?: number[], totalVerses?: number) => void;
   onToggleFavorite: (chapterId: string, verseNumber: number, reference: string, text: string) => void;
+  onToggleSaveContent?: (input: SaveContentInput) => boolean;
   onSetHighlight: (key: string, color: BibleHighlight['color'] | null) => void;
   onAddNote: (note: Omit<BibleNote, 'id' | 'createdAt'>) => void;
   onDeleteNote: (noteId: string) => void;
@@ -189,6 +193,7 @@ export const BibleModule: React.FC<BibleModuleProps> = ({
   onMarkVersesVisited,
   onMarkChapterRead,
   onToggleFavorite,
+  onToggleSaveContent,
   onSetHighlight,
   onAddNote,
   onDeleteNote,
@@ -227,6 +232,7 @@ export const BibleModule: React.FC<BibleModuleProps> = ({
   const [showAppearance, setShowAppearance] = useState(false);
   const [versePickerOpen, setVersePickerOpen] = useState(false);
   const [copiedVerseNum, setCopiedVerseNum] = useState<number | null>(null);
+  const [sessionVisitedVerses, setSessionVisitedVerses] = useState<number[]>([]);
   const [showGospelsIntro, setShowGospelsIntro] = useState(false);
   const [showFavoritesGuide, setShowFavoritesGuide] = useState(false);
 
@@ -257,6 +263,10 @@ export const BibleModule: React.FC<BibleModuleProps> = ({
   const density = state.preferences.density;
   const paperTone = state.preferences.paperTone;
   const bookmarks = state.bookmarks ?? [];
+
+  useEffect(() => {
+    setSessionVisitedVerses([]);
+  }, [activeChapterId]);
 
   useEffect(() => {
     setActiveVerseMenu(null);
@@ -364,39 +374,62 @@ export const BibleModule: React.FC<BibleModuleProps> = ({
     return searchFullBible(bibleData, query, scope, 60);
   }, [bibleData, query, searchScope, book.id]);
 
+  const todayStr = useLocalDateKey();
+  const dailyPlan = useMemo(() => getDailyReadingPlan(state, todayStr), [state, todayStr]);
+  const pendingDailyReadingForChapter = useMemo(
+    () =>
+      dailyPlan.items.find(
+        (item) =>
+          !item.completed &&
+          item.chapterId === activeChapterId &&
+          (item.kind === 'psalm' || item.kind === 'nt' || item.kind === 'proverb')
+      ) ?? null,
+    [dailyPlan.items, activeChapterId]
+  );
+
   const isRead = state.readChapterIds.includes(activeChapterId);
+  const needsFreshDailyRead = isRead && Boolean(pendingDailyReadingForChapter);
+  const chapterAlreadySatisfied = isRead && !pendingDailyReadingForChapter;
   const visitedVerses = useMemo(
     () => state.chapterVisitedVerses?.[activeChapterId] ?? [],
     [state.chapterVisitedVerses, activeChapterId]
   );
+  const effectiveVisitedVerses = needsFreshDailyRead ? sessionVisitedVerses : visitedVerses;
   const visitedCount = useMemo(() => {
     if (!verses.length) return 0;
-    const valid = new Set(visitedVerses.filter((n) => n >= 1 && n <= verses.length));
+    const valid = new Set(effectiveVisitedVerses.filter((n) => n >= 1 && n <= verses.length));
     return valid.size;
-  }, [visitedVerses, verses.length]);
+  }, [effectiveVisitedVerses, verses.length]);
   const allVersesVisited = verses.length > 0 && visitedCount >= verses.length;
   const safeSlideIdx = verseSlides.length > 0 ? Math.min(carouselIndex, verseSlides.length - 1) : 0;
   const activeSlide = verseSlides[safeSlideIdx] ?? null;
 
   // Mark currently displayed paginated/carousel slide verses as visited
   useEffect(() => {
-    if (loadingPrimary || !verses.length || !activeSlide || !onMarkVersesVisited) return;
+    if (loadingPrimary || !verses.length || !activeSlide) return;
     if (versesPerSlide > 0) {
       const nums = activeSlide.items.map((it) => it.num);
-      const missing = nums.filter((n) => !visitedVerses.includes(n));
-      if (missing.length > 0) {
-        onMarkVersesVisited(activeChapterId, missing);
+      setSessionVisitedVerses((prev) => {
+        const missingLocal = nums.filter((n) => !prev.includes(n));
+        return missingLocal.length > 0 ? [...prev, ...missingLocal] : prev;
+      });
+      if (onMarkVersesVisited) {
+        const missing = nums.filter((n) => !visitedVerses.includes(n));
+        if (missing.length > 0) {
+          onMarkVersesVisited(activeChapterId, missing);
+        }
       }
     }
   }, [loadingPrimary, verses.length, activeSlide, versesPerSlide, activeChapterId, visitedVerses, onMarkVersesVisited]);
 
   // For full-chapter scroll mode (versesPerSlide === 0), mark verses visited as they enter the viewport
   useEffect(() => {
-    if (loadingPrimary || !verses.length || versesPerSlide !== 0 || !onMarkVersesVisited) return;
+    if (loadingPrimary || !verses.length || versesPerSlide !== 0) return;
     if (typeof IntersectionObserver === 'undefined') {
       // Fallback: mark all when observer unavailable
       const all = Array.from({ length: verses.length }, (_, i) => i + 1);
-      onMarkVersesVisited(activeChapterId, all);
+      setSessionVisitedVerses(all);
+      onMarkVersesVisited?.(activeChapterId, all);
       return;
     }
     const observer = new IntersectionObserver(
@@ -410,7 +443,11 @@ export const BibleModule: React.FC<BibleModuleProps> = ({
           }
         }
         if (seen.length > 0) {
-          onMarkVersesVisited(activeChapterId, seen);
+          setSessionVisitedVerses((prev) => {
+            const missingLocal = seen.filter((n) => !prev.includes(n));
+            return missingLocal.length > 0 ? [...prev, ...missingLocal] : prev;
+          });
+          onMarkVersesVisited?.(activeChapterId, seen);
         }
       },
       { threshold: 0.25 }
@@ -595,6 +632,36 @@ export const BibleModule: React.FC<BibleModuleProps> = ({
                   >
                     <Type className="w-4 h-4" />
                   </button>
+                  {onToggleSaveContent && (() => {
+                    const isChapterSaved = isContentSavedInState(state, 'biblia', activeChapterId);
+                    return (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onToggleSaveContent({
+                            category: 'biblia',
+                            sourceId: activeChapterId,
+                            title: `${book.name} ${chapter}`,
+                            subtitle: `Capítulo bíblico (${primaryMeta.short})`,
+                            reference: `${book.name} ${chapter}`,
+                            excerpt: verses[0] ? verses[0].slice(0, 180) : undefined,
+                            moduleId: 'biblia',
+                            chapterId: activeChapterId,
+                          })
+                        }
+                        aria-pressed={isChapterSaved}
+                        aria-label={isChapterSaved ? 'Remover capítulo dos salvos' : 'Salvar capítulo nos Meus Salvos'}
+                        title={isChapterSaved ? 'Remover capítulo de Meus Salvos' : 'Salvar capítulo em Meus Salvos'}
+                        className={`p-2 rounded-xl border transition-colors cursor-pointer ${
+                          isChapterSaved
+                            ? 'bg-gold-50 dark:bg-gold-500/20 border-gold-400 text-gold-700 dark:text-gold-300'
+                            : 'bg-white dark:bg-[#111C30] border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-gold-400'
+                        }`}
+                      >
+                        <Bookmark className={`w-4 h-4 ${isChapterSaved ? 'fill-current' : ''}`} />
+                      </button>
+                    );
+                  })()}
                   <button
                     type="button"
                     onClick={onToggleConcentration}
@@ -1290,19 +1357,26 @@ export const BibleModule: React.FC<BibleModuleProps> = ({
                 {verses.length > 0 && (
                   <div className="space-y-1.5 pt-2">
                     <div className="flex items-center justify-between text-[11px] opacity-75">
-                      <span>Progresso de leitura do capítulo</span>
+                      <span>
+                        {needsFreshDailyRead
+                          ? 'Leitura completa da tarefa de hoje'
+                          : 'Progresso de leitura do capítulo'}
+                      </span>
                       <span className="font-mono tabular-nums font-semibold">
-                        {isRead ? `${verses.length}/${verses.length}` : `${visitedCount}/${verses.length}`} versículos
+                        {chapterAlreadySatisfied
+                          ? `${verses.length}/${verses.length}`
+                          : `${visitedCount}/${verses.length}`}{' '}
+                        versículos
                       </span>
                     </div>
                     <div className="h-1.5 w-full rounded-full bg-current/10 overflow-hidden">
                       <div
                         className={`h-full w-full rounded-full transition-transform duration-300 ease-out origin-left ${
-                          isRead || allVersesVisited ? 'bg-emerald-500' : 'bg-gold-500'
+                          chapterAlreadySatisfied || allVersesVisited ? 'bg-emerald-500' : 'bg-gold-500'
                         }`}
                         style={{
                           transform: `scaleX(${
-                            isRead
+                            chapterAlreadySatisfied
                               ? 1
                               : Math.max(0.02, Math.min(1, visitedCount / Math.max(1, verses.length)))
                           })`,
@@ -1337,22 +1411,27 @@ export const BibleModule: React.FC<BibleModuleProps> = ({
 
                   <button
                     type="button"
-                    disabled={!isRead && !allVersesVisited}
+                    data-testid="mark-chapter-read-btn"
+                    disabled={chapterAlreadySatisfied || !allVersesVisited}
                     onClick={() => {
-                      if (allVersesVisited || isRead) onMarkChapterRead(activeChapterId);
+                      if (!chapterAlreadySatisfied && allVersesVisited) {
+                        onMarkChapterRead(activeChapterId, effectiveVisitedVerses, verses.length);
+                      }
                     }}
                     className={`px-5 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
-                      isRead
-                        ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-200'
+                      chapterAlreadySatisfied
+                        ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-200 cursor-default'
                         : allVersesVisited
                         ? 'bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 hover:opacity-95 cursor-pointer'
                         : 'bg-slate-200 text-slate-500 dark:bg-slate-800 dark:text-slate-400 cursor-not-allowed'
                     }`}
                   >
-                    {isRead
+                    {chapterAlreadySatisfied
                       ? 'Capítulo lido (+10 XP registrado)'
                       : allVersesVisited
-                      ? 'Marcar como lido (+10 XP) →'
+                      ? needsFreshDailyRead
+                        ? 'Concluir leitura de hoje (+10 XP) →'
+                        : 'Marcar como lido (+10 XP) →'
                       : `Leia todos os versículos (${visitedCount}/${verses.length})`}
                   </button>
                 </footer>

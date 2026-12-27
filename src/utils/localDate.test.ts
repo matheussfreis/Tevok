@@ -99,10 +99,11 @@ test('Scenario 5: Completing one daily task marks only that task completed and n
   assert.equal(planAfterProverb.items.find((i) => i.kind === 'proverb')?.completed, true);
   assert.equal(planAfterProverb.items.find((i) => i.kind === 'nt')?.completed, false);
   assert.equal(planAfterProverb.items.find((i) => i.kind === 'psalm')?.completed, false);
+  assert.equal(planAfterProverb.items.find((i) => i.kind === 'psalm_prayer')?.completed, false);
   assert.equal(planAfterProverb.items.find((i) => i.kind === 'question')?.completed, false);
 });
 
-test('Scenarios 6, 7, 8: Completing all 4 tasks stays green through reload and before midnight', () => {
+test('Scenarios 6, 7, 8: Completing all 5 tasks stays green through reload and before midnight', () => {
   const today = '2026-12-26';
   let state = createInitialState();
   const initialPlan = getDailyReadingPlan(state, today);
@@ -110,13 +111,19 @@ test('Scenarios 6, 7, 8: Completing all 4 tasks stays green through reload and b
   const psalmId = initialPlan.items.find((i) => i.kind === 'psalm')!.chapterId;
   const psalmNum = Number(psalmId.replace('psa-', ''));
 
-  // Complete proverb
+  // 1. Complete proverb
   const s1 = applyChapterReadSync(state, 'pro-26', today);
   state = { ...state, ...s1 };
-  // Complete NT
+  // 2. Complete NT
   const s2 = applyChapterReadSync(state, ntId, today);
   state = { ...state, ...s2 };
-  // Complete Psalm prayer
+  // 3. Complete full Psalm reading
+  const s3 = applyChapterReadSync(state, psalmId, today, {
+    visitedVerses: [1, 2, 3, 4, 5, 6],
+    totalVerses: 6,
+  });
+  state = { ...state, ...s3 };
+  // 4. Complete Psalm prayer (independent task)
   state = {
     ...state,
     dailyPsalmPrayedDates: [today],
@@ -126,10 +133,10 @@ test('Scenarios 6, 7, 8: Completing all 4 tasks stays green through reload and b
     },
     dailyReadingDone: {
       ...(state.dailyReadingDone ?? {}),
-      [today]: [...(state.dailyReadingDone?.[today] ?? []), `psalm-${psalmId}`],
+      [today]: [...(state.dailyReadingDone?.[today] ?? []), `psalm-prayer-${psalmId}`],
     },
   };
-  // Complete Daily Question
+  // 5. Complete Daily Question
   const sq = applyDailyQuestionSync(state, 'correct', today);
   state = { ...state, ...sq };
 
@@ -137,7 +144,7 @@ test('Scenarios 6, 7, 8: Completing all 4 tasks stays green through reload and b
   const reloaded = hydrateState(JSON.parse(JSON.stringify(state)));
   const planReloaded = getDailyReadingPlan(reloaded, today);
   assert.equal(planReloaded.dayOfMonth, 26);
-  assert.equal(planReloaded.completedCount, 4);
+  assert.equal(planReloaded.completedCount, 5);
   assert.equal(planReloaded.allDone, true);
   assert.ok(planReloaded.items.every((item) => item.completed));
 

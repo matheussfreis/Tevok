@@ -108,3 +108,14 @@ test('firestore.rules validates private birthDate format and protects profile/le
   assert.match(rulesText, /data\.createdLocalDate\s*==\s*ownerProfileDoc\.profile\.createdLocalDate/);
 });
 
+test('firestore.rules allows and bounds centralized savedItems inside owner-isolated study_data/library', () => {
+  const libraryBlockStart = rulesText.indexOf("bucketId == 'library'");
+  const ministryBlockStart = rulesText.indexOf("bucketId == 'ministry'");
+  assert.ok(libraryBlockStart > 0 && ministryBlockStart > libraryBlockStart);
+  const libraryBlock = rulesText.slice(libraryBlockStart, ministryBlockStart);
+  assert.match(libraryBlock, /'savedItems'/);
+  assert.match(libraryBlock, /data\.savedItems is list && data\.savedItems\.size\(\) <= 500/);
+  assert.match(rulesText, /match\s+\/study_data\/\{bucketId\}/);
+});
+
+

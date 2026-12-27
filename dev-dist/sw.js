@@ -85,12 +85,12 @@ define(['./workbox-e29fee8a'], (function (workbox) { 'use strict';
    */
   workbox.precacheAndRoute([{
     "url": "/index.html",
-    "revision": "0.pu9227mpmb"
+    "revision": "0.lpoipj4s2ig"
   }], {});
   workbox.cleanupOutdatedCaches();
   workbox.registerRoute(new workbox.NavigationRoute(workbox.createHandlerBoundToURL("/index.html"), {
     allowlist: [/^\/$/],
-    denylist: [/^\/api\//, /^\/connectivity\.json/, /\/[^/?]+\.[^/]+$/]
+    denylist: [/^\/api\//, /^\/__\//, /^\/connectivity\.json/, /\/[^/?]+\.[^/]+$/]
   }));
   workbox.registerRoute(/\/connectivity\.json(\?.*)?$/i, new workbox.NetworkOnly(), 'GET');
   workbox.registerRoute(/^https:\/\/(cdn\.jsdelivr\.net\/gh\/thiagobodruk\/bible|raw\.githubusercontent\.com\/thiagobodruk\/bible)\/.*/i, new workbox.NetworkOnly(), 'GET');
