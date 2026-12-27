@@ -65,6 +65,8 @@ import {
   readActiveQuizSession,
   saveActiveQuizSession,
 } from '../services/navigationSession';
+import { localAppDb } from '../services/localAppDb';
+import type { ProfileSlot } from '../services/tevokRepository';
 import {
   AnswerOutcome,
   Difficulty,
@@ -370,9 +372,9 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
       for (const q of activeQuestions) {
         snapshots[q.id] = q;
       }
-      saveActiveQuizSession({
+      const sessionPayload = {
         scopeKey: sessionScopeKey,
-        view: 'play',
+        view: 'play' as const,
         questionIds: activeQuestions.map((q) => q.id),
         questionSnapshots: snapshots,
         qIdx,
@@ -393,9 +395,21 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
         sessionBannerNote,
         feedback,
         presentationSeed,
-      });
+      };
+      saveActiveQuizSession(sessionPayload);
+      const [scopeUid, scopeSlot] = sessionScopeKey.split(':');
+      if (scopeUid && (scopeSlot === 'slot_1' || scopeSlot === 'slot_2' || scopeSlot === 'slot_3')) {
+        void localAppDb.saveActiveQuiz(scopeUid, scopeSlot as ProfileSlot, {
+          ...sessionPayload,
+          savedAt: new Date().toISOString(),
+        }).catch(() => {});
+      }
     } else if (sessionDone) {
       clearActiveQuizSession(sessionScopeKey);
+      const [scopeUid, scopeSlot] = sessionScopeKey.split(':');
+      if (scopeUid && (scopeSlot === 'slot_1' || scopeSlot === 'slot_2' || scopeSlot === 'slot_3')) {
+        void localAppDb.clearActiveQuiz(scopeUid, scopeSlot as ProfileSlot).catch(() => {});
+      }
       onQuizActivityCleared?.();
     }
   }, [

@@ -142,24 +142,27 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
         )}
       </div>
 
-      {/* 0. Tutorial rápido */}
+      {/* 0. Apresentações das seções */}
       {onOpenTutorial && (
         <section className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-0.5 min-w-0">
             <h2 className="font-editorial text-lg font-semibold flex items-center gap-2">
               <Compass className="w-4 h-4 text-gold-600 dark:text-gold-300 shrink-0" />
-              <span>Tutorial rápido do aplicativo</span>
+              <span>Apresentações das seções</span>
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Veja onde clicar e o que fazer em cada tela do Tevok.
+              Cada seção exibe uma apresentação curta apenas na primeira visita. Você pode reexibi-las quando quiser.
             </p>
           </div>
           <button
             type="button"
-            onClick={onOpenTutorial}
-            className="px-4 py-2 rounded-xl bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 text-xs font-semibold cursor-pointer shrink-0"
+            onClick={() => {
+              onOpenTutorial();
+              notify('Apresentações reativadas para a próxima visita');
+            }}
+            className="min-h-[42px] px-4 py-2 rounded-xl bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 text-xs font-semibold cursor-pointer shrink-0"
           >
-            Abrir tutorial
+            Reexibir apresentações
           </button>
         </section>
       )}

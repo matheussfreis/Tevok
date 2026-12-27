@@ -357,6 +357,16 @@ export function mergeTeolearnStates(
     local.profile as unknown as Record<string, unknown>,
     remote.profile as unknown as Record<string, unknown>,
   ) as unknown as TeolearnState['profile'];
+  const mergedSeenIntros: Record<string, boolean> = {};
+  for (const source of [remote.profile?.seenIntros, local.profile?.seenIntros]) {
+    if (!source) continue;
+    for (const [k, v] of Object.entries(source)) {
+      if (v === true) mergedSeenIntros[k] = true;
+    }
+  }
+  if (Object.keys(mergedSeenIntros).length > 0) {
+    mergedProfile.seenIntros = mergedSeenIntros;
+  }
 
   const mergedPreferences = mergeShallowRecord(
     base.preferences as unknown as Record<string, unknown>,

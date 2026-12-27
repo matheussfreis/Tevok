@@ -1,10 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
-import { AlertTriangle, BellRing, CheckCircle2, Loader2, RefreshCw, X } from 'lucide-react';
+import { AlertTriangle, BellRing, CheckCircle2, HelpCircle, Loader2, RefreshCw, X } from 'lucide-react';
 import { AchievementsModule } from './components/AchievementsModule';
 import { AdaptiveModule } from './components/AdaptiveModule';
 import { AdminPanelModule } from './components/AdminPanelModule';
-import { AppTutorialModal } from './components/AppTutorialModal';
 import { AtlasModule } from './components/AtlasModule';
 import { AuthScreen } from './components/AuthScreen';
 import { BibleLabModule } from './components/BibleLabModule';
@@ -51,10 +50,21 @@ import {
 } from './services/connectivityMonitor';
 import { encryptedSyncQueue } from './services/encryptedSyncQueue';
 import { SyncUiSnapshot, syncEngine } from './services/syncEngine';
+import { SectionIntroModal } from './components/SectionIntroModal';
+import { localAppDb } from './services/localAppDb';
+import {
+  areSeenIntrosEqual,
+  isIntroSeen,
+  mergeSeenIntros,
+  resolveCurrentSectionIntroId,
+  SECTION_INTROS,
+  SectionIntroId,
+} from './services/sectionIntros';
 import {
   classifyStateChange,
   computeFlushDelayMs,
   LOCAL_PERSIST_DEBOUNCE_MS,
+  shouldScheduleCloudFlush,
 } from './services/syncPolicy';
 import {
   clearAllAccountSuspendedActivities,
@@ -230,7 +240,9 @@ export default function App() {
   const [navStack, setNavStack] = useState<NavOrigin[]>([]);
   const [rewardToast, setRewardToast] = useState<RewardNotification | null>(null);
   const [reminderNudge, setReminderNudge] = useState<SmartNotification | null>(null);
-  const [showTutorial, setShowTutorial] = useState(false);
+  const [openIntroId, setOpenIntroId] = useState<SectionIntroId | null>(null);
+  const [localSeenIntros, setLocalSeenIntros] = useState<Record<string, boolean>>({});
+  const [introsReadyScope, setIntrosReadyScope] = useState<string | null>(null);
 
   // Centralized real connectivity monitor + smart encrypted sync engine snapshots
   const [connectivitySnap, setConnectivitySnap] = useState<ConnectivitySnapshot>(() =>
@@ -618,24 +630,48 @@ export default function App() {
       );
 
       const effectiveState = hydratedResult.effectiveState;
-      lastQueuedStateRef.current = effectiveState;
+
+      // Merge local IndexedDB section intros and reading draft without overwriting newer Firestore state
+      const [storedIntros, storedReadingDraft] = await Promise.all([
+        localAppDb.loadSectionIntros(user.uid, bundle.slot).catch(() => ({})),
+        localAppDb.loadReadingDraft(user.uid, bundle.slot).catch(() => null),
+      ]);
+      const mergedIntros = mergeSeenIntros(storedIntros, effectiveState.profile.seenIntros);
+      const effectiveWithIntros: TeolearnState = areSeenIntrosEqual(
+        effectiveState.profile.seenIntros,
+        mergedIntros
+      )
+        ? effectiveState
+        : {
+            ...effectiveState,
+            profile: { ...effectiveState.profile, seenIntros: mergedIntros },
+          };
+      // Mirror merged seen intros locally in IndexedDB for instant offline access
+      void localAppDb.saveSectionIntros(user.uid, bundle.slot, mergedIntros).catch(() => {});
+
+      // Keep cloud baseline so local-only intro union doesn't trigger an immediate solo write on boot
+      lastQueuedStateRef.current = effectiveWithIntros;
+      setLocalSeenIntros(mergedIntros);
+      setIntrosReadyScope(`${user.uid}:${bundle.slot}`);
       setActiveProfileMeta({
         displayName: bundle.displayName,
         avatarId: bundle.avatarId,
         migrationApplied: bundle.migrationApplied,
       });
-      setState(effectiveState);
+      setState(effectiveWithIntros);
 
       const shouldRestoreNav =
         restoredNav && restoredNav.activeProfileSlot === bundle.slot;
       const nextChapterId =
         shouldRestoreNav && restoredNav.activeChapterId
           ? restoredNav.activeChapterId
-          : effectiveState.lastBibleChapterId || 'jhn-4';
+          : storedReadingDraft?.chapterId || effectiveWithIntros.lastBibleChapterId || 'jhn-4';
       const nextJumpVerse =
         shouldRestoreNav && restoredNav.bibleJumpVerse
           ? restoredNav.bibleJumpVerse
-          : effectiveState.lastBibleVerse;
+          : storedReadingDraft?.chapterId === nextChapterId
+            ? storedReadingDraft.verseNumber
+            : effectiveWithIntros.lastBibleVerse;
       const nextTab = shouldRestoreNav ? restoredNav.activeTab : 'inicio';
       const nextModule = shouldRestoreNav ? restoredNav.activeModule : 'hub';
       const nextQuizView = shouldRestoreNav ? restoredNav.quizSubView : 'hub';
@@ -664,10 +700,6 @@ export default function App() {
         quizCategoryPreset: nextQuizCategory,
       });
       await syncEngine.setActiveContext(user.uid, bundle.slot, bundle.revisions.profile);
-
-      if (!effectiveState.tutorialSeen && !shouldRestoreNav) {
-        setShowTutorial(true);
-      }
 
       // If pending operations existed from before closing the app, flush them right away when connected
       if (hydratedResult.pendingCount > 0 && connectivityMonitor.getSnapshot().state === 'connected') {
@@ -842,6 +874,7 @@ export default function App() {
       try {
         await deleteProfileCascade(firebaseUser.uid, slot);
         await encryptedSyncQueue.purgeProfileQueue(firebaseUser.uid, slot);
+        await localAppDb.clearProfileData(firebaseUser.uid, slot).catch(() => {});
         clearActiveQuizSession(`${firebaseUser.uid}:${slot}`);
         clearProfileSuspendedActivities(`${firebaseUser.uid}:${slot}`);
         clearProfileGuideFlags(`${firebaseUser.uid}:${slot}`);
@@ -855,6 +888,9 @@ export default function App() {
         if (activeProfileSlot === slot) {
           setActiveProfileSlot(null);
           setActiveProfileMeta(null);
+          setLocalSeenIntros({});
+          setIntrosReadyScope(null);
+          setOpenIntroId(null);
           setSuspendedActivities([]);
           lastQueuedStateRef.current = null;
           setState(createInitialState());
@@ -881,6 +917,7 @@ export default function App() {
     try {
       await deleteAccountCascade(firebaseUser);
       await encryptedSyncQueue.purgeAccountQueue(uid);
+      await localAppDb.clearAccountData(uid).catch(() => {});
       clearNavigationSession(uid, false);
       clearAllAccountQuizSessions(uid);
       clearAllAccountSuspendedActivities(uid);
@@ -891,6 +928,9 @@ export default function App() {
       setActiveProfileSlot(null);
       setLastUsedProfileSlot(null);
       setActiveProfileMeta(null);
+      setLocalSeenIntros({});
+      setIntrosReadyScope(null);
+      setOpenIntroId(null);
       setSuspendedActivities([]);
       lastQueuedStateRef.current = null;
       setState(createInitialState());
@@ -1254,7 +1294,7 @@ export default function App() {
   const accumulatedBatchedCountRef = useRef(0);
   const cloudFlushTimerRef = useRef<number | null>(null);
   const localPersistTimerRef = useRef<number | null>(null);
-  const pendingCloudTierRef = useRef<'immediate' | 'batched' | 'background' | null>(null);
+  const pendingCloudTierRef = useRef<'immediate' | 'batched' | 'background' | 'local_only' | null>(null);
 
   const persistLocalOnlyEncrypted = useCallback(
     async (targetState: TeolearnState) => {
@@ -1292,7 +1332,26 @@ export default function App() {
     const classification = classifyStateChange(lastQueuedStateRef.current, state);
     if (!classification.hasChanges) return;
 
-    // 1. Always persist encrypted locally to IndexedDB quickly so partial progress is never lost
+    // 1. Always save UI preferences directly to IndexedDB (instant, zero Firestore cost)
+    if (classification.reasons.includes('preferences_local_ui')) {
+      void localAppDb.saveUiPreferences(
+        `${firebaseUser.uid}:${activeProfileSlot}`,
+        state.preferences as unknown as Record<string, unknown>,
+        { uid: firebaseUser.uid, profileSlot: activeProfileSlot },
+      ).catch(() => {});
+    }
+
+    // 2. For `local_only` changes (theme, fonts, layout toggles, sound/reminders):
+    //    NEVER schedule a standalone Firestore write! Update UI immediately and let
+    //    the preference ride along silently on the next real profile commit.
+    if (!shouldScheduleCloudFlush(classification.tier)) {
+      if (!pendingCloudTierRef.current) {
+        pendingCloudTierRef.current = 'local_only';
+      }
+      return;
+    }
+
+    // 3. Persist encrypted locally to IndexedDB quickly so partial progress is never lost
     if (localPersistTimerRef.current !== null) {
       window.clearTimeout(localPersistTimerRef.current);
     }
@@ -1301,7 +1360,7 @@ export default function App() {
       void persistLocalOnlyEncrypted(latestStateRef.current);
     }, LOCAL_PERSIST_DEBOUNCE_MS);
 
-    // 2. Escalate priority tier (never downgrade an already-scheduled immediate flush)
+    // 4. Escalate priority tier (never downgrade an already-scheduled immediate flush)
     const prevTier = pendingCloudTierRef.current;
     const effectiveTier =
       prevTier === 'immediate' || classification.tier === 'immediate'
@@ -1329,16 +1388,20 @@ export default function App() {
     }, delayMs);
   }, [state, firebaseUser, activeProfileSlot, activeProfileMeta, flushCloudSync, persistLocalOnlyEncrypted]);
 
-  // Flush consolidated pending batch on page hide / tab close / visibility hidden
+  // Flush consolidated pending batch on page hide / tab close ONLY when real cloud changes exist
   useEffect(() => {
     const flushOnExit = () => {
       if (localPersistTimerRef.current !== null) {
         window.clearTimeout(localPersistTimerRef.current);
         localPersistTimerRef.current = null;
       }
+      const tier = pendingCloudTierRef.current;
       if (cloudFlushTimerRef.current !== null) {
         window.clearTimeout(cloudFlushTimerRef.current);
         cloudFlushTimerRef.current = null;
+      }
+      if (!tier || tier === 'local_only') {
+        return;
       }
       pendingCloudTierRef.current = null;
       accumulatedBatchedCountRef.current = 0;
@@ -1852,6 +1915,11 @@ export default function App() {
   };
 
   const handleUpdateReadingPosition = useCallback((chapterId: string, verseNumber: number) => {
+    const uid = firebaseUserRef.current?.uid;
+    const slot = activeProfileSlotRef.current;
+    if (uid && slot) {
+      void localAppDb.saveReadingDraft(uid, slot, { chapterId, verseNumber }).catch(() => {});
+    }
     setState((prev) => {
       if (prev.lastBibleChapterId === chapterId && prev.lastBibleVerse === verseNumber) return prev;
       return {
@@ -2025,6 +2093,17 @@ export default function App() {
 
   const handleMarkVersesVisited = useCallback((chapterId: string, verseNumbers: number[]) => {
     if (!chapterId || verseNumbers.length === 0) return;
+    const uid = firebaseUserRef.current?.uid;
+    const slot = activeProfileSlotRef.current;
+    if (uid && slot) {
+      void localAppDb
+        .saveReadingDraft(uid, slot, {
+          chapterId,
+          verseNumber: verseNumbers[verseNumbers.length - 1] ?? 1,
+          visitedVerses: { [chapterId]: verseNumbers },
+        })
+        .catch(() => {});
+    }
     mutateState((prev) => {
       const existing = prev.chapterVisitedVerses?.[chapterId] ?? [];
       const set = new Set(existing);
@@ -2402,20 +2481,80 @@ export default function App() {
 
 
 
-  const handleCloseTutorial = () => {
-    setShowTutorial(false);
-    mutateState((prev) => ({ ...prev, tutorialSeen: true }), true);
-  };
+  const currentSectionIntroId = useMemo(
+    () => resolveCurrentSectionIntroId(activeTab, activeModule),
+    [activeTab, activeModule]
+  );
+
+  // Automatically open contextual presentation once per section/module per active profile
+  useEffect(() => {
+    if (!firebaseUser || !activeProfileSlot || !currentSectionIntroId) return;
+    const expectedScope = `${firebaseUser.uid}:${activeProfileSlot}`;
+    if (introsReadyScope !== expectedScope) return;
+    const combinedSeen = mergeSeenIntros(localSeenIntros, state.profile.seenIntros);
+    if (isIntroSeen(combinedSeen, currentSectionIntroId)) return;
+    setOpenIntroId(currentSectionIntroId);
+  }, [
+    firebaseUser,
+    activeProfileSlot,
+    introsReadyScope,
+    currentSectionIntroId,
+    localSeenIntros,
+    state.profile.seenIntros,
+  ]);
+
+  const handleDismissSectionIntro = useCallback(() => {
+    const id = openIntroId;
+    setOpenIntroId(null);
+    if (!id) return;
+    const uid = firebaseUserRef.current?.uid;
+    const slot = activeProfileSlotRef.current;
+    setLocalSeenIntros((prev) => ({ ...prev, [id]: true }));
+    if (uid && slot) {
+      void localAppDb.saveSectionIntros(uid, slot, { [id]: true }).catch(() => {});
+    }
+    setState((prev) => {
+      if (prev.profile.seenIntros?.[id] === true) return prev;
+      return {
+        ...prev,
+        profile: {
+          ...prev.profile,
+          seenIntros: { ...(prev.profile.seenIntros ?? {}), [id]: true },
+        },
+      };
+    });
+  }, [openIntroId]);
+
+  const handleResetSectionIntros = useCallback(() => {
+    const uid = firebaseUserRef.current?.uid;
+    const slot = activeProfileSlotRef.current;
+    setLocalSeenIntros({});
+    setOpenIntroId(null);
+    if (uid && slot) {
+      void localAppDb.replaceSectionIntros(uid, slot, {}).catch(() => {});
+    }
+    setState((prev) => ({
+      ...prev,
+      profile: {
+        ...prev.profile,
+        seenIntros: {},
+      },
+    }));
+  }, []);
 
   const handleToggleTheme = () => {
     mutateState(
-      (prev) => ({
-        ...prev,
-        preferences: {
-          ...prev.preferences,
-          theme: prev.preferences.theme === 'dark' ? 'light' : 'dark',
-        },
-      }),
+      (prev) => {
+        const nextTheme = prev.preferences.theme === 'dark' ? 'light' : 'dark';
+        setSavedGlobalTheme(nextTheme);
+        return {
+          ...prev,
+          preferences: {
+            ...prev.preferences,
+            theme: nextTheme,
+          },
+        };
+      },
       true
     );
   };
@@ -2855,7 +2994,7 @@ export default function App() {
         onOpenLegal={handleOpenLegal}
         onOpenCookieSettings={handleOpenCookieSettings}
       >
-        {!showTutorial && (
+        {!openIntroId && (
           <SuspendedActivityDock
             activities={visibleSuspendedActivities}
             isConcentration={
@@ -2865,6 +3004,20 @@ export default function App() {
             onResume={handleResumeSuspendedActivity}
             onDismiss={handleDismissSuspendedActivity}
           />
+        )}
+        {currentSectionIntroId && (
+          <div className="flex justify-end mb-2">
+            <button
+              type="button"
+              data-testid={`reopen-section-intro-${currentSectionIntroId}`}
+              onClick={() => setOpenIntroId(currentSectionIntroId)}
+              aria-label={`Ver apresentação de ${SECTION_INTROS[currentSectionIntroId].badge}`}
+              className="min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-slate-200 dark:border-white/10 bg-white/80 dark:bg-white/[0.04] hover:border-[#C89E3C]/50 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:text-navy-950 dark:hover:text-[#E5C66B] cursor-pointer transition"
+            >
+              <HelpCircle className="w-3.5 h-3.5 shrink-0" />
+              <span>Sobre esta seção</span>
+            </button>
+          </div>
         )}
         {cloudSyncError && (
           <div
@@ -3471,7 +3624,7 @@ export default function App() {
             mutateState((prev) => ({ ...prev, profile: { ...prev.profile, ...partial } }), true)
           }
           onResetAll={() => void handleSwitchProfile()}
-          onOpenTutorial={() => setShowTutorial(true)}
+          onOpenTutorial={handleResetSectionIntros}
           onSwitchProfile={() => void handleSwitchProfile()}
           onSignOut={() => void handleSignOut()}
           onOpenLegal={handleOpenLegal}
@@ -3778,11 +3931,10 @@ export default function App() {
         onOpenRewards={() => handleOpenModule('conquistas')}
       />
 
-      <AppTutorialModal
-        open={showTutorial}
-        onClose={handleCloseTutorial}
-        onNavigateTab={handleNavigateTab}
-        onOpenModule={handleOpenModule}
+      <SectionIntroModal
+        item={openIntroId ? SECTION_INTROS[openIntroId] : null}
+        open={Boolean(openIntroId)}
+        onDismiss={handleDismissSectionIntro}
       />
 
       {sharedLegalAndCookieUi}

@@ -103,6 +103,16 @@ export interface SyncEngineDependencies {
 
 const DEFAULT_MAX_TRANSIENT_RETRIES = 8;
 const FIRESTORE_RULE_MAX_XP_STEP = 500;
+const BASE_RETRY_BACKOFF_MS = 2_000;
+const MAX_RETRY_BACKOFF_MS = 60_000;
+
+/**
+ * Pure exponential backoff calculator: 2s -> 4s -> 8s -> 16s -> 32s -> 60s (capped).
+ */
+export function computeSyncBackoffDelayMs(attemptCount: number): number {
+  const safeAttempt = Math.max(1, Math.floor(attemptCount));
+  return Math.min(MAX_RETRY_BACKOFF_MS, BASE_RETRY_BACKOFF_MS * 2 ** (safeAttempt - 1));
+}
 
 export const defaultFirestoreRemoteAdapter: SyncRemoteAdapter = {
   async loadProfile(uid: string, slot: ProfileSlot): Promise<RemoteProfileBundle | null> {
@@ -185,6 +195,7 @@ export class SyncEngine {
 
   private listeners = new Set<(snap: SyncUiSnapshot) => void>();
   private inFlightFlush = new Map<string, Promise<FlushResult>>();
+  private retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private knownRevisions = new Map<string, number>();
 
   private snapshot: SyncUiSnapshot = {
@@ -239,6 +250,47 @@ export class SyncEngine {
     return copy;
   }
 
+  private clearRetryTimer(key?: string): void {
+    if (key) {
+      const existing = this.retryTimers.get(key);
+      if (existing) {
+        clearTimeout(existing);
+        this.retryTimers.delete(key);
+      }
+      return;
+    }
+    for (const timer of this.retryTimers.values()) {
+      clearTimeout(timer);
+    }
+    this.retryTimers.clear();
+  }
+
+  private scheduleRetry(
+    session: CryptoSessionContext,
+    profileSlot: ProfileSlot,
+    attemptCount: number,
+    options?: { onStateMerged?: (mergedState: TeolearnState, newRevision: number) => void },
+  ): void {
+    const key = this.scopeKey(session.uid, profileSlot);
+    this.clearRetryTimer(key);
+    const delayMs = computeSyncBackoffDelayMs(attemptCount);
+    const timer = setTimeout(() => {
+      this.retryTimers.delete(key);
+      // Never retry if the user logged out or switched to another profile
+      if (
+        this.snapshot.activeUid !== session.uid ||
+        this.snapshot.activeProfileSlot !== profileSlot
+      ) {
+        return;
+      }
+      if (this.monitor.getSnapshot().state === 'disconnected') {
+        return;
+      }
+      void this.flushQueue(session, profileSlot, options);
+    }, delayMs);
+    this.retryTimers.set(key, timer);
+  }
+
   setKnownRevision(uid: string, slot: ProfileSlot, revision: number): void {
     this.knownRevisions.set(this.scopeKey(uid, slot), revision);
   }
@@ -248,6 +300,13 @@ export class SyncEngine {
   }
 
   async setActiveContext(uid: string | null, slot: ProfileSlot | null, revision?: number): Promise<void> {
+    if (
+      this.snapshot.activeUid !== uid ||
+      this.snapshot.activeProfileSlot !== slot
+    ) {
+      // Cancel pending backoff retries from the previous account/profile
+      this.clearRetryTimer();
+    }
     if (uid && slot && typeof revision === 'number') {
       this.setKnownRevision(uid, slot, revision);
     }
@@ -593,6 +652,11 @@ export class SyncEngine {
 
           // Report runtime failure to centralized connectivity monitor
           this.monitor.reportFailure(classified.category, classified.message);
+
+          // Schedule automatic retry with progressive exponential backoff for transient failures
+          if (!isPermanent && this.snapshot.activeUid === session.uid && this.snapshot.activeProfileSlot === profileSlot) {
+            this.scheduleRetry(session, profileSlot, nextAttempts, options);
+          }
           break;
         }
       }
@@ -601,6 +665,7 @@ export class SyncEngine {
       const nowIso = new Date(this.nowImpl()).toISOString();
 
       if (syncedCount > 0 && remaining.total === 0) {
+        this.clearRetryTimer(key);
         this.emit({
           lastSyncedAt: nowIso,
           lastError: null,
@@ -660,6 +725,7 @@ export class SyncEngine {
    * cannot be read by another account and can be recovered when the same user signs back in.
    */
   handleUserSignedOut(uid?: string): void {
+    this.clearRetryTimer();
     clearSessionCryptoKeys(uid);
     clearAccountFirestoreCaches(uid);
     this.emit({

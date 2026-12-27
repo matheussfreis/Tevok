@@ -230,13 +230,7 @@ export const BibleModule: React.FC<BibleModuleProps> = ({
   const [showGospelsIntro, setShowGospelsIntro] = useState(false);
   const [showFavoritesGuide, setShowFavoritesGuide] = useState(false);
 
-  // Show the 4 Gospels reading methodology modal automatically once per profile
-  useEffect(() => {
-    if (!sessionScopeKey) return;
-    if (!hasSeenGuideModal(sessionScopeKey, 'bible_gospels_intro')) {
-      setShowGospelsIntro(true);
-    }
-  }, [sessionScopeKey]);
+  // Automatic first-visit presentation is now handled centrally by SectionIntroModal (no duplicate modal).
 
   const handleCloseGospelsIntro = () => {
     setShowGospelsIntro(false);

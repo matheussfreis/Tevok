@@ -90,6 +90,7 @@ const PROFILE_LIST_CACHE_TTL_MS = 60_000;
 const profileListCache = new Map<string, { items: ProfileSummaryCard[]; fetchedAt: number }>();
 const profileBundleCache = new Map<string, LoadedProfileBundle>();
 const verifiedSessionAccounts = new Set<string>();
+const verifiedAccountConsentSignatures = new Map<string, string>();
 
 function bundleCacheKey(uid: string, slot: ProfileSlot): string {
   return `${uid}:${slot}`;
@@ -127,11 +128,13 @@ export function clearAccountFirestoreCaches(uid?: string): void {
     profileListCache.clear();
     profileBundleCache.clear();
     verifiedSessionAccounts.clear();
+    verifiedAccountConsentSignatures.clear();
     return;
   }
   profileListCache.delete(uid);
   invalidateProfileBundleCache(uid);
   verifiedSessionAccounts.delete(uid);
+  verifiedAccountConsentSignatures.delete(uid);
 }
 
 /**
@@ -403,8 +406,20 @@ export async function ensureAccountDocuments(
   user: User,
   cookiePrefs?: CookiePreferences | null,
 ): Promise<void> {
-  // Avoid redundant boot reads/writes when already verified in this tab session and no new consent was passed
-  if (verifiedSessionAccounts.has(user.uid) && !cookiePrefs) {
+  const incomingSignature = cookiePrefs
+    ? JSON.stringify({
+        essential: cookiePrefs.essential,
+        preferences: cookiePrefs.preferences,
+        analytics: cookiePrefs.analytics,
+        version: CONSENT_VERSION,
+      })
+    : 'none';
+
+  // Skip redundant boot reads/writes when already verified in this tab session with identical consent
+  if (
+    verifiedSessionAccounts.has(user.uid) &&
+    (!cookiePrefs || verifiedAccountConsentSignatures.get(user.uid) === incomingSignature)
+  ) {
     return;
   }
 
@@ -482,6 +497,9 @@ export async function ensureAccountDocuments(
       // Audit event is best-effort and never blocks login
     });
     verifiedSessionAccounts.add(user.uid);
+  }
+  if (cookiePrefs) {
+    verifiedAccountConsentSignatures.set(user.uid, incomingSignature);
   }
 }
 

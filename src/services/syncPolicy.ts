@@ -13,7 +13,7 @@
 
 import { TeolearnState } from '../types/teolearn';
 
-export type SyncPriorityTier = 'immediate' | 'batched' | 'background';
+export type SyncPriorityTier = 'immediate' | 'batched' | 'background' | 'local_only';
 
 export interface SyncClassificationResult {
   tier: SyncPriorityTier;
@@ -23,15 +23,45 @@ export interface SyncClassificationResult {
 
 export const SYNC_DELAY_MS: Record<SyncPriorityTier, number> = {
   immediate: 650,
-  batched: 12_000,
-  background: 25_000,
+  batched: 30_000,
+  background: 60_000,
+  local_only: 0,
 };
 
 /** Force flush batched changes once this many distinct state mutations accumulate */
-export const MAX_BATCHED_MUTATIONS_BEFORE_FLUSH = 10;
+export const MAX_BATCHED_MUTATIONS_BEFORE_FLUSH = 15;
 
 /** Local encrypted IndexedDB persistence debounce so partial progress is never lost */
-export const LOCAL_PERSIST_DEBOUNCE_MS = 1_000;
+export const LOCAL_PERSIST_DEBOUNCE_MS = 800;
+
+export function shouldScheduleCloudFlush(tier: SyncPriorityTier): boolean {
+  return tier !== 'local_only';
+}
+
+function didNonIntroProfileFieldChange(
+  prev: TeolearnState['profile'],
+  next: TeolearnState['profile'],
+): boolean {
+  return (
+    prev.name !== next.name ||
+    prev.age !== next.age ||
+    prev.experience !== next.experience ||
+    prev.selfKnowledge !== next.selfKnowledge ||
+    prev.readingDuration !== next.readingDuration ||
+    prev.strongerTestament !== next.strongerTestament ||
+    prev.activeTrackId !== next.activeTrackId ||
+    prev.algorithmRankTitle !== next.algorithmRankTitle ||
+    prev.algorithmRankReason !== next.algorithmRankReason ||
+    prev.goal !== next.goal ||
+    prev.dailyMinutes !== next.dailyMinutes ||
+    prev.category !== next.category ||
+    prev.preferredDepth !== next.preferredDepth ||
+    prev.joinedAt !== next.joinedAt ||
+    prev.onboardingComplete !== next.onboardingComplete ||
+    prev.diagnosticComplete !== next.diagnosticComplete ||
+    JSON.stringify(prev.masteryFocus) !== JSON.stringify(next.masteryFocus)
+  );
+}
 
 /**
  * Compares two TeolearnState snapshots by reference/value and determines the highest
@@ -42,15 +72,25 @@ export function classifyStateChange(
   next: TeolearnState,
 ): SyncClassificationResult {
   if (prev === next) {
-    return { tier: 'background', reasons: [], hasChanges: false };
+    return { tier: 'local_only', reasons: [], hasChanges: false };
   }
 
   const immediateReasons: string[] = [];
   const batchedReasons: string[] = [];
   const backgroundReasons: string[] = [];
+  const localOnlyReasons: string[] = [];
 
   // === TIER A: IMMEDIATE (integrity, identity, completions, user-authored content) ===
-  if (prev.profile !== next.profile) immediateReasons.push('profile');
+  if (prev.profile !== next.profile) {
+    if (didNonIntroProfileFieldChange(prev.profile, next.profile)) {
+      immediateReasons.push('profile');
+    } else if (
+      JSON.stringify(prev.profile.seenIntros ?? {}) !== JSON.stringify(next.profile.seenIntros ?? {})
+    ) {
+      // Dismissing contextual section intros should NOT burn a standalone immediate write
+      batchedReasons.push('section_intros');
+    }
+  }
   if (prev.xp !== next.xp) immediateReasons.push('xp');
   if (prev.rankHistory !== next.rankHistory) immediateReasons.push('rankHistory');
   if (prev.streakDays !== next.streakDays) immediateReasons.push('streakDays');
@@ -85,22 +125,22 @@ export function classifyStateChange(
   if (prev.sermons !== next.sermons) immediateReasons.push('sermons');
   if (prev.classSimulations !== next.classSimulations) immediateReasons.push('class_simulations');
   if (prev.giftAssessmentAnswers !== next.giftAssessmentAnswers) immediateReasons.push('gift_assessment');
-  if (prev.tutorialSeen !== next.tutorialSeen) immediateReasons.push('tutorial_seen');
 
-  // Preference changes: critical translation/theme vs cosmetic typography
+  // Preference changes:
+  // - defaultTranslation: batched (useful across devices, no need for immediate write)
+  // - theme & all UI/reading/notification toggles: local_only (persisted in IndexedDB instantly;
+  //   piggybacked on the next real profile commit instead of firing standalone Firestore writes)
   if (prev.preferences !== next.preferences) {
-    const criticalPrefChanged =
-      prev.preferences.defaultTranslation !== next.preferences.defaultTranslation ||
-      prev.preferences.theme !== next.preferences.theme ||
-      prev.preferences.quietDuringReading !== next.preferences.quietDuringReading ||
-      prev.preferences.periodicReminders !== next.preferences.periodicReminders ||
-      prev.preferences.reminderIntervalMinutes !== next.preferences.reminderIntervalMinutes ||
-      prev.preferences.soundEffects !== next.preferences.soundEffects;
-    if (criticalPrefChanged) {
-      immediateReasons.push('preferences_critical');
+    if (prev.preferences.defaultTranslation !== next.preferences.defaultTranslation) {
+      batchedReasons.push('preferences_translation');
     } else {
-      backgroundReasons.push('preferences_cosmetic');
+      localOnlyReasons.push('preferences_local_ui');
     }
+  }
+
+  // Legacy tutorial flag: coalesce quietly in background instead of forcing immediate write
+  if (prev.tutorialSeen !== next.tutorialSeen) {
+    backgroundReasons.push('tutorial_seen');
   }
 
   // === TIER B: BATCHED (partial reading progress, exploration, study counters) ===
@@ -138,7 +178,10 @@ export function classifyStateChange(
   if (backgroundReasons.length > 0) {
     return { tier: 'background', reasons: backgroundReasons, hasChanges: true };
   }
-  return { tier: 'background', reasons: [], hasChanges: false };
+  if (localOnlyReasons.length > 0) {
+    return { tier: 'local_only', reasons: localOnlyReasons, hasChanges: true };
+  }
+  return { tier: 'local_only', reasons: [], hasChanges: false };
 }
 
 export function computeFlushDelayMs(
@@ -152,7 +195,8 @@ export function computeFlushDelayMs(
     }
     return SYNC_DELAY_MS.batched;
   }
-  return SYNC_DELAY_MS.background;
+  if (tier === 'background') return SYNC_DELAY_MS.background;
+  return 0;
 }
 
 /**

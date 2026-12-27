@@ -325,6 +325,8 @@ export interface UserProfile {
   joinedAt: string;
   onboardingComplete: boolean;
   diagnosticComplete: boolean;
+  /** Per-section/module contextual intro flags synced inside profile map (rules allow <= 30 keys). */
+  seenIntros?: Record<string, boolean>;
 }
 
 export interface AchievementDef {

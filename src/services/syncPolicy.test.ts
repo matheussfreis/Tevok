@@ -6,8 +6,10 @@ import {
   computeFlushDelayMs,
   estimateChapterReadingOpsComparison,
   MAX_BATCHED_MUTATIONS_BEFORE_FLUSH,
+  shouldScheduleCloudFlush,
   SYNC_DELAY_MS,
 } from './syncPolicy';
+import { computeSyncBackoffDelayMs } from './syncEngine';
 
 test('classifies critical completions and authored content as immediate', () => {
   const base = createInitialState();
@@ -39,13 +41,38 @@ test('classifies critical completions and authored content as immediate', () => 
   assert.equal(
     classifyStateChange(base, {
       ...base,
-      preferences: { ...base.preferences, defaultTranslation: 'nvi' },
+      profile: { ...base.profile, name: 'Novo Nome' },
     }).tier,
     'immediate',
   );
 });
 
-test('classifies partial Bible reading progress and Atlas exploration as batched', () => {
+test('classifies theme and cosmetic UI preferences as local_only (zero standalone Firestore writes)', () => {
+  const base = createInitialState();
+
+  const themeRes = classifyStateChange(base, {
+    ...base,
+    preferences: { ...base.preferences, theme: base.preferences.theme === 'dark' ? 'light' : 'dark' },
+  });
+  assert.equal(themeRes.tier, 'local_only');
+  assert.equal(shouldScheduleCloudFlush(themeRes.tier), false);
+
+  const fontRes = classifyStateChange(base, {
+    ...base,
+    preferences: { ...base.preferences, paperTone: 'sepia' },
+  });
+  assert.equal(fontRes.tier, 'local_only');
+  assert.equal(shouldScheduleCloudFlush(fontRes.tier), false);
+
+  const notifPrefRes = classifyStateChange(base, {
+    ...base,
+    preferences: { ...base.preferences, soundEffects: false, quietDuringReading: true },
+  });
+  assert.equal(notifPrefRes.tier, 'local_only');
+  assert.equal(shouldScheduleCloudFlush(notifPrefRes.tier), false);
+});
+
+test('classifies partial Bible reading, translation, Atlas, and section intros as batched', () => {
   const base = createInitialState();
 
   const versesRes = classifyStateChange(base, {
@@ -54,6 +81,7 @@ test('classifies partial Bible reading progress and Atlas exploration as batched
   });
   assert.equal(versesRes.hasChanges, true);
   assert.equal(versesRes.tier, 'batched');
+  assert.equal(shouldScheduleCloudFlush(versesRes.tier), true);
 
   const posRes = classifyStateChange(base, {
     ...base,
@@ -66,9 +94,21 @@ test('classifies partial Bible reading progress and Atlas exploration as batched
     atlasVisitedPlaceIds: ['jerusalem'],
   });
   assert.equal(atlasRes.tier, 'batched');
+
+  const translationRes = classifyStateChange(base, {
+    ...base,
+    preferences: { ...base.preferences, defaultTranslation: 'nvi' },
+  });
+  assert.equal(translationRes.tier, 'batched');
+
+  const introRes = classifyStateChange(base, {
+    ...base,
+    profile: { ...base.profile, seenIntros: { inicio: true } },
+  });
+  assert.equal(introRes.tier, 'batched');
 });
 
-test('classifies cosmetic preferences and notification read flags as background', () => {
+test('classifies notification read flags and legacy tutorialSeen as background', () => {
   const base = createInitialState();
 
   const notifRes = classifyStateChange(base, {
@@ -77,11 +117,11 @@ test('classifies cosmetic preferences and notification read flags as background'
   });
   assert.equal(notifRes.tier, 'background');
 
-  const fontRes = classifyStateChange(base, {
+  const tutRes = classifyStateChange(base, {
     ...base,
-    preferences: { ...base.preferences, paperTone: 'sepia' },
+    tutorialSeen: true,
   });
-  assert.equal(fontRes.tier, 'background');
+  assert.equal(tutRes.tier, 'background');
 
   const unchanged = classifyStateChange(base, base);
   assert.equal(unchanged.hasChanges, false);
@@ -92,6 +132,17 @@ test('computeFlushDelayMs respects tier delays and batch-threshold flush', () =>
   assert.equal(computeFlushDelayMs('batched', 2), SYNC_DELAY_MS.batched);
   assert.ok(computeFlushDelayMs('batched', MAX_BATCHED_MUTATIONS_BEFORE_FLUSH) < 1000);
   assert.equal(computeFlushDelayMs('background', 0), SYNC_DELAY_MS.background);
+  assert.equal(computeFlushDelayMs('local_only', 0), 0);
+});
+
+test('computeSyncBackoffDelayMs grows exponentially and caps at 60 seconds', () => {
+  assert.equal(computeSyncBackoffDelayMs(1), 2_000);
+  assert.equal(computeSyncBackoffDelayMs(2), 4_000);
+  assert.equal(computeSyncBackoffDelayMs(3), 8_000);
+  assert.equal(computeSyncBackoffDelayMs(4), 16_000);
+  assert.equal(computeSyncBackoffDelayMs(5), 32_000);
+  assert.equal(computeSyncBackoffDelayMs(6), 60_000);
+  assert.equal(computeSyncBackoffDelayMs(12), 60_000);
 });
 
 test('estimateChapterReadingOpsComparison accurately computes savings for 15 verse bursts', () => {

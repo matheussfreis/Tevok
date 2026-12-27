@@ -90,12 +90,7 @@ export const SchoolHub: React.FC<SchoolHubProps> = ({
     'oracao',
   ]);
 
-  React.useEffect(() => {
-    if (!sessionScopeKey) return;
-    if (!hasSeenGuideModal(sessionScopeKey, 'school_favorites_intro')) {
-      setShowFavoritesGuide(true);
-    }
-  }, [sessionScopeKey]);
+  // Automatic first-visit presentation is now handled centrally by SectionIntroModal (no duplicate modal).
 
   const handleCloseFavoritesGuide = () => {
     setShowFavoritesGuide(false);
