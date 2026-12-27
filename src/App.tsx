@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
-import { AlertTriangle, BellRing, CheckCircle2, HelpCircle, Loader2, RefreshCw, X } from 'lucide-react';
+import { AlertTriangle, BellRing, CheckCircle2, Loader2, RefreshCw, X } from 'lucide-react';
 import { AchievementsModule } from './components/AchievementsModule';
 import { AdaptiveModule } from './components/AdaptiveModule';
 import { AdminPanelModule } from './components/AdminPanelModule';
@@ -3034,20 +3034,6 @@ export default function App() {
             onDismiss={handleDismissSuspendedActivity}
           />
         )}
-        {currentSectionIntroId && (
-          <div className="flex justify-end mb-2">
-            <button
-              type="button"
-              data-testid={`reopen-section-intro-${currentSectionIntroId}`}
-              onClick={() => setOpenIntroId(currentSectionIntroId)}
-              aria-label={`Ver apresentação de ${SECTION_INTROS[currentSectionIntroId].badge}`}
-              className="min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-slate-200 dark:border-white/10 bg-white/80 dark:bg-white/[0.04] hover:border-[#C89E3C]/50 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:text-navy-950 dark:hover:text-[#E5C66B] cursor-pointer transition"
-            >
-              <HelpCircle className="w-3.5 h-3.5 shrink-0" />
-              <span>Sobre esta seção</span>
-            </button>
-          </div>
-        )}
         {cloudSyncError && (
           <div
             role="alert"
@@ -3473,8 +3459,27 @@ export default function App() {
         <AdaptiveModule
           mode={activeModule}
           state={state}
+          uid={firebaseUser?.uid ?? null}
+          profileSlot={activeProfileSlot}
           onBack={() => setActiveModule('hub')}
           onOpenConquistas={() => setActiveModule('conquistas')}
+          onBestPositionDiscovered={(position, medalId) => {
+            if (position < 1 || position > 100) return;
+            mutateState((prev) => {
+              const prevBest = prev.profile.bestRankingPosition;
+              if (typeof prevBest === 'number' && prevBest >= 1 && prevBest <= position) {
+                return prev;
+              }
+              return {
+                ...prev,
+                profile: {
+                  ...prev.profile,
+                  bestRankingPosition: position,
+                  bestRankingMedalId: medalId,
+                },
+              };
+            }, true);
+          }}
           onNavigateTarget={(target) => {
             pushNavOrigin();
             if (target.moduleId) {
@@ -3863,6 +3868,7 @@ export default function App() {
       {activeTab === 'perfil' && (
         <ProfileModule
           state={state}
+          activeAccountUid={firebaseUser?.uid ?? null}
           activeProfileSlot={activeProfileSlot}
           activeProfileAvatarId={activeProfileMeta?.avatarId}
           activeProfileDisplayName={activeProfileMeta?.displayName}

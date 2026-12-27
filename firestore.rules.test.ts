@@ -78,3 +78,23 @@ test('firebase.json and firestore.indexes.json are configured for Firebase CLI d
   assert.ok(fs.existsSync(path.join(ROOT, 'firestore.indexes.json')));
   assert.ok(fs.existsSync(path.join(ROOT, 'functions/src/index.ts')));
 });
+
+test('firestore.rules protects /leaderboard_entries with limit(100), opaque IDs, anonymous storage check, and cross-doc XP verification', () => {
+  assert.match(rulesText, /match\s+\/leaderboard_entries\/\{entryId\}/);
+  assert.match(rulesText, /entryId\.matches\('\^lb_\[a-f0-9\]\{24\}\$'\)/);
+  assert.match(rulesText, /request\.query\.limit\s*<=\s*100/);
+  assert.match(rulesText, /resource\.data\.isPublic\s*==\s*true/);
+  assert.match(
+    rulesText,
+    /\(!data\.isAnonymous\s*\|\|\s*\(data\.displayName\s*==\s*'Perfil anônimo'\s*&&\s*data\.avatarId\s*==\s*'anonymous'\)\)/,
+  );
+  assert.match(
+    rulesText,
+    /data\.xp\s*==\s*get\(\/databases\/\$\(database\)\/documents\/users\/\$\(uid\)\/profiles\/\$\(data\.profileSlot\)\)\.data\.xp/,
+  );
+  assert.match(rulesText, /allow\s+delete:\s*if\s+isOwner\(resource\.data\.ownerUid\);/);
+  // Must NOT store email inside leaderboard_entries whitelist
+  const lbBlock = rulesText.slice(rulesText.indexOf('function isValidLeaderboardPayload'));
+  assert.equal(lbBlock.includes("'email'"), false, 'leaderboard_entries must never allow email');
+});
+

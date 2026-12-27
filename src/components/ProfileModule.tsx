@@ -59,6 +59,15 @@ import {
 import { APP_COPYRIGHT, APP_VERSION_LABEL } from '../config/appMeta';
 import { InfoPopover } from './InfoPopover';
 import { RichBibleText } from './RichBibleText';
+import { RankingMedalBadge } from './RankingMedalBadge';
+import { globalLeaderboardLoader } from '../services/leaderboardService';
+import {
+  getRankingMedalById,
+  getRankingMedalForPosition,
+  makeLeaderboardEntryId,
+  shouldShowCurrentMedalOnProfile,
+  type PublicLeaderboardEntry,
+} from '../utils/leaderboard';
 
 const TOTAL_BIBLE_CHAPTERS = 1189;
 
@@ -95,6 +104,7 @@ const ACTIVITY_META: Record<
 
 export interface ProfileModuleProps {
   state: TeolearnState;
+  activeAccountUid?: string | null;
   activeProfileSlot?: ProfileSlot | null;
   activeProfileAvatarId?: string | null;
   activeProfileDisplayName?: string | null;
@@ -122,6 +132,7 @@ export interface ProfileModuleProps {
 
 export const ProfileModule: React.FC<ProfileModuleProps> = ({
   state,
+  activeAccountUid = null,
   activeProfileSlot = null,
   activeProfileAvatarId = null,
   activeProfileDisplayName = null,
@@ -160,6 +171,48 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
   const [backupMsg, setBackupMsg] = useState('');
   const [backupIsError, setBackupIsError] = useState(false);
   const [confirmDeleteRedirect, setConfirmDeleteRedirect] = useState(false);
+
+  // Read cached-only Top 100 position (0 Firestore reads on profile open!)
+  const [cachedRankingEntry, setCachedRankingEntry] = useState<PublicLeaderboardEntry | null>(
+    null,
+  );
+  useEffect(() => {
+    let active = true;
+    if (!activeAccountUid || !activeProfileSlot) {
+      setCachedRankingEntry(null);
+      return;
+    }
+    const viewerEntryId = makeLeaderboardEntryId(activeAccountUid, activeProfileSlot);
+    void globalLeaderboardLoader.getCachedOnly(viewerEntryId).then((res) => {
+      if (!active) return;
+      setCachedRankingEntry(res?.currentUserEntry ?? null);
+    });
+    return () => {
+      active = false;
+    };
+  }, [activeAccountUid, activeProfileSlot]);
+
+  const showCurrentRankingMedal = shouldShowCurrentMedalOnProfile({
+    hideRankingBadgeOnProfile: state.profile.hideRankingBadgeOnProfile,
+    currentPosition: cachedRankingEntry?.position ?? null,
+  });
+  const bestHistoricalMedal = useMemo(() => {
+    if (state.profile.hideRankingBadgeOnProfile) return null;
+    const pos = state.profile.bestRankingPosition;
+    if (typeof pos !== 'number' || pos < 1 || pos > 100) return null;
+    if (showCurrentRankingMedal && cachedRankingEntry && pos >= cachedRankingEntry.position) {
+      return null;
+    }
+    return (
+      getRankingMedalById(state.profile.bestRankingMedalId) ?? getRankingMedalForPosition(pos)
+    );
+  }, [
+    state.profile.hideRankingBadgeOnProfile,
+    state.profile.bestRankingPosition,
+    state.profile.bestRankingMedalId,
+    showCurrentRankingMedal,
+    cachedRankingEntry,
+  ]);
 
   const displayName =
     activeProfileDisplayName?.trim() || state.profile.name?.trim() || 'Estudante Tevok';
@@ -358,6 +411,18 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
                     Ícone padrão
                   </span>
                 )}
+                {showCurrentRankingMedal && cachedRankingEntry && (
+                  <span
+                    data-testid="profile-current-ranking-medal"
+                    className="inline-flex items-center gap-1.5"
+                    title="Posição atual no ranking global (atualizado em cache de até 4h)"
+                  >
+                    <RankingMedalBadge medal={cachedRankingEntry.currentMedal} size="xs" />
+                    <span className="text-[11px] text-slate-300 tabular-nums">
+                      ({cachedRankingEntry.position}º no Top 100)
+                    </span>
+                  </span>
+                )}
               </div>
 
               <h1 className="font-editorial text-2xl sm:text-3xl font-semibold leading-tight break-words text-white">
@@ -379,6 +444,18 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
                   Desde {joinedDateLabel}
                 </span>
               </div>
+              {bestHistoricalMedal && typeof state.profile.bestRankingPosition === 'number' && (
+                <div
+                  data-testid="profile-best-ranking-medal"
+                  className="inline-flex items-center gap-2 pt-0.5 text-[11px] text-slate-300/90"
+                >
+                  <span>Melhor marca histórica:</span>
+                  <RankingMedalBadge medal={bestHistoricalMedal} size="xs" />
+                  <span className="tabular-nums text-slate-400">
+                    ({state.profile.bestRankingPosition}º lugar)
+                  </span>
+                </div>
+              )}
             </div>
           </div>
 

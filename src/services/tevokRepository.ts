@@ -14,6 +14,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  increment,
   limit,
   query,
   serverTimestamp,
@@ -37,6 +38,12 @@ import {
 } from './cookieConsent';
 import { PROFILE_AVATAR_CATALOG } from '../utils/profileIdentity';
 import { getLocalDateKey } from '../utils/localDate';
+import { clearAdminAccessCache } from './adminAccess';
+import {
+  clearAllLeaderboardSyncFingerprints,
+  deleteMyLeaderboardEntry,
+  syncMyLeaderboardEntry,
+} from './leaderboardService';
 
 export const PROFILE_SLOTS = ['slot_1', 'slot_2', 'slot_3'] as const;
 export type ProfileSlot = (typeof PROFILE_SLOTS)[number];
@@ -87,11 +94,18 @@ export interface CreateProfileInput {
 
 export const SCHEMA_VERSION = 1;
 
-const PROFILE_LIST_CACHE_TTL_MS = 60_000;
+const PROFILE_LIST_CACHE_TTL_MS = 2 * 60_000;
+const PROFILE_BUNDLE_CACHE_TTL_MS = 5 * 60_000;
 const profileListCache = new Map<string, { items: ProfileSummaryCard[]; fetchedAt: number }>();
-const profileBundleCache = new Map<string, LoadedProfileBundle>();
+const profileBundleCache = new Map<string, { bundle: LoadedProfileBundle; fetchedAt: number }>();
 const verifiedSessionAccounts = new Set<string>();
 const verifiedAccountConsentSignatures = new Map<string, string>();
+const lastKnownActiveSlots = new Map<string, string>();
+
+// In-flight request deduplication maps prevent concurrent duplicate Firestore calls
+const inFlightAccountEnsure = new Map<string, Promise<void>>();
+const inFlightProfileLists = new Map<string, Promise<ProfileSummaryCard[]>>();
+const inFlightProfileLoads = new Map<string, Promise<LoadedProfileBundle>>();
 
 function bundleCacheKey(uid: string, slot: ProfileSlot): string {
   return `${uid}:${slot}`;
@@ -101,11 +115,17 @@ export function getCachedProfileBundle(
   uid: string,
   slot: ProfileSlot,
 ): LoadedProfileBundle | null {
-  return profileBundleCache.get(bundleCacheKey(uid, slot)) ?? null;
+  const entry = profileBundleCache.get(bundleCacheKey(uid, slot));
+  if (!entry) return null;
+  if (Date.now() - entry.fetchedAt > PROFILE_BUNDLE_CACHE_TTL_MS) {
+    profileBundleCache.delete(bundleCacheKey(uid, slot));
+    return null;
+  }
+  return entry.bundle;
 }
 
 export function setCachedProfileBundle(uid: string, slot: ProfileSlot, bundle: LoadedProfileBundle): void {
-  profileBundleCache.set(bundleCacheKey(uid, slot), bundle);
+  profileBundleCache.set(bundleCacheKey(uid, slot), { bundle, fetchedAt: Date.now() });
 }
 
 export function invalidateProfileBundleCache(uid: string, slot?: ProfileSlot): void {
@@ -130,12 +150,26 @@ export function clearAccountFirestoreCaches(uid?: string): void {
     profileBundleCache.clear();
     verifiedSessionAccounts.clear();
     verifiedAccountConsentSignatures.clear();
+    lastKnownActiveSlots.clear();
+    inFlightAccountEnsure.clear();
+    inFlightProfileLists.clear();
+    inFlightProfileLoads.clear();
+    clearAdminAccessCache();
     return;
   }
   profileListCache.delete(uid);
   invalidateProfileBundleCache(uid);
   verifiedSessionAccounts.delete(uid);
   verifiedAccountConsentSignatures.delete(uid);
+  lastKnownActiveSlots.delete(uid);
+  inFlightAccountEnsure.delete(uid);
+  inFlightProfileLists.delete(uid);
+  for (const key of inFlightProfileLoads.keys()) {
+    if (key.startsWith(`${uid}:`)) {
+      inFlightProfileLoads.delete(key);
+    }
+  }
+  clearAdminAccessCache(uid);
 }
 
 /**
@@ -424,83 +458,101 @@ export async function ensureAccountDocuments(
     return;
   }
 
-  const userPath = `users/${user.uid}`;
-  const piiPath = `users/${user.uid}/private/account_pii`;
-  const userRef = doc(db, 'users', user.uid);
-  const piiRef = doc(db, 'users', user.uid, 'private', 'account_pii');
-  const isFirstSessionBoot = !verifiedSessionAccounts.has(user.uid);
+  const inflight = inFlightAccountEnsure.get(user.uid);
+  if (inflight) {
+    return inflight;
+  }
 
-  try {
-    const snap = await getDoc(userRef);
-    const displayName = (user.displayName || 'Usuário Tevok').trim().slice(0, 100);
-    const photoURL = (user.photoURL || '').slice(0, 500);
+  const run = (async () => {
+    const userPath = `users/${user.uid}`;
+    const piiPath = `users/${user.uid}/private/account_pii`;
+    const userRef = doc(db, 'users', user.uid);
+    const piiRef = doc(db, 'users', user.uid, 'private', 'account_pii');
+    const isFirstSessionBoot = !verifiedSessionAccounts.has(user.uid);
 
-    if (!snap.exists()) {
-      const payload: Record<string, unknown> = {
-        uid: user.uid,
-        displayName,
-        photoURL,
-        activeProfileSlot: '',
-        isAdmin: false,
-        consentVersion: CONSENT_VERSION,
-        schemaVersion: SCHEMA_VERSION,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      };
-      if (cookiePrefs) {
-        payload.cookiePreferences = toFirestoreCookiePreferences(cookiePrefs);
-      }
-      await setDoc(userRef, payload);
-    } else {
-      const existing = snap.data();
-      const nameChanged = existing.displayName !== displayName;
-      const photoChanged = existing.photoURL !== photoURL;
-      const schemaChanged = existing.schemaVersion !== SCHEMA_VERSION;
-      const incomingConsent = cookiePrefs ? toFirestoreCookiePreferences(cookiePrefs) : null;
-      const consentChanged =
-        Boolean(incomingConsent) &&
-        (existing.consentVersion !== CONSENT_VERSION ||
-          JSON.stringify(existing.cookiePreferences ?? null) !== JSON.stringify(incomingConsent));
+    try {
+      const snap = await getDoc(userRef);
+      const displayName = (user.displayName || 'Usuário Tevok').trim().slice(0, 100);
+      const photoURL = (user.photoURL || '').slice(0, 500);
 
-      if (nameChanged || photoChanged || schemaChanged || consentChanged) {
-        const updatePayload: Record<string, unknown> = {
+      if (!snap.exists()) {
+        const payload: Record<string, unknown> = {
+          uid: user.uid,
           displayName,
           photoURL,
+          activeProfileSlot: '',
+          isAdmin: false,
+          consentVersion: CONSENT_VERSION,
           schemaVersion: SCHEMA_VERSION,
+          createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         };
-        if (incomingConsent && consentChanged) {
-          updatePayload.cookiePreferences = incomingConsent;
-          updatePayload.consentVersion = CONSENT_VERSION;
+        if (cookiePrefs) {
+          payload.cookiePreferences = toFirestoreCookiePreferences(cookiePrefs);
         }
-        await updateDoc(userRef, updatePayload);
+        await setDoc(userRef, payload);
+        lastKnownActiveSlots.set(user.uid, '');
+      } else {
+        const existing = snap.data();
+        if (typeof existing.activeProfileSlot === 'string') {
+          lastKnownActiveSlots.set(user.uid, existing.activeProfileSlot);
+        }
+        const nameChanged = existing.displayName !== displayName;
+        const photoChanged = existing.photoURL !== photoURL;
+        const schemaChanged = existing.schemaVersion !== SCHEMA_VERSION;
+        const incomingConsent = cookiePrefs ? toFirestoreCookiePreferences(cookiePrefs) : null;
+        const consentChanged =
+          Boolean(incomingConsent) &&
+          (existing.consentVersion !== CONSENT_VERSION ||
+            JSON.stringify(existing.cookiePreferences ?? null) !== JSON.stringify(incomingConsent));
+
+        if (nameChanged || photoChanged || schemaChanged || consentChanged) {
+          const updatePayload: Record<string, unknown> = {
+            displayName,
+            photoURL,
+            schemaVersion: SCHEMA_VERSION,
+            updatedAt: serverTimestamp(),
+          };
+          if (incomingConsent && consentChanged) {
+            updatePayload.cookiePreferences = incomingConsent;
+            updatePayload.consentVersion = CONSENT_VERSION;
+          }
+          await updateDoc(userRef, updatePayload);
+        }
       }
-    }
-  } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, userPath);
-  }
-
-  if (isFirstSessionBoot) {
-    try {
-      await setDoc(piiRef, {
-        ownerUid: user.uid,
-        email: user.email || '',
-        emailVerified: Boolean(user.emailVerified),
-        provider: 'google.com',
-        lastLoginAt: new Date().toISOString(),
-        updatedAt: serverTimestamp(),
-      });
     } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, piiPath);
+      handleFirestoreError(err, OperationType.WRITE, userPath);
     }
 
-    await recordSecurityEvent(user.uid, 'login').catch(() => {
-      // Audit event is best-effort and never blocks login
-    });
-    verifiedSessionAccounts.add(user.uid);
-  }
-  if (cookiePrefs) {
-    verifiedAccountConsentSignatures.set(user.uid, incomingSignature);
+    if (isFirstSessionBoot) {
+      try {
+        await setDoc(piiRef, {
+          ownerUid: user.uid,
+          email: user.email || '',
+          emailVerified: Boolean(user.emailVerified),
+          provider: 'google.com',
+          lastLoginAt: new Date().toISOString(),
+          updatedAt: serverTimestamp(),
+        });
+      } catch (err) {
+        handleFirestoreError(err, OperationType.WRITE, piiPath);
+      }
+
+      await recordSecurityEvent(user.uid, 'login').catch(() => {
+        // Audit event is best-effort and never blocks login
+      });
+      verifiedSessionAccounts.add(user.uid);
+    }
+    if (cookiePrefs) {
+      verifiedAccountConsentSignatures.set(user.uid, incomingSignature);
+    }
+  })();
+
+  inFlightAccountEnsure.set(user.uid, run);
+  try {
+    await run;
+  } finally {
+    inFlightAccountEnsure.delete(user.uid);
   }
 }
 
@@ -517,17 +569,18 @@ export async function recordSecurityEvent(
   const path = `users/${uid}/private/security_events`;
   const ref = doc(db, 'users', uid, 'private', 'security_events');
   try {
-    const existing = await getDoc(ref);
-    const prevCount = existing.exists() && typeof existing.data().eventCount === 'number'
-      ? existing.data().eventCount
-      : 0;
-    await setDoc(ref, {
-      ownerUid: uid,
-      lastEventType: eventType,
-      lastEventAt: new Date().toISOString(),
-      eventCount: Math.min(100000, prevCount + 1),
-      updatedAt: serverTimestamp(),
-    });
+    // Atomic server-side increment eliminates 1 redundant getDoc read per security event
+    await setDoc(
+      ref,
+      {
+        ownerUid: uid,
+        lastEventType: eventType,
+        lastEventAt: new Date().toISOString(),
+        eventCount: increment(1),
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true },
+    );
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
   }
@@ -582,35 +635,48 @@ export async function listUserProfiles(
     if (cached && Date.now() - cached.fetchedAt < PROFILE_LIST_CACHE_TTL_MS) {
       return cached.items;
     }
+    const inflight = inFlightProfileLists.get(uid);
+    if (inflight) {
+      return inflight;
+    }
   }
 
   const path = `users/${uid}/profiles`;
-  try {
-    const q = query(collection(db, 'users', uid, 'profiles'), limit(MAX_PROFILES_PER_ACCOUNT));
-    const snap = await getDocs(q);
-    const items: ProfileSummaryCard[] = [];
-    snap.forEach((docSnap) => {
-      const slot = docSnap.id as ProfileSlot;
-      if (!PROFILE_SLOTS.includes(slot)) return;
-      const d = docSnap.data();
-      items.push({
-        slot,
-        displayName: String(d.displayName || d.profile?.name || 'Perfil'),
-        avatarId: String(d.avatarId || 'scroll-gold'),
-        xp: typeof d.xp === 'number' ? d.xp : 0,
-        rankTitle: String(d.profile?.algorithmRankTitle || 'Novo Convertido'),
-        streakDays: typeof d.streakDays === 'number' ? d.streakDays : 1,
-        defaultTranslation: (d.preferences?.defaultTranslation as TranslationId) || 'kja',
-        revision: typeof d.revision === 'number' ? d.revision : 1,
-        migrationApplied: Boolean(d.migrationApplied),
-        updatedAtIso: timestampToIso(d.updatedAt),
+  const run = (async () => {
+    try {
+      const q = query(collection(db, 'users', uid, 'profiles'), limit(MAX_PROFILES_PER_ACCOUNT));
+      const snap = await getDocs(q);
+      const items: ProfileSummaryCard[] = [];
+      snap.forEach((docSnap) => {
+        const slot = docSnap.id as ProfileSlot;
+        if (!PROFILE_SLOTS.includes(slot)) return;
+        const d = docSnap.data();
+        items.push({
+          slot,
+          displayName: String(d.displayName || d.profile?.name || 'Perfil'),
+          avatarId: String(d.avatarId || 'scroll-gold'),
+          xp: typeof d.xp === 'number' ? d.xp : 0,
+          rankTitle: String(d.profile?.algorithmRankTitle || 'Novo Convertido'),
+          streakDays: typeof d.streakDays === 'number' ? d.streakDays : 1,
+          defaultTranslation: (d.preferences?.defaultTranslation as TranslationId) || 'kja',
+          revision: typeof d.revision === 'number' ? d.revision : 1,
+          migrationApplied: Boolean(d.migrationApplied),
+          updatedAtIso: timestampToIso(d.updatedAt),
+        });
       });
-    });
-    const sorted = items.sort((a, b) => PROFILE_SLOTS.indexOf(a.slot) - PROFILE_SLOTS.indexOf(b.slot));
-    profileListCache.set(uid, { items: sorted, fetchedAt: Date.now() });
-    return sorted;
-  } catch (err) {
-    handleFirestoreError(err, OperationType.LIST, path);
+      const sorted = items.sort((a, b) => PROFILE_SLOTS.indexOf(a.slot) - PROFILE_SLOTS.indexOf(b.slot));
+      profileListCache.set(uid, { items: sorted, fetchedAt: Date.now() });
+      return sorted;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.LIST, path);
+    }
+  })();
+
+  inFlightProfileLists.set(uid, run);
+  try {
+    return await run;
+  } finally {
+    inFlightProfileLists.delete(uid);
   }
 }
 
@@ -697,6 +763,7 @@ export async function createUserProfile(
     revisions: { profile: 1, progress: 1, quizzes: 1, library: 1, ministry: 1 },
     migrationApplied,
   };
+  lastKnownActiveSlots.set(uid, nextSlot);
   invalidateProfileListCache(uid);
   setCachedProfileBundle(uid, nextSlot, createdBundle);
   return createdBundle;
@@ -731,87 +798,103 @@ export async function loadProfileState(
   slot: ProfileSlot,
   options?: { touchActiveSlot?: boolean },
 ): Promise<LoadedProfileBundle> {
+  const loadKey = bundleCacheKey(uid, slot);
+  const inflight = inFlightProfileLoads.get(loadKey);
+  if (inflight) {
+    return inflight;
+  }
+
   const profilePath = `users/${uid}/profiles/${slot}`;
-  try {
-    const profileSnap = await getDoc(doc(db, 'users', uid, 'profiles', slot));
-    if (!profileSnap.exists()) {
-      invalidateProfileBundleCache(uid, slot);
-      throw new Error('O perfil selecionado não foi encontrado na nuvem.');
-    }
-
-    const pData = profileSnap.data();
-    const bucketsQuery = query(
-      collection(db, 'users', uid, 'profiles', slot, 'study_data'),
-      limit(STUDY_BUCKETS.length),
-    );
-    const bucketsSnap = await getDocs(bucketsQuery);
-
-    const revisions: ProfileRevisions = {
-      profile: typeof pData.revision === 'number' ? pData.revision : 1,
-      progress: 0,
-      quizzes: 0,
-      library: 0,
-      ministry: 0,
-    };
-
-    const merged: Record<string, unknown> = {
-      profile: pData.profile,
-      preferences: pData.preferences,
-      xp: pData.xp,
-      streakDays: pData.streakDays,
-      bestStreakDays: pData.bestStreakDays,
-      dailyReadingStreak: pData.dailyReadingStreak,
-      lastActiveDate: pData.lastActiveDate,
-      lastDailyReadingDate: pData.lastDailyReadingDate,
-      minutesStudiedToday: pData.minutesStudiedToday,
-      activeStudyDates: pData.activeStudyDates,
-      xpHistory: pData.xpHistory,
-      rankHistory: pData.rankHistory,
-      tutorialSeen: pData.tutorialSeen,
-    };
-
-    bucketsSnap.forEach((bSnap) => {
-      const id = bSnap.id as StudyBucketId;
-      if (!STUDY_BUCKETS.includes(id)) return;
-      const bData = bSnap.data();
-      revisions[id] = typeof bData.revision === 'number' ? bData.revision : 1;
-      for (const [k, v] of Object.entries(bData)) {
-        if (
-          k !== 'ownerUid' &&
-          k !== 'profileSlot' &&
-          k !== 'bucket' &&
-          k !== 'revision' &&
-          k !== 'schemaVersion' &&
-          k !== 'updatedAt'
-        ) {
-          merged[k] = v;
-        }
+  const run = (async () => {
+    try {
+      const profileSnap = await getDoc(doc(db, 'users', uid, 'profiles', slot));
+      if (!profileSnap.exists()) {
+        invalidateProfileBundleCache(uid, slot);
+        throw new Error('O perfil selecionado não foi encontrado na nuvem.');
       }
-    });
 
-    const hydrated = hydrateState(merged as Partial<TeolearnState>);
-    hydrated.profile.onboardingComplete = true;
+      const pData = profileSnap.data();
+      const bucketsQuery = query(
+        collection(db, 'users', uid, 'profiles', slot, 'study_data'),
+        limit(STUDY_BUCKETS.length),
+      );
+      const bucketsSnap = await getDocs(bucketsQuery);
 
-    // Only write activeProfileSlot when user explicitly opens/selects a profile (never on background sync reloads)
-    if (options?.touchActiveSlot === true) {
-      await updateDoc(doc(db, 'users', uid), {
-        activeProfileSlot: slot,
-        updatedAt: serverTimestamp(),
-      }).catch(() => {});
+      const revisions: ProfileRevisions = {
+        profile: typeof pData.revision === 'number' ? pData.revision : 1,
+        progress: 0,
+        quizzes: 0,
+        library: 0,
+        ministry: 0,
+      };
+
+      const merged: Record<string, unknown> = {
+        profile: pData.profile,
+        preferences: pData.preferences,
+        xp: pData.xp,
+        streakDays: pData.streakDays,
+        bestStreakDays: pData.bestStreakDays,
+        dailyReadingStreak: pData.dailyReadingStreak,
+        lastActiveDate: pData.lastActiveDate,
+        lastDailyReadingDate: pData.lastDailyReadingDate,
+        minutesStudiedToday: pData.minutesStudiedToday,
+        activeStudyDates: pData.activeStudyDates,
+        xpHistory: pData.xpHistory,
+        rankHistory: pData.rankHistory,
+        tutorialSeen: pData.tutorialSeen,
+      };
+
+      bucketsSnap.forEach((bSnap) => {
+        const id = bSnap.id as StudyBucketId;
+        if (!STUDY_BUCKETS.includes(id)) return;
+        const bData = bSnap.data();
+        revisions[id] = typeof bData.revision === 'number' ? bData.revision : 1;
+        for (const [k, v] of Object.entries(bData)) {
+          if (
+            k !== 'ownerUid' &&
+            k !== 'profileSlot' &&
+            k !== 'bucket' &&
+            k !== 'revision' &&
+            k !== 'schemaVersion' &&
+            k !== 'updatedAt'
+          ) {
+            merged[k] = v;
+          }
+        }
+      });
+
+      const hydrated = hydrateState(merged as Partial<TeolearnState>);
+      hydrated.profile.onboardingComplete = true;
+
+      // Only write activeProfileSlot when explicitly selecting a DIFFERENT profile slot
+      if (options?.touchActiveSlot === true && lastKnownActiveSlots.get(uid) !== slot) {
+        await updateDoc(doc(db, 'users', uid), {
+          activeProfileSlot: slot,
+          updatedAt: serverTimestamp(),
+        }).catch(() => {});
+        lastKnownActiveSlots.set(uid, slot);
+      }
+
+      const bundle: LoadedProfileBundle = {
+        slot,
+        displayName: String(pData.displayName || hydrated.profile.name || 'Perfil'),
+        avatarId: String(pData.avatarId || 'scroll-gold'),
+        state: hydrated,
+        revisions,
+        migrationApplied: Boolean(pData.migrationApplied),
+      };
+      setCachedProfileBundle(uid, slot, bundle);
+      return bundle;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.GET, profilePath);
     }
+  })();
 
-    const bundle: LoadedProfileBundle = {
-      slot,
-      displayName: String(pData.displayName || hydrated.profile.name || 'Perfil'),
-      avatarId: String(pData.avatarId || 'scroll-gold'),
-      state: hydrated,
-      revisions,
-      migrationApplied: Boolean(pData.migrationApplied),
-    };
-    setCachedProfileBundle(uid, slot, bundle);
-    return bundle;
-  } catch (err) {
-    handleFirestoreError(err, OperationType.GET, profilePath);
+  inFlightProfileLoads.set(loadKey, run);
+  try {
+    return await run;
+  } finally {
+    inFlightProfileLoads.delete(loadKey);
   }
 }
 
@@ -896,6 +979,16 @@ export async function saveProfileState(params: {
       migrationApplied,
     };
     setCachedProfileBundle(uid, slot, updatedBundle);
+    if (dirtyProfile) {
+      // Non-blocking best-effort sync of non-PII public ranking entry; skipped if fingerprint unchanged.
+      void syncMyLeaderboardEntry({
+        uid,
+        slot,
+        displayName: state.profile.name || displayName,
+        avatarId,
+        state,
+      }).catch(() => {});
+    }
     return {
       revisions: nextRevisions,
       syncedAtIso: new Date().toISOString(),
@@ -918,14 +1011,21 @@ export async function updateProfileIdentity(params: {
 
   const path = `users/${uid}/profiles/${slot}`;
   try {
-    const bundle = await loadProfileState(uid, slot);
-    bundle.state.profile.name = cleanName;
+    // Reuse fresh in-memory bundle (0 reads) before falling back to a network load
+    const bundle = getCachedProfileBundle(uid, slot) ?? (await loadProfileState(uid, slot));
+    const nextState: TeolearnState = {
+      ...bundle.state,
+      profile: {
+        ...bundle.state.profile,
+        name: cleanName,
+      },
+    };
     const saved = await saveProfileState({
       uid,
       slot,
       displayName: cleanName,
       avatarId,
-      state: bundle.state,
+      state: nextState,
       revisions: bundle.revisions,
       migrationApplied: bundle.migrationApplied,
       dirtyProfile: true,
@@ -962,8 +1062,10 @@ export async function deleteProfileCascade(uid: string, slot: ProfileSlot): Prom
       throw new Error('Falha ao confirmar a remoção completa do perfil na nuvem.');
     }
 
+    lastKnownActiveSlots.set(uid, '');
     invalidateProfileBundleCache(uid, slot);
     invalidateProfileListCache(uid);
+    await deleteMyLeaderboardEntry(uid, slot);
     await recordSecurityEvent(uid, 'profile_deleted').catch(() => {});
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);
@@ -990,6 +1092,8 @@ export async function deleteAccountCascade(user: User): Promise<void> {
     }
     batch.delete(doc(db, 'users', uid));
     await batch.commit();
+    await Promise.allSettled(PROFILE_SLOTS.map((slot) => deleteMyLeaderboardEntry(uid, slot)));
+    clearAllLeaderboardSyncFingerprints();
     clearAccountFirestoreCaches(uid);
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);

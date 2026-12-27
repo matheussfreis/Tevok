@@ -1,0 +1,209 @@
+import React, { useEffect } from 'react';
+import {
+  Award,
+  BookOpen,
+  Calendar,
+  Flame,
+  GraduationCap,
+  Shield,
+  Trophy,
+  X,
+} from 'lucide-react';
+import type { PublicLeaderboardEntry } from '../utils/leaderboard';
+import { RankingMedalBadge } from './RankingMedalBadge';
+
+interface LeaderboardProfileModalProps {
+  entry: PublicLeaderboardEntry | null;
+  onClose: () => void;
+}
+
+export const LeaderboardProfileModal: React.FC<LeaderboardProfileModalProps> = ({
+  entry,
+  onClose,
+}) => {
+  useEffect(() => {
+    if (!entry) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [entry, onClose]);
+
+  if (!entry) return null;
+
+  const showSeparateBestMedal =
+    entry.bestMedal && entry.bestPosition !== null && entry.bestPosition < entry.position;
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="lb-profile-modal-title"
+      data-testid="leaderboard-profile-modal"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-0 sm:p-4"
+      onClick={onClose}
+    >
+      <div
+        className="w-full sm:max-w-md max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[#0B1628] border border-white/12 text-white shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Top bar */}
+        <div className="flex items-center justify-between px-5 pt-5 pb-3 border-b border-white/10">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="font-mono text-xs font-bold text-[#DFB858] tabular-nums">
+              #{entry.position} no Ranking Global
+            </span>
+            {entry.isCurrentUser && (
+              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
+                Você
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fechar perfil"
+            className="w-9 h-9 rounded-xl border border-white/15 bg-white/5 hover:bg-white/15 flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+          >
+            <X className="w-4 h-4 text-slate-200" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-5">
+          {/* Identity */}
+          <div className="flex items-center gap-4">
+            <div
+              className={`w-16 h-16 rounded-2xl border flex items-center justify-center text-3xl shrink-0 ${
+                entry.isAnonymous
+                  ? 'bg-slate-800/80 border-slate-600/50 text-slate-300'
+                  : 'bg-gradient-to-br from-[#162742] to-[#0E1A2E] border-[#C89E3C]/40'
+              }`}
+              role="img"
+              aria-label={`Avatar: ${entry.avatar.label}`}
+            >
+              <span>{entry.avatar.symbol}</span>
+            </div>
+
+            <div className="min-w-0 space-y-1.5">
+              <h2
+                id="lb-profile-modal-title"
+                className="font-editorial text-xl font-semibold text-white leading-tight break-words"
+              >
+                {entry.displayName}
+              </h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <RankingMedalBadge medal={entry.currentMedal} size="sm" />
+                <span className="text-xs text-[#E2C16B] font-medium">
+                  {entry.rankBadgeLabel} · {entry.rankTitle}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Core XP & Position metrics */}
+          <div className="grid grid-cols-2 gap-3">
+            <div className="rounded-2xl bg-[#101F37] border border-white/10 p-3.5 space-y-0.5">
+              <div className="text-[11px] text-slate-400">Experiência total</div>
+              <div className="font-mono text-xl font-bold text-[#DFB858] tabular-nums">
+                {entry.xp.toLocaleString('pt-BR')} XP
+              </div>
+            </div>
+            <div className="rounded-2xl bg-[#101F37] border border-white/10 p-3.5 space-y-0.5">
+              <div className="text-[11px] text-slate-400">Posição atual</div>
+              <div className="font-mono text-xl font-bold text-white tabular-nums">
+                {entry.position}º lugar
+              </div>
+            </div>
+          </div>
+
+          {/* Current medal & Best achievement history */}
+          <div className="rounded-2xl bg-[#101F37] border border-white/10 p-4 space-y-3">
+            <div className="flex items-center gap-2 text-xs font-semibold text-slate-200">
+              <Trophy className="w-4 h-4 text-[#DFB858] shrink-0" />
+              <span>Medalhas e marcas de ranking</span>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="text-slate-400">Medalha atual</span>
+              <RankingMedalBadge medal={entry.currentMedal} size="sm" />
+            </div>
+
+            {showSeparateBestMedal && entry.bestMedal && (
+              <div className="flex items-center justify-between gap-2 text-xs pt-2 border-t border-white/10">
+                <span className="text-slate-400">
+                  Melhor marca histórica ({entry.bestPosition}º)
+                </span>
+                <RankingMedalBadge medal={entry.bestMedal} size="sm" />
+              </div>
+            )}
+
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              {entry.currentMedal.description}
+            </p>
+          </div>
+
+          {/* Creation date & account age */}
+          <div className="rounded-2xl bg-[#101F37] border border-white/10 p-4 flex items-center gap-3">
+            <Calendar className="w-4 h-4 text-slate-400 shrink-0" />
+            <div className="text-xs space-y-0.5">
+              <div className="text-slate-200 font-medium">
+                Perfil criado em {entry.joinedDateLabel}
+              </div>
+              <div className="text-slate-400">Tempo no Tevok: {entry.accountAgeLabel}</div>
+            </div>
+          </div>
+
+          {/* Public learning stats (if available) */}
+          {entry.publicStats && (
+            <div className="space-y-2.5">
+              <div className="text-xs font-semibold text-slate-300">
+                Estatísticas públicas de estudo
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div className="rounded-xl bg-white/[0.04] border border-white/10 p-2.5 text-center space-y-0.5">
+                  <BookOpen className="w-3.5 h-3.5 text-sky-400 mx-auto" />
+                  <div className="font-mono text-sm font-bold text-white tabular-nums">
+                    {entry.publicStats.readChapters}
+                  </div>
+                  <div className="text-[10px] text-slate-400">Capítulos</div>
+                </div>
+                <div className="rounded-xl bg-white/[0.04] border border-white/10 p-2.5 text-center space-y-0.5">
+                  <GraduationCap className="w-3.5 h-3.5 text-emerald-400 mx-auto" />
+                  <div className="font-mono text-sm font-bold text-white tabular-nums">
+                    {entry.publicStats.completedLessons}
+                  </div>
+                  <div className="text-[10px] text-slate-400">Lições</div>
+                </div>
+                <div className="rounded-xl bg-white/[0.04] border border-white/10 p-2.5 text-center space-y-0.5">
+                  <Award className="w-3.5 h-3.5 text-[#DFB858] mx-auto" />
+                  <div className="font-mono text-sm font-bold text-white tabular-nums">
+                    {entry.publicStats.achievements}
+                  </div>
+                  <div className="text-[10px] text-slate-400">Conquistas</div>
+                </div>
+                <div className="rounded-xl bg-white/[0.04] border border-white/10 p-2.5 text-center space-y-0.5">
+                  <Flame className="w-3.5 h-3.5 text-amber-400 mx-auto" />
+                  <div className="font-mono text-sm font-bold text-white tabular-nums">
+                    {entry.publicStats.streakDays}d
+                  </div>
+                  <div className="text-[10px] text-slate-400">Sequência</div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Privacy & non-spiritual-authority note */}
+          <div className="flex items-start gap-2 rounded-xl bg-white/[0.03] border border-white/8 p-3 text-[11px] text-slate-400 leading-relaxed">
+            <Shield className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
+            <span>
+              Apenas dados públicos não sensíveis são exibidos aqui. O ranking reflete
+              exclusivamente experiência de estudo na plataforma — nunca autoridade ou
+              maturidade espiritual.
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

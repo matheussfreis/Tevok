@@ -28,21 +28,28 @@ import {
 import { CompetencyKey, TeolearnState } from '../types/teolearn';
 import { ArrowCarousel } from './ArrowCarousel';
 import { InfoPopover } from './InfoPopover';
+import { LeaderboardSection } from './LeaderboardSection';
 
 interface AdaptiveModuleProps {
   mode: 'trilha' | 'gamificacao';
   state: TeolearnState;
+  uid?: string | null;
+  profileSlot?: string | null;
   onBack: () => void;
   onOpenConquistas?: () => void;
   onNavigateTarget?: (target: RankGateNavigationTarget) => void;
+  onBestPositionDiscovered?: (position: number, medalId: string) => void;
 }
 
 export const AdaptiveModule: React.FC<AdaptiveModuleProps> = ({
   mode,
   state,
+  uid = null,
+  profileSlot = null,
   onBack,
   onOpenConquistas,
   onNavigateTarget,
+  onBestPositionDiscovered,
 }) => {
   const scores = computeCompetencyScores(
     state.attempts,
@@ -444,7 +451,14 @@ export const AdaptiveModule: React.FC<AdaptiveModuleProps> = ({
             )}
           </section>
 
-          {/* 5. Direct Link to Achievements / Rewards */}
+          {/* 5. Global Top 100 Leaderboard ("Os 100 melhores perfis") */}
+          <LeaderboardSection
+            uid={uid}
+            profileSlot={profileSlot}
+            onBestPositionDiscovered={onBestPositionDiscovered}
+          />
+
+          {/* 6. Direct Link to Achievements / Rewards */}
           {onOpenConquistas && (
             <div className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
               <div className="space-y-0.5">

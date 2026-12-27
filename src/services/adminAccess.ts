@@ -70,6 +70,13 @@ export async function checkAdminAccess(
     return createNonAdminAccessState(true);
   }
 
+  if (!options?.forceTokenRefresh) {
+    const cached = adminAccessCache.get(user.uid);
+    if (cached && Date.now() - cached.fetchedAt < ADMIN_CACHE_TTL_MS) {
+      return cached.state;
+    }
+  }
+
   let customClaimAdmin: unknown = false;
   let adminDocExists = false;
   let adminDocData: Record<string, unknown> | null = null;
@@ -99,10 +106,23 @@ export async function checkAdminAccess(
     adminDocData,
   });
 
-  return {
+  const nextState: AdminAccessState = {
     isAdmin: resolved.isAdmin,
     checked: true,
     source: resolved.source,
     verifiedAtIso: new Date().toISOString(),
   };
+  adminAccessCache.set(user.uid, { state: nextState, fetchedAt: Date.now() });
+  return nextState;
+}
+
+const ADMIN_CACHE_TTL_MS = 5 * 60_000;
+const adminAccessCache = new Map<string, { state: AdminAccessState; fetchedAt: number }>();
+
+export function clearAdminAccessCache(uid?: string): void {
+  if (!uid) {
+    adminAccessCache.clear();
+    return;
+  }
+  adminAccessCache.delete(uid);
 }

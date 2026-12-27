@@ -87,7 +87,7 @@ export const SECTION_INTROS: Record<SectionIntroId, SectionIntroItem> = {
       'Cada módulo salva seu próprio avanço dentro do perfil ativo.',
       'Explore os temas no seu ritmo, sem precisar seguir uma única ordem.',
     ],
-    tip: 'Reabra a apresentação de qualquer seção pelo ícone de ajuda discreto no canto superior.',
+    tip: 'Se quiser rever estas apresentações depois, reative em Configurações → Notificações e comportamento.',
     ctaLabel: 'Explorar módulos',
     targetTab: 'aprender',
   },

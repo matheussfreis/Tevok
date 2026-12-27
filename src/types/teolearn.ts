@@ -327,6 +327,14 @@ export interface UserProfile {
   diagnosticComplete: boolean;
   /** Per-section/module contextual intro flags synced inside profile map (rules allow <= 30 keys). */
   seenIntros?: Record<string, boolean>;
+  /** Ranking participation privacy: 'visible' shows profile name/avatar; 'anonymous' hides them in public leaderboard. */
+  rankingVisibility?: 'visible' | 'anonymous';
+  /** When true, hides the current ranking position & medal badge on the user's own profile page. */
+  hideRankingBadgeOnProfile?: boolean;
+  /** Best (lowest numerical) global ranking position ever confirmed for this profile (1..100). Never downgraded. */
+  bestRankingPosition?: number;
+  /** Medal identifier matching the bestRankingPosition ever confirmed for this profile. */
+  bestRankingMedalId?: string;
 }
 
 export interface AchievementDef {

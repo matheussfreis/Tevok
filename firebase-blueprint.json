@@ -140,6 +140,51 @@
         "releaseDate": { "type": "string" },
         "publicSummary": { "type": "string" }
       }
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Registro estritamente não sensível para o ranking global Top 100. Sem e-mail, sem tokens, sem dados privados. Quando isAnonymous=true, displayName e avatarId já são armazenados anonimizados.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "description": "Usado exclusivamente pelas regras de segurança para validar propriedade na escrita/exclusão. Nunca exibido na UI." },
+        "profileSlot": { "type": "string", "enum": ["slot_1", "slot_2", "slot_3"] },
+        "isPublic": { "type": "boolean" },
+        "isAnonymous": { "type": "boolean" },
+        "displayName": { "type": "string" },
+        "avatarId": { "type": "string" },
+        "xp": { "type": "integer" },
+        "rankBadgeLabel": { "type": "string" },
+        "rankTitle": { "type": "string" },
+        "createdAtIso": { "type": "string", "format": "date-time" },
+        "bestRankingPosition": { "type": "integer" },
+        "bestRankingMedalId": { "type": "string" },
+        "publicStats": {
+          "type": "object",
+          "properties": {
+            "readChapters": { "type": "integer" },
+            "completedLessons": { "type": "integer" },
+            "achievements": { "type": "integer" },
+            "streakDays": { "type": "integer" },
+            "studyDays": { "type": "integer" }
+          }
+        },
+        "schemaVersion": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerUid",
+        "profileSlot",
+        "isPublic",
+        "isAnonymous",
+        "displayName",
+        "avatarId",
+        "xp",
+        "rankBadgeLabel",
+        "rankTitle",
+        "createdAtIso",
+        "schemaVersion",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -178,6 +223,10 @@
     "/public_meta/{docId}": {
       "schema": { "$ref": "#/entities/PublicMeta" },
       "description": "Informações públicas gerais (versão atual e resumo de novidades) separadas de dados internos."
+    },
+    "/leaderboard_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Entradas públicas não sensíveis do ranking global Top 100. Leitura limitada a 100 documentos por consulta; escrita validada contra o XP real do perfil em /users/{uid}/profiles/{profileSlot}."
     }
   }
 }

@@ -20,11 +20,38 @@ import type { PersistedQuizSession } from './navigationSession';
 import type { ProfileSlot } from './tevokRepository';
 
 export const LOCAL_APP_DB_NAME = 'tevok_local_state_v1';
-export const LOCAL_APP_DB_VERSION = 1;
+export const LOCAL_APP_DB_VERSION = 2;
 export const STORE_UI_PREFS = 'ui_prefs';
 export const STORE_READING_DRAFTS = 'reading_drafts';
 export const STORE_ACTIVE_QUIZZES = 'active_quizzes';
 export const STORE_SECTION_INTROS = 'section_intros';
+export const STORE_LEADERBOARD_CACHE = 'leaderboard_cache';
+
+export interface LocalLeaderboardCacheRecord {
+  key: string; // e.g. 'global_top_100'
+  entries: Array<{
+    entryId: string;
+    displayName: string;
+    avatarId: string;
+    isAnonymous: boolean;
+    xp: number;
+    rankBadgeLabel: string;
+    rankTitle: string;
+    createdAtIso: string;
+    bestRankingPosition?: number;
+    bestRankingMedalId?: string;
+    publicStats?: {
+      readChapters: number;
+      completedLessons: number;
+      achievements: number;
+      streakDays: number;
+      studyDays: number;
+    };
+    updatedAtIso?: string;
+  }>;
+  fetchedAtMs: number;
+  lastAttemptFailedAtMs?: number;
+}
 
 export interface LocalReadingDraft {
   scopeKey: string; // `${uid}:${profileSlot}`
@@ -76,6 +103,10 @@ export interface LocalAppStore {
   getSectionIntros(scopeKey: string): Promise<LocalSectionIntrosRecord | null>;
   putSectionIntros(record: LocalSectionIntrosRecord): Promise<void>;
   deleteSectionIntros(scopeKey: string): Promise<void>;
+
+  getLeaderboardCache(key: string): Promise<LocalLeaderboardCacheRecord | null>;
+  putLeaderboardCache(record: LocalLeaderboardCacheRecord): Promise<void>;
+  deleteLeaderboardCache(key: string): Promise<void>;
 }
 
 export function makeProfileScopeKey(uid: string, profileSlot: ProfileSlot): string {
@@ -87,6 +118,7 @@ export class InMemoryLocalAppStore implements LocalAppStore {
   private readingDrafts = new Map<string, LocalReadingDraft>();
   private activeQuizzes = new Map<string, LocalQuizRecord>();
   private sectionIntros = new Map<string, LocalSectionIntrosRecord>();
+  private leaderboardCache = new Map<string, LocalLeaderboardCacheRecord>();
 
   async getUiPrefs(key: string): Promise<LocalUiPrefsRecord | null> {
     const found = this.uiPrefs.get(key);
@@ -139,6 +171,19 @@ export class InMemoryLocalAppStore implements LocalAppStore {
   async deleteSectionIntros(scopeKey: string): Promise<void> {
     this.sectionIntros.delete(scopeKey);
   }
+
+  async getLeaderboardCache(key: string): Promise<LocalLeaderboardCacheRecord | null> {
+    const found = this.leaderboardCache.get(key);
+    return found ? structuredClone(found) : null;
+  }
+
+  async putLeaderboardCache(record: LocalLeaderboardCacheRecord): Promise<void> {
+    this.leaderboardCache.set(record.key, structuredClone(record));
+  }
+
+  async deleteLeaderboardCache(key: string): Promise<void> {
+    this.leaderboardCache.delete(key);
+  }
 }
 
 export class IndexedDbLocalAppStore implements LocalAppStore {
@@ -166,6 +211,9 @@ export class IndexedDbLocalAppStore implements LocalAppStore {
         }
         if (!db.objectStoreNames.contains(STORE_SECTION_INTROS)) {
           db.createObjectStore(STORE_SECTION_INTROS, { keyPath: 'scopeKey' });
+        }
+        if (!db.objectStoreNames.contains(STORE_LEADERBOARD_CACHE)) {
+          db.createObjectStore(STORE_LEADERBOARD_CACHE, { keyPath: 'key' });
         }
       };
 
@@ -260,6 +308,23 @@ export class IndexedDbLocalAppStore implements LocalAppStore {
 
   async deleteSectionIntros(scopeKey: string): Promise<void> {
     await this.runTx(STORE_SECTION_INTROS, 'readwrite', (s) => s.delete(scopeKey));
+  }
+
+  async getLeaderboardCache(key: string): Promise<LocalLeaderboardCacheRecord | null> {
+    const res = await this.runTx<LocalLeaderboardCacheRecord | undefined>(
+      STORE_LEADERBOARD_CACHE,
+      'readonly',
+      (s) => s.get(key),
+    );
+    return res ?? null;
+  }
+
+  async putLeaderboardCache(record: LocalLeaderboardCacheRecord): Promise<void> {
+    await this.runTx(STORE_LEADERBOARD_CACHE, 'readwrite', (s) => s.put(record));
+  }
+
+  async deleteLeaderboardCache(key: string): Promise<void> {
+    await this.runTx(STORE_LEADERBOARD_CACHE, 'readwrite', (s) => s.delete(key));
   }
 }
 
@@ -425,6 +490,18 @@ export class LocalAppDb {
   async clearAccountData(uid: string): Promise<void> {
     if (!uid) return;
     await Promise.all(ALL_SLOTS.map((slot) => this.clearProfileData(uid, slot)));
+  }
+
+  async loadLeaderboardCache(key = 'global_top_100'): Promise<LocalLeaderboardCacheRecord | null> {
+    return this.store.getLeaderboardCache(key);
+  }
+
+  async saveLeaderboardCache(record: LocalLeaderboardCacheRecord): Promise<void> {
+    await this.store.putLeaderboardCache(record);
+  }
+
+  async clearLeaderboardCache(key = 'global_top_100'): Promise<void> {
+    await this.store.deleteLeaderboardCache(key);
   }
 }
 

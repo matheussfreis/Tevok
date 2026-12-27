@@ -380,6 +380,28 @@ export function mergeTeolearnStates(
     mergedProfile.seenIntros = mergedSeenIntros;
   }
 
+  const localBest = local.profile?.bestRankingPosition;
+  const remoteBest = remote.profile?.bestRankingPosition;
+  const validLocalBest =
+    typeof localBest === 'number' && Number.isFinite(localBest) && localBest >= 1 && localBest <= 100
+      ? Math.floor(localBest)
+      : null;
+  const validRemoteBest =
+    typeof remoteBest === 'number' && Number.isFinite(remoteBest) && remoteBest >= 1 && remoteBest <= 100
+      ? Math.floor(remoteBest)
+      : null;
+  if (validLocalBest !== null && (validRemoteBest === null || validLocalBest < validRemoteBest)) {
+    mergedProfile.bestRankingPosition = validLocalBest;
+    if (local.profile?.bestRankingMedalId) {
+      mergedProfile.bestRankingMedalId = local.profile.bestRankingMedalId;
+    }
+  } else if (validRemoteBest !== null) {
+    mergedProfile.bestRankingPosition = validRemoteBest;
+    if (remote.profile?.bestRankingMedalId) {
+      mergedProfile.bestRankingMedalId = remote.profile.bestRankingMedalId;
+    }
+  }
+
   const mergedPreferences = mergeShallowRecord(
     base.preferences as unknown as Record<string, unknown>,
     local.preferences as unknown as Record<string, unknown>,
