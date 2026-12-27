@@ -18,6 +18,7 @@ import {
 } from '../types/teolearn';
 import { DiagnosticAnalysis } from '../engine/adaptiveEngine';
 import { ALL_TRANSLATIONS, BibleTranslationMeta } from '../engine/bibleLibrary';
+import { createProfileCreationTimestamps } from '../utils/profileIdentity';
 import { TranslationDescriptionExpander } from './TranslationDescriptionExpander';
 
 interface OnboardingProps {
@@ -183,6 +184,9 @@ export const Onboarding: React.FC<OnboardingProps> = ({
       FAMILIARITY_OPTIONS.find((f) => f.id === familiarityId) ?? FAMILIARITY_OPTIONS[0];
     const focus = FOCUS_OPTIONS.find((f) => f.id === focusId) ?? FOCUS_OPTIONS[0];
 
+    const freshCreation = createProfileCreationTimestamps();
+    const preserveExistingCreation = Boolean(initialProfile.onboardingComplete && initialProfile.joinedAt);
+
     const finalProfile: UserProfile = {
       ...initialProfile,
       name: trimmedName || 'Estudante',
@@ -200,7 +204,10 @@ export const Onboarding: React.FC<OnboardingProps> = ({
       algorithmRankTitle: 'Novo Convertido Nível 5',
       algorithmRankReason:
         'Seu ponto de partida no Tevok. Sua evolução acompanha suas leituras, lições e desafios no seu ritmo.',
-      joinedAt: initialProfile.joinedAt || new Date().toISOString(),
+      joinedAt: preserveExistingCreation ? initialProfile.joinedAt : freshCreation.joinedAt,
+      createdLocalDate: preserveExistingCreation
+        ? initialProfile.createdLocalDate
+        : freshCreation.createdLocalDate,
       onboardingComplete: true,
       diagnosticComplete: false,
     };

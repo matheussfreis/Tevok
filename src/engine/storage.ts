@@ -8,6 +8,7 @@
 
 import { TeolearnState } from '../types/teolearn';
 import { getLocalDateKey } from '../utils/localDate';
+import { createProfileCreationTimestamps } from '../utils/profileIdentity';
 
 export function getTodayDateStr(now?: Date, timeZone?: string): string {
   return getLocalDateKey(now, timeZone);
@@ -15,6 +16,7 @@ export function getTodayDateStr(now?: Date, timeZone?: string): string {
 
 export function createInitialState(): TeolearnState {
   const today = getTodayDateStr();
+  const creationTs = createProfileCreationTimestamps();
   return {
     version: 8,
     profile: {
@@ -33,7 +35,8 @@ export function createInitialState(): TeolearnState {
       dailyMinutes: 15,
       category: 'Novo Convertido',
       preferredDepth: 'Essencial',
-      joinedAt: new Date().toISOString(),
+      joinedAt: creationTs.joinedAt,
+      createdLocalDate: creationTs.createdLocalDate,
       onboardingComplete: false,
       diagnosticComplete: false,
     },
@@ -151,6 +154,24 @@ export function hydrateState(parsed: Partial<TeolearnState>): TeolearnState {
     streakDays,
   );
 
+  const hasStoredJoinedAt =
+    typeof parsed.profile?.joinedAt === 'string' && parsed.profile.joinedAt.trim().length > 0;
+  const resolvedJoinedAt = hasStoredJoinedAt
+    ? parsed.profile!.joinedAt!.trim().slice(0, 40)
+    : base.profile.joinedAt;
+  const storedCreatedLocalDate =
+    typeof parsed.profile?.createdLocalDate === 'string' &&
+    /^\d{4}-\d{2}-\d{2}$/.test(parsed.profile.createdLocalDate.trim())
+      ? parsed.profile.createdLocalDate.trim()
+      : undefined;
+  const resolvedCreatedLocalDate =
+    storedCreatedLocalDate ?? (hasStoredJoinedAt ? undefined : base.profile.createdLocalDate);
+  const resolvedBirthDate =
+    typeof parsed.profile?.birthDate === 'string' &&
+    /^\d{4}-\d{2}-\d{2}$/.test(parsed.profile.birthDate.trim())
+      ? parsed.profile.birthDate.trim()
+      : undefined;
+
   return {
     ...base,
     ...parsed,
@@ -158,7 +179,7 @@ export function hydrateState(parsed: Partial<TeolearnState>): TeolearnState {
     profile: {
       ...rawProfile,
       name: clampString(rawProfile.name, '', 60),
-      age: clampInt(rawProfile.age, 24, 5, 120),
+      age: clampInt(rawProfile.age, 24, 5, 125),
       dailyMinutes: clampInt(rawProfile.dailyMinutes, 15, 5, 240),
       goal: clampString(rawProfile.goal, base.profile.goal, 240),
       category: normalizedCategory,
@@ -168,6 +189,9 @@ export function hydrateState(parsed: Partial<TeolearnState>): TeolearnState {
         base.profile.algorithmRankReason,
         300,
       ),
+      joinedAt: resolvedJoinedAt,
+      createdLocalDate: resolvedCreatedLocalDate,
+      birthDate: resolvedBirthDate,
     },
     preferences: { ...base.preferences, ...(parsed.preferences ?? {}) },
     xp,
@@ -269,7 +293,7 @@ export function hydrateState(parsed: Partial<TeolearnState>): TeolearnState {
       !Array.isArray(parsed.rewardedQuestionAt)
         ? parsed.rewardedQuestionAt
         : {},
-    rewardedActionIds: safeStringArray(parsed.rewardedActionIds, 1000),
+    rewardedActionIds: safeStringArray(parsed.rewardedActionIds, 2500),
     tutorialSeen: Boolean(parsed.tutorialSeen),
     activeStudyDates: safeStringArray(parsed.activeStudyDates, 366),
     rankHistory: Array.isArray(parsed.rankHistory) ? parsed.rankHistory.slice(-50) : [],

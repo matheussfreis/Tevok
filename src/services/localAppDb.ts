@@ -27,6 +27,39 @@ export const STORE_ACTIVE_QUIZZES = 'active_quizzes';
 export const STORE_SECTION_INTROS = 'section_intros';
 export const STORE_LEADERBOARD_CACHE = 'leaderboard_cache';
 
+export interface QueuedLeaderboardWritePayload {
+  ownerUid: string;
+  profileSlot: ProfileSlot;
+  isPublic: true;
+  isAnonymous: boolean;
+  displayName: string;
+  avatarId: string;
+  xp: number;
+  rankBadgeLabel: string;
+  rankTitle: string;
+  createdAtIso: string;
+  createdLocalDate?: string;
+  bestRankingPosition?: number;
+  bestRankingMedalId?: string;
+  publicStats: {
+    readChapters: number;
+    completedLessons: number;
+    achievements: number;
+    streakDays: number;
+    studyDays: number;
+  };
+  schemaVersion: number;
+}
+
+export interface QueuedLeaderboardWriteRecord {
+  entryId: string;
+  uid: string;
+  profileSlot: ProfileSlot;
+  fingerprint: string;
+  payload: QueuedLeaderboardWritePayload;
+  enqueuedAtMs: number;
+}
+
 export interface LocalLeaderboardCacheRecord {
   key: string; // e.g. 'global_top_100'
   entries: Array<{
@@ -38,6 +71,7 @@ export interface LocalLeaderboardCacheRecord {
     rankBadgeLabel: string;
     rankTitle: string;
     createdAtIso: string;
+    createdLocalDate?: string;
     bestRankingPosition?: number;
     bestRankingMedalId?: string;
     publicStats?: {
@@ -51,6 +85,9 @@ export interface LocalLeaderboardCacheRecord {
   }>;
   fetchedAtMs: number;
   lastAttemptFailedAtMs?: number;
+  pendingRead?: boolean;
+  readQueuedAtMs?: number;
+  pendingWrites?: Record<string, QueuedLeaderboardWriteRecord>;
 }
 
 export interface LocalReadingDraft {

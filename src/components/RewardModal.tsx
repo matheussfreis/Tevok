@@ -6,6 +6,7 @@ import {
   BookOpen,
   CheckCircle2,
   Crown,
+  GraduationCap,
   Heart,
   Sparkles,
   Target,
@@ -90,6 +91,11 @@ const KIND_META: Record<
     label: 'Palavra aplicada!',
     defaultPraise: 'Praticar a Palavra transforma o coração e fortalece a caminhada.',
     icon: Sparkles,
+  },
+  study: {
+    label: 'Estudo concluído!',
+    defaultPraise: 'Excelente constância! Conhecimento bíblico registrado com verificação.',
+    icon: GraduationCap,
   },
 };
 

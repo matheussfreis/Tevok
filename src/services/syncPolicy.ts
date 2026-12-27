@@ -57,6 +57,10 @@ function didNonIntroProfileFieldChange(
     prev.category !== next.category ||
     prev.preferredDepth !== next.preferredDepth ||
     prev.joinedAt !== next.joinedAt ||
+    prev.createdLocalDate !== next.createdLocalDate ||
+    prev.birthDate !== next.birthDate ||
+    prev.rankingVisibility !== next.rankingVisibility ||
+    prev.hideRankingBadgeOnProfile !== next.hideRankingBadgeOnProfile ||
     prev.onboardingComplete !== next.onboardingComplete ||
     prev.diagnosticComplete !== next.diagnosticComplete ||
     JSON.stringify(prev.masteryFocus) !== JSON.stringify(next.masteryFocus)
@@ -84,11 +88,21 @@ export function classifyStateChange(
   if (prev.profile !== next.profile) {
     if (didNonIntroProfileFieldChange(prev.profile, next.profile)) {
       immediateReasons.push('profile');
-    } else if (
-      JSON.stringify(prev.profile.seenIntros ?? {}) !== JSON.stringify(next.profile.seenIntros ?? {})
-    ) {
-      // Dismissing contextual section intros should NOT burn a standalone immediate write
-      batchedReasons.push('section_intros');
+    } else {
+      if (
+        JSON.stringify(prev.profile.seenIntros ?? {}) !==
+        JSON.stringify(next.profile.seenIntros ?? {})
+      ) {
+        // Dismissing contextual section intros should NOT burn a standalone immediate write
+        batchedReasons.push('section_intros');
+      }
+      if (
+        prev.profile.bestRankingPosition !== next.profile.bestRankingPosition ||
+        prev.profile.bestRankingMedalId !== next.profile.bestRankingMedalId
+      ) {
+        // Best historical Top 100 mark discovered from local cache rides on next DB write
+        localOnlyReasons.push('ranking_best_local');
+      }
     }
   }
   if (prev.xp !== next.xp) immediateReasons.push('xp');

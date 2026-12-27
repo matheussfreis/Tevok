@@ -36,13 +36,20 @@ import {
   CookiePreferences,
   toFirestoreCookiePreferences,
 } from './cookieConsent';
-import { PROFILE_AVATAR_CATALOG } from '../utils/profileIdentity';
+import {
+  createProfileCreationTimestamps,
+  PROFILE_AVATAR_CATALOG,
+  validateBirthDate,
+} from '../utils/profileIdentity';
 import { getLocalDateKey } from '../utils/localDate';
 import { clearAdminAccessCache } from './adminAccess';
 import {
   clearAllLeaderboardSyncFingerprints,
+  clearQueuedLeaderboardWritesForAccount,
   deleteMyLeaderboardEntry,
-  syncMyLeaderboardEntry,
+  ensureInitialLeaderboardReadQueued,
+  flushQueuedLeaderboardOperations,
+  queueMyLeaderboardWrite,
 } from './leaderboardService';
 
 export const PROFILE_SLOTS = ['slot_1', 'slot_2', 'slot_3'] as const;
@@ -309,7 +316,7 @@ export function buildStudyBucketPayload(params: {
         reviews: (state.reviews ?? []).slice(0, 1000),
         learnedIdkQuestionIds: (state.learnedIdkQuestionIds ?? []).slice(0, 1000),
         rewardedQuestionAt: stripUndefined(state.rewardedQuestionAt ?? {}),
-        rewardedActionIds: (state.rewardedActionIds ?? []).slice(0, 1000),
+        rewardedActionIds: (state.rewardedActionIds ?? []).slice(0, 2500),
         truthMythAnswers: stripUndefined(state.truthMythAnswers ?? {}),
         fixationTestsCompleted: Math.max(0, Math.floor(state.fixationTestsCompleted || 0)),
         preachingQuizzesCompleted: Math.max(0, Math.floor(state.preachingQuizzesCompleted || 0)),
@@ -666,6 +673,7 @@ export async function listUserProfiles(
       });
       const sorted = items.sort((a, b) => PROFILE_SLOTS.indexOf(a.slot) - PROFILE_SLOTS.indexOf(b.slot));
       profileListCache.set(uid, { items: sorted, fetchedAt: Date.now() });
+      void flushQueuedLeaderboardOperations({ uid, trigger: 'read' }).catch(() => {});
       return sorted;
     } catch (err) {
       handleFirestoreError(err, OperationType.LIST, path);
@@ -704,6 +712,9 @@ export async function createUserProfile(
   baseState.preferences.defaultTranslation = input.defaultTranslation || 'kja';
   if (!migratedState) {
     baseState.xp = 0;
+    const creationTs = createProfileCreationTimestamps();
+    baseState.profile.joinedAt = creationTs.joinedAt;
+    baseState.profile.createdLocalDate = creationTs.createdLocalDate;
   }
 
   const migrationApplied = Boolean(migratedState);
@@ -755,6 +766,15 @@ export async function createUserProfile(
     migrationApplied ? 'migration_completed' : 'profile_created',
   ).catch(() => {});
 
+  await queueMyLeaderboardWrite({
+    uid,
+    slot: nextSlot,
+    displayName: cleanName,
+    avatarId: input.avatarId || 'scroll-gold',
+    state: baseState,
+  }).catch(() => {});
+  void flushQueuedLeaderboardOperations({ uid, trigger: 'write' }).catch(() => {});
+
   const createdBundle: LoadedProfileBundle = {
     slot: nextSlot,
     displayName: cleanName,
@@ -784,6 +804,7 @@ export async function probeProfileRevision(
       return { exists: false, revision: 0 };
     }
     const data = snap.data();
+    void flushQueuedLeaderboardOperations({ uid, trigger: 'read' }).catch(() => {});
     return {
       exists: true,
       revision: typeof data.revision === 'number' ? data.revision : 1,
@@ -828,8 +849,16 @@ export async function loadProfileState(
         ministry: 0,
       };
 
+      const rawProfileObj =
+        pData.profile && typeof pData.profile === 'object'
+          ? { ...(pData.profile as Record<string, unknown>) }
+          : {};
+      if (!rawProfileObj.joinedAt && pData.createdAt) {
+        rawProfileObj.joinedAt = timestampToIso(pData.createdAt);
+      }
+
       const merged: Record<string, unknown> = {
-        profile: pData.profile,
+        profile: rawProfileObj,
         preferences: pData.preferences,
         xp: pData.xp,
         streakDays: pData.streakDays,
@@ -884,6 +913,9 @@ export async function loadProfileState(
         migrationApplied: Boolean(pData.migrationApplied),
       };
       setCachedProfileBundle(uid, slot, bundle);
+      void ensureInitialLeaderboardReadQueued()
+        .then(() => flushQueuedLeaderboardOperations({ uid, trigger: 'read' }))
+        .catch(() => {});
       return bundle;
     } catch (err) {
       handleFirestoreError(err, OperationType.GET, profilePath);
@@ -980,8 +1012,7 @@ export async function saveProfileState(params: {
     };
     setCachedProfileBundle(uid, slot, updatedBundle);
     if (dirtyProfile) {
-      // Non-blocking best-effort sync of non-PII public ranking entry; skipped if fingerprint unchanged.
-      void syncMyLeaderboardEntry({
+      await queueMyLeaderboardWrite({
         uid,
         slot,
         displayName: state.profile.name || displayName,
@@ -989,6 +1020,7 @@ export async function saveProfileState(params: {
         state,
       }).catch(() => {});
     }
+    void flushQueuedLeaderboardOperations({ uid, trigger: 'write' }).catch(() => {});
     return {
       revisions: nextRevisions,
       syncedAtIso: new Date().toISOString(),
@@ -1004,21 +1036,43 @@ export async function updateProfileIdentity(params: {
   slot: ProfileSlot;
   displayName: string;
   avatarId: string;
-}): Promise<{ displayName: string; avatarId: string; revisions: ProfileRevisions }> {
-  const { uid, slot, displayName, avatarId } = params;
+  birthDate?: string | null;
+}): Promise<{
+  displayName: string;
+  avatarId: string;
+  birthDate?: string;
+  revisions: ProfileRevisions;
+}> {
+  const { uid, slot, displayName, avatarId, birthDate } = params;
   const cleanName = displayName.trim().slice(0, 60);
   if (!cleanName) throw new Error('O nome do perfil não pode ficar vazio.');
+
+  let nextBirthDate = undefined as string | null | undefined;
+  if (birthDate === null || birthDate === '') {
+    nextBirthDate = null;
+  } else if (typeof birthDate === 'string' && birthDate.trim()) {
+    const check = validateBirthDate(birthDate.trim());
+    if (!check.ok) throw new Error(check.error);
+    nextBirthDate = check.isoDate;
+  }
 
   const path = `users/${uid}/profiles/${slot}`;
   try {
     // Reuse fresh in-memory bundle (0 reads) before falling back to a network load
     const bundle = getCachedProfileBundle(uid, slot) ?? (await loadProfileState(uid, slot));
+    const updatedProfile = {
+      ...bundle.state.profile,
+      name: cleanName,
+    };
+    if (nextBirthDate === null) {
+      delete updatedProfile.birthDate;
+    } else if (typeof nextBirthDate === 'string') {
+      updatedProfile.birthDate = nextBirthDate;
+    }
+
     const nextState: TeolearnState = {
       ...bundle.state,
-      profile: {
-        ...bundle.state.profile,
-        name: cleanName,
-      },
+      profile: updatedProfile,
     };
     const saved = await saveProfileState({
       uid,
@@ -1035,6 +1089,7 @@ export async function updateProfileIdentity(params: {
     return {
       displayName: cleanName,
       avatarId,
+      birthDate: updatedProfile.birthDate,
       revisions: saved.revisions,
     };
   } catch (err) {
@@ -1093,6 +1148,7 @@ export async function deleteAccountCascade(user: User): Promise<void> {
     batch.delete(doc(db, 'users', uid));
     await batch.commit();
     await Promise.allSettled(PROFILE_SLOTS.map((slot) => deleteMyLeaderboardEntry(uid, slot)));
+    await clearQueuedLeaderboardWritesForAccount(uid).catch(() => {});
     clearAllLeaderboardSyncFingerprints();
     clearAccountFirestoreCaches(uid);
   } catch (err) {

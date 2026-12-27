@@ -156,6 +156,7 @@
         "rankBadgeLabel": { "type": "string" },
         "rankTitle": { "type": "string" },
         "createdAtIso": { "type": "string", "format": "date-time" },
+        "createdLocalDate": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "description": "Data civil local da criação do perfil (YYYY-MM-DD) para alinhamento exato com o perfil." },
         "bestRankingPosition": { "type": "integer" },
         "bestRankingMedalId": { "type": "string" },
         "publicStats": {

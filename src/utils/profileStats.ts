@@ -77,7 +77,24 @@ function addValidDate(target: Set<string>, raw?: string | null): void {
  * Computes the count of distinct calendar days on which the user actually interacted
  * or studied, using only persisted state fields (never fabricated values).
  */
-export function computeAccumulatedStudyDays(state: TeolearnState): number {
+export function computeAccumulatedStudyDays(
+  state: Pick<
+    Partial<TeolearnState>,
+    | 'activeStudyDates'
+    | 'xpHistory'
+    | 'attempts'
+    | 'readingHistory'
+    | 'dailyReadingDone'
+    | 'proverbsCompletedDates'
+    | 'dailyPsalmPrayedDates'
+    | 'profile'
+    | 'xp'
+    | 'minutesStudiedToday'
+    | 'readChapterIds'
+    | 'lastActiveDate'
+    | 'streakDays'
+  >,
+): number {
   const dates = new Set<string>();
 
   for (const d of state.activeStudyDates ?? []) {
@@ -108,16 +125,17 @@ export function computeAccumulatedStudyDays(state: TeolearnState): number {
 
   // Include lastActiveDate when the user has completed onboarding or started studying
   if (
-    state.profile.onboardingComplete ||
-    state.xp > 0 ||
-    state.minutesStudiedToday > 0 ||
-    state.readChapterIds.length > 0 ||
-    state.attempts.length > 0
+    state.profile?.onboardingComplete ||
+    (state.xp ?? 0) > 0 ||
+    (state.minutesStudiedToday ?? 0) > 0 ||
+    (state.readChapterIds?.length ?? 0) > 0 ||
+    (state.attempts?.length ?? 0) > 0
   ) {
     addValidDate(dates, state.lastActiveDate);
   }
 
-  return Math.max(dates.size, state.streakDays > 0 && dates.size > 0 ? state.streakDays : dates.size);
+  const streak = state.streakDays ?? 0;
+  return Math.max(dates.size, streak > 0 && dates.size > 0 ? streak : dates.size);
 }
 
 /**

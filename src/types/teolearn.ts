@@ -335,6 +335,10 @@ export interface UserProfile {
   bestRankingPosition?: number;
   /** Medal identifier matching the bestRankingPosition ever confirmed for this profile. */
   bestRankingMedalId?: string;
+  /** Local civil calendar date (YYYY-MM-DD) recorded at profile creation in the device's timezone. Immutable once set. */
+  createdLocalDate?: string;
+  /** Private birth date in YYYY-MM-DD format used strictly for dynamic client-side age calculation. Never exposed publicly. */
+  birthDate?: string;
 }
 
 export interface AchievementDef {
@@ -361,7 +365,8 @@ export interface RewardNotification {
     | 'proverb'
     | 'prayer'
     | 'bibliomancy'
-    | 'daily_reading';
+    | 'daily_reading'
+    | 'study';
   title: string;
   praise?: string;
   subtitle: string;

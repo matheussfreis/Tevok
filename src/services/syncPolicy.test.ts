@@ -70,6 +70,14 @@ test('classifies theme and cosmetic UI preferences as local_only (zero standalon
   });
   assert.equal(notifPrefRes.tier, 'local_only');
   assert.equal(shouldScheduleCloudFlush(notifPrefRes.tier), false);
+
+  const bestRankRes = classifyStateChange(base, {
+    ...base,
+    profile: { ...base.profile, bestRankingPosition: 4, bestRankingMedalId: 'pos_4' },
+  });
+  assert.equal(bestRankRes.tier, 'local_only');
+  assert.equal(shouldScheduleCloudFlush(bestRankRes.tier), false);
+  assert.equal(bestRankRes.reasons.includes('ranking_best_local'), true);
 });
 
 test('classifies partial Bible reading, translation, Atlas, and section intros as batched', () => {

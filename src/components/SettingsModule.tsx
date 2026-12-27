@@ -12,6 +12,7 @@ import {
   LogOut,
   Moon,
   Palette,
+  Pencil,
   RefreshCw,
   RotateCcw,
   ShieldCheck,
@@ -29,6 +30,14 @@ import { computeRetentionProfile } from '../engine/adaptiveEngine';
 import { playSoundCue } from '../engine/soundEffects';
 import { APP_COPYRIGHT_FULL, APP_VERSION_LABEL } from '../config/appMeta';
 import { UsePwaResult } from '../hooks/usePWA';
+import { useLocalDateKey } from '../hooks/useLocalDateKey';
+import { ProfileSlot } from '../services/tevokRepository';
+import {
+  computeAgeFromBirthDate,
+  resolveProfileAvatar,
+  resolveProfileCreationDateLabel,
+} from '../utils/profileIdentity';
+import { EditProfileModal } from './EditProfileModal';
 import { PWAInstallButton } from './PWAInstallButton';
 import { createDefaultPwaSnapshot } from '../utils/pwaManager';
 import { LegalTabId } from './LegalModal';
@@ -51,6 +60,15 @@ interface SettingsModuleProps {
   state: TeolearnState;
   pwa?: UsePwaResult;
   isAdmin?: boolean;
+  activeProfileSlot?: ProfileSlot | null;
+  activeProfileDisplayName?: string | null;
+  activeProfileAvatarId?: string | null;
+  onUpdateProfileIdentity?: (
+    slot: ProfileSlot,
+    displayName: string,
+    avatarId: string,
+    extras?: { birthDate?: string | null },
+  ) => Promise<{ ok: boolean; error?: string }>;
   onOpenAdminPanel?: () => void;
   onBack: () => void;
   onUpdatePreferences: (partial: Partial<AppPreferences>) => void;
@@ -174,6 +192,10 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
   state,
   pwa,
   isAdmin = false,
+  activeProfileSlot = null,
+  activeProfileDisplayName = null,
+  activeProfileAvatarId = null,
+  onUpdateProfileIdentity,
   onOpenAdminPanel,
   onBack,
   onUpdatePreferences,
@@ -194,13 +216,24 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
   const [openAdvanced, setOpenAdvanced] = useState(false);
   const [showSoundTests, setShowSoundTests] = useState(false);
 
+  // Edit profile modal state
+  const [editProfileOpen, setEditProfileOpen] = useState(false);
+
   // Intentional friction confirmations for sensitive / destructive actions
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [pendingRankingVisibility, setPendingRankingVisibility] = useState<'visible' | 'anonymous' | null>(null);
   const [savedNotice, setSavedNotice] = useState('');
 
+  const todayLocalKey = useLocalDateKey();
   const pwaSnapshot = pwa?.snapshot ?? createDefaultPwaSnapshot();
   const { preferences, profile } = state;
+  const resolvedAvatar = resolveProfileAvatar(activeProfileAvatarId);
+  const activeName =
+    activeProfileDisplayName?.trim() || profile.name?.trim() || 'Estudante Tevok';
+  const createdDateLabel = resolveProfileCreationDateLabel(profile);
+  const computedAge = computeAgeFromBirthDate(profile.birthDate);
+  void todayLocalKey;
   const retention = computeRetentionProfile(state.attempts, state.reviews, preferences.lessonPace);
   const activeTranslation =
     ALL_TRANSLATIONS.find((t) => t.id === preferences.defaultTranslation) ?? ALL_TRANSLATIONS[0];
@@ -275,6 +308,43 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
       </header>
 
       {/* === ESSENCIAIS (visíveis inicialmente) === */}
+
+      {/* 0. Perfil ativo — Acesso direto a Editar perfil */}
+      <section
+        data-testid="settings-profile-summary"
+        className="bg-white dark:bg-[#0E1A2E] border border-slate-200 dark:border-white/10 rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3"
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <div
+            className="w-11 h-11 rounded-xl bg-slate-100 dark:bg-white/[0.06] border border-slate-200/80 dark:border-white/10 flex items-center justify-center text-xl shrink-0"
+            role="img"
+            aria-label={`Ícone do perfil: ${resolvedAvatar.label}`}
+          >
+            <span>{resolvedAvatar.symbol}</span>
+          </div>
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-white leading-tight truncate">
+              {activeName}
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+              Criado em {createdDateLabel}
+              {computedAge !== null
+                ? ` · ${computedAge} ${computedAge === 1 ? 'ano' : 'anos'}`
+                : ' · Data de nascimento não informada'}
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          data-testid="settings-edit-profile-btn"
+          onClick={() => setEditProfileOpen(true)}
+          className="min-h-[42px] inline-flex items-center gap-1.5 px-4 rounded-xl bg-navy-900 dark:bg-[#C89E3C] text-white dark:text-[#08101C] text-xs font-bold hover:brightness-105 cursor-pointer shrink-0 transition"
+        >
+          <Pencil className="w-3.5 h-3.5" />
+          <span>Editar perfil</span>
+        </button>
+      </section>
 
       {/* 1. Preferências de leitura — Tradução padrão */}
       <section className="bg-white dark:bg-[#0E1A2E] border border-slate-200 dark:border-white/10 rounded-2xl p-4 sm:p-5 space-y-3.5">
@@ -973,9 +1043,11 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
               type="button"
               data-testid="ranking-visibility-visible"
               onClick={() => {
-                onUpdateProfile({ rankingVisibility: 'visible' });
-                playSoundCue('tap', preferences.soundEffects);
-                notify('Nome visível no ranking');
+                if ((state.profile.rankingVisibility ?? 'visible') === 'visible') {
+                  setPendingRankingVisibility(null);
+                  return;
+                }
+                setPendingRankingVisibility('visible');
               }}
               className={`min-h-[42px] px-3 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
                 (state.profile.rankingVisibility ?? 'visible') === 'visible'
@@ -991,9 +1063,11 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
               type="button"
               data-testid="ranking-visibility-anonymous"
               onClick={() => {
-                onUpdateProfile({ rankingVisibility: 'anonymous' });
-                playSoundCue('tap', preferences.soundEffects);
-                notify('Modo anônimo ativado');
+                if (state.profile.rankingVisibility === 'anonymous') {
+                  setPendingRankingVisibility(null);
+                  return;
+                }
+                setPendingRankingVisibility('anonymous');
               }}
               className={`min-h-[42px] px-3 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
                 state.profile.rankingVisibility === 'anonymous'
@@ -1005,6 +1079,45 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
               <div className="text-[11px] opacity-80">Exibe apenas “Perfil anônimo”</div>
             </button>
           </div>
+
+          {pendingRankingVisibility && (
+            <div
+              data-testid="ranking-visibility-confirm-box"
+              className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/35 border border-amber-300/80 dark:border-amber-700/60 space-y-2.5"
+            >
+              <p className="text-xs text-amber-900 dark:text-amber-100 font-medium leading-relaxed">
+                {pendingRankingVisibility === 'anonymous'
+                  ? 'Confirmar participação anônima? Seu nome e ícone deixarão de aparecer no Top 100, exibindo apenas “Perfil anônimo”.'
+                  : 'Confirmar exibição pública do perfil? Seu nome e ícone escolhidos voltarão a aparecer no ranking global.'}
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="ranking-visibility-confirm"
+                  onClick={() => {
+                    onUpdateProfile({ rankingVisibility: pendingRankingVisibility });
+                    playSoundCue('tap', preferences.soundEffects);
+                    notify(
+                      pendingRankingVisibility === 'anonymous'
+                        ? 'Modo anônimo ativado'
+                        : 'Nome visível no ranking',
+                    );
+                    setPendingRankingVisibility(null);
+                  }}
+                  className="min-h-[38px] px-3.5 rounded-lg bg-amber-600 text-white text-xs font-semibold cursor-pointer"
+                >
+                  Confirmar alteração
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPendingRankingVisibility(null)}
+                  className="min-h-[38px] px-3.5 rounded-lg border border-slate-300 dark:border-white/15 text-xs font-medium cursor-pointer"
+                >
+                  Cancelar
+                </button>
+              </div>
+            </div>
+          )}
 
           <label className="flex items-center justify-between gap-3 py-1.5 cursor-pointer select-none">
             <div className="min-w-0">
@@ -1271,6 +1384,17 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
 
         <p className="text-[11px] text-slate-500 dark:text-slate-400">{APP_COPYRIGHT_FULL}</p>
       </CollapsibleSection>
+      <EditProfileModal
+        open={editProfileOpen}
+        onClose={() => setEditProfileOpen(false)}
+        profile={profile}
+        activeProfileSlot={activeProfileSlot}
+        activeProfileDisplayName={activeProfileDisplayName}
+        activeProfileAvatarId={activeProfileAvatarId}
+        onUpdateProfileIdentity={onUpdateProfileIdentity}
+        onUpdateProfile={onUpdateProfile}
+        onSaved={notify}
+      />
     </div>
   );
 };

@@ -1,21 +1,15 @@
 /**
- * Tevok — Global Top 100 Leaderboard Service (with strict 4-hour persistent cache)
+ * Tevok — Global Top 100 Leaderboard Service (Queued-Sync Architecture)
  *
- * Read / cost guarantees:
+ * Read & write cost guarantees:
  * - Zero `onSnapshot` listeners.
- * - Zero `setInterval` polling.
- * - Zero Firestore writes when viewing the leaderboard (no per-client view timestamps).
- * - Mandatory 4-hour client refresh interval (`LEADERBOARD_REFRESH_INTERVAL_MS`),
- *   persisted in IndexedDB (`tevok_local_state_v1` / `leaderboard_cache`).
- * - Opening Rank or returning to the app checks IndexedDB FIRST:
- *   if `< 4 hours` elapsed since last successful fetch, serves cached snapshot with 0 reads.
- * - On network/Firestore failure: preserves last valid cached snapshot, records failure
- *   cooldown (`15 min`) to prevent repeated retry loops, and flags `isStale: true`.
- * - Single shared in-flight Promise deduplicates concurrent requests across components.
- *
- * Write guarantees:
- * - `syncMyLeaderboardEntry` only writes when leaderboard-visible fields actually changed
- *   (compared via deterministic fingerprint) — never on navigation or unrelated toggles.
+ * - Zero `setInterval` polling and zero 4-hour automatic refresh timers.
+ * - Opening Rank (`load`) or Profile (`getCachedOnly`) NEVER triggers standalone
+ *   Firestore reads or writes; it serves IndexedDB cache immediately and places
+ *   refresh requests in a persistent local queue.
+ * - Both ranking reads (`pendingRead`) and profile ranking writes (`pendingWrites`)
+ *   remain queued in IndexedDB (`tevok_local_state_v1` / `leaderboard_cache`) and
+ *   drain strictly alongside real database reads or writes (`tevokRepository`).
  * - Stores strictly non-PII data (`ownerUid` is kept only for Firestore Security Rules
  *   enforcement and is completely stripped from `PublicLeaderboardEntry` UI projections).
  * - When `rankingVisibility === 'anonymous'`, `displayName` and `avatarId` are anonymized
@@ -50,19 +44,28 @@ import {
   type RankingVisibility,
   type RawLeaderboardEntry,
 } from '../utils/leaderboard';
-import { localAppDb, type LocalLeaderboardCacheRecord } from './localAppDb';
+import { resolveCreationDateKey } from '../utils/profileIdentity';
+import {
+  localAppDb,
+  type LocalLeaderboardCacheRecord,
+  type QueuedLeaderboardWritePayload,
+  type QueuedLeaderboardWriteRecord,
+} from './localAppDb';
 import type { ProfileSlot } from './tevokRepository';
 
 export const LEADERBOARD_COLLECTION = 'leaderboard_entries';
 export const LEADERBOARD_CACHE_KEY = 'global_top_100';
 
-/** Strict 4-hour minimum interval between automatic Firestore Top 100 refreshes. */
-export const LEADERBOARD_REFRESH_INTERVAL_MS = 4 * 60 * 60 * 1000;
-
-/** Cooldown after a failed refresh to prevent repeated retry loops / read spikes. */
+/** Cooldown after a failed refresh to prevent repeated retry loops during DB bursts. */
 export const LEADERBOARD_FAILURE_COOLDOWN_MS = 15 * 60 * 1000;
 
-export type LeaderboardFetchSource = 'cache_fresh' | 'firestore' | 'cache_stale_error' | 'cache_cooldown' | 'empty_error';
+export type LeaderboardFetchSource =
+  | 'cache_fresh'
+  | 'cache_queued'
+  | 'firestore'
+  | 'cache_stale_error'
+  | 'cache_cooldown'
+  | 'empty_error';
 
 export interface LeaderboardLoadResult {
   readonly entries: PublicLeaderboardEntry[];
@@ -71,6 +74,16 @@ export interface LeaderboardLoadResult {
   readonly nextRefreshAtMs: number | null;
   readonly source: LeaderboardFetchSource;
   readonly isStale: boolean;
+  readonly queuedReadPending: boolean;
+  readonly pendingWritesCount: number;
+  readonly errorMessage: string | null;
+}
+
+export interface LeaderboardQueueFlushSummary {
+  readonly didWriteCount: number;
+  readonly didRead: boolean;
+  readonly remainingWritesCount: number;
+  readonly pendingRead: boolean;
   readonly errorMessage: string | null;
 }
 
@@ -83,7 +96,20 @@ export interface LeaderboardCacheAdapter {
 export interface LeaderboardServiceDeps {
   readonly cache: LeaderboardCacheAdapter;
   readonly fetchRemoteTop100: () => Promise<RawLeaderboardEntry[]>;
+  readonly writeRemoteEntry?: (
+    entryId: string,
+    payload: QueuedLeaderboardWritePayload,
+  ) => Promise<void>;
   readonly now?: () => number;
+}
+
+export interface QueueLeaderboardWriteParams {
+  readonly uid: string;
+  readonly slot: ProfileSlot;
+  readonly displayName: string;
+  readonly avatarId: string;
+  readonly state: TeolearnState;
+  readonly force?: boolean;
 }
 
 const defaultCacheAdapter: LeaderboardCacheAdapter = {
@@ -113,6 +139,10 @@ async function fetchRemoteTop100FromFirestore(): Promise<RawLeaderboardEntry[]> 
       rankBadgeLabel: typeof d.rankBadgeLabel === 'string' ? d.rankBadgeLabel : 'Rank 8',
       rankTitle: typeof d.rankTitle === 'string' ? d.rankTitle : 'Estudante',
       createdAtIso: typeof d.createdAtIso === 'string' ? d.createdAtIso : '',
+      createdLocalDate:
+        typeof d.createdLocalDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.createdLocalDate)
+          ? d.createdLocalDate
+          : undefined,
       bestRankingPosition:
         typeof d.bestRankingPosition === 'number' ? d.bestRankingPosition : undefined,
       bestRankingMedalId:
@@ -137,6 +167,120 @@ async function fetchRemoteTop100FromFirestore(): Promise<RawLeaderboardEntry[]> 
   return rows;
 }
 
+async function writeRemoteLeaderboardEntryToFirestore(
+  entryId: string,
+  payload: QueuedLeaderboardWritePayload,
+): Promise<void> {
+  await setDoc(
+    doc(db, LEADERBOARD_COLLECTION, entryId),
+    {
+      ...payload,
+      updatedAt: serverTimestamp(),
+    },
+    { merge: false },
+  );
+}
+
+export function buildQueuedLeaderboardWrite(params: QueueLeaderboardWriteParams): {
+  entryId: string;
+  fingerprint: string;
+  payload: QueuedLeaderboardWritePayload;
+  rawEntry: RawLeaderboardEntry;
+} {
+  const { uid, slot, displayName, avatarId, state } = params;
+  const entryId = makeLeaderboardEntryId(uid, slot);
+  const visibility: RankingVisibility =
+    state.profile.rankingVisibility === 'anonymous' ? 'anonymous' : 'visible';
+  const level = evaluateRankProgress(state);
+  const publicStats = extractPublicStatsFromState(state);
+  const effectiveXp = Math.max(0, Math.min(1_000_000, Math.floor(state.xp || 0)));
+  const bestPos =
+    typeof state.profile.bestRankingPosition === 'number' &&
+    state.profile.bestRankingPosition >= 1 &&
+    state.profile.bestRankingPosition <= LEADERBOARD_MAX_ENTRIES
+      ? Math.floor(state.profile.bestRankingPosition)
+      : undefined;
+
+  const createdLocalDate =
+    resolveCreationDateKey({
+      createdLocalDate: state.profile.createdLocalDate,
+      joinedAt: state.profile.joinedAt,
+    }) ?? undefined;
+  const createdAtIso = (
+    state.profile.joinedAt ||
+    (createdLocalDate ? `${createdLocalDate}T12:00:00.000Z` : new Date().toISOString())
+  ).slice(0, 40);
+
+  const fingerprint = computeLeaderboardSyncFingerprint({
+    displayName: state.profile.name || displayName,
+    avatarId,
+    visibility,
+    xp: effectiveXp,
+    rankBadgeLabel: level.badgeLabel,
+    rankTitle: level.fullTitle,
+    createdAtIso,
+    createdLocalDate,
+    bestRankingPosition: bestPos,
+    ...publicStats,
+  });
+
+  const isAnonymous = visibility === 'anonymous';
+  const safeDisplayName = isAnonymous
+    ? ANONYMOUS_DISPLAY_NAME
+    : (state.profile.name || displayName || 'Estudante Tevok').trim().slice(0, 60);
+  const safeAvatarId = isAnonymous
+    ? ANONYMOUS_AVATAR_ID
+    : (avatarId || 'scroll-gold').trim().slice(0, 40);
+  const safeBadge = level.badgeLabel.slice(0, 32);
+  const safeTitle = level.fullTitle.slice(0, 60);
+  const safeMedalId =
+    bestPos !== undefined && state.profile.bestRankingMedalId
+      ? state.profile.bestRankingMedalId.slice(0, 24)
+      : undefined;
+
+  const payload: QueuedLeaderboardWritePayload = {
+    ownerUid: uid,
+    profileSlot: slot,
+    isPublic: true,
+    isAnonymous,
+    displayName: safeDisplayName,
+    avatarId: safeAvatarId,
+    xp: effectiveXp,
+    rankBadgeLabel: safeBadge,
+    rankTitle: safeTitle,
+    createdAtIso,
+    publicStats,
+    schemaVersion: 1,
+  };
+
+  if (createdLocalDate) {
+    payload.createdLocalDate = createdLocalDate;
+  }
+  if (bestPos !== undefined) {
+    payload.bestRankingPosition = bestPos;
+    if (safeMedalId) {
+      payload.bestRankingMedalId = safeMedalId;
+    }
+  }
+
+  const rawEntry: RawLeaderboardEntry = {
+    entryId,
+    displayName: safeDisplayName,
+    avatarId: safeAvatarId,
+    isAnonymous,
+    xp: effectiveXp,
+    rankBadgeLabel: safeBadge,
+    rankTitle: safeTitle,
+    createdAtIso,
+    createdLocalDate,
+    bestRankingPosition: bestPos,
+    bestRankingMedalId: safeMedalId,
+    publicStats,
+  };
+
+  return { entryId, fingerprint, payload, rawEntry };
+}
+
 function buildResult(
   rawEntries: RawLeaderboardEntry[],
   fetchedAtMs: number | null,
@@ -145,29 +289,69 @@ function buildResult(
   errorMessage: string | null,
   viewerEntryId: string | null,
   nowMs: number,
+  queuedReadPending: boolean,
+  pendingWritesCount: number,
 ): LeaderboardLoadResult {
   const entries = buildTop100Leaderboard(rawEntries, { viewerEntryId, nowMs });
   return {
     entries,
     currentUserEntry: findCurrentUserEntry(entries),
     fetchedAtMs,
-    nextRefreshAtMs:
-      fetchedAtMs !== null ? fetchedAtMs + LEADERBOARD_REFRESH_INTERVAL_MS : null,
+    nextRefreshAtMs: null,
     source,
     isStale,
+    queuedReadPending,
+    pendingWritesCount,
     errorMessage,
   };
 }
 
+function patchEntryInList(
+  entries: RawLeaderboardEntry[],
+  updated: RawLeaderboardEntry,
+): RawLeaderboardEntry[] | null {
+  const idx = entries.findIndex((e) => e.entryId === updated.entryId);
+  if (idx === -1) return null;
+  const next = [...entries];
+  next[idx] = updated;
+  return next;
+}
+
 /**
- * Factory for the Top 100 leaderboard loader with strict 4-hour caching,
- * failure cooldown, stale fallback, and in-flight request deduplication.
- * Exposed for deterministic unit testing with mocked cache/remote/clock.
+ * Factory for the Top 100 leaderboard loader & persistent queue.
+ * - `load` and `getCachedOnly` NEVER perform remote reads or writes.
+ * - `queueRead` and `queueWrite` persist pending operations in IndexedDB.
+ * - `flushQueued` drains pending writes and pending reads ONLY when triggered
+ *   by a real database read or write (`tevokRepository`).
  */
 export function createLeaderboardLoader(deps: LeaderboardServiceDeps) {
   const nowFn = deps.now ?? (() => Date.now());
+  const writeEntryFn = deps.writeRemoteEntry ?? writeRemoteLeaderboardEntryToFirestore;
+
   let memoryCache: LocalLeaderboardCacheRecord | null = null;
-  let inFlight: Promise<LocalLeaderboardCacheRecord | { error: string; previous: LocalLeaderboardCacheRecord | null }> | null = null;
+  let inFlightFlush: Promise<LeaderboardQueueFlushSummary> | null = null;
+  const lastSyncedFingerprints = new Map<string, string>();
+  const subscribers = new Set<() => void>();
+
+  function notifySubscribers(): void {
+    for (const cb of subscribers) {
+      try {
+        cb();
+      } catch {
+        // Isolate subscriber errors
+      }
+    }
+  }
+
+  function makeEmptyRecord(): LocalLeaderboardCacheRecord {
+    return {
+      key: LEADERBOARD_CACHE_KEY,
+      entries: [],
+      fetchedAtMs: 0,
+      pendingRead: false,
+      pendingWrites: {},
+    };
+  }
 
   async function readCache(): Promise<LocalLeaderboardCacheRecord | null> {
     if (memoryCache) return memoryCache;
@@ -193,141 +377,375 @@ export function createLeaderboardLoader(deps: LeaderboardServiceDeps) {
   }
 
   return {
-    async load(options: { viewerEntryId?: string | null; isOnline?: boolean } = {}): Promise<LeaderboardLoadResult> {
+    subscribe(listener: () => void): () => void {
+      subscribers.add(listener);
+      return () => {
+        subscribers.delete(listener);
+      };
+    },
+
+    /**
+     * Serves strictly from local cache (0 Firestore reads/writes).
+     * By default (`queueRead !== false`), marks `pendingRead = true` in IndexedDB
+     * so the next real database read or write refreshes the Top 100 snapshot.
+     */
+    async load(
+      options: { viewerEntryId?: string | null; isOnline?: boolean; queueRead?: boolean } = {},
+    ): Promise<LeaderboardLoadResult> {
       const viewerEntryId = options.viewerEntryId ?? null;
+      const shouldQueueRead = options.queueRead !== false;
       const nowMs = nowFn();
-      const cached = await readCache();
+      let cached = await readCache();
 
-      const hasValidTimestamp = Boolean(cached && typeof cached.fetchedAtMs === 'number' && cached.fetchedAtMs > 0);
-      const ageMs = hasValidTimestamp ? nowMs - (cached as LocalLeaderboardCacheRecord).fetchedAtMs : Infinity;
+      if (shouldQueueRead && !cached?.pendingRead) {
+        const base = cached ?? makeEmptyRecord();
+        const nextRecord: LocalLeaderboardCacheRecord = {
+          ...base,
+          pendingRead: true,
+          readQueuedAtMs: base.readQueuedAtMs ?? nowMs,
+        };
+        await writeCache(nextRecord);
+        cached = nextRecord;
+      }
 
-      // 1. Strict 4-hour fresh cache window — 0 Firestore reads!
-      if (cached && hasValidTimestamp && ageMs >= 0 && ageMs < LEADERBOARD_REFRESH_INTERVAL_MS) {
+      const entries = cached?.entries ?? [];
+      const fetchedAtMs = cached && cached.fetchedAtMs > 0 ? cached.fetchedAtMs : null;
+      const queuedReadPending = Boolean(cached?.pendingRead);
+      const pendingWritesCount = Object.keys(cached?.pendingWrites ?? {}).length;
+
+      if (entries.length > 0) {
         return buildResult(
-          cached.entries,
-          cached.fetchedAtMs,
-          'cache_fresh',
+          entries,
+          fetchedAtMs,
+          queuedReadPending ? 'cache_queued' : 'cache_fresh',
           false,
           null,
           viewerEntryId,
           nowMs,
-        );
-      }
-
-      // 2. Offline guard — preserve cache gracefully without retry loops
-      if (options.isOnline === false) {
-        if (cached) {
-          return buildResult(
-            cached.entries,
-            cached.fetchedAtMs || null,
-            'cache_stale_error',
-            true,
-            'Sem conexão no momento. Exibindo o último ranking salvo neste aparelho.',
-            viewerEntryId,
-            nowMs,
-          );
-        }
-        return buildResult(
-          [],
-          null,
-          'empty_error',
-          true,
-          'Conecte-se à internet para carregar o ranking global pela primeira vez.',
-          viewerEntryId,
-          nowMs,
-        );
-      }
-
-      // 3. Failure cooldown — avoid repeated retry loops after a transient error
-      const lastFailedMs = cached?.lastAttemptFailedAtMs ?? 0;
-      if (lastFailedMs > 0 && nowMs - lastFailedMs >= 0 && nowMs - lastFailedMs < LEADERBOARD_FAILURE_COOLDOWN_MS) {
-        return buildResult(
-          cached?.entries ?? [],
-          cached?.fetchedAtMs || null,
-          cached && cached.entries.length > 0 ? 'cache_cooldown' : 'empty_error',
-          true,
-          'Os dados podem estar desatualizados. Nova tentativa automática após o intervalo de espera.',
-          viewerEntryId,
-          nowMs,
-        );
-      }
-
-      // 4. Deduplicated remote fetch (1 single query with limit(100))
-      if (!inFlight) {
-        inFlight = (async () => {
-          try {
-            const remoteRows = await deps.fetchRemoteTop100();
-            const record: LocalLeaderboardCacheRecord = {
-              key: LEADERBOARD_CACHE_KEY,
-              entries: remoteRows,
-              fetchedAtMs: nowFn(),
-            };
-            await writeCache(record);
-            return record;
-          } catch {
-            const failedAt = nowFn();
-            const fallbackRecord: LocalLeaderboardCacheRecord = {
-              key: LEADERBOARD_CACHE_KEY,
-              entries: cached?.entries ?? [],
-              fetchedAtMs: cached?.fetchedAtMs ?? 0,
-              lastAttemptFailedAtMs: failedAt,
-            };
-            await writeCache(fallbackRecord);
-            return {
-              error: 'Não foi possível atualizar o ranking agora. Os dados exibidos podem estar desatualizados.',
-              previous: cached,
-            };
-          } finally {
-            inFlight = null;
-          }
-        })();
-      }
-
-      const outcome = await inFlight;
-      if ('error' in outcome) {
-        const prev = outcome.previous;
-        return buildResult(
-          prev?.entries ?? [],
-          prev && prev.fetchedAtMs > 0 ? prev.fetchedAtMs : null,
-          prev && prev.entries.length > 0 ? 'cache_stale_error' : 'empty_error',
-          true,
-          outcome.error,
-          viewerEntryId,
-          nowFn(),
+          queuedReadPending,
+          pendingWritesCount,
         );
       }
 
       return buildResult(
-        outcome.entries,
-        outcome.fetchedAtMs,
-        'firestore',
-        false,
+        [],
         null,
+        queuedReadPending ? 'cache_queued' : 'empty_error',
+        false,
+        queuedReadPending
+          ? null
+          : 'Ranking ainda não carregado neste dispositivo.',
         viewerEntryId,
-        nowFn(),
+        nowMs,
+        queuedReadPending,
+        pendingWritesCount,
       );
     },
 
+    /**
+     * Reads cached Top 100 strictly from IndexedDB/memory without queuing or remote calls.
+     */
     async getCachedOnly(viewerEntryId?: string | null): Promise<LeaderboardLoadResult | null> {
       const cached = await readCache();
       if (!cached || !cached.entries.length) return null;
       const nowMs = nowFn();
-      const ageMs = cached.fetchedAtMs > 0 ? nowMs - cached.fetchedAtMs : Infinity;
-      const isStale = ageMs < 0 || ageMs >= LEADERBOARD_REFRESH_INTERVAL_MS;
+      const queuedReadPending = Boolean(cached.pendingRead);
+      const pendingWritesCount = Object.keys(cached.pendingWrites ?? {}).length;
       return buildResult(
         cached.entries,
         cached.fetchedAtMs > 0 ? cached.fetchedAtMs : null,
-        isStale ? 'cache_stale_error' : 'cache_fresh',
-        isStale,
+        queuedReadPending ? 'cache_queued' : 'cache_fresh',
+        false,
         null,
         viewerEntryId ?? null,
         nowMs,
+        queuedReadPending,
+        pendingWritesCount,
       );
+    },
+
+    async queueRead(): Promise<boolean> {
+      const cached = await readCache();
+      if (cached?.pendingRead) return false;
+      const base = cached ?? makeEmptyRecord();
+      await writeCache({
+        ...base,
+        pendingRead: true,
+        readQueuedAtMs: base.readQueuedAtMs ?? nowFn(),
+      });
+      return true;
+    },
+
+    async queueReadIfNeverFetched(): Promise<boolean> {
+      const cached = await readCache();
+      if (cached && cached.fetchedAtMs > 0) return false;
+      if (cached?.pendingRead) return false;
+      const base = cached ?? makeEmptyRecord();
+      await writeCache({
+        ...base,
+        pendingRead: true,
+        readQueuedAtMs: base.readQueuedAtMs ?? nowFn(),
+      });
+      return true;
+    },
+
+    /**
+     * Enqueues a strictly non-PII profile ranking update in IndexedDB without performing
+     * any standalone Firestore write. Coalesced per `(uid, slot)`.
+     */
+    async queueWrite(params: QueueLeaderboardWriteParams): Promise<boolean> {
+      if (!params.uid || !params.slot) return false;
+      const built = buildQueuedLeaderboardWrite(params);
+      const cached = await readCache();
+      const pendingWrites = { ...(cached?.pendingWrites ?? {}) };
+
+      if (!params.force && lastSyncedFingerprints.get(built.entryId) === built.fingerprint) {
+        if (pendingWrites[built.entryId]) {
+          delete pendingWrites[built.entryId];
+          await writeCache({
+            ...(cached ?? makeEmptyRecord()),
+            pendingWrites,
+          });
+        }
+        return false;
+      }
+
+      const existingQueued = pendingWrites[built.entryId];
+      if (!params.force && existingQueued?.fingerprint === built.fingerprint) {
+        return false;
+      }
+
+      const nowMs = nowFn();
+      pendingWrites[built.entryId] = {
+        entryId: built.entryId,
+        uid: params.uid,
+        profileSlot: params.slot,
+        fingerprint: built.fingerprint,
+        payload: built.payload,
+        enqueuedAtMs: nowMs,
+      };
+
+      const base = cached ?? makeEmptyRecord();
+      const patchedEntries = patchEntryInList(base.entries, built.rawEntry);
+      await writeCache({
+        ...base,
+        entries: patchedEntries ?? base.entries,
+        pendingWrites,
+      });
+
+      if (patchedEntries) {
+        notifySubscribers();
+      }
+      return true;
+    },
+
+    async removeQueuedWrite(uid: string, slot?: ProfileSlot): Promise<void> {
+      if (!uid) return;
+      if (slot) {
+        lastSyncedFingerprints.delete(makeLeaderboardEntryId(uid, slot));
+      } else {
+        for (const s of ['slot_1', 'slot_2', 'slot_3'] as const) {
+          lastSyncedFingerprints.delete(makeLeaderboardEntryId(uid, s));
+        }
+      }
+      const cached = await readCache();
+      if (!cached?.pendingWrites) return;
+      const nextWrites = { ...cached.pendingWrites };
+      let changed = false;
+      for (const [entryId, record] of Object.entries(nextWrites)) {
+        if (record.uid === uid && (!slot || record.profileSlot === slot)) {
+          delete nextWrites[entryId];
+          changed = true;
+        }
+      }
+      if (changed) {
+        await writeCache({ ...cached, pendingWrites: nextWrites });
+      }
+    },
+
+    resetSyncedFingerprint(uid: string, slot: ProfileSlot): void {
+      lastSyncedFingerprints.delete(makeLeaderboardEntryId(uid, slot));
+    },
+
+    clearAllSyncedFingerprints(): void {
+      lastSyncedFingerprints.clear();
+    },
+
+    async patchCachedEntry(entry: RawLeaderboardEntry): Promise<void> {
+      const cached = await readCache();
+      if (!cached || !Array.isArray(cached.entries) || cached.entries.length === 0) return;
+      const patched = patchEntryInList(cached.entries, entry);
+      if (!patched) return;
+      await writeCache({ ...cached, entries: patched });
+      notifySubscribers();
+    },
+
+    /**
+     * Drains queued leaderboard writes and queued leaderboard reads strictly when invoked
+     * alongside a real database read or write. Never invoked on timers or Rank navigation.
+     */
+    async flushQueued(options: {
+      uid?: string;
+      isOnline?: boolean;
+      trigger?: 'read' | 'write';
+    } = {}): Promise<LeaderboardQueueFlushSummary> {
+      if (inFlightFlush) {
+        return inFlightFlush;
+      }
+
+      const runner = async (): Promise<LeaderboardQueueFlushSummary> => {
+        const cached = await readCache();
+        const initialWrites = { ...(cached?.pendingWrites ?? {}) };
+        const matchingWrites = Object.values(initialWrites).filter(
+          (w) => !options.uid || w.uid === options.uid,
+        );
+        const shouldRead = Boolean(cached?.pendingRead);
+
+        if (options.isOnline === false) {
+          return {
+            didWriteCount: 0,
+            didRead: false,
+            remainingWritesCount: Object.keys(initialWrites).length,
+            pendingRead: shouldRead,
+            errorMessage: null,
+          };
+        }
+
+        if (matchingWrites.length === 0 && !shouldRead) {
+          return {
+            didWriteCount: 0,
+            didRead: false,
+            remainingWritesCount: Object.keys(initialWrites).length,
+            pendingRead: false,
+            errorMessage: null,
+          };
+        }
+
+        let didWriteCount = 0;
+        let didRead = false;
+        let errorMessage: string | null = null;
+        let cacheDirty = false;
+        let workingRecord: LocalLeaderboardCacheRecord = cached
+          ? {
+              ...cached,
+              entries: [...cached.entries],
+              pendingWrites: { ...initialWrites },
+            }
+          : makeEmptyRecord();
+
+        // 1. Drain queued writes belonging to the active uid
+        for (const writeRec of matchingWrites) {
+          if (lastSyncedFingerprints.get(writeRec.entryId) === writeRec.fingerprint) {
+            delete workingRecord.pendingWrites![writeRec.entryId];
+            cacheDirty = true;
+            continue;
+          }
+          try {
+            await writeEntryFn(writeRec.entryId, writeRec.payload);
+            lastSyncedFingerprints.set(writeRec.entryId, writeRec.fingerprint);
+            delete workingRecord.pendingWrites![writeRec.entryId];
+            didWriteCount += 1;
+            cacheDirty = true;
+
+            const patched = patchEntryInList(workingRecord.entries, {
+              entryId: writeRec.entryId,
+              displayName: writeRec.payload.displayName,
+              avatarId: writeRec.payload.avatarId,
+              isAnonymous: writeRec.payload.isAnonymous,
+              xp: writeRec.payload.xp,
+              rankBadgeLabel: writeRec.payload.rankBadgeLabel,
+              rankTitle: writeRec.payload.rankTitle,
+              createdAtIso: writeRec.payload.createdAtIso,
+              createdLocalDate: writeRec.payload.createdLocalDate,
+              bestRankingPosition: writeRec.payload.bestRankingPosition,
+              bestRankingMedalId: writeRec.payload.bestRankingMedalId,
+              publicStats: writeRec.payload.publicStats,
+            });
+            if (patched) {
+              workingRecord.entries = patched;
+            }
+          } catch {
+            // Keep failed write queued in IndexedDB for retry on next DB read/write
+            errorMessage =
+              'Não foi possível atualizar sua posição no ranking agora. Ela permanece na fila.';
+          }
+        }
+
+        // 2. Drain queued Top 100 read if marked pending and not inside failure cooldown
+        if (workingRecord.pendingRead) {
+          const nowMs = nowFn();
+          const lastFailedMs = workingRecord.lastAttemptFailedAtMs ?? 0;
+          const inCooldown =
+            lastFailedMs > 0 &&
+            nowMs - lastFailedMs >= 0 &&
+            nowMs - lastFailedMs < LEADERBOARD_FAILURE_COOLDOWN_MS;
+
+          if (!inCooldown) {
+            try {
+              const remoteRows = await deps.fetchRemoteTop100();
+              // Re-read latest pendingWrites in case another mutation arrived while fetching
+              const latestSnapshot = await readCache();
+              const mergedPendingWrites: Record<string, QueuedLeaderboardWriteRecord> = {
+                ...(latestSnapshot?.pendingWrites ?? {}),
+              };
+              // Ensure writes we just confirmed above stay removed unless superseded by newer fingerprint
+              for (const writeRec of matchingWrites) {
+                const maybeLatest = mergedPendingWrites[writeRec.entryId];
+                if (
+                  maybeLatest &&
+                  lastSyncedFingerprints.get(writeRec.entryId) === maybeLatest.fingerprint
+                ) {
+                  delete mergedPendingWrites[writeRec.entryId];
+                }
+              }
+
+              workingRecord = {
+                key: LEADERBOARD_CACHE_KEY,
+                entries: remoteRows,
+                fetchedAtMs: nowFn(),
+                pendingRead: false,
+                pendingWrites: mergedPendingWrites,
+              };
+              didRead = true;
+              cacheDirty = true;
+            } catch {
+              workingRecord = {
+                ...workingRecord,
+                pendingRead: true,
+                lastAttemptFailedAtMs: nowFn(),
+              };
+              cacheDirty = true;
+              errorMessage =
+                'Não foi possível atualizar o ranking agora. Ele permanece na fila para a próxima operação.';
+            }
+          }
+        }
+
+        if (cacheDirty) {
+          await writeCache(workingRecord);
+          notifySubscribers();
+        }
+
+        return {
+          didWriteCount,
+          didRead,
+          remainingWritesCount: Object.keys(workingRecord.pendingWrites ?? {}).length,
+          pendingRead: Boolean(workingRecord.pendingRead),
+          errorMessage,
+        };
+      };
+
+      const promise = runner().finally(() => {
+        inFlightFlush = null;
+      });
+      inFlightFlush = promise;
+      return promise;
     },
 
     async clearLocalCache(): Promise<void> {
       memoryCache = null;
       await deps.cache.clear().catch(() => {});
+      notifySubscribers();
     },
   };
 }
@@ -335,114 +753,48 @@ export function createLeaderboardLoader(deps: LeaderboardServiceDeps) {
 export const globalLeaderboardLoader = createLeaderboardLoader({
   cache: defaultCacheAdapter,
   fetchRemoteTop100: fetchRemoteTop100FromFirestore,
+  writeRemoteEntry: writeRemoteLeaderboardEntryToFirestore,
 });
 
-// Track last successfully synced fingerprint per opaque entryId to avoid duplicate writes.
-const lastSyncedFingerprints = new Map<string, string>();
-const inFlightSyncs = new Map<string, Promise<void>>();
-
 export function resetLeaderboardSyncFingerprint(uid: string, slot: ProfileSlot): void {
-  lastSyncedFingerprints.delete(makeLeaderboardEntryId(uid, slot));
+  globalLeaderboardLoader.resetSyncedFingerprint(uid, slot);
 }
 
 export function clearAllLeaderboardSyncFingerprints(): void {
-  lastSyncedFingerprints.clear();
+  globalLeaderboardLoader.clearAllSyncedFingerprints();
 }
 
-/**
- * Syncs the active profile's strictly non-PII leaderboard entry to Firestore.
- * Called ONLY after a real profile save (`dirtyProfile: true`) or identity/privacy update.
- * Skips the write completely if no leaderboard-visible field changed.
- */
-export async function syncMyLeaderboardEntry(params: {
-  uid: string;
-  slot: ProfileSlot;
-  displayName: string;
-  avatarId: string;
-  state: TeolearnState;
-  force?: boolean;
-}): Promise<boolean> {
-  const { uid, slot, displayName, avatarId, state, force = false } = params;
-  if (!uid || !slot) return false;
+export async function queueMyLeaderboardWrite(
+  params: QueueLeaderboardWriteParams,
+): Promise<boolean> {
+  return globalLeaderboardLoader.queueWrite(params);
+}
 
-  const entryId = makeLeaderboardEntryId(uid, slot);
-  const visibility: RankingVisibility =
-    state.profile.rankingVisibility === 'anonymous' ? 'anonymous' : 'visible';
-  const level = evaluateRankProgress(state);
-  const publicStats = extractPublicStatsFromState(state);
-  const effectiveXp = Math.max(0, Math.min(1_000_000, Math.floor(state.xp || 0)));
-  const bestPos =
-    typeof state.profile.bestRankingPosition === 'number' &&
-    state.profile.bestRankingPosition >= 1 &&
-    state.profile.bestRankingPosition <= LEADERBOARD_MAX_ENTRIES
-      ? Math.floor(state.profile.bestRankingPosition)
-      : undefined;
+export async function queueGlobalLeaderboardRead(): Promise<boolean> {
+  return globalLeaderboardLoader.queueRead();
+}
 
-  const fingerprint = computeLeaderboardSyncFingerprint({
-    displayName: state.profile.name || displayName,
-    avatarId,
-    visibility,
-    xp: effectiveXp,
-    rankBadgeLabel: level.badgeLabel,
-    rankTitle: level.fullTitle,
-    bestRankingPosition: bestPos,
-    ...publicStats,
+export async function ensureInitialLeaderboardReadQueued(): Promise<boolean> {
+  return globalLeaderboardLoader.queueReadIfNeverFetched();
+}
+
+export async function flushQueuedLeaderboardOperations(options?: {
+  uid?: string;
+  trigger?: 'read' | 'write';
+}): Promise<LeaderboardQueueFlushSummary> {
+  const isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
+  return globalLeaderboardLoader.flushQueued({
+    uid: options?.uid,
+    trigger: options?.trigger,
+    isOnline,
   });
+}
 
-  if (!force && lastSyncedFingerprints.get(entryId) === fingerprint) {
-    return false;
-  }
-
-  const existing = inFlightSyncs.get(entryId);
-  if (existing) {
-    await existing.catch(() => {});
-    if (lastSyncedFingerprints.get(entryId) === fingerprint) return false;
-  }
-
-  const isAnonymous = visibility === 'anonymous';
-  const safeDisplayName = isAnonymous
-    ? ANONYMOUS_DISPLAY_NAME
-    : (state.profile.name || displayName || 'Estudante Tevok').trim().slice(0, 60);
-  const safeAvatarId = isAnonymous
-    ? ANONYMOUS_AVATAR_ID
-    : (avatarId || 'scroll-gold').trim().slice(0, 40);
-  const createdAtIso = (state.profile.joinedAt || new Date().toISOString()).slice(0, 40);
-
-  const payload: Record<string, unknown> = {
-    ownerUid: uid,
-    profileSlot: slot,
-    isPublic: true,
-    isAnonymous,
-    displayName: safeDisplayName,
-    avatarId: safeAvatarId,
-    xp: effectiveXp,
-    rankBadgeLabel: level.badgeLabel.slice(0, 32),
-    rankTitle: level.fullTitle.slice(0, 60),
-    createdAtIso,
-    publicStats,
-    schemaVersion: 1,
-    updatedAt: serverTimestamp(),
-  };
-
-  if (bestPos !== undefined) {
-    payload.bestRankingPosition = bestPos;
-    if (state.profile.bestRankingMedalId) {
-      payload.bestRankingMedalId = state.profile.bestRankingMedalId.slice(0, 24);
-    }
-  }
-
-  const task = (async () => {
-    try {
-      await setDoc(doc(db, LEADERBOARD_COLLECTION, entryId), payload, { merge: false });
-      lastSyncedFingerprints.set(entryId, fingerprint);
-    } finally {
-      inFlightSyncs.delete(entryId);
-    }
-  })();
-
-  inFlightSyncs.set(entryId, task);
-  await task;
-  return true;
+export async function clearQueuedLeaderboardWritesForAccount(
+  uid: string,
+  slot?: ProfileSlot,
+): Promise<void> {
+  await globalLeaderboardLoader.removeQueuedWrite(uid, slot);
 }
 
 /**
@@ -452,7 +804,7 @@ export async function syncMyLeaderboardEntry(params: {
 export async function deleteMyLeaderboardEntry(uid: string, slot: ProfileSlot): Promise<void> {
   if (!uid || !slot) return;
   const entryId = makeLeaderboardEntryId(uid, slot);
-  lastSyncedFingerprints.delete(entryId);
+  await globalLeaderboardLoader.removeQueuedWrite(uid, slot);
   try {
     await deleteDoc(doc(db, LEADERBOARD_COLLECTION, entryId));
   } catch {
@@ -460,14 +812,21 @@ export async function deleteMyLeaderboardEntry(uid: string, slot: ProfileSlot): 
   }
 }
 
-export function formatLastUpdatedPtBr(fetchedAtMs: number | null): string {
-  if (!fetchedAtMs || fetchedAtMs <= 0) return 'Ainda não atualizado';
+export function formatLastUpdatedPtBr(
+  fetchedAtMs: number | null,
+  queuedReadPending = false,
+): string {
+  if (!fetchedAtMs || fetchedAtMs <= 0) {
+    return queuedReadPending ? 'Na fila de sincronização' : 'Ainda não carregado';
+  }
   try {
     const dt = new Date(fetchedAtMs);
     const date = dt.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
     const time = dt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-    return `Atualizado em ${date} às ${time}`;
+    return queuedReadPending
+      ? `Atualizado em ${date} às ${time} · na fila`
+      : `Atualizado em ${date} às ${time}`;
   } catch {
-    return 'Atualizado recentemente';
+    return queuedReadPending ? 'Atualizado · na fila' : 'Atualizado recentemente';
   }
 }

@@ -11,7 +11,16 @@ import {
   tokenizeRichText,
 } from '../engine/scriptureParser';
 import { TranslationId } from '../types/teolearn';
+import {
+  buildAtlasStudyCheck,
+  buildOriginalWordStudyCheck,
+  classifyAtlasLocationCategory,
+  makeStudyActionKey,
+  normalizeStudyItemId,
+  STUDY_XP_RULES,
+} from '../utils/studyXp';
 import { useEntityNavigation } from './EntityNavigationContext';
+import { StudyVerificationBar } from './StudyVerificationBar';
 
 type ModalEntry =
   | { kind: 'scripture'; scripture: ParsedScriptureRef }
@@ -414,6 +423,45 @@ export const RichBibleText: React.FC<RichBibleTextProps> = ({
                         <strong>Veja na Bíblia:</strong> {renderNested(activeGlossary.biblicalExample, [activeGlossary.term])}
                       </p>
                     )}
+
+                    {expanded && navCtx.onCompleteStudyReward && (() => {
+                      const normTerm = normalizeStudyItemId(activeGlossary.term);
+                      const isDone =
+                        (navCtx.rewardedActionIds ?? []).includes(
+                          makeStudyActionKey('term', activeGlossary.term),
+                        ) ||
+                        (navCtx.masteredTermIds ?? []).some(
+                          (t) => normalizeStudyItemId(t) === normTerm,
+                        );
+                      return (
+                        <StudyVerificationBar
+                          compact
+                          category="term"
+                          itemId={activeGlossary.term}
+                          title={activeGlossary.term}
+                          xpAmount={STUDY_XP_RULES.term.defaultXp}
+                          isCompleted={isDone}
+                          check={{
+                            prompt: `Sobre o termo "${activeGlossary.term}", como deve ser lido na Bíblia?`,
+                            options: [
+                              'Apenas como palavra moderna sem ligação com o contexto bíblico',
+                              'Observando o contexto dos versículos ao redor e o plano da aliança',
+                              'Como nome próprio exclusivo de uma cidade grega',
+                            ],
+                            correctIndex: 1,
+                          }}
+                          onConfirmStudy={() =>
+                            navCtx.onCompleteStudyReward!({
+                              category: 'term',
+                              itemId: activeGlossary.term,
+                              title: `Termo dominado: ${activeGlossary.term}`,
+                              subtitle: activeGlossary.origin || 'Vocabulário bíblico e teológico',
+                              verified: true,
+                            })
+                          }
+                        />
+                      );
+                    })()}
                   </div>
 
                   <div className="shrink-0 px-5 py-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-[#0F1B2E] flex items-center justify-between gap-2">
@@ -479,6 +527,38 @@ export const RichBibleText: React.FC<RichBibleTextProps> = ({
                     <p className="text-xs text-slate-500 dark:text-slate-400 pt-2 border-t border-slate-100 dark:border-slate-800">
                       <strong>Ocorrências:</strong> {renderNested(activeEntity.original.exampleRef, [activeEntity.original.word])}
                     </p>
+
+                    {navCtx.onCompleteStudyReward && (() => {
+                      const origId = activeEntity.original!.moduleWordId ?? activeEntity.original!.key;
+                      const isDone = (navCtx.rewardedActionIds ?? []).includes(
+                        makeStudyActionKey('original_word', origId),
+                      );
+                      return (
+                        <StudyVerificationBar
+                          compact
+                          category="original_word"
+                          itemId={origId}
+                          title={activeEntity.original!.word}
+                          xpAmount={STUDY_XP_RULES.original_word.defaultXp}
+                          isCompleted={isDone}
+                          check={buildOriginalWordStudyCheck({
+                            id: origId,
+                            transliteration: activeEntity.original!.transliteration,
+                            language: activeEntity.original!.language,
+                            meaning: activeEntity.original!.meaning,
+                          })}
+                          onConfirmStudy={() =>
+                            navCtx.onCompleteStudyReward!({
+                              category: 'original_word',
+                              itemId: origId,
+                              title: `${activeEntity.original!.transliteration} (${activeEntity.original!.originalScript})`,
+                              subtitle: `${activeEntity.original!.language} · Léxico original`,
+                              verified: true,
+                            })
+                          }
+                        />
+                      );
+                    })()}
                   </div>
 
                   <div className="shrink-0 px-5 py-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-[#0F1B2E] flex items-center justify-between gap-2">
@@ -555,6 +635,34 @@ export const RichBibleText: React.FC<RichBibleTextProps> = ({
                     <p className="text-xs text-gold-700 dark:text-gold-300 pt-2 border-t border-slate-100 dark:border-slate-800">
                       <strong>Referências:</strong> {renderNested(activeEntity.city.refs, [activeEntity.city.name, activeEntity.city.id])}
                     </p>
+
+                    {navCtx.onCompleteStudyReward && (() => {
+                      const city = activeEntity.city!;
+                      const cat = classifyAtlasLocationCategory(city);
+                      const isDone = (navCtx.rewardedActionIds ?? []).includes(
+                        makeStudyActionKey(cat, city.id),
+                      );
+                      return (
+                        <StudyVerificationBar
+                          compact
+                          category={cat}
+                          itemId={city.id}
+                          title={city.name}
+                          xpAmount={STUDY_XP_RULES[cat].defaultXp}
+                          isCompleted={isDone}
+                          check={buildAtlasStudyCheck(city)}
+                          onConfirmStudy={() =>
+                            navCtx.onCompleteStudyReward!({
+                              category: cat,
+                              itemId: city.id,
+                              title: city.name,
+                              subtitle: `${city.region} · ${city.testament}`,
+                              verified: true,
+                            })
+                          }
+                        />
+                      );
+                    })()}
                   </div>
 
                   <div className="shrink-0 px-5 py-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-[#0F1B2E] flex items-center justify-between gap-2">
@@ -617,6 +725,46 @@ export const RichBibleText: React.FC<RichBibleTextProps> = ({
                     <p className="text-xs text-gold-700 dark:text-gold-300 pt-2 border-t border-slate-100 dark:border-slate-800">
                       <strong>Passagens-chave:</strong> {renderNested(activeEntity.person.keyRefs, [activeEntity.person.name, activeEntity.person.id])}
                     </p>
+
+                    {navCtx.onCompleteStudyReward && (() => {
+                      const person = activeEntity.person!;
+                      const normName = normalizeStudyItemId(person.name);
+                      const isDone =
+                        (navCtx.rewardedActionIds ?? []).includes(
+                          makeStudyActionKey('character', normName),
+                        ) ||
+                        (navCtx.studiedCharacterIds ?? []).some(
+                          (cid) => cid === person.id || normalizeStudyItemId(cid) === normName,
+                        );
+                      return (
+                        <StudyVerificationBar
+                          compact
+                          category="character"
+                          itemId={normName}
+                          title={person.name}
+                          xpAmount={STUDY_XP_RULES.character.defaultXp}
+                          isCompleted={isDone}
+                          check={{
+                            prompt: `Em qual parte das Escrituras e perfil atua ${person.name}?`,
+                            options: [
+                              `${person.testament} · ${person.epithet}`,
+                              'Apenas em cartas apócrifas medievais',
+                              'Somente como nome de uma região geográfica',
+                            ],
+                            correctIndex: 0,
+                          }}
+                          onConfirmStudy={() =>
+                            navCtx.onCompleteStudyReward!({
+                              category: 'character',
+                              itemId: normName,
+                              title: `${person.name} estudado`,
+                              subtitle: `${person.epithet} · ${person.testament}`,
+                              verified: true,
+                            })
+                          }
+                        />
+                      );
+                    })()}
                   </div>
 
                   <div className="shrink-0 px-5 py-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-[#0F1B2E] flex items-center justify-between gap-2">

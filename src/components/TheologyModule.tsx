@@ -18,6 +18,7 @@ import { BOOKS_INFO } from '../data/booksData';
 import { MESSAGE_PERSPECTIVES, MessagePerspective } from '../data/messagePerspectivesData';
 import { PERSPECTIVE_THEMES } from '../data/perspectivesGenerator';
 import { TranslationId } from '../types/teolearn';
+import { makeStudyActionKey, STUDY_XP_RULES, type StudyRewardRequest } from '../utils/studyXp';
 import { ArrowCarousel } from './ArrowCarousel';
 import { InfoPopover } from './InfoPopover';
 import { RichBibleText } from './RichBibleText';
@@ -29,7 +30,9 @@ interface TheologyModuleProps {
   glossaryPopovers?: boolean;
   scripturePopovers?: boolean;
   exploredPerspectiveIds?: string[];
+  rewardedActionIds?: string[];
   onExplorePerspective?: (item: MessagePerspective) => void;
+  onCompleteStudyReward?: (req: Omit<StudyRewardRequest, 'dateKey'>) => void;
   onOpenBibleChapter?: (chapterId: string) => void;
   onOpenAtlasPlace?: (placeId: string) => void;
 }
@@ -41,7 +44,9 @@ export const TheologyModule: React.FC<TheologyModuleProps> = ({
   glossaryPopovers = true,
   scripturePopovers = true,
   exploredPerspectiveIds = [],
+  rewardedActionIds = [],
   onExplorePerspective,
+  onCompleteStudyReward,
   onOpenBibleChapter,
   onOpenAtlasPlace,
 }) => {
@@ -576,7 +581,37 @@ export const TheologyModule: React.FC<TheologyModuleProps> = ({
                 </div>
               </div>
 
-              <div className="shrink-0 flex justify-end gap-2 px-5 sm:px-6 py-3 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111C30]">
+              <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-5 sm:px-6 py-3 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111C30]">
+                {onCompleteStudyReward ? (() => {
+                  const tradId = `trad-${modalItem.id}`;
+                  const tradActionKey = makeStudyActionKey('perspective', tradId);
+                  const tradDone =
+                    rewardedActionIds.includes(tradActionKey) || exploredSet.has(tradId);
+                  return tradDone ? (
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                      <CheckCircle2 className="w-4 h-4" />
+                      Estudo concluído
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onCompleteStudyReward({
+                          category: 'perspective',
+                          itemId: tradId,
+                          title: modalItem.topic,
+                          subtitle: `Perspectiva teológica · ${modalItem.refs}`,
+                          xpOverride: STUDY_XP_RULES.perspective.defaultXp,
+                          verified: true,
+                        });
+                      }}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 text-xs font-semibold cursor-pointer"
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                      Concluir leitura (+{STUDY_XP_RULES.perspective.defaultXp} XP)
+                    </button>
+                  );
+                })() : <span />}
                 <button
                   type="button"
                   onClick={() => setModalItem(null)}

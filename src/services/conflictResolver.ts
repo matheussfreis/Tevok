@@ -401,6 +401,14 @@ export function mergeTeolearnStates(
       mergedProfile.bestRankingMedalId = remote.profile.bestRankingMedalId;
     }
   }
+  if (remote.profile?.joinedAt) {
+    mergedProfile.joinedAt = remote.profile.joinedAt;
+  }
+  if (remote.profile?.createdLocalDate) {
+    mergedProfile.createdLocalDate = remote.profile.createdLocalDate;
+  } else if (local.profile?.createdLocalDate) {
+    mergedProfile.createdLocalDate = local.profile.createdLocalDate;
+  }
 
   const mergedPreferences = mergeShallowRecord(
     base.preferences as unknown as Record<string, unknown>,
@@ -537,7 +545,7 @@ export function mergeTeolearnStates(
       local.rewardedQuestionAt,
       remote.rewardedQuestionAt,
     ),
-    rewardedActionIds: unionStrings(remote.rewardedActionIds, local.rewardedActionIds, 1000),
+    rewardedActionIds: unionStrings(remote.rewardedActionIds, local.rewardedActionIds, 2500),
     tutorialSeen: Boolean(remote.tutorialSeen || local.tutorialSeen),
     activeStudyDates: unionStrings(remote.activeStudyDates, local.activeStudyDates, 1000),
     rankHistory: mergedRankHistory,

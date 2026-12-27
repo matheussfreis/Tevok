@@ -1,16 +1,26 @@
-import React, { useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
-import { ORIGINAL_WORDS } from '../data/advancedData';
-
+import React, { useEffect, useState } from 'react';
+import { ArrowLeft, CheckCircle2, HelpCircle } from 'lucide-react';
+import {
+  ORIGINAL_WORDS,
+} from '../data/advancedData';
 import { TranslationId } from '../types/teolearn';
+import {
+  buildOriginalWordStudyCheck,
+  makeStudyActionKey,
+  STUDY_XP_RULES,
+  type StudyRewardRequest,
+} from '../utils/studyXp';
 import { InfoPopover } from './InfoPopover';
 import { RichBibleText } from './RichBibleText';
+import { StudyVerificationBar } from './StudyVerificationBar';
 
 interface LanguagesModuleProps {
   onBack: () => void;
   translation?: TranslationId;
   glossaryPopovers?: boolean;
   scripturePopovers?: boolean;
+  rewardedActionIds?: string[];
+  onCompleteStudyReward?: (req: Omit<StudyRewardRequest, 'dateKey'>) => void;
   onOpenBibleChapter?: (chapterId: string) => void;
 }
 
@@ -19,6 +29,8 @@ export const LanguagesModule: React.FC<LanguagesModuleProps> = ({
   translation = 'kja',
   glossaryPopovers = true,
   scripturePopovers = true,
+  rewardedActionIds = [],
+  onCompleteStudyReward,
   onOpenBibleChapter,
 }) => {
   const rich = (text: string) => (
@@ -30,8 +42,18 @@ export const LanguagesModule: React.FC<LanguagesModuleProps> = ({
       onOpenBibleChapter={onOpenBibleChapter}
     />
   );
-  const [filter, setFilter] = useState<'Todos' | 'Grego koiné' | 'Hebraico bíblico' | 'Aramaico'>('Todos');
+  const [filter, setFilter] = useState<'Todos' | 'Grego koiné' | 'Hebraico bíblico' | 'Aramaico'>(
+    'Todos',
+  );
+  const [studiedWordIds, setStudiedWordIds] = useState<string[]>([]);
+  void studiedWordIds;
+
   const words = ORIGINAL_WORDS.filter((w) => filter === 'Todos' || w.language === filter);
+  const xpAmount = STUDY_XP_RULES.original_word.defaultXp;
+
+  useEffect(() => {
+    setStudiedWordIds(rewardedActionIds);
+  }, [rewardedActionIds]);
 
   return (
     <div className="space-y-4">
@@ -62,7 +84,9 @@ export const LanguagesModule: React.FC<LanguagesModuleProps> = ({
               type="button"
               onClick={() => setFilter(lang)}
               className={`px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap cursor-pointer ${
-                filter === lang ? 'bg-white dark:bg-navy-900 shadow-sm text-navy-900 dark:text-white' : 'text-slate-600 dark:text-slate-300'
+                filter === lang
+                  ? 'bg-white dark:bg-navy-900 shadow-sm text-navy-900 dark:text-white'
+                  : 'text-slate-600 dark:text-slate-300'
               }`}
             >
               {lang === 'Grego koiné' ? 'Grego' : lang === 'Hebraico bíblico' ? 'Hebraico' : lang}
@@ -72,29 +96,92 @@ export const LanguagesModule: React.FC<LanguagesModuleProps> = ({
       </div>
 
       <div className="grid md:grid-cols-2 gap-5">
-        {words.map((w) => (
-          <article key={w.id} className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
-            <div className="flex items-start justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
-              <div>
-                <div className="text-xs text-gold-700 dark:text-gold-300 font-medium">{w.language} · {w.occurrences}</div>
-                <div className="font-editorial text-2xl font-semibold mt-1">{w.transliteration}</div>
-                <div className="font-mono text-xs text-slate-500 dark:text-slate-400">Pronúncia aproximada: {w.pronunciation}</div>
-              </div>
-              <div className="text-3xl sm:text-4xl font-semibold text-navy-900 dark:text-white shrink-0" dir={w.language === 'Grego koiné' ? 'ltr' : 'rtl'}>
-                {w.original}
-              </div>
-            </div>
+        {words.map((w) => {
+          const actionKey = makeStudyActionKey('original_word', w.id);
+          const isCompleted = rewardedActionIds.includes(actionKey);
+          const check = buildOriginalWordStudyCheck(w);
 
-            <div className="space-y-2 text-sm">
-              <p><strong>Significado lexical:</strong> <span className="text-slate-700 dark:text-slate-300">{rich(w.meaning)}</span></p>
-              <p><strong>Comparação de traduções:</strong> <span className="text-slate-700 dark:text-slate-300">{rich(w.comparison)}</span></p>
-              <p><strong>Contexto gramatical:</strong> <span className="text-slate-700 dark:text-slate-300">{rich(w.grammar)}</span></p>
-              <p className="pt-2 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400">
-                <strong>Exemplo bíblico:</strong> {rich(w.example)}
-              </p>
-            </div>
-          </article>
-        ))}
+          return (
+            <article
+              key={w.id}
+              className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4 flex flex-col justify-between"
+            >
+              <div className="space-y-4">
+                <div className="flex items-start justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
+                  <div>
+                    <div className="text-xs text-gold-700 dark:text-gold-300 font-medium inline-flex items-center gap-1.5">
+                      <span>
+                        {w.language} · {w.occurrences}
+                      </span>
+                      {isCompleted && (
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                      )}
+                    </div>
+                    <div className="font-editorial text-2xl font-semibold mt-1">
+                      {w.transliteration}
+                    </div>
+                    <div className="font-mono text-xs text-slate-500 dark:text-slate-400">
+                      Pronúncia aproximada: {w.pronunciation}
+                    </div>
+                  </div>
+                  <div
+                    className="text-3xl sm:text-4xl font-semibold text-navy-900 dark:text-white shrink-0"
+                    dir={w.language === 'Grego koiné' ? 'ltr' : 'rtl'}
+                  >
+                    {w.original}
+                  </div>
+                </div>
+
+                <div className="space-y-2 text-sm">
+                  <p>
+                    <strong>Significado lexical:</strong>{' '}
+                    <span className="text-slate-700 dark:text-slate-300">{rich(w.meaning)}</span>
+                  </p>
+                  <p>
+                    <strong>Comparação de traduções:</strong>{' '}
+                    <span className="text-slate-700 dark:text-slate-300">
+                      {rich(w.comparison)}
+                    </span>
+                  </p>
+                  <p>
+                    <strong>Contexto gramatical:</strong>{' '}
+                    <span className="text-slate-700 dark:text-slate-300">{rich(w.grammar)}</span>
+                  </p>
+                  <p className="pt-2 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400">
+                    <strong>Exemplo bíblico:</strong> {rich(w.example)}
+                  </p>
+                </div>
+              </div>
+
+              {onCompleteStudyReward && (
+                <StudyVerificationBar
+                  compact
+                  category="original_word"
+                  itemId={w.id}
+                  title={`Termo original: ${w.transliteration}`}
+                  xpAmount={xpAmount}
+                  isCompleted={isCompleted}
+                  check={check}
+                  onConfirmStudy={() =>
+                    onCompleteStudyReward({
+                      category: 'original_word',
+                      itemId: w.id,
+                      title: `${w.transliteration} (${w.original})`,
+                      subtitle: `${w.language} · Léxico estudado`,
+                      verified: true,
+                    })
+                  }
+                />
+              )}
+              {!onCompleteStudyReward && (
+                <div className="text-[11px] text-slate-400 inline-flex items-center gap-1">
+                  <HelpCircle className="w-3 h-3" />
+                  <span>Estudo lexical disponível</span>
+                </div>
+              )}
+            </article>
+          );
+        })}
       </div>
     </div>
   );

@@ -10,11 +10,15 @@
  */
 
 import type { TeolearnState } from '../types/teolearn';
+import { getUserTimeZone } from './localDate';
 import {
-  formatProfileJoinedDate,
+  computeDaysSinceCreation,
+  formatCreationAgeLabel,
   resolveProfileAvatar,
+  resolveProfileCreationDateLabel,
   type ResolvedProfileAvatar,
 } from './profileIdentity';
+import { computeAccumulatedStudyDays } from './profileStats';
 
 export const LEADERBOARD_MAX_ENTRIES = 100;
 export const ANONYMOUS_DISPLAY_NAME = 'Perfil anônimo';
@@ -79,6 +83,7 @@ export interface RawLeaderboardEntry {
   readonly rankBadgeLabel: string;
   readonly rankTitle: string;
   readonly createdAtIso: string;
+  readonly createdLocalDate?: string;
   readonly bestRankingPosition?: number;
   readonly bestRankingMedalId?: string;
   readonly publicStats?: LeaderboardPublicStats;
@@ -103,8 +108,10 @@ export interface PublicLeaderboardEntry {
   readonly bestMedal: RankingMedal | null;
   readonly bestPosition: number | null;
   readonly createdAtIso: string;
+  readonly createdLocalDate?: string;
   readonly joinedDateLabel: string;
   readonly accountAgeLabel: string;
+  readonly accountAgeDays: number | null;
   readonly publicStats: LeaderboardPublicStats | null;
 }
 
@@ -321,22 +328,23 @@ export function compareLeaderboardEntries(a: RawLeaderboardEntry, b: RawLeaderbo
 }
 
 /**
- * Formats account age in concise natural Portuguese (e.g., "Hoje", "há 12 dias", "há 3 meses", "há 1 ano").
+ * Formats account age in concise natural Portuguese using exact civil calendar days
+ * between creation date (`createdLocalDate` or `createdAtIso`) and `nowMs`.
  */
-export function formatAccountAge(createdAtIso: string | null | undefined, nowMs = Date.now()): string {
-  if (!createdAtIso || typeof createdAtIso !== 'string') return 'Recente';
-  const createdMs = Date.parse(createdAtIso);
-  if (Number.isNaN(createdMs)) return 'Recente';
-  const diffDays = Math.max(0, Math.floor((nowMs - createdMs) / 86_400_000));
-  if (diffDays === 0) return 'Criado hoje';
-  if (diffDays === 1) return 'há 1 dia';
-  if (diffDays < 30) return `há ${diffDays} dias`;
-  const months = Math.floor(diffDays / 30);
-  if (months === 1) return 'há 1 mês';
-  if (months < 12) return `há ${months} meses`;
-  const years = Math.floor(diffDays / 365);
-  if (years === 1) return 'há 1 ano';
-  return `há ${years} anos`;
+export function formatAccountAge(
+  createdAtIso: string | null | undefined,
+  nowMs = Date.now(),
+  createdLocalDate?: string | null,
+  timeZone = getUserTimeZone(),
+): string {
+  return formatCreationAgeLabel(
+    {
+      joinedAt: createdAtIso ?? undefined,
+      createdLocalDate: createdLocalDate ?? undefined,
+    },
+    nowMs,
+    timeZone,
+  );
 }
 
 /**
@@ -381,6 +389,11 @@ export function projectPublicProfile(
       }
     : null;
 
+  const accountAgeDays = computeDaysSinceCreation(
+    { joinedAt: raw.createdAtIso, createdLocalDate: raw.createdLocalDate },
+    options.nowMs,
+  );
+
   return {
     position,
     displayName: safeName,
@@ -395,8 +408,13 @@ export function projectPublicProfile(
     bestMedal,
     bestPosition: bestResolved.bestRankingPosition ?? null,
     createdAtIso: raw.createdAtIso || '',
-    joinedDateLabel: formatProfileJoinedDate(raw.createdAtIso),
-    accountAgeLabel: formatAccountAge(raw.createdAtIso, options.nowMs),
+    createdLocalDate: raw.createdLocalDate,
+    joinedDateLabel: resolveProfileCreationDateLabel({
+      joinedAt: raw.createdAtIso || '',
+      createdLocalDate: raw.createdLocalDate,
+    }),
+    accountAgeLabel: formatAccountAge(raw.createdAtIso, options.nowMs, raw.createdLocalDate),
+    accountAgeDays,
     publicStats,
   };
 }
@@ -463,6 +481,8 @@ export function computeLeaderboardSyncFingerprint(params: {
   xp: number;
   rankBadgeLabel: string;
   rankTitle: string;
+  createdAtIso?: string;
+  createdLocalDate?: string;
   bestRankingPosition?: number;
   readChapters: number;
   completedLessons: number;
@@ -480,6 +500,8 @@ export function computeLeaderboardSyncFingerprint(params: {
     Math.max(0, Math.floor(params.xp)),
     params.rankBadgeLabel,
     params.rankTitle,
+    params.createdAtIso ?? '',
+    params.createdLocalDate ?? '',
     params.bestRankingPosition ?? 0,
     Math.max(0, Math.floor(params.readChapters)),
     Math.max(0, Math.floor(params.completedLessons)),
@@ -490,12 +512,27 @@ export function computeLeaderboardSyncFingerprint(params: {
 }
 
 /**
- * Helper to derive a safe public stats snapshot from the user's own TeolearnState.
+ * Helper to derive a safe public stats snapshot from the user's own TeolearnState,
+ * using the exact same `computeAccumulatedStudyDays` formula as Profile and Rank.
  */
 export function extractPublicStatsFromState(
   state: Pick<
-    TeolearnState,
-    'readChapterIds' | 'completedUnitIds' | 'unlockedAchievementIds' | 'streakDays' | 'activeStudyDates'
+    Partial<TeolearnState>,
+    | 'readChapterIds'
+    | 'completedUnitIds'
+    | 'unlockedAchievementIds'
+    | 'streakDays'
+    | 'activeStudyDates'
+    | 'xpHistory'
+    | 'attempts'
+    | 'readingHistory'
+    | 'dailyReadingDone'
+    | 'proverbsCompletedDates'
+    | 'dailyPsalmPrayedDates'
+    | 'profile'
+    | 'xp'
+    | 'minutesStudiedToday'
+    | 'lastActiveDate'
   >,
 ): LeaderboardPublicStats {
   return {
@@ -503,7 +540,7 @@ export function extractPublicStatsFromState(
     completedLessons: Math.max(0, state.completedUnitIds?.length ?? 0),
     achievements: Math.max(0, state.unlockedAchievementIds?.length ?? 0),
     streakDays: Math.max(0, Math.floor(state.streakDays ?? 0)),
-    studyDays: Math.max(0, state.activeStudyDates?.length ?? 0),
+    studyDays: computeAccumulatedStudyDays(state),
   };
 }
 

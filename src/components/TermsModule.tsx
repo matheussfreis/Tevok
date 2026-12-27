@@ -276,21 +276,14 @@ export const TermsModule: React.FC<TermsModuleProps> = ({
                           className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-gold-400 hover:bg-gold-300 text-navy-950 text-xs font-semibold cursor-pointer"
                         >
                           <Sparkles className="w-3.5 h-3.5" />
-                          Ver detalhes
+                          {done ? 'Revisar detalhes' : 'Estudar detalhes'}
                         </button>
-                        <button
-                          type="button"
-                          disabled={done}
-                          onClick={() => onMasterTerm(t.term)}
-                          className={`inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-xl text-[11px] font-medium cursor-pointer ${
-                            done
-                              ? 'bg-emerald-500/20 text-emerald-200'
-                              : 'border border-white/20 text-white hover:bg-white/10'
-                          }`}
-                        >
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          {done ? 'Dominado' : 'Marcar (+6 XP)'}
-                        </button>
+                        {done && (
+                          <span className="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-xl text-[11px] font-medium bg-emerald-500/20 text-emerald-200">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            Dominado
+                          </span>
+                        )}
                       </div>
                     </div>
 
@@ -371,14 +364,21 @@ export const TermsModule: React.FC<TermsModuleProps> = ({
             </button>
             <button
               type="button"
+              disabled={!flipped && !masteredSet.has(currentCard.term)}
               onClick={() => {
-                onMasterTerm(currentCard.term);
+                if (flipped && !masteredSet.has(currentCard.term)) {
+                  onMasterTerm(currentCard.term);
+                }
                 setFlipped(false);
                 setCardIndex((i) => (i + 1) % Math.max(1, filtered.length));
               }}
-              className="px-4 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer"
+              className="px-4 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
             >
-              {masteredSet.has(currentCard.term) ? 'Próximo →' : 'Dominei (+6 XP)'}
+              {masteredSet.has(currentCard.term)
+                ? 'Próximo →'
+                : flipped
+                ? 'Dominei (+6 XP)'
+                : 'Vire para confirmar'}
             </button>
             <button
               type="button"

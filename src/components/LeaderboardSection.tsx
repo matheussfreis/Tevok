@@ -1,36 +1,51 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, ChevronRight, Clock, Crown, Trophy } from 'lucide-react';
+import { AlertCircle, Award, ChevronRight, Clock, Crown, Trophy } from 'lucide-react';
 import {
   formatLastUpdatedPtBr,
   globalLeaderboardLoader,
   type LeaderboardLoadResult,
 } from '../services/leaderboardService';
 import {
+  formatAccountAge,
   groupEntriesByTier,
   makeLeaderboardEntryId,
+  type LeaderboardPublicStats,
   type PublicLeaderboardEntry,
   type RankingTierId,
 } from '../utils/leaderboard';
+import {
+  computeDaysSinceCreation,
+  resolveProfileCreationDateLabel,
+} from '../utils/profileIdentity';
+import { useLocalDateKey } from '../hooks/useLocalDateKey';
 import { LeaderboardProfileModal } from './LeaderboardProfileModal';
 import { RankingMedalBadge } from './RankingMedalBadge';
+
+export interface CurrentUserLeaderboardMeta {
+  joinedAt?: string;
+  createdLocalDate?: string;
+  publicStats?: LeaderboardPublicStats;
+}
 
 interface LeaderboardSectionProps {
   uid?: string | null;
   profileSlot?: string | null;
+  currentUserMeta?: CurrentUserLeaderboardMeta;
   onBestPositionDiscovered?: (position: number, medalId: string) => void;
+  onLoadedResult?: (result: LeaderboardLoadResult) => void;
 }
 
 function getRowSurfaceClasses(entry: PublicLeaderboardEntry): string {
   if (entry.isCurrentUser) {
-    return 'bg-emerald-950/35 border-emerald-400/50 hover:border-emerald-300/80 text-white';
+    return 'bg-emerald-50/90 dark:bg-emerald-950/35 border-emerald-400/70 dark:border-emerald-400/50 hover:border-emerald-500 text-slate-900 dark:text-white';
   }
   switch (entry.position) {
     case 1:
-      return 'bg-gradient-to-r from-[#221A08] via-[#131F35] to-[#0E1A2E] border-[#E5C158]/60 hover:border-[#F5D985] text-white';
+      return 'bg-gradient-to-r from-[#221A08] via-[#131F35] to-[#0E1A2E] border-[#E5C158]/65 hover:border-[#F5D985] text-white';
     case 2:
-      return 'bg-gradient-to-r from-slate-800/70 via-[#111D32] to-[#0E1A2E] border-slate-300/45 hover:border-slate-200/80 text-white';
+      return 'bg-gradient-to-r from-slate-800/85 via-[#111D32] to-[#0E1A2E] border-slate-300/45 hover:border-slate-200/80 text-white';
     case 3:
-      return 'bg-gradient-to-r from-amber-950/50 via-[#111D32] to-[#0E1A2E] border-amber-500/50 hover:border-amber-400/80 text-white';
+      return 'bg-gradient-to-r from-amber-950/60 via-[#111D32] to-[#0E1A2E] border-amber-500/50 hover:border-amber-400/80 text-white';
     default:
       if (entry.position <= 9) {
         return 'bg-[#0F1E36] border-[#C89E3C]/25 hover:border-[#C89E3C]/60 text-white';
@@ -42,67 +57,136 @@ function getRowSurfaceClasses(entry: PublicLeaderboardEntry): string {
 function getTierHeaderAccent(tier: RankingTierId): string {
   switch (tier) {
     case 'top_3':
-      return 'text-[#E5C158]';
+      return 'text-[#B08427] dark:text-[#E5C158]';
     case 'top_9':
-      return 'text-amber-600 dark:text-[#DFB858]';
+      return 'text-amber-700 dark:text-[#DFB858]';
     case 'top_20':
-      return 'text-sky-600 dark:text-sky-300';
+      return 'text-sky-700 dark:text-sky-300';
     case 'top_50':
-      return 'text-emerald-600 dark:text-emerald-300';
+      return 'text-emerald-700 dark:text-emerald-300';
     case 'top_100':
     default:
       return 'text-slate-600 dark:text-slate-300';
   }
 }
 
+function renderPositionMarker(position: number): React.ReactNode {
+  if (position === 1) {
+    return (
+      <span className="inline-flex items-center gap-1 font-mono text-xs sm:text-sm font-bold text-[#F5D985] tabular-nums">
+        <Crown className="w-3.5 h-3.5 text-[#F5D985] shrink-0" aria-hidden="true" />
+        1º
+      </span>
+    );
+  }
+  if (position === 2) {
+    return (
+      <span className="inline-flex items-center gap-1 font-mono text-xs sm:text-sm font-bold text-slate-200 tabular-nums">
+        <Award className="w-3.5 h-3.5 text-slate-300 shrink-0" aria-hidden="true" />
+        2º
+      </span>
+    );
+  }
+  if (position === 3) {
+    return (
+      <span className="inline-flex items-center gap-1 font-mono text-xs sm:text-sm font-bold text-amber-300 tabular-nums">
+        <Award className="w-3.5 h-3.5 text-amber-400 shrink-0" aria-hidden="true" />
+        3º
+      </span>
+    );
+  }
+  return `${position}º`;
+}
+
 export const LeaderboardSection: React.FC<LeaderboardSectionProps> = ({
   uid,
   profileSlot,
+  currentUserMeta,
   onBestPositionDiscovered,
+  onLoadedResult,
 }) => {
   const viewerEntryId = useMemo(() => {
     if (!uid || !profileSlot) return null;
     return makeLeaderboardEntryId(uid, profileSlot);
   }, [uid, profileSlot]);
 
+  const todayLocalKey = useLocalDateKey();
   const [result, setResult] = useState<LeaderboardLoadResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedEntry, setSelectedEntry] = useState<PublicLeaderboardEntry | null>(null);
 
   const onBestRef = React.useRef(onBestPositionDiscovered);
+  const onLoadedRef = React.useRef(onLoadedResult);
   useEffect(() => {
     onBestRef.current = onBestPositionDiscovered;
   }, [onBestPositionDiscovered]);
+  useEffect(() => {
+    onLoadedRef.current = onLoadedResult;
+  }, [onLoadedResult]);
 
   useEffect(() => {
     let active = true;
     const isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
+
+    const applyLoaded = (res: LeaderboardLoadResult) => {
+      if (!active) return;
+      setResult(res);
+      setLoading(false);
+      onLoadedRef.current?.(res);
+      if (res.currentUserEntry && onBestRef.current) {
+        onBestRef.current(
+          res.currentUserEntry.position,
+          res.currentUserEntry.currentMedal.id,
+        );
+      }
+    };
+
     void globalLeaderboardLoader
-      .load({ viewerEntryId, isOnline })
-      .then((res) => {
-        if (!active) return;
-        setResult(res);
-        setLoading(false);
-        if (res.currentUserEntry && onBestRef.current) {
-          onBestRef.current(
-            res.currentUserEntry.position,
-            res.currentUserEntry.currentMedal.id,
-          );
-        }
-      })
+      .load({ viewerEntryId, isOnline, queueRead: true })
+      .then(applyLoaded)
       .catch(() => {
         if (!active) return;
         setLoading(false);
       });
+
+    const unsub = globalLeaderboardLoader.subscribe(() => {
+      void globalLeaderboardLoader.getCachedOnly(viewerEntryId).then((cachedRes) => {
+        if (cachedRes) applyLoaded(cachedRes);
+      });
+    });
+
     return () => {
       active = false;
+      unsub();
     };
-    // Intentionally load ONCE per mount / viewer switch; 4h cache strictly guards Firestore reads.
+    // Intentionally loads local cache & marks queued read ONCE per mount / viewer switch.
   }, [viewerEntryId]);
 
+  const reconciledEntries = useMemo(() => {
+    const raw = result?.entries ?? [];
+    if (!raw.length || !currentUserMeta) return raw;
+    return raw.map((entry) => {
+      if (!entry.isCurrentUser) return entry;
+      const joinedAt = currentUserMeta.joinedAt || entry.createdAtIso;
+      const createdLocalDate = currentUserMeta.createdLocalDate || entry.createdLocalDate;
+      return {
+        ...entry,
+        createdAtIso: joinedAt,
+        createdLocalDate,
+        joinedDateLabel: resolveProfileCreationDateLabel({
+          joinedAt,
+          createdLocalDate,
+        }),
+        accountAgeLabel: formatAccountAge(joinedAt, Date.now(), createdLocalDate),
+        accountAgeDays: computeDaysSinceCreation({ joinedAt, createdLocalDate }),
+        publicStats: currentUserMeta.publicStats ?? entry.publicStats,
+      };
+    });
+  }, [result?.entries, currentUserMeta, todayLocalKey]);
+
   const tierGroups = useMemo(
-    () => groupEntriesByTier(result?.entries ?? []),
-    [result?.entries],
+    () => groupEntriesByTier(reconciledEntries),
+    [reconciledEntries],
   );
 
   return (
@@ -122,14 +206,19 @@ export const LeaderboardSection: React.FC<LeaderboardSectionProps> = ({
             <span>Os 100 melhores perfis</span>
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Ranking global de experiência de estudo (XP). Toque em qualquer linha para ver o perfil
+            Classificação por experiência acumulada (XP). Toque em uma linha para abrir o perfil
             público.
           </p>
         </div>
 
-        <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
+        <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 shrink-0 tabular-nums">
           <Clock className="w-3.5 h-3.5 shrink-0" />
-          <span>{formatLastUpdatedPtBr(result?.fetchedAtMs ?? null)}</span>
+          <span>
+            {formatLastUpdatedPtBr(
+              result?.fetchedAtMs ?? null,
+              Boolean(result?.queuedReadPending),
+            )}
+          </span>
         </div>
       </div>
 
@@ -142,30 +231,6 @@ export const LeaderboardSection: React.FC<LeaderboardSectionProps> = ({
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
           <span>{result.errorMessage}</span>
         </div>
-      )}
-
-      {/* User's current position summary banner (only when inside Top 100) */}
-      {result?.currentUserEntry && (
-        <button
-          type="button"
-          onClick={() => setSelectedEntry(result.currentUserEntry)}
-          className="w-full flex items-center justify-between gap-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-300 dark:border-emerald-500/40 px-3.5 py-2.5 text-left cursor-pointer hover:border-emerald-400 transition-colors"
-        >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span className="font-mono text-sm font-bold text-emerald-700 dark:text-emerald-300 tabular-nums shrink-0">
-              {result.currentUserEntry.position}º
-            </span>
-            <span className="text-xs font-semibold text-emerald-900 dark:text-emerald-100 truncate">
-              Sua posição atual no ranking global
-            </span>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <span className="font-mono text-xs font-semibold text-emerald-800 dark:text-emerald-200 tabular-nums">
-              {result.currentUserEntry.xp.toLocaleString('pt-BR')} XP
-            </span>
-            <RankingMedalBadge medal={result.currentUserEntry.currentMedal} size="xs" />
-          </div>
-        </button>
       )}
 
       {/* Loading skeleton */}
@@ -187,26 +252,28 @@ export const LeaderboardSection: React.FC<LeaderboardSectionProps> = ({
           <div className="text-sm font-semibold text-slate-700 dark:text-slate-200">
             {result?.errorMessage
               ? 'Ranking temporariamente indisponível'
+              : result?.queuedReadPending
+              ? 'Ranking na fila de sincronização'
               : 'Nenhum perfil listado ainda'}
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
             {result?.errorMessage
-              ? 'Assim que houver conexão estável e o intervalo de atualização for concluído, os dados aparecerão aqui.'
+              ? 'Assim que houver conexão estável, os dados serão sincronizados na próxima leitura ou gravação na nuvem.'
+              : result?.queuedReadPending
+              ? 'Os 100 melhores perfis serão carregados automaticamente na próxima leitura ou gravação na nuvem.'
               : 'Continue estudando para registrar sua experiência e aparecer entre os 100 melhores perfis do Tevok.'}
           </p>
         </div>
       )}
 
-      {/* Tiered single-line Top 100 list */}
+      {/* Clean aligned single-line Top 100 list */}
       {!loading && tierGroups.length > 0 && (
         <div className="space-y-4">
           {tierGroups.map((group) => (
             <div key={group.meta.id} className="space-y-1.5">
               <div className="flex items-center justify-between gap-2 px-1">
                 <h3
-                  className={`text-xs font-bold tracking-wide uppercase ${getTierHeaderAccent(
-                    group.meta.id,
-                  )}`}
+                  className={`text-xs font-semibold ${getTierHeaderAccent(group.meta.id)}`}
                 >
                   {group.meta.title}
                 </h3>
@@ -216,82 +283,80 @@ export const LeaderboardSection: React.FC<LeaderboardSectionProps> = ({
               </div>
 
               <div className="space-y-1.5">
-                {group.entries.map((entry) => (
-                  <button
-                    key={`${entry.position}-${entry.isCurrentUser ? 'me' : 'p'}`}
-                    type="button"
-                    data-testid={`leaderboard-row-${entry.position}`}
-                    onClick={() => setSelectedEntry(entry)}
-                    className={`w-full flex items-center gap-2 sm:gap-3 min-h-[44px] px-3 py-2 rounded-xl border transition-colors cursor-pointer text-left ${getRowSurfaceClasses(
-                      entry,
-                    )}`}
-                  >
-                    {/* Position */}
-                    <span
-                      className={`w-8 sm:w-9 font-mono text-xs sm:text-sm font-bold tabular-nums shrink-0 ${
-                        entry.position === 1
-                          ? 'text-[#F5D985]'
-                          : entry.position === 2
-                          ? 'text-slate-200'
-                          : entry.position === 3
-                          ? 'text-amber-300'
-                          : entry.isCurrentUser
-                          ? 'text-emerald-300'
-                          : entry.position <= 9
-                          ? 'text-[#DFB858]'
-                          : 'text-slate-500 dark:text-slate-400'
-                      }`}
+                {group.entries.map((entry) => {
+                  const isDarkRow = entry.position <= 9;
+                  return (
+                    <button
+                      key={`${entry.position}-${entry.isCurrentUser ? 'me' : 'p'}`}
+                      type="button"
+                      data-testid={`leaderboard-row-${entry.position}`}
+                      onClick={() => setSelectedEntry(entry)}
+                      className={`w-full grid grid-cols-[3.25rem_minmax(0,1fr)_auto_auto] sm:grid-cols-[3.5rem_minmax(0,1fr)_6.5rem_auto_1rem] items-center gap-2 sm:gap-3 min-h-[44px] px-3 py-2 rounded-xl border transition-colors cursor-pointer text-left ${getRowSurfaceClasses(
+                        entry,
+                      )}`}
                     >
-                      {entry.position}º
-                    </span>
-
-                    {/* Name (single compact line) */}
-                    <span className="min-w-0 flex-1 flex items-center gap-1.5">
-                      <span className="text-xs sm:text-sm font-medium truncate">
-                        {entry.displayName}
+                      {/* Position */}
+                      <span
+                        className={`font-mono text-xs sm:text-sm font-bold tabular-nums shrink-0 ${
+                          entry.position <= 3
+                            ? ''
+                            : entry.isCurrentUser
+                            ? 'text-emerald-700 dark:text-emerald-300'
+                            : isDarkRow
+                            ? 'text-[#DFB858]'
+                            : 'text-slate-500 dark:text-slate-400'
+                        }`}
+                      >
+                        {renderPositionMarker(entry.position)}
                       </span>
-                      {entry.isCurrentUser && (
-                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 shrink-0">
-                          Você
+
+                      {/* Name (single compact line) */}
+                      <span className="min-w-0 flex items-center gap-1.5">
+                        <span className="text-xs sm:text-sm font-medium truncate">
+                          {entry.displayName}
                         </span>
-                      )}
-                    </span>
+                        {entry.isCurrentUser && (
+                          <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 shrink-0 whitespace-nowrap">
+                            · Você
+                          </span>
+                        )}
+                      </span>
 
-                    {/* XP */}
-                    <span
-                      className={`font-mono text-xs font-semibold tabular-nums shrink-0 ${
-                        entry.position <= 9 || entry.isCurrentUser
-                          ? 'text-[#E5C66B]'
-                          : 'text-slate-700 dark:text-slate-200'
-                      }`}
-                    >
-                      {entry.xp.toLocaleString('pt-BR')} XP
-                    </span>
+                      {/* XP right-aligned with tabular-nums */}
+                      <span
+                        className={`font-mono text-xs font-semibold tabular-nums text-right shrink-0 whitespace-nowrap ${
+                          isDarkRow
+                            ? 'text-[#E5C66B]'
+                            : entry.isCurrentUser
+                            ? 'text-emerald-800 dark:text-emerald-200'
+                            : 'text-slate-700 dark:text-slate-200'
+                        }`}
+                      >
+                        {entry.xp.toLocaleString('pt-BR')} XP
+                      </span>
 
-                    {/* Medal badge */}
-                    <RankingMedalBadge medal={entry.currentMedal} size="xs" />
+                      {/* Single crisp medal badge */}
+                      <div className="flex justify-end shrink-0">
+                        <RankingMedalBadge medal={entry.currentMedal} size="xs" />
+                      </div>
 
-                    <ChevronRight
-                      className={`w-3.5 h-3.5 shrink-0 hidden sm:block ${
-                        entry.position <= 9 || entry.isCurrentUser
-                          ? 'text-slate-400'
-                          : 'text-slate-400 dark:text-slate-500'
-                      }`}
-                      aria-hidden="true"
-                    />
-                  </button>
-                ))}
+                      <ChevronRight
+                        className="w-3.5 h-3.5 shrink-0 hidden sm:block text-slate-400"
+                        aria-hidden="true"
+                      />
+                    </button>
+                  );
+                })}
               </div>
             </div>
           ))}
         </div>
       )}
 
-      {/* Honest cadence & non-authority note */}
-      <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed pt-1 border-t border-slate-100 dark:border-white/5">
-        O ranking é atualizado automaticamente no máximo a cada 4 horas neste aparelho para
-        preservar desempenho. Pontuação e posição refletem apenas dedicação ao estudo — não
-        representam autoridade espiritual.
+      {/* Honest queued-sync cadence note */}
+      <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed pt-2 border-t border-slate-100 dark:border-white/5">
+        As leituras e atualizações do ranking ficam em fila local e são sincronizadas
+        automaticamente na próxima leitura ou gravação na nuvem, sem acessos isolados por tempo.
       </p>
 
       <LeaderboardProfileModal

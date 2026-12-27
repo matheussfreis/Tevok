@@ -5,6 +5,7 @@ import {
   ANONYMOUS_DISPLAY_NAME,
   buildTop100Leaderboard,
   computeLeaderboardSyncFingerprint,
+  extractPublicStatsFromState,
   formatAccountAge,
   getRankingMedalForPosition,
   getRankingTier,
@@ -15,6 +16,11 @@ import {
   shouldShowCurrentMedalOnProfile,
   type RawLeaderboardEntry,
 } from './leaderboard.ts';
+import {
+  formatCreationAgeLabel,
+  resolveProfileCreationDateLabel,
+} from './profileIdentity.ts';
+import { computeAccumulatedStudyDays } from './profileStats.ts';
 
 function makeRaw(overrides: Partial<RawLeaderboardEntry> & { entryId: string }): RawLeaderboardEntry {
   return {
@@ -217,11 +223,84 @@ test('computeLeaderboardSyncFingerprint detects privacy/XP changes and ignores r
   assert.notEqual(fpA, fpD);
 });
 
-test('formatAccountAge formats readable Portuguese durations', () => {
+test('formatAccountAge formats readable Portuguese durations using civil calendar days', () => {
   const now = Date.parse('2026-12-26T12:00:00.000Z');
-  assert.equal(formatAccountAge('2026-12-26T08:00:00.000Z', now), 'Criado hoje');
-  assert.equal(formatAccountAge('2026-12-25T10:00:00.000Z', now), 'há 1 dia');
-  assert.equal(formatAccountAge('2026-12-10T10:00:00.000Z', now), 'há 16 dias');
-  assert.equal(formatAccountAge('2026-09-20T10:00:00.000Z', now), 'há 3 meses');
-  assert.equal(formatAccountAge('2025-10-01T10:00:00.000Z', now), 'há 1 ano');
+  assert.equal(formatAccountAge('2026-12-26T08:00:00.000Z', now, null, 'UTC'), 'Criado hoje');
+  assert.equal(formatAccountAge('2026-12-25T10:00:00.000Z', now, null, 'UTC'), 'há 1 dia');
+  assert.equal(formatAccountAge('2026-12-10T10:00:00.000Z', now, null, 'UTC'), 'há 16 dias');
+  assert.equal(formatAccountAge('2026-09-20T10:00:00.000Z', now, null, 'UTC'), 'há 3 meses');
+  assert.equal(formatAccountAge('2025-10-01T10:00:00.000Z', now, null, 'UTC'), 'há 1 ano');
+
+  // Yesterday at 23:30 (-03:00) viewed today at 17:18 (-03:00) is < 24h elapsed, MUST still count 1 civil day!
+  const nowLocal = Date.parse('2026-12-26T20:18:00.000Z'); // 17:18 BRT
+  assert.equal(
+    formatAccountAge('2026-12-26T02:30:00.000Z', nowLocal, '2026-12-25', 'America/Sao_Paulo'),
+    'há 1 dia',
+  );
 });
+
+test('projectPublicProfile aligns creation date and civil day count with Profile when createdLocalDate is present', () => {
+  // Created on 26/12 at 21:07 BRT -> UTC rolled into 27/12
+  const raw = makeRaw({
+    entryId: 'lb_111111111111111111111111',
+    createdAtIso: '2026-12-27T00:07:00.000Z',
+    createdLocalDate: '2026-12-26',
+  });
+  const profileViewDate = resolveProfileCreationDateLabel({
+    joinedAt: raw.createdAtIso,
+    createdLocalDate: raw.createdLocalDate,
+  });
+  const profileViewAge = formatCreationAgeLabel(
+    { joinedAt: raw.createdAtIso, createdLocalDate: raw.createdLocalDate },
+    Date.parse('2026-12-27T15:00:00.000Z'),
+  );
+
+  const projected = projectPublicProfile(raw, 1, {
+    nowMs: Date.parse('2026-12-27T15:00:00.000Z'),
+  });
+  assert.equal(projected.joinedDateLabel, '26/12/2026');
+  assert.equal(projected.joinedDateLabel, profileViewDate);
+  assert.equal(projected.accountAgeLabel, profileViewAge);
+});
+
+test('extractPublicStatsFromState uses exact same studyDays count as Profile computeAccumulatedStudyDays', () => {
+  const partialState = {
+    xp: 120,
+    streakDays: 3,
+    lastActiveDate: '2026-12-26',
+    activeStudyDates: ['2026-12-24', '2026-12-25'],
+    proverbsCompletedDates: ['2026-12-26'],
+    readChapterIds: ['jhn-1'],
+    completedUnitIds: ['u1'],
+    unlockedAchievementIds: ['a1'],
+  };
+  const publicStats = extractPublicStatsFromState(partialState);
+  assert.equal(publicStats.studyDays, computeAccumulatedStudyDays(partialState));
+  assert.equal(publicStats.studyDays, 3);
+  assert.equal(publicStats.streakDays, 3);
+});
+
+test('computeLeaderboardSyncFingerprint triggers resync when createdAtIso or createdLocalDate aligns', () => {
+  const base = {
+    displayName: 'Ana',
+    avatarId: 'scroll-gold',
+    visibility: 'visible' as const,
+    xp: 200,
+    rankBadgeLabel: 'Rank 7',
+    rankTitle: 'Leitor',
+    createdAtIso: '2026-12-27T00:07:00.000Z',
+    createdLocalDate: undefined as string | undefined,
+    readChapters: 2,
+    completedLessons: 1,
+    achievements: 1,
+    streakDays: 2,
+    studyDays: 2,
+  };
+  const fpOld = computeLeaderboardSyncFingerprint(base);
+  const fpAligned = computeLeaderboardSyncFingerprint({
+    ...base,
+    createdLocalDate: '2026-12-26',
+  });
+  assert.notEqual(fpOld, fpAligned);
+});
+

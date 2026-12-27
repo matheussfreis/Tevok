@@ -1,14 +1,17 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Award,
   BookOpen,
   Calendar,
+  CalendarDays,
   Flame,
   GraduationCap,
   Shield,
   Trophy,
   X,
 } from 'lucide-react';
+import { useModalViewportLock } from '../hooks/useModalViewportLock';
 import type { PublicLeaderboardEntry } from '../utils/leaderboard';
 import { RankingMedalBadge } from './RankingMedalBadge';
 
@@ -21,6 +24,9 @@ export const LeaderboardProfileModal: React.FC<LeaderboardProfileModalProps> = (
   entry,
   onClose,
 }) => {
+  const viewportBounds = useModalViewportLock(Boolean(entry));
+  const mouseDownOnBackdropRef = useRef(false);
+
   useEffect(() => {
     if (!entry) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -30,33 +36,55 @@ export const LeaderboardProfileModal: React.FC<LeaderboardProfileModalProps> = (
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [entry, onClose]);
 
-  if (!entry) return null;
+  if (!entry || typeof document === 'undefined') return null;
 
   const showSeparateBestMedal =
     entry.bestMedal && entry.bestPosition !== null && entry.bestPosition < entry.position;
 
-  return (
+  const backdropStyle: React.CSSProperties | undefined = viewportBounds
+    ? {
+        top: `${viewportBounds.top}px`,
+        height: `${viewportBounds.height}px`,
+        bottom: 'auto',
+      }
+    : undefined;
+
+  const dialogStyle: React.CSSProperties | undefined = viewportBounds
+    ? { maxHeight: `${viewportBounds.maxDialogHeight}px` }
+    : undefined;
+
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="lb-profile-modal-title"
       data-testid="leaderboard-profile-modal"
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-0 sm:p-4"
-      onClick={onClose}
+      style={backdropStyle}
+      className="teolearn-modal-viewport bg-black/70 backdrop-blur-sm animate-teolearn-backdrop"
+      onMouseDown={(e) => {
+        mouseDownOnBackdropRef.current = e.target === e.currentTarget;
+      }}
+      onClick={(e) => {
+        if (mouseDownOnBackdropRef.current && e.target === e.currentTarget) {
+          onClose();
+        }
+        mouseDownOnBackdropRef.current = false;
+      }}
     >
       <div
-        className="w-full sm:max-w-md max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[#0B1628] border border-white/12 text-white shadow-2xl"
+        style={dialogStyle}
+        className="w-full max-w-md max-h-[88dvh] flex flex-col overflow-hidden rounded-2xl sm:rounded-3xl bg-[#0B1628] border border-white/12 text-white shadow-2xl animate-teolearn-modal"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top bar */}
-        <div className="flex items-center justify-between px-5 pt-5 pb-3 border-b border-white/10">
+        <div className="shrink-0 flex items-center justify-between px-5 pt-5 pb-3 border-b border-white/10">
           <div className="flex items-center gap-2 min-w-0">
             <span className="font-mono text-xs font-bold text-[#DFB858] tabular-nums">
               #{entry.position} no Ranking Global
             </span>
             {entry.isCurrentUser && (
-              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
-                Você
+              <span className="text-[11px] font-semibold text-emerald-300">
+                · Você
               </span>
             )}
           </div>
@@ -70,7 +98,7 @@ export const LeaderboardProfileModal: React.FC<LeaderboardProfileModalProps> = (
           </button>
         </div>
 
-        <div className="p-5 space-y-5">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 space-y-5">
           {/* Identity */}
           <div className="flex items-center gap-4">
             <div
@@ -147,10 +175,12 @@ export const LeaderboardProfileModal: React.FC<LeaderboardProfileModalProps> = (
           <div className="rounded-2xl bg-[#101F37] border border-white/10 p-4 flex items-center gap-3">
             <Calendar className="w-4 h-4 text-slate-400 shrink-0" />
             <div className="text-xs space-y-0.5">
-              <div className="text-slate-200 font-medium">
+              <div className="text-slate-200 font-medium" data-testid="lb-modal-creation-date">
                 Perfil criado em {entry.joinedDateLabel}
               </div>
-              <div className="text-slate-400">Tempo no Tevok: {entry.accountAgeLabel}</div>
+              <div className="text-slate-400" data-testid="lb-modal-account-age">
+                Tempo no Tevok: {entry.accountAgeLabel}
+              </div>
             </div>
           </div>
 
@@ -160,7 +190,7 @@ export const LeaderboardProfileModal: React.FC<LeaderboardProfileModalProps> = (
               <div className="text-xs font-semibold text-slate-300">
                 Estatísticas públicas de estudo
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                 <div className="rounded-xl bg-white/[0.04] border border-white/10 p-2.5 text-center space-y-0.5">
                   <BookOpen className="w-3.5 h-3.5 text-sky-400 mx-auto" />
                   <div className="font-mono text-sm font-bold text-white tabular-nums">
@@ -189,6 +219,13 @@ export const LeaderboardProfileModal: React.FC<LeaderboardProfileModalProps> = (
                   </div>
                   <div className="text-[10px] text-slate-400">Sequência</div>
                 </div>
+                <div className="col-span-2 sm:col-span-1 rounded-xl bg-white/[0.04] border border-white/10 p-2.5 text-center space-y-0.5">
+                  <CalendarDays className="w-3.5 h-3.5 text-teal-400 mx-auto" />
+                  <div className="font-mono text-sm font-bold text-white tabular-nums" data-testid="lb-modal-study-days">
+                    {entry.publicStats.studyDays}d
+                  </div>
+                  <div className="text-[10px] text-slate-400">Dias ativos</div>
+                </div>
               </div>
             </div>
           )}
@@ -204,6 +241,7 @@ export const LeaderboardProfileModal: React.FC<LeaderboardProfileModalProps> = (
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };

@@ -40,13 +40,15 @@ import {
 import { ProfileSlot } from '../services/tevokRepository';
 import { buildRealProfileStats } from '../utils/profileStats';
 import { getLocalDateKey } from '../utils/localDate';
+import { useLocalDateKey } from '../hooks/useLocalDateKey';
 import {
   buildRecentProfileActivities,
+  computeAgeFromBirthDate,
+  formatCreationAgeLabel,
   formatProfileJoinedDate,
-  normalizeProfileDisplayName,
-  PROFILE_AVATAR_CATALOG,
   RecentActivityKind,
   resolveProfileAvatar,
+  resolveProfileCreationDateLabel,
 } from '../utils/profileIdentity';
 import {
   AcademicDepth,
@@ -57,6 +59,7 @@ import {
   TeolearnState,
 } from '../types/teolearn';
 import { APP_COPYRIGHT, APP_VERSION_LABEL } from '../config/appMeta';
+import { EditProfileModal } from './EditProfileModal';
 import { InfoPopover } from './InfoPopover';
 import { RichBibleText } from './RichBibleText';
 import { RankingMedalBadge } from './RankingMedalBadge';
@@ -111,7 +114,8 @@ export interface ProfileModuleProps {
   onUpdateProfileIdentity?: (
     slot: ProfileSlot,
     displayName: string,
-    avatarId: string
+    avatarId: string,
+    extras?: { birthDate?: string | null },
   ) => Promise<{ ok: boolean; error?: string }>;
   onOpenSettings?: () => void;
   onUpdateProfile: (partial: Partial<TeolearnState['profile']>) => void;
@@ -156,10 +160,6 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
 
   // Edit profile modal state
   const [editOpen, setEditOpen] = useState(false);
-  const [editName, setEditName] = useState('');
-  const [editAvatarId, setEditAvatarId] = useState<string>(PROFILE_AVATAR_CATALOG[0].id);
-  const [editSaving, setEditSaving] = useState(false);
-  const [editError, setEditError] = useState('');
 
   // Journal form state
   const [jTitle, setJTitle] = useState('');
@@ -183,12 +183,17 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
       return;
     }
     const viewerEntryId = makeLeaderboardEntryId(activeAccountUid, activeProfileSlot);
-    void globalLeaderboardLoader.getCachedOnly(viewerEntryId).then((res) => {
-      if (!active) return;
-      setCachedRankingEntry(res?.currentUserEntry ?? null);
-    });
+    const refreshCachedEntry = () => {
+      void globalLeaderboardLoader.getCachedOnly(viewerEntryId).then((res) => {
+        if (!active) return;
+        setCachedRankingEntry(res?.currentUserEntry ?? null);
+      });
+    };
+    refreshCachedEntry();
+    const unsub = globalLeaderboardLoader.subscribe(refreshCachedEntry);
     return () => {
       active = false;
+      unsub();
     };
   }, [activeAccountUid, activeProfileSlot]);
 
@@ -214,6 +219,7 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
     cachedRankingEntry,
   ]);
 
+  const todayLocalKey = useLocalDateKey();
   const displayName =
     activeProfileDisplayName?.trim() || state.profile.name?.trim() || 'Estudante Tevok';
   const resolvedAvatar = useMemo(
@@ -224,8 +230,16 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
     ? AVATAR_SURFACE_CLASS['legacy-fallback']
     : AVATAR_SURFACE_CLASS[resolvedAvatar.id] ?? AVATAR_SURFACE_CLASS['legacy-fallback'];
   const joinedDateLabel = useMemo(
-    () => formatProfileJoinedDate(state.profile.joinedAt),
-    [state.profile.joinedAt]
+    () => resolveProfileCreationDateLabel(state.profile),
+    [state.profile.createdLocalDate, state.profile.joinedAt]
+  );
+  const accountAgeLabel = useMemo(
+    () => formatCreationAgeLabel(state.profile),
+    [state.profile.createdLocalDate, state.profile.joinedAt, todayLocalKey]
+  );
+  const computedAge = useMemo(
+    () => computeAgeFromBirthDate(state.profile.birthDate),
+    [state.profile.birthDate, todayLocalKey]
   );
 
   const level = useMemo(() => evaluateRankProgress(state), [state]);
@@ -267,60 +281,9 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
   }, [competencies]);
 
   const xpBarPercent = Math.min(100, Math.max(0, Math.round(level.progressPercent)));
-  const canEditAvatarInCloud = Boolean(activeProfileSlot && onUpdateProfileIdentity);
-
-  useEffect(() => {
-    if (!editOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !editSaving) {
-        setEditOpen(false);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [editOpen, editSaving]);
 
   const openEditModal = () => {
-    setEditName(displayName);
-    setEditAvatarId(
-      resolvedAvatar.isFallback ? PROFILE_AVATAR_CATALOG[0].id : resolvedAvatar.id
-    );
-    setEditError('');
     setEditOpen(true);
-  };
-
-  const handleSaveIdentity = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const normalized = normalizeProfileDisplayName(editName);
-    if (!normalized) {
-      setEditError('Informe um nome válido para o perfil.');
-      return;
-    }
-
-    if (canEditAvatarInCloud && activeProfileSlot && onUpdateProfileIdentity) {
-      setEditSaving(true);
-      setEditError('');
-      try {
-        const result = await onUpdateProfileIdentity(
-          activeProfileSlot,
-          normalized,
-          editAvatarId
-        );
-        if (!result.ok) {
-          setEditError(
-            result.error || 'Não foi possível salvar as alterações na nuvem.'
-          );
-          return;
-        }
-        setEditOpen(false);
-      } finally {
-        setEditSaving(false);
-      }
-      return;
-    }
-
-    onUpdateProfile({ name: normalized });
-    setEditOpen(false);
   };
 
   const handleExportBackup = () => {
@@ -415,7 +378,7 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
                   <span
                     data-testid="profile-current-ranking-medal"
                     className="inline-flex items-center gap-1.5"
-                    title="Posição atual no ranking global (atualizado em cache de até 4h)"
+                    title="Posição atual no ranking global (sincronizada em fila com a nuvem)"
                   >
                     <RankingMedalBadge medal={cachedRankingEntry.currentMedal} size="xs" />
                     <span className="text-[11px] text-slate-300 tabular-nums">
@@ -439,10 +402,26 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
                 <span aria-hidden="true" className="text-slate-500">
                   ·
                 </span>
-                <span className="inline-flex items-center gap-1 text-slate-300">
+                <span className="inline-flex items-center gap-1 text-slate-300" data-testid="profile-creation-date">
                   <Clock className="w-3.5 h-3.5 shrink-0 text-slate-400" />
-                  Desde {joinedDateLabel}
+                  <span>
+                    Desde {joinedDateLabel} · {accountAgeLabel}
+                  </span>
                 </span>
+                {computedAge !== null && (
+                  <>
+                    <span aria-hidden="true" className="text-slate-500">
+                      ·
+                    </span>
+                    <span
+                      data-testid="profile-computed-age"
+                      className="inline-flex items-center gap-1 text-slate-200 font-medium tabular-nums"
+                      title="Idade calculada localmente a partir da sua data de nascimento privada"
+                    >
+                      {computedAge} {computedAge === 1 ? 'ano' : 'anos'}
+                    </span>
+                  </>
+                )}
               </div>
               {bestHistoricalMedal && typeof state.profile.bestRankingPosition === 'number' && (
                 <div
@@ -1439,139 +1418,17 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
         Tevok · Versão {APP_VERSION_LABEL} · {APP_COPYRIGHT}
       </footer>
 
-      {/* Modal: Editar perfil (nome e ícone) */}
-      {editOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="edit-profile-modal-title"
-          onClick={() => {
-            if (!editSaving) setEditOpen(false);
-          }}
-        >
-          <form
-            onSubmit={handleSaveIdentity}
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-3xl bg-[#0F1B2E] border border-white/15 text-white p-5 sm:p-6 shadow-2xl space-y-5"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2
-                  id="edit-profile-modal-title"
-                  className="font-editorial text-2xl font-semibold text-white"
-                >
-                  Editar perfil
-                </h2>
-                <p className="text-xs text-slate-300 mt-0.5">
-                  Personalize como este perfil aparece no Tevok.
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={editSaving}
-                onClick={() => setEditOpen(false)}
-                aria-label="Fechar janela de edição"
-                className="min-w-[36px] min-h-[36px] rounded-xl bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-slate-300 cursor-pointer disabled:opacity-50"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="space-y-2">
-              <label htmlFor="edit-profile-name" className="block text-xs font-semibold text-slate-200">
-                Nome do perfil
-              </label>
-              <input
-                id="edit-profile-name"
-                type="text"
-                maxLength={60}
-                value={editName}
-                onChange={(e) => setEditName(e.target.value)}
-                placeholder="Ex.: Lucas Almeida"
-                className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#091220] border border-white/15 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-[#C89E3C]"
-                required
-                autoFocus
-              />
-            </div>
-
-            {canEditAvatarInCloud ? (
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-slate-200">
-                    Ícone do perfil
-                  </span>
-                  {resolvedAvatar.isFallback && (
-                    <span className="text-[11px] text-[#DFB858]">
-                      Escolha um ícone para este perfil
-                    </span>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-3 gap-2.5">
-                  {PROFILE_AVATAR_CATALOG.map((av) => {
-                    const selected = editAvatarId === av.id;
-                    const surface =
-                      AVATAR_SURFACE_CLASS[av.id] ?? AVATAR_SURFACE_CLASS['legacy-fallback'];
-                    return (
-                      <button
-                        key={av.id}
-                        type="button"
-                        onClick={() => setEditAvatarId(av.id)}
-                        aria-pressed={selected}
-                        className={`relative min-h-[76px] p-2.5 rounded-2xl border flex flex-col items-center justify-center gap-1.5 cursor-pointer transition ${
-                          selected
-                            ? `${surface} ring-2 ring-[#C89E3C]`
-                            : 'bg-[#091220] border-white/10 hover:border-white/25 text-slate-300'
-                        }`}
-                      >
-                        {selected && (
-                          <CheckCircle2 className="w-3.5 h-3.5 text-[#DFB858] absolute top-1.5 right-1.5" />
-                        )}
-                        <span className="text-2xl leading-none" aria-hidden="true">
-                          {av.symbol}
-                        </span>
-                        <span className="text-[11px] font-medium leading-tight text-center">
-                          {av.label}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            ) : (
-              <p className="text-xs text-slate-400">
-                A escolha de ícone é salva diretamente nos perfis vinculados à nuvem.
-              </p>
-            )}
-
-            {editError && (
-              <p role="alert" className="text-xs text-rose-300 bg-rose-950/50 border border-rose-500/30 rounded-xl px-3 py-2">
-                {editError}
-              </p>
-            )}
-
-            <div className="flex items-center justify-end gap-2.5 pt-1">
-              <button
-                type="button"
-                disabled={editSaving}
-                onClick={() => setEditOpen(false)}
-                className="min-h-[44px] px-4 py-2 rounded-xl border border-white/15 text-xs font-semibold text-slate-200 hover:bg-white/[0.06] cursor-pointer disabled:opacity-50"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                disabled={editSaving || !editName.trim()}
-                className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-[#C89E3C] text-[#0B1628] text-xs font-bold hover:brightness-105 cursor-pointer disabled:opacity-50"
-              >
-                {editSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                {editSaving ? 'Salvando...' : 'Salvar alterações'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+      {/* Modal compartilhado: Editar perfil (nome, ícone e data de nascimento) */}
+      <EditProfileModal
+        open={editOpen}
+        onClose={() => setEditOpen(false)}
+        profile={state.profile}
+        activeProfileSlot={activeProfileSlot}
+        activeProfileDisplayName={activeProfileDisplayName}
+        activeProfileAvatarId={activeProfileAvatarId}
+        onUpdateProfileIdentity={onUpdateProfileIdentity}
+        onUpdateProfile={onUpdateProfile}
+      />
     </div>
   );
 };

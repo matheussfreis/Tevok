@@ -51,6 +51,7 @@ import {
 import { encryptedSyncQueue } from './services/encryptedSyncQueue';
 import { SyncUiSnapshot, syncEngine } from './services/syncEngine';
 import { SectionIntroModal } from './components/SectionIntroModal';
+import { queueMyLeaderboardWrite } from './services/leaderboardService';
 import { localAppDb } from './services/localAppDb';
 import {
   areSeenIntrosEqual,
@@ -159,6 +160,12 @@ import { applyChapterReadSync, applyDailyQuestionSync } from './engine/syncHub';
 import { createInitialState, getTodayDateStr } from './engine/storage';
 import { useLocalDateKey } from './hooks/useLocalDateKey';
 import { getLocalDayOfMonth, getPreviousDateKey } from './utils/localDate';
+import {
+  applyVerifiedStudyReward,
+  makeStudyActionKey,
+  normalizeStudyItemId,
+  type StudyRewardRequest,
+} from './utils/studyXp';
 import {
   AnswerOutcome,
   AppPreferences,
@@ -824,7 +831,8 @@ export default function App() {
     async (
       slot: ProfileSlot,
       displayName: string,
-      avatarId: string
+      avatarId: string,
+      extras?: { birthDate?: string | null },
     ): Promise<{ ok: boolean; error?: string }> => {
       if (!firebaseUser) {
         return { ok: false, error: 'Sessão não autenticada.' };
@@ -837,6 +845,7 @@ export default function App() {
           slot,
           displayName,
           avatarId,
+          birthDate: extras?.birthDate,
         });
         const refreshed = await listUserProfiles(firebaseUser.uid);
         setProfiles(refreshed);
@@ -848,9 +857,15 @@ export default function App() {
           );
           revisionsRef.current = updated.revisions;
           setState((prev) => {
+            const nextProfile = { ...prev.profile, name: updated.displayName };
+            if (updated.birthDate) {
+              nextProfile.birthDate = updated.birthDate;
+            } else if (extras && 'birthDate' in extras && !extras.birthDate) {
+              delete nextProfile.birthDate;
+            }
             const next: TeolearnState = {
               ...prev,
-              profile: { ...prev.profile, name: updated.displayName },
+              profile: nextProfile,
             };
             lastQueuedStateRef.current = next;
             return next;
@@ -1319,6 +1334,15 @@ export default function App() {
       if (enqueued.record) {
         lastQueuedStateRef.current = targetState;
       }
+      if (dirty.profile) {
+        void queueMyLeaderboardWrite({
+          uid: firebaseUser.uid,
+          slot: activeProfileSlot,
+          displayName: targetState.profile.name || activeProfileMeta.displayName,
+          avatarId: activeProfileMeta.avatarId,
+          state: targetState,
+        }).catch(() => {});
+      }
     },
     [firebaseUser, activeProfileSlot, activeProfileMeta, buildCryptoSession]
   );
@@ -1344,10 +1368,19 @@ export default function App() {
       ).catch(() => {});
     }
 
-    // 2. For `local_only` changes (theme, fonts, layout toggles, sound/reminders):
+    // 2. For `local_only` changes (theme, fonts, layout toggles, bestRankingPosition):
     //    NEVER schedule a standalone Firestore write! Update UI immediately and let
-    //    the preference ride along silently on the next real profile commit.
+    //    them ride along silently on the next real profile commit.
     if (!shouldScheduleCloudFlush(classification.tier)) {
+      if (classification.reasons.includes('ranking_best_local')) {
+        if (localPersistTimerRef.current !== null) {
+          window.clearTimeout(localPersistTimerRef.current);
+        }
+        localPersistTimerRef.current = window.setTimeout(() => {
+          localPersistTimerRef.current = null;
+          void persistLocalOnlyEncrypted(latestStateRef.current);
+        }, LOCAL_PERSIST_DEBOUNCE_MS);
+      }
       if (!pendingCloudTierRef.current) {
         pendingCloudTierRef.current = 'local_only';
       }
@@ -2191,13 +2224,34 @@ export default function App() {
     mutateState((prev) => {
       const current = prev.atlasVisitedPlaceIds ?? [];
       if (current.includes(placeId)) return prev;
-      playSoundCue('sparkle', soundRef.current);
       return {
         ...prev,
-        xp: prev.xp + 4,
         atlasVisitedPlaceIds: [...current, placeId],
       };
     }, true);
+  };
+
+  const handleCompleteStudyReward = (req: Omit<StudyRewardRequest, 'dateKey'>) => {
+    mutateState((prev, addReward) => {
+      const res = applyVerifiedStudyReward(prev, {
+        ...req,
+        dateKey: getTodayDateStr(),
+      });
+      if (!res.granted) return prev;
+      const bumped = bumpMinutes(prev, 0);
+      const nextWithStreak: TeolearnState = {
+        ...res.nextState,
+        lastActiveDate: bumped.lastActiveDate,
+        streakDays: bumped.streakDays,
+        bestStreakDays: bumped.bestStreakDays,
+        activeStudyDates: bumped.activeStudyDates,
+      };
+      if (res.toastNotification) {
+        addReward(res.toastNotification);
+      }
+      playSoundCue('sparkle', soundRef.current);
+      return nextWithStreak;
+    });
   };
 
   const handleCompleteOratoryDrill = (exerciseTitle: string, rubricAvg: number) => {
@@ -2347,7 +2401,14 @@ export default function App() {
   const handleMasterTerm = (term: string) => {
     mutateState((prev, addReward) => {
       const current = prev.masteredTermIds ?? [];
-      if (current.includes(term)) return prev;
+      const actionKey = makeStudyActionKey('term', term);
+      const norm = normalizeStudyItemId(term);
+      if (
+        current.some((t) => t === term || normalizeStudyItemId(t) === norm) ||
+        (prev.rewardedActionIds ?? []).includes(actionKey)
+      ) {
+        return prev;
+      }
       const xpGain = 6;
       const newXp = prev.xp + xpGain;
       const lvl = evaluateRankProgress({ ...prev, xp: newXp });
@@ -2370,6 +2431,7 @@ export default function App() {
         ...bumpMinutes(prev, 1),
         xp: newXp,
         masteredTermIds: [...current, term],
+        rewardedActionIds: [...(prev.rewardedActionIds ?? []), actionKey],
       };
     });
   };
@@ -2377,7 +2439,16 @@ export default function App() {
   const handleMarkCharacterStudied = (character: BiblicalCharacter) => {
     mutateState((prev, addReward) => {
       const current = prev.studiedCharacterIds ?? [];
-      if (current.includes(character.id)) return prev;
+      const normName = normalizeStudyItemId(character.name);
+      const idKey = makeStudyActionKey('character', character.id);
+      const nameKey = makeStudyActionKey('character', normName);
+      if (
+        current.some((c) => c === character.id || normalizeStudyItemId(c) === normName) ||
+        (prev.rewardedActionIds ?? []).includes(idKey) ||
+        (prev.rewardedActionIds ?? []).includes(nameKey)
+      ) {
+        return prev;
+      }
       const xpGain = 8;
       const newXp = prev.xp + xpGain;
       const lvl = evaluateRankProgress({ ...prev, xp: newXp });
@@ -2400,6 +2471,7 @@ export default function App() {
         ...bumpMinutes(prev, 3),
         xp: newXp,
         studiedCharacterIds: [...current, character.id],
+        rewardedActionIds: [...(prev.rewardedActionIds ?? []), nameKey],
       };
     });
   };
@@ -2407,7 +2479,10 @@ export default function App() {
   const handleMarkBookStudied = (book: BookStudyInfo) => {
     mutateState((prev, addReward) => {
       const current = prev.studiedBookIds ?? [];
-      if (current.includes(book.id)) return prev;
+      const actionKey = makeStudyActionKey('book', book.id);
+      if (current.includes(book.id) || (prev.rewardedActionIds ?? []).includes(actionKey)) {
+        return prev;
+      }
       const xpGain = 8;
       const newXp = prev.xp + xpGain;
       const lvl = evaluateRankProgress({ ...prev, xp: newXp });
@@ -2430,6 +2505,7 @@ export default function App() {
         ...bumpMinutes(prev, 3),
         xp: newXp,
         studiedBookIds: [...current, book.id],
+        rewardedActionIds: [...(prev.rewardedActionIds ?? []), actionKey],
       };
     });
   };
@@ -2437,7 +2513,10 @@ export default function App() {
   const handleExplorePerspective = (item: MessagePerspective) => {
     mutateState((prev, addReward) => {
       const current = prev.exploredPerspectiveIds ?? [];
-      if (current.includes(item.id)) return prev;
+      const actionKey = makeStudyActionKey('perspective', item.id);
+      if (current.includes(item.id) || (prev.rewardedActionIds ?? []).includes(actionKey)) {
+        return prev;
+      }
       const xpGain = 8;
       const newXp = prev.xp + xpGain;
       const lvl = evaluateRankProgress({ ...prev, xp: newXp });
@@ -2460,6 +2539,7 @@ export default function App() {
         ...bumpMinutes(prev, 2),
         xp: newXp,
         exploredPerspectiveIds: [...current, item.id],
+        rewardedActionIds: [...(prev.rewardedActionIds ?? []), actionKey],
       };
     });
   };
@@ -2993,10 +3073,14 @@ export default function App() {
     <EntityNavigationProvider
       enableEntities={state.preferences.entityPopovers ?? true}
       enableOriginalWords={state.preferences.originalWordPopovers ?? true}
+      rewardedActionIds={state.rewardedActionIds ?? []}
+      studiedCharacterIds={state.studiedCharacterIds ?? []}
+      masteredTermIds={state.masteredTermIds ?? []}
       onOpenBibleChapter={(cid) => handleOpenBibleChapter(cid)}
       onOpenAtlasPlace={(pid) => handleOpenAtlasPlace(pid)}
       onOpenCharacter={handleOpenCharacter}
       onOpenOriginalLanguage={handleOpenOriginalLanguage}
+      onCompleteStudyReward={handleCompleteStudyReward}
     >
       <Layout
         state={state}
@@ -3596,9 +3680,11 @@ export default function App() {
           onBack={() => setActiveModule('hub')}
           initialPlaceId={atlasTargetPlaceId}
           visitedPlaceIds={state.atlasVisitedPlaceIds ?? []}
+          rewardedActionIds={state.rewardedActionIds ?? []}
           translation={state.preferences.defaultTranslation}
           scripturePopovers={state.preferences.scripturePopovers}
           onVisitPlace={handleVisitAtlasPlace}
+          onCompleteStudyReward={handleCompleteStudyReward}
           onOpenBibleChapter={handleOpenBibleChapter}
         />
       )}
@@ -3609,6 +3695,9 @@ export default function App() {
           translation={state.preferences.defaultTranslation}
           glossaryPopovers={state.preferences.glossaryPopovers}
           scripturePopovers={state.preferences.scripturePopovers}
+          rewardedActionIds={state.rewardedActionIds ?? []}
+          studiedCharacterIds={state.studiedCharacterIds ?? []}
+          onCompleteStudyReward={handleCompleteStudyReward}
           onOpenBibleChapter={handleOpenBibleChapter}
         />
       )}
@@ -3619,6 +3708,8 @@ export default function App() {
           translation={state.preferences.defaultTranslation}
           glossaryPopovers={state.preferences.glossaryPopovers}
           scripturePopovers={state.preferences.scripturePopovers}
+          rewardedActionIds={state.rewardedActionIds ?? []}
+          onCompleteStudyReward={handleCompleteStudyReward}
           onOpenBibleChapter={handleOpenBibleChapter}
         />
       )}
@@ -3632,7 +3723,9 @@ export default function App() {
           onOpenBibleChapter={handleOpenBibleChapter}
           onOpenAtlasPlace={handleOpenAtlasPlace}
           exploredPerspectiveIds={state.exploredPerspectiveIds ?? []}
+          rewardedActionIds={state.rewardedActionIds ?? []}
           onExplorePerspective={handleExplorePerspective}
+          onCompleteStudyReward={handleCompleteStudyReward}
           onOpenQuiz={() => {
             setQuizCategoryPreset('Todas');
             setFixationPreset(null);
@@ -3648,6 +3741,10 @@ export default function App() {
           state={state}
           pwa={pwa}
           isAdmin={adminAccess.isAdmin}
+          activeProfileSlot={activeProfileSlot}
+          activeProfileDisplayName={activeProfileMeta?.displayName}
+          activeProfileAvatarId={activeProfileMeta?.avatarId}
+          onUpdateProfileIdentity={handleUpdateProfileIdentity}
           onOpenAdminPanel={adminAccess.isAdmin ? () => handleOpenModule('admin') : undefined}
           onBack={() => setActiveTab('inicio')}
           onUpdatePreferences={(partial: Partial<AppPreferences>) =>

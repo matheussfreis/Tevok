@@ -93,8 +93,18 @@ test('firestore.rules protects /leaderboard_entries with limit(100), opaque IDs,
     /data\.xp\s*==\s*get\(\/databases\/\$\(database\)\/documents\/users\/\$\(uid\)\/profiles\/\$\(data\.profileSlot\)\)\.data\.xp/,
   );
   assert.match(rulesText, /allow\s+delete:\s*if\s+isOwner\(resource\.data\.ownerUid\);/);
-  // Must NOT store email inside leaderboard_entries whitelist
+  // Must NOT store email, birthDate, or age inside leaderboard_entries whitelist
   const lbBlock = rulesText.slice(rulesText.indexOf('function isValidLeaderboardPayload'));
   assert.equal(lbBlock.includes("'email'"), false, 'leaderboard_entries must never allow email');
+  assert.equal(lbBlock.includes("'birthDate'"), false, 'leaderboard_entries must never allow birthDate');
+  assert.equal(lbBlock.includes("'age'"), false, 'leaderboard_entries must never allow age');
+});
+
+test('firestore.rules validates private birthDate format and protects profile/leaderboard creation metadata alignment', () => {
+  assert.match(rulesText, /birthDate.*matches\('\^\[0-9\]\{4\}-\[0-9\]\{2\}-\[0-9\]\{2\}\$'\)/);
+  assert.match(rulesText, /createdLocalDate.*matches\('\^\[0-9\]\{4\}-\[0-9\]\{2\}-\[0-9\]\{2\}\$'\)/);
+  assert.match(rulesText, /preservesCreationMeta/);
+  assert.match(rulesText, /data\.createdAtIso\s*==\s*ownerProfileDoc\.profile\.joinedAt/);
+  assert.match(rulesText, /data\.createdLocalDate\s*==\s*ownerProfileDoc\.profile\.createdLocalDate/);
 });
 

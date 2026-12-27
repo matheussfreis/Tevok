@@ -38,7 +38,15 @@ import {
   getLocationCertainty,
 } from '../utils/atlasUtils';
 import { TranslationId } from '../types/teolearn';
+import {
+  buildAtlasStudyCheck,
+  classifyAtlasLocationCategory,
+  makeStudyActionKey,
+  STUDY_XP_RULES,
+  type StudyRewardRequest,
+} from '../utils/studyXp';
 import { RichBibleText } from './RichBibleText';
+import { StudyVerificationBar } from './StudyVerificationBar';
 
 type MapViewPreset = 'completo' | 'mediterraneo' | 'terra_santa' | 'oriente';
 type AtlasHeaderPanel = 'filters' | 'routes' | 'layers' | 'search' | 'info' | null;
@@ -63,9 +71,11 @@ interface AtlasModuleProps {
   onBack: () => void;
   initialPlaceId?: string | null;
   visitedPlaceIds?: string[];
+  rewardedActionIds?: string[];
   translation?: TranslationId;
   scripturePopovers?: boolean;
   onVisitPlace?: (placeId: string) => void;
+  onCompleteStudyReward?: (req: Omit<StudyRewardRequest, 'dateKey'>) => void;
   onOpenBibleChapter?: (chapterId: string) => void;
 }
 
@@ -73,9 +83,11 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
   onBack,
   initialPlaceId,
   visitedPlaceIds = [],
+  rewardedActionIds = [],
   translation = 'kja',
   scripturePopovers = true,
   onVisitPlace,
+  onCompleteStudyReward,
   onOpenBibleChapter,
 }) => {
   const [selectedLocId, setSelectedLocId] = useState<string>(
@@ -488,6 +500,32 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
           ))}
         </ul>
       </div>
+
+      {onCompleteStudyReward && (() => {
+        const atlasCategory = classifyAtlasLocationCategory(selectedLoc);
+        const actionKey = makeStudyActionKey(atlasCategory, selectedLoc.id);
+        const isCompleted = rewardedActionIds.includes(actionKey);
+        return (
+          <StudyVerificationBar
+            compact
+            category={atlasCategory}
+            itemId={selectedLoc.id}
+            title={selectedLoc.name}
+            xpAmount={STUDY_XP_RULES[atlasCategory].defaultXp}
+            isCompleted={isCompleted}
+            check={buildAtlasStudyCheck(selectedLoc)}
+            onConfirmStudy={() =>
+              onCompleteStudyReward({
+                category: atlasCategory,
+                itemId: selectedLoc.id,
+                title: selectedLoc.name,
+                subtitle: `${selectedLoc.region} · ${selectedLoc.testament}`,
+                verified: true,
+              })
+            }
+          />
+        );
+      })()}
 
       <div className="flex flex-wrap gap-2 pt-1">
         <button
