@@ -20,6 +20,7 @@ import {
   Pencil,
   Settings,
   SlidersHorizontal,
+  Star,
   Sun,
   Target,
   Trash2,
@@ -30,7 +31,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { ALL_ACHIEVEMENTS } from '../data/achievementsData';
+import { ALL_ACHIEVEMENTS, resolveFeaturedAchievements } from '../data/achievementsData';
 import { SCHOOL_UNITS } from '../data/schoolData';
 import {
   analyzeWeakPoints,
@@ -249,6 +250,14 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
     () => formatCreationAgeLabel(state.profile),
     [state.profile.createdLocalDate, state.profile.joinedAt, todayLocalKey]
   );
+  const featuredAchievements = useMemo(
+    () =>
+      resolveFeaturedAchievements(
+        state.featuredAchievementIds,
+        state.unlockedAchievementIds,
+      ),
+    [state.featuredAchievementIds, state.unlockedAchievementIds],
+  );
   const computedAge = useMemo(
     () => computeAgeFromBirthDate(state.profile.birthDate),
     [state.profile.birthDate, todayLocalKey]
@@ -445,6 +454,36 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
                   <span className="tabular-nums text-slate-400">
                     ({state.profile.bestRankingPosition}º lugar)
                   </span>
+                </div>
+              )}
+
+              {/* Up to 3 Public Featured Achievements */}
+              {(featuredAchievements.length > 0 || onOpenConquistas) && (
+                <div
+                  data-testid="profile-featured-achievements"
+                  className="pt-2 flex flex-wrap items-center gap-1.5"
+                >
+                  {featuredAchievements.map((ach) => (
+                    <span
+                      key={ach.id}
+                      title={`${ach.title} — ${ach.description}`}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#C89E3C]/20 border border-[#C89E3C]/45 text-[11px] font-semibold text-[#F0CF77]"
+                    >
+                      <Star className="w-3 h-3 fill-current shrink-0" />
+                      <span className="truncate max-w-[170px]">{ach.title}</span>
+                    </span>
+                  ))}
+                  {onOpenConquistas && (
+                    <button
+                      type="button"
+                      onClick={onOpenConquistas}
+                      className="text-[11px] font-medium text-slate-300 hover:text-[#F0CF77] underline-offset-2 hover:underline cursor-pointer"
+                    >
+                      {featuredAchievements.length > 0
+                        ? 'Editar destaques'
+                        : 'Destacar conquistas (até 3)'}
+                    </button>
+                  )}
                 </div>
               )}
             </div>

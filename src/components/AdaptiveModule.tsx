@@ -30,7 +30,7 @@ import {
   summarizeOutcomes,
 } from '../engine/adaptiveEngine';
 import { evaluateStudentProgression } from '../data/learningProgression';
-import { evaluateAllLearningTrails } from '../data/learningTrailsV040';
+import { getAdaptedLearningTrails } from '../data/learningTrailsV040';
 import { LearningTimelinePanel } from './LearningTimelinePanel';
 import type { LeaderboardLoadResult } from '../services/leaderboardService';
 import { extractPublicStatsFromState } from '../utils/leaderboard';
@@ -94,7 +94,7 @@ export const AdaptiveModule: React.FC<AdaptiveModuleProps> = ({
   const progression = useMemo(() => evaluateStudentProgression(state), [state]);
   const domainMastery = useMemo(() => evaluateDomainMastery(state), [state]);
   const adaptiveRecs = useMemo(() => buildAdaptiveRecommendations(state), [state]);
-  const structuredTrails = useMemo(() => evaluateAllLearningTrails(state), [state]);
+  const structuredTrails = useMemo(() => getAdaptedLearningTrails(state), [state]);
 
   const toggleDisclosure = (key: RankDisclosureKey) => {
     setDisclosures((prev) => toggleRankDisclosureSection(prev, key));
@@ -341,8 +341,13 @@ export const AdaptiveModule: React.FC<AdaptiveModuleProps> = ({
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="text-[11px] font-mono font-semibold text-gold-700 dark:text-gold-300">
-                        {trail.level} · {trail.steps.length} etapas
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono font-semibold text-gold-700 dark:text-gold-300">
+                        <span>{trail.level} · {trail.steps.length} etapas</span>
+                        {trail.matchedByInterest && (
+                          <span className="font-sans px-1.5 py-0.5 rounded bg-gold-500/15 text-gold-800 dark:text-gold-200 text-[10px]">
+                            Alinhada ao seu interesse
+                          </span>
+                        )}
                       </div>
                       <h3 className="font-editorial text-sm font-semibold text-navy-900 dark:text-white leading-snug">
                         {trail.title}
@@ -353,7 +358,7 @@ export const AdaptiveModule: React.FC<AdaptiveModuleProps> = ({
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
-                    {trail.objective}
+                    {trail.interestNote ?? trail.objective}
                   </p>
                   <div className="h-1.5 bg-slate-200 dark:bg-white/10 rounded-full overflow-hidden">
                     <div
@@ -527,6 +532,7 @@ export const AdaptiveModule: React.FC<AdaptiveModuleProps> = ({
               joinedAt: state.profile.joinedAt,
               createdLocalDate: state.profile.createdLocalDate,
               publicStats: extractPublicStatsFromState(state),
+              featuredAchievementIds: state.featuredAchievementIds ?? [],
             }}
             onBestPositionDiscovered={onBestPositionDiscovered}
             onLoadedResult={setLeaderboardResult}

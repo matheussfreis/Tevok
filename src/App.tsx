@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
-import { AlertTriangle, BellRing, CheckCircle2, Loader2, Megaphone, RefreshCw, Wrench, X } from 'lucide-react';
+import { AlertTriangle, BellRing, CheckCircle2, Loader2, LogOut, Megaphone, RefreshCw, ShieldAlert, Wrench, X } from 'lucide-react';
 import { AchievementsModule } from './components/AchievementsModule';
 import { AdaptiveModule } from './components/AdaptiveModule';
 import { AdminPanelModule } from './components/AdminPanelModule';
@@ -11,7 +11,10 @@ import { BibleModule } from './components/BibleModule';
 import { BibleSchoolModule } from './components/BibleSchoolModule';
 import { OTBibleSchoolModule } from './components/OTBibleSchoolModule';
 import { BooksModule } from './components/BooksModule';
+import { ChristianFormationModule } from './components/ChristianFormationModule';
+import { CollectiblesModule } from './components/CollectiblesModule';
 import type { QuickStudyItem } from './data/quickStudies';
+import { reconcileQuickStudyRewards } from './utils/quickStudyReconciliation';
 import { normalizeCompletedUnitIds } from './data/ntLessonMigration';
 import { CharactersModule } from './components/CharactersModule';
 import { ConnectionFailureScreen } from './components/ConnectionFailureScreen';
@@ -56,6 +59,7 @@ import {
 import { encryptedSyncQueue } from './services/encryptedSyncQueue';
 import { SyncUiSnapshot, syncEngine } from './services/syncEngine';
 import { SectionIntroModal } from './components/SectionIntroModal';
+import { fetchUserRecognitionsForUid } from './services/communityRecognitionService';
 import { queueMyLeaderboardWrite } from './services/leaderboardService';
 import { localAppDb } from './services/localAppDb';
 import {
@@ -113,12 +117,22 @@ import {
 } from './services/adminAccess';
 import {
   DEFAULT_PUBLIC_APP_CONFIG,
+  getModuleGovernanceState,
   isModuleDisabled,
   loadPublicAppConfig,
   PublicAppConfig,
   subscribePublicAppConfig,
 } from './services/adminConfigService';
-import { installGlobalRuntimeErrorListeners } from './services/runtimeLogger';
+import {
+  AdminInterventionDoc,
+  fetchUserInterventionDoc,
+  persistDiagnosticErrorLog,
+} from './services/adminManagementService';
+import { APP_VERSION } from './config/versioning';
+import {
+  installGlobalRuntimeErrorListeners,
+  setPersistentErrorSink,
+} from './services/runtimeLogger';
 import {
   auth,
   mapFirebaseAuthError,
@@ -149,6 +163,7 @@ import {
 import { ALL_ACHIEVEMENTS } from './data/achievementsData';
 import { BookStudyInfo } from './data/booksData';
 import { BiblicalCharacter } from './data/charactersData';
+import type { GlossaryEntry } from './data/glossaryData';
 import { MessagePerspective } from './data/messagePerspectivesData';
 import { NT_CURRICULUM, NTLesson } from './data/ntCurriculumData';
 import type { OTStudy } from './data/otStudiesTypes';
@@ -156,6 +171,33 @@ import { NT_MISSIONS } from './data/ntMissionsData';
 import { PrayerEntry } from './data/prayersData';
 import { SCHOOL_UNITS } from './data/schoolData';
 import { TRUTH_OR_MYTH } from './data/quizData';
+import {
+  collectGlossaryFlashcard,
+  toggleSavedGlossaryFlashcard,
+} from './utils/glossaryFlashcards';
+import {
+  FORMATION_JOURNEYS,
+  normalizeFormationProgress,
+  type FormationTopic,
+} from './data/christianFormationData';
+import {
+  COLLECTIBLES_BY_ID,
+  getCollectibleIdForGlossaryTerm,
+  getCollectibleIdForQuizFlashcard,
+  markCollectibleReviewed,
+  normalizeCollectiblesState,
+  toggleSaveCollectible,
+  unlockCollectible,
+} from './data/collectiblesRegistry';
+import { migrateLegacyFlashcardsToCollectibles } from './utils/collectiblesMigration';
+import {
+  type DailyTaskModuleId,
+  evaluateDailyGoalsProgress,
+  recordDailyModuleActivity,
+  upsertDailyTaskHistory,
+} from './engine/dailyGoals';
+import { trackAnalyticsEvent } from './services/analyticsService';
+import { appendLearningEvent } from './utils/learningTimeline';
 import {
   buildAdaptiveRankReason,
   calculateQuizXp,
@@ -168,7 +210,11 @@ import {
 } from './engine/adaptiveEngine';
 import { getChapterTestamentMap, parseChapterId } from './engine/bibleLibrary';
 import { getDailyReadingPlan } from './engine/dailyReadingPlan';
-import { buildSmartNotifications, SmartNotification } from './engine/notificationsEngine';
+import {
+  buildSmartNotifications,
+  shouldTriggerPeriodicNudge,
+  SmartNotification,
+} from './engine/notificationsEngine';
 import { BIBLIOMANCY_LIBRARY } from './data/bibliomancyData';
 import { playSoundCue } from './engine/soundEffects';
 import {
@@ -198,10 +244,16 @@ import {
   BibleHighlight,
   BibleNote,
   ClassSimulation,
+  CollectiblesUserState,
+  DailyGoalConfig,
   DensityMode,
+  FormationDiaryEntry,
+  FormationPersonalGoal,
+  FormationSelfReflectionRecord,
   JournalEntry,
   MainTab,
   ModuleId,
+  NotificationPreferences,
   PaperTone,
   QuizAttempt,
   QuizQuestion,
@@ -250,9 +302,26 @@ const MODULE_ORIGIN_LABELS: Record<ModuleId, string> = {
   teologia: 'Perspectivas',
   dons: 'Escola dos Dons',
   bibliomancy: 'Bibliomancia',
+  formacao_crista: 'Formação Cristã',
+  colecionaveis: 'Colecionáveis',
   configuracoes: 'Configurações',
   admin: 'Área Administrativa',
 };
+
+function applyDailyModuleProgress(
+  stateToUpdate: TeolearnState,
+  taskId: DailyTaskModuleId,
+  today: string,
+  delta = 1,
+): TeolearnState {
+  const nextCounts = recordDailyModuleActivity(stateToUpdate.dailyActivityCounts, today, taskId, delta);
+  const withCounts: TeolearnState = { ...stateToUpdate, dailyActivityCounts: nextCounts };
+  const evaluation = evaluateDailyGoalsProgress(withCounts, today);
+  return {
+    ...withCounts,
+    dailyTaskHistory: upsertDailyTaskHistory(withCounts.dailyTaskHistory, evaluation, today),
+  };
+}
 
 const STARTUP_STEP_MIN_MS = 2000;
 const STARTUP_READY_HOLD_MS = 3000;
@@ -278,10 +347,18 @@ export default function App() {
   const [bibliomancyTargetId, setBibliomancyTargetId] = useState<string | null>(null);
   const [termTargetId, setTermTargetId] = useState<string | null>(null);
   const [bookTargetId, setBookTargetId] = useState<string | null>(null);
+  const [quickStudyTargetId, setQuickStudyTargetId] = useState<string | null>(null);
   const [studyTargetId, setStudyTargetId] = useState<string | null>(null);
+  const [formationTopicTargetId, setFormationTopicTargetId] = useState<string | null>(null);
+  const [collectibleTargetId, setCollectibleTargetId] = useState<string | null>(null);
   const [navStack, setNavStack] = useState<NavOrigin[]>([]);
   const [rewardToast, setRewardToast] = useState<RewardNotification | null>(null);
   const [reminderNudge, setReminderNudge] = useState<SmartNotification | null>(null);
+  const [collectibleToast, setCollectibleToast] = useState<{
+    id: string;
+    title: string;
+    sourceLabel: string;
+  } | null>(null);
   const [openIntroId, setOpenIntroId] = useState<SectionIntroId | null>(null);
   const [localSeenIntros, setLocalSeenIntros] = useState<Record<string, boolean>>({});
   const [introsReadyScope, setIntrosReadyScope] = useState<string | null>(null);
@@ -316,6 +393,7 @@ export default function App() {
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [adminAccess, setAdminAccess] = useState<AdminAccessState>(() => createNonAdminAccessState(false));
   const [publicAppConfig, setPublicAppConfig] = useState<PublicAppConfig>(DEFAULT_PUBLIC_APP_CONFIG);
+  const [accountIntervention, setAccountIntervention] = useState<AdminInterventionDoc | null>(null);
   const [dismissedBannerText, setDismissedBannerText] = useState<string>('');
   const [authError, setAuthError] = useState<string | null>(null);
   const [profiles, setProfiles] = useState<ProfileSummaryCard[]>([]);
@@ -430,6 +508,41 @@ export default function App() {
     };
   }, []);
 
+  // Persist sanitized runtime errors to Firestore when authenticated and enabled by platform settings
+  const persistedErrorsSessionRef = useRef<{ count: number; keys: Set<string> }>({
+    count: 0,
+    keys: new Set(),
+  });
+  useEffect(() => {
+    const uid = firebaseUser?.uid;
+    const enabled = publicAppConfig.platformSettings?.persistErrorLogsEnabled !== false;
+    if (!uid || !enabled) {
+      setPersistentErrorSink(null);
+      return;
+    }
+    setPersistentErrorSink((entry) => {
+      const cache = persistedErrorsSessionRef.current;
+      if (cache.count >= 6) return;
+      const dedupeKey = `${entry.module}:${entry.message}`;
+      if (cache.keys.has(dedupeKey)) return;
+      cache.keys.add(dedupeKey);
+      cache.count += 1;
+      void persistDiagnosticErrorLog({
+        ownerUid: uid,
+        category: entry.category,
+        module: entry.module,
+        severity: entry.severity,
+        message: entry.message,
+        errorCode: entry.errorCode,
+        technicalDetails: entry.technicalDetails,
+        appVersion: APP_VERSION,
+      });
+    });
+    return () => {
+      setPersistentErrorSink(null);
+    };
+  }, [firebaseUser?.uid, publicAppConfig.platformSettings?.persistErrorLogsEnabled]);
+
   // Subscribe to centralized connectivity monitor, sync engine, and browser network events
   useEffect(() => {
     const unsubConn = connectivityMonitor.subscribe((snap) => {
@@ -503,6 +616,7 @@ export default function App() {
         autoRestoreAttemptedUidRef.current = null;
         setFirebaseUser(null);
         setAdminAccess(createNonAdminAccessState(true));
+        setAccountIntervention(null);
         setActiveProfileSlot(null);
         setLastUsedProfileSlot(null);
         setActiveProfileMeta(null);
@@ -521,6 +635,11 @@ export default function App() {
             setAdminAccess(access);
           }
         });
+        void fetchUserInterventionDoc(user.uid).then((docData) => {
+          if (firebaseUserRef.current?.uid === user.uid) {
+            setAccountIntervention(docData);
+          }
+        });
         void syncEngine.setActiveContext(user.uid, activeProfileSlotRef.current);
       } else {
         const prevUid = firebaseUserRef.current?.uid;
@@ -528,6 +647,7 @@ export default function App() {
         autoRestoreAttemptedUidRef.current = null;
         setFirebaseUser(null);
         setAdminAccess(createNonAdminAccessState(false));
+        setAccountIntervention(null);
         setProfiles([]);
         setActiveProfileSlot(null);
         setLastUsedProfileSlot(null);
@@ -711,6 +831,19 @@ export default function App() {
 
       // Keep cloud baseline so local-only intro union doesn't trigger an immediate solo write on boot
       lastQueuedStateRef.current = effectiveWithIntros;
+      // Idempotent Quick Studies reward reconciliation (credits ONLY missing XP & achievements safely)
+      const qsReconcile = reconcileQuickStudyRewards(
+        effectiveWithIntros,
+        readChapterTestaments,
+      );
+      const afterQsState = qsReconcile.changed
+        ? qsReconcile.nextState
+        : effectiveWithIntros;
+      // Safe, idempotent migration of legacy flashcards -> unified collectiblesData (never alters legacy arrays or XP)
+      const colMigration = migrateLegacyFlashcardsToCollectibles(afterQsState);
+      const finalHydratedState: TeolearnState = colMigration.changed
+        ? { ...afterQsState, collectiblesData: colMigration.nextCollectiblesData }
+        : afterQsState;
       setLocalSeenIntros(mergedIntros);
       setIntrosReadyScope(`${user.uid}:${bundle.slot}`);
       setActiveProfileMeta({
@@ -718,7 +851,40 @@ export default function App() {
         avatarId: bundle.avatarId,
         migrationApplied: bundle.migrationApplied,
       });
-      setState(effectiveWithIntros);
+      setState(finalHydratedState);
+      if (qsReconcile.changed && (qsReconcile.xpGranted > 0 || qsReconcile.unlockedAchievementIds.length > 0)) {
+        const lvl = evaluateRankProgress(finalHydratedState);
+        enqueueToastBatch([
+          {
+            id: `qs-reconcile-${Date.now()}`,
+            kind: 'mission',
+            title: 'Recompensas de Estudos Rápidos reconciliadas',
+            subtitle: `${qsReconcile.creditedStudyIds.length} estudo(s) rápido(s) + ${qsReconcile.unlockedAchievementIds.length} conquista(s) atualizados`,
+            praise: 'Seu progresso anterior foi verificado e o XP pendente foi creditado sem alterar suas datas.',
+            xpBonus: qsReconcile.xpGranted,
+            prevXp: effectiveWithIntros.xp,
+            newXp: finalHydratedState.xp,
+            rankTitle: lvl.fullTitle,
+            rankBadge: lvl.badgeLabel,
+            nextRankTitle: lvl.nextSubLevelLabel,
+            progressPercent: lvl.progressPercent,
+          },
+        ]);
+      }
+
+      // Sync verified community/development recognitions from /user_recognitions/{uid} (never auto-granted)
+      void fetchUserRecognitionsForUid(user.uid).then((awardIds) => {
+        if (awardIds.length === 0) return;
+        mutateState((prev) => {
+          const existing = prev.specialRecognitionIds ?? [];
+          const merged = Array.from(new Set([...existing, ...awardIds])).slice(0, 20);
+          if (merged.length === existing.length) return prev;
+          return {
+            ...prev,
+            specialRecognitionIds: merged,
+          };
+        }, false);
+      });
 
       const shouldRestoreNav =
         restoredNav && restoredNav.activeProfileSlot === bundle.slot;
@@ -1205,16 +1371,37 @@ export default function App() {
     return () => window.cancelAnimationFrame(raf);
   }, [activeTab, activeModule, activeChapterId, quizSubView, schoolUnitPreset, quizResetKey]);
 
-  // Periodic gentle smart reminder with configurable interval & quiet study respect
+  const latestStateRefForTimer = useRef(state);
+  useEffect(() => {
+    latestStateRefForTimer.current = state;
+  }, [state]);
+
+  // Auto-dismiss non-blocking collectible unlock toast cleanly
+  useEffect(() => {
+    if (!collectibleToast) return;
+    const t = window.setTimeout(() => setCollectibleToast(null), 4800);
+    return () => window.clearTimeout(t);
+  }, [collectibleToast]);
+
+  // Periodic gentle smart reminder with configurable interval, quiet hours & focus respect
   useEffect(() => {
     if (!activeProfileSlot) return;
     const intervalMins = state.preferences.reminderIntervalMinutes ?? 20;
-    if (!(state.preferences.periodicReminders ?? true) || intervalMins === 0) {
+    const notifSettings = state.preferences.notificationSettings;
+    if (
+      !(state.preferences.periodicReminders ?? true) ||
+      intervalMins === 0 ||
+      notifSettings?.enabled === false ||
+      notifSettings?.frequency === 'silenciosa'
+    ) {
       setReminderNudge(null);
       return;
     }
     const timer = window.setInterval(() => {
       if (isFocusStudyingRef.current) return;
+      if (!shouldTriggerPeriodicNudge(latestStateRefForTimer.current, notificationsRef.current)) {
+        return;
+      }
       const unread = notificationsRef.current.filter((n) => !n.read);
       if (unread.length === 0) return;
       const picked = unread[nudgeCursorRef.current % unread.length];
@@ -1227,6 +1414,7 @@ export default function App() {
     activeProfileSlot,
     state.preferences.periodicReminders,
     state.preferences.reminderIntervalMinutes,
+    state.preferences.notificationSettings,
   ]);
 
   // Persist navigation context whenever user navigates inside an active profile
@@ -1531,7 +1719,13 @@ export default function App() {
           bonusXp += def?.xpReward ?? 0;
         }
 
-        const finalXp = next.xp + bonusXp;
+        const xpMultPct = publicAppConfig.platformSettings?.xpMultiplierPercent ?? 100;
+        const baseXpDelta = next.xp - prev.xp;
+        const scaledBaseXp =
+          xpMultPct !== 100 && baseXpDelta > 0 && baseXpDelta <= 250
+            ? prev.xp + Math.min(450, Math.round(baseXpDelta * (xpMultPct / 100)))
+            : next.xp;
+        const finalXp = scaledBaseXp + bonusXp;
         const today = getTodayDateStr();
         const prevHistory = next.xpHistory ?? [{ date: today, xp: prev.xp, label: 'Início' }];
         let nextHistory = prevHistory;
@@ -1641,6 +1835,17 @@ export default function App() {
           }
         }
 
+        let nextAchievementUnlockDates = next.achievementUnlockDates;
+        if (newlyUnlocked.length > 0) {
+          const updatedDates: Record<string, string> = { ...(next.achievementUnlockDates ?? {}) };
+          for (const achId of newlyUnlocked) {
+            if (!updatedDates[achId]) {
+              updatedDates[achId] = today;
+            }
+          }
+          nextAchievementUnlockDates = updatedDates;
+        }
+
         return {
           ...next,
           profile,
@@ -1648,11 +1853,12 @@ export default function App() {
           xpHistory: nextHistory,
           rankHistory: nextRankHistory,
           unlockedAchievementIds,
+          ...(nextAchievementUnlockDates ? { achievementUnlockDates: nextAchievementUnlockDates } : {}),
           pendingRewards: nextPendingRewards,
         };
       });
     },
-    [readChapterTestaments, enqueueToastBatch]
+    [readChapterTestaments, enqueueToastBatch, publicAppConfig.platformSettings?.xpMultiplierPercent]
   );
 
   const bumpMinutes = (prev: TeolearnState, minutes: number) => {
@@ -1894,6 +2100,11 @@ export default function App() {
     if (tab !== activeTab) {
       playSoundCue('tap', soundRef.current);
       maybeSuspendCurrentActivity(tab, tab === 'aprender' ? 'hub' : activeModule);
+      if (tab === 'biblia') {
+        trackAnalyticsEvent({ type: 'module_open', moduleId: 'biblia' });
+      } else if (tab === 'desafios') {
+        trackAnalyticsEvent({ type: 'module_open', moduleId: 'quizzes' });
+      }
     }
     setNavStack([]);
     setSchoolUnitPreset(undefined);
@@ -1921,6 +2132,10 @@ export default function App() {
 
   const handleOpenModule = (mod: ModuleId, targetId?: string) => {
     playSoundCue('tap', soundRef.current);
+    const analyticsMod = mod === 'escola' ? 'escola_nt' : mod;
+    if (analyticsMod !== 'hub' && analyticsMod !== 'admin' && analyticsMod !== 'configuracoes') {
+      trackAnalyticsEvent({ type: 'module_open', moduleId: analyticsMod });
+    }
     const targetTab: MainTab = mod === 'biblia' ? 'biblia' : mod === 'quizzes' ? 'desafios' : 'aprender';
     maybeSuspendCurrentActivity(targetTab, mod);
     if (mod === 'biblia') {
@@ -1946,11 +2161,22 @@ export default function App() {
     setActiveTab('aprender');
     setActiveModule(mod);
     if ((mod === 'escola' || mod === 'escola_nt') && targetId) {
-      setSchoolUnitPreset(targetId);
-      setSchoolStepPreset(undefined);
+      if (targetId.startsWith('qs-')) {
+        setQuickStudyTargetId(targetId);
+      } else {
+        setQuickStudyTargetId(null);
+        setSchoolUnitPreset(targetId);
+        setSchoolStepPreset(undefined);
+      }
     }
     if (mod === 'escola_at') {
-      setBookTargetId(targetId ?? null);
+      if (targetId?.startsWith('qs-')) {
+        setQuickStudyTargetId(targetId);
+        setBookTargetId(null);
+      } else {
+        setQuickStudyTargetId(null);
+        setBookTargetId(targetId ?? null);
+      }
     }
     if (mod === 'personagens') {
       setCharTargetId(targetId ?? null);
@@ -1966,6 +2192,12 @@ export default function App() {
     }
     if (mod === 'termos') {
       setTermTargetId(targetId ?? null);
+    }
+    if (mod === 'formacao_crista') {
+      setFormationTopicTargetId(targetId ?? null);
+    }
+    if (mod === 'colecionaveis') {
+      setCollectibleTargetId(targetId ?? null);
     }
   };
 
@@ -2110,7 +2342,7 @@ export default function App() {
         });
       }
 
-      return {
+      const baseNext: TeolearnState = {
         ...prev,
         xp: newXp,
         ...bumpMinutes(prev, alreadyDoneInHistory ? 2 : 4),
@@ -2130,10 +2362,13 @@ export default function App() {
             }
           : prev.dailyReadingDone,
       };
+      trackAnalyticsEvent({ type: 'activity_complete', moduleId: 'proverbios', featureKey: 'proverb_day' });
+      return applyDailyModuleProgress(baseNext, 'proverbios', today, 1);
     });
   };
 
   const handleMarkPrayerPrayed = (prayer: PrayerEntry) => {
+    const today = getTodayDateStr();
     mutateState((prev, addReward) => {
       const current = prev.prayedPrayerIds ?? [];
       const already = current.includes(prayer.id);
@@ -2156,12 +2391,14 @@ export default function App() {
           progressPercent: lvl.progressPercent,
         });
       }
-      return {
+      const nextState: TeolearnState = {
         ...prev,
         ...bumpMinutes(prev, 3),
         xp: newXp,
         prayedPrayerIds: already ? current : [...current, prayer.id],
       };
+      trackAnalyticsEvent({ type: 'activity_complete', moduleId: 'oracao', featureKey: 'prayer' });
+      return applyDailyModuleProgress(nextState, 'oracao', today, 1);
     });
   };
 
@@ -2193,7 +2430,7 @@ export default function App() {
         });
       }
 
-      return {
+      const nextState: TeolearnState = {
         ...prev,
         ...bumpMinutes(prev, 3),
         xp: newXp,
@@ -2201,6 +2438,8 @@ export default function App() {
         dailyAssignedChapters: sync.dailyAssignedChapters,
         dailyReadingDone: sync.dailyReadingDone,
       };
+      trackAnalyticsEvent({ type: 'activity_complete', moduleId: 'oracao', featureKey: 'daily_psalm' });
+      return applyDailyModuleProgress(nextState, 'oracao', today, 1);
     });
   };
 
@@ -2326,31 +2565,69 @@ export default function App() {
   };
 
   const handleVisitAtlasPlace = (placeId: string) => {
+    const today = getTodayDateStr();
     mutateState((prev) => {
       const current = prev.atlasVisitedPlaceIds ?? [];
       if (current.includes(placeId)) return prev;
-      return {
-        ...prev,
-        atlasVisitedPlaceIds: [...current, placeId],
-      };
+      trackAnalyticsEvent({ type: 'activity_complete', moduleId: 'atlas', featureKey: 'visit_place' });
+      return applyDailyModuleProgress(
+        {
+          ...prev,
+          atlasVisitedPlaceIds: [...current, placeId],
+        },
+        'mundo',
+        today,
+        1,
+      );
     }, true);
   };
 
   const handleCompleteStudyReward = (req: Omit<StudyRewardRequest, 'dateKey'>) => {
+    const today = getTodayDateStr();
     mutateState((prev, addReward) => {
       const res = applyVerifiedStudyReward(prev, {
         ...req,
-        dateKey: getTodayDateStr(),
+        dateKey: today,
       });
       if (!res.granted) return prev;
       const bumped = bumpMinutes(prev, 0);
-      const nextWithStreak: TeolearnState = {
+      let nextWithStreak: TeolearnState = {
         ...res.nextState,
         lastActiveDate: bumped.lastActiveDate,
         streakDays: bumped.streakDays,
         bestStreakDays: bumped.bestStreakDays,
         activeStudyDates: bumped.activeStudyDates,
       };
+      const catToTask: Partial<Record<StudyRewardRequest['category'], DailyTaskModuleId>> = {
+        term: 'termos',
+        book: 'livros',
+        bible_lab: 'laboratorio',
+        city: 'mundo',
+        place_region: 'mundo',
+        civilization: 'mundo',
+        event_period: 'mundo',
+      };
+      const mappedTask = catToTask[req.category];
+      if (mappedTask) {
+        nextWithStreak = applyDailyModuleProgress(nextWithStreak, mappedTask, today, 1);
+      }
+      const catToAnalyticsMod: Record<StudyRewardRequest['category'], string> = {
+        city: 'atlas',
+        place_region: 'atlas',
+        character: 'personagens',
+        term: 'termos',
+        civilization: 'mundo',
+        event_period: 'mundo',
+        original_word: 'idiomas',
+        book: 'livros',
+        perspective: 'teologia',
+        bible_lab: 'laboratorio',
+      };
+      trackAnalyticsEvent({
+        type: 'activity_complete',
+        moduleId: catToAnalyticsMod[req.category] ?? 'escola_at',
+        featureKey: req.category,
+      });
       if (res.toastNotification) {
         addReward(res.toastNotification);
       }
@@ -2428,7 +2705,7 @@ export default function App() {
           progressPercent: lvl.progressPercent,
         });
       }
-      return {
+      const nextState: TeolearnState = {
         ...prev,
         xp: newXp,
         rewardedActionIds: canClaim ? [...(prev.rewardedActionIds ?? []), actionKey] : prev.rewardedActionIds,
@@ -2439,6 +2716,15 @@ export default function App() {
         giftsQuizzesCompleted:
           domain === 'dons' && canClaim ? (prev.giftsQuizzesCompleted ?? 0) + 1 : prev.giftsQuizzesCompleted,
       };
+      trackAnalyticsEvent({
+        type: 'activity_complete',
+        moduleId: domain === 'pregacao' ? 'pregador' : domain,
+        featureKey: 'domain_quiz',
+      });
+      if (domain === 'dons' && correctCount > 0) {
+        return applyDailyModuleProgress(nextState, 'dons', today, 1);
+      }
+      return nextState;
     });
   };
 
@@ -2494,18 +2780,24 @@ export default function App() {
     const actionKey = `quick_study:${study.id}`;
     mutateState((prev, addReward) => {
       const done = prev.completedMissionIds ?? [];
-      if (done.includes(study.id) || !canClaimActionXp(prev, actionKey)) {
+      const alreadyDone = done.includes(study.id);
+      const alreadyRewarded = !canClaimActionXp(prev, actionKey);
+      // Strictly idempotent: if both completion and XP action are already recorded, do not duplicate
+      if (alreadyDone && alreadyRewarded) {
         return prev;
       }
-      const xpGain = Math.min(study.xpReward, 12);
+      const xpGain = alreadyRewarded ? 0 : Math.min(Math.max(1, study.xpReward || 10), 12);
       const newXp = prev.xp + xpGain;
-      const nextDone = [...done, study.id];
-      const nextState = {
+      const nextDone = alreadyDone ? done : [...done, study.id];
+      const nextRewarded = alreadyRewarded
+        ? (prev.rewardedActionIds ?? [])
+        : [...(prev.rewardedActionIds ?? []), actionKey];
+      const nextState: TeolearnState = {
         ...prev,
         ...bumpMinutes(prev, study.estimatedMin ?? 2),
         xp: newXp,
         completedMissionIds: nextDone,
-        rewardedActionIds: [...(prev.rewardedActionIds ?? []), actionKey],
+        rewardedActionIds: nextRewarded,
       };
       const lvl = evaluateRankProgress(nextState);
       addReward({
@@ -2522,8 +2814,13 @@ export default function App() {
         nextRankTitle: lvl.nextSubLevelLabel,
         progressPercent: lvl.progressPercent,
       });
-      return nextState;
-    }, true);
+      trackAnalyticsEvent({
+        type: 'activity_complete',
+        moduleId: 'estudos_rapidos',
+        featureKey: study.testament.toLowerCase(),
+      });
+      return applyDailyModuleProgress(nextState, 'estudos_rapidos', getTodayDateStr(), 1);
+    }, false);
   };
 
   const handleToggleATInterest = (groupId: string) => {
@@ -2540,6 +2837,7 @@ export default function App() {
   };
 
   const handleMasterTerm = (term: string) => {
+    const today = getTodayDateStr();
     mutateState((prev, addReward) => {
       const current = prev.masteredTermIds ?? [];
       const actionKey = makeStudyActionKey('term', term);
@@ -2567,15 +2865,438 @@ export default function App() {
         nextRankTitle: lvl.nextSubLevelLabel,
         progressPercent: lvl.progressPercent,
       });
-      return {
+      const cid = getCollectibleIdForGlossaryTerm(term);
+      const unlockedCol = unlockCollectible(prev.collectiblesData, cid, 'termos');
+      const reviewedCol = markCollectibleReviewed(unlockedCol.nextState, cid);
+      const nextState: TeolearnState = {
         ...prev,
         ...bumpMinutes(prev, 1),
         xp: newXp,
         masteredTermIds: [...current, term],
         rewardedActionIds: [...(prev.rewardedActionIds ?? []), actionKey],
+        collectiblesData: reviewedCol.nextState,
       };
+      trackAnalyticsEvent({ type: 'activity_complete', moduleId: 'termos', featureKey: 'master_term' });
+      return applyDailyModuleProgress(nextState, 'termos', today, 1);
     });
   };
+
+  const handleCollectFlashcard = useCallback((entry: GlossaryEntry) => {
+    const today = getTodayDateStr();
+    const cid = getCollectibleIdForGlossaryTerm(entry);
+    mutateState((prev) => {
+      const res = collectGlossaryFlashcard(prev.collectedFlashcardIds, entry);
+      const colRes = unlockCollectible(prev.collectiblesData, cid, 'termos');
+      if (!res.newlyCollected && !colRes.newlyUnlocked) return prev;
+      if (colRes.newlyUnlocked) {
+        const meta = COLLECTIBLES_BY_ID.get(cid);
+        setTimeout(() => {
+          setCollectibleToast({
+            id: cid,
+            title: meta?.title ?? entry.term,
+            sourceLabel: 'Desbloqueado nos Colecionáveis',
+          });
+        }, 40);
+      }
+      trackAnalyticsEvent({ type: 'feature_use', moduleId: 'colecionaveis', featureKey: 'unlock_term_card' });
+      return applyDailyModuleProgress(
+        {
+          ...prev,
+          collectedFlashcardIds: res.nextIds,
+          collectiblesData: colRes.nextState,
+        },
+        'colecionaveis',
+        today,
+        1,
+      );
+    }, true);
+  }, [mutateState]);
+
+  const handleToggleSaveFlashcard = useCallback((entry: GlossaryEntry) => {
+    mutateState((prev) => {
+      const res = toggleSavedGlossaryFlashcard(prev.savedFlashcardIds, entry);
+      const savedListResult = toggleSavedItemInState(prev, {
+        category: 'termo',
+        sourceId: entry.term,
+        title: entry.term,
+        subtitle: entry.origin ?? entry.category ?? 'Glossário Bíblico',
+        reference: entry.biblicalExample,
+        excerpt: entry.shortDef,
+        moduleId: 'termos',
+        targetId: entry.id ?? entry.term,
+      });
+      const cid = getCollectibleIdForGlossaryTerm(entry);
+      const unlockedCol = unlockCollectible(prev.collectiblesData, cid, 'termos');
+      const curCol = normalizeCollectiblesState(unlockedCol.nextState);
+      const alreadySavedInCol = curCol.savedIds.includes(cid);
+      const colToggle =
+        alreadySavedInCol !== res.saved
+          ? toggleSaveCollectible(curCol, cid)
+          : { saved: alreadySavedInCol, nextState: curCol };
+      const alreadyMatches = savedListResult.saved === res.saved;
+      return {
+        ...(alreadyMatches ? savedListResult.nextState : prev),
+        savedFlashcardIds: res.nextIds,
+        collectiblesData: colToggle.nextState,
+      };
+    }, true);
+  }, [mutateState]);
+
+  const handleUnlockQuizFlashcard = useCallback((flashcardId: string, reviewed = false) => {
+    const today = getTodayDateStr();
+    const cid = getCollectibleIdForQuizFlashcard(flashcardId);
+    mutateState((prev) => {
+      const unlocked = unlockCollectible(prev.collectiblesData, cid, 'quizzes');
+      const afterReview = reviewed
+        ? markCollectibleReviewed(unlocked.nextState, cid)
+        : { newlyReviewed: false, nextState: unlocked.nextState };
+      if (!unlocked.newlyUnlocked && !afterReview.newlyReviewed && !reviewed) {
+        return prev;
+      }
+      if (unlocked.newlyUnlocked) {
+        const meta = COLLECTIBLES_BY_ID.get(cid);
+        setTimeout(() => {
+          setCollectibleToast({
+            id: cid,
+            title: meta?.title ?? 'Cartão de estudo',
+            sourceLabel: 'Novo item em Colecionáveis',
+          });
+        }, 40);
+      }
+      trackAnalyticsEvent({
+        type: 'feature_use',
+        moduleId: 'colecionaveis',
+        featureKey: reviewed ? 'review_quiz_card' : 'unlock_quiz_card',
+      });
+      const nextState: TeolearnState = {
+        ...prev,
+        collectiblesData: afterReview.nextState,
+      };
+      return unlocked.newlyUnlocked || afterReview.newlyReviewed
+        ? applyDailyModuleProgress(nextState, 'colecionaveis', today, 1)
+        : nextState;
+    }, true);
+  }, [mutateState]);
+
+  const handleToggleSaveCollectibleById = useCallback((collectibleId: string) => {
+    mutateState((prev) => {
+      const res = toggleSaveCollectible(prev.collectiblesData, collectibleId);
+      trackAnalyticsEvent({ type: 'feature_use', moduleId: 'colecionaveis', featureKey: 'toggle_save' });
+      return {
+        ...prev,
+        collectiblesData: res.nextState,
+      };
+    }, true);
+  }, [mutateState]);
+
+  const handleMarkCollectibleReviewed = useCallback((collectibleId: string) => {
+    const today = getTodayDateStr();
+    mutateState((prev) => {
+      const res = markCollectibleReviewed(prev.collectiblesData, collectibleId);
+      trackAnalyticsEvent({ type: 'activity_complete', moduleId: 'colecionaveis', featureKey: 'review_card' });
+      const nextState: TeolearnState = {
+        ...prev,
+        collectiblesData: res.nextState,
+      };
+      // Zero duplicate XP; daily task advances when student genuinely reviews in Colecionáveis
+      return applyDailyModuleProgress(nextState, 'colecionaveis', today, 1);
+    }, true);
+  }, [mutateState]);
+
+  const handleStartFormationJourney = useCallback((journeyId: string) => {
+    trackAnalyticsEvent({ type: 'activity_start', moduleId: 'formacao_crista', featureKey: journeyId });
+    mutateState((prev) => {
+      const cur = normalizeFormationProgress(prev.christianFormationProgress);
+      if (cur.startedJourneyIds.includes(journeyId)) return prev;
+      return {
+        ...prev,
+        christianFormationProgress: {
+          ...cur,
+          startedJourneyIds: [...cur.startedJourneyIds, journeyId],
+        },
+      };
+    }, true);
+  }, [mutateState]);
+
+  const handleCompleteFormationTopic = useCallback(
+    (
+      topic: FormationTopic,
+      payload: {
+        journeyId?: string;
+        challengeCompleted: boolean;
+        reflection?: FormationSelfReflectionRecord;
+        diaryNote?: { title: string; content: string };
+      },
+    ) => {
+      const today = getTodayDateStr();
+      const topicActionKey = `fc:topic:${topic.id}`;
+      mutateState((prev, addReward) => {
+        const curProgress = normalizeFormationProgress(prev.christianFormationProgress);
+        const alreadyCompleted = curProgress.completedTopicIds.includes(topic.id);
+        const canClaimTopic = !alreadyCompleted && canClaimActionXp(prev, topicActionKey);
+        const topicXp = canClaimTopic ? Math.min(18, Math.max(8, topic.xpReward || 12)) : 0;
+
+        const nextCompletedTopics = alreadyCompleted
+          ? curProgress.completedTopicIds
+          : [...curProgress.completedTopicIds, topic.id];
+
+        const challengeId = topic.practicalExercise.challengeId;
+        const nextCompletedChallenges =
+          payload.challengeCompleted && !curProgress.completedChallengeIds.includes(challengeId)
+            ? [...curProgress.completedChallengeIds, challengeId]
+            : curProgress.completedChallengeIds;
+
+        const nextReflections = payload.reflection
+          ? [
+              ...curProgress.selfReflections.filter(
+                (r) => !(r.topicId === topic.id && r.date === payload.reflection?.date),
+              ),
+              payload.reflection,
+            ].slice(-120)
+          : curProgress.selfReflections;
+
+        // Check newly completed journeys triggered by this topic completion
+        const completedSet = new Set(nextCompletedTopics);
+        const nextStartedJourneys = new Set(curProgress.startedJourneyIds);
+        if (payload.journeyId) nextStartedJourneys.add(payload.journeyId);
+
+        let journeyBonusXp = 0;
+        const newlyRewardedActionIds: string[] = [];
+        const completedJourneyTitles: string[] = [];
+        const nextCompletedJourneys = [...curProgress.completedJourneyIds];
+
+        for (const j of FORMATION_JOURNEYS) {
+          if (j.topicIds.includes(topic.id)) {
+            nextStartedJourneys.add(j.id);
+          }
+          const allDone = j.topicIds.every((tid) => completedSet.has(tid));
+          if (allDone && !nextCompletedJourneys.includes(j.id)) {
+            nextCompletedJourneys.push(j.id);
+            const jKey = `fc:journey:${j.id}`;
+            if (canClaimActionXp(prev, jKey)) {
+              journeyBonusXp += j.completionXpBonus;
+              newlyRewardedActionIds.push(jKey);
+              completedJourneyTitles.push(j.title);
+            }
+          }
+        }
+
+        if (canClaimTopic) {
+          newlyRewardedActionIds.push(topicActionKey);
+        }
+
+        const totalXpGain = topicXp + journeyBonusXp;
+        const newXp = prev.xp + totalXpGain;
+        const nextFormationProgress = normalizeFormationProgress({
+          ...curProgress,
+          completedTopicIds: nextCompletedTopics,
+          startedJourneyIds: Array.from(nextStartedJourneys),
+          completedJourneyIds: nextCompletedJourneys,
+          completedChallengeIds: nextCompletedChallenges,
+          selfReflections: nextReflections,
+        });
+
+        let nextDiary = prev.christianFormationDiary ?? [];
+        if (payload.diaryNote && (payload.diaryNote.title.trim() || payload.diaryNote.content.trim())) {
+          const entry: FormationDiaryEntry = {
+            id: `fcd-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            date: today,
+            topicId: topic.id,
+            journeyId: payload.journeyId,
+            title: payload.diaryNote.title.trim() || topic.title,
+            content: payload.diaryNote.content.trim(),
+            createdAtIso: new Date().toISOString(),
+          };
+          nextDiary = [entry, ...nextDiary].slice(0, 500);
+        }
+
+        let nextEvents = prev.learningEvents;
+        if (!alreadyCompleted) {
+          nextEvents = appendLearningEvent(nextEvents, {
+            kind: 'lesson_completed',
+            title: `Formação Cristã: ${topic.title}`,
+            origin: 'formacao_crista',
+            refId: topic.id,
+            xp: totalXpGain > 0 ? totalXpGain : undefined,
+          });
+        }
+
+        const nextState: TeolearnState = {
+          ...prev,
+          ...bumpMinutes(prev, alreadyCompleted ? 2 : topic.estimatedMin ?? 5),
+          xp: newXp,
+          rewardedActionIds:
+            newlyRewardedActionIds.length > 0
+              ? [...(prev.rewardedActionIds ?? []), ...newlyRewardedActionIds]
+              : prev.rewardedActionIds,
+          christianFormationProgress: nextFormationProgress,
+          christianFormationDiary: nextDiary,
+          learningEvents: nextEvents,
+        };
+
+        if (totalXpGain > 0) {
+          const lvl = evaluateRankProgress(nextState);
+          addReward({
+            id: `fc-${topic.id}-${Date.now()}`,
+            kind: 'formation',
+            title:
+              completedJourneyTitles.length > 0
+                ? `Jornada concluída: ${completedJourneyTitles[0]}!`
+                : `Tema concluído: ${topic.title}`,
+            subtitle:
+              completedJourneyTitles.length > 0
+                ? `Tema + conclusão da jornada bíblica prática (${topic.biblicalFoundation.references[0]?.reference ?? 'Escrituras'}).`
+                : `Formação Cristã · ${topic.biblicalFoundation.references[0]?.reference ?? 'Escrituras'}`,
+            praise: 'Caráter cristão amadurecido pela Palavra aplicada no dia a dia.',
+            xpBonus: totalXpGain,
+            prevXp: prev.xp,
+            newXp,
+            rankTitle: lvl.fullTitle,
+            rankBadge: lvl.badgeLabel,
+            nextRankTitle: lvl.nextSubLevelLabel,
+            progressPercent: lvl.progressPercent,
+          });
+        } else {
+          playSoundCue('save', soundRef.current);
+        }
+
+        trackAnalyticsEvent({
+          type: 'activity_complete',
+          moduleId: 'formacao_crista',
+          featureKey: topic.categoryId,
+        });
+
+        // Increment daily task counter on first topic completion or genuine review reflection
+        return applyDailyModuleProgress(nextState, 'formacao_crista', today, 1);
+      }, false);
+    },
+    [mutateState],
+  );
+
+  const handleToggleFormationChallenge = useCallback(
+    (challengeId: string, topicId: string) => {
+      mutateState((prev) => {
+        const cur = normalizeFormationProgress(prev.christianFormationProgress);
+        const exists = cur.completedChallengeIds.includes(challengeId);
+        const nextChallengeIds = exists
+          ? cur.completedChallengeIds.filter((id) => id !== challengeId)
+          : [...cur.completedChallengeIds, challengeId];
+        if (!exists) {
+          trackAnalyticsEvent({
+            type: 'feature_use',
+            moduleId: 'formacao_crista',
+            featureKey: `challenge_${topicId}`,
+          });
+        }
+        return {
+          ...prev,
+          christianFormationProgress: {
+            ...cur,
+            completedChallengeIds: nextChallengeIds,
+          },
+        };
+      }, true);
+    },
+    [mutateState],
+  );
+
+  const handleAddFormationDiaryEntry = useCallback(
+    (entry: Omit<FormationDiaryEntry, 'id' | 'createdAtIso'>) => {
+      if (!entry.content.trim() && !entry.title.trim()) return;
+      trackAnalyticsEvent({ type: 'feature_use', moduleId: 'formacao_crista', featureKey: 'diary_entry' });
+      mutateState((prev) => {
+        const item: FormationDiaryEntry = {
+          id: `fcd-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          date: entry.date || getTodayDateStr(),
+          topicId: entry.topicId,
+          journeyId: entry.journeyId,
+          title: entry.title.trim().slice(0, 120),
+          content: entry.content.trim().slice(0, 3000),
+          createdAtIso: new Date().toISOString(),
+        };
+        return {
+          ...prev,
+          christianFormationDiary: [item, ...(prev.christianFormationDiary ?? [])].slice(0, 500),
+        };
+      }, true);
+    },
+    [mutateState],
+  );
+
+  const handleDeleteFormationDiaryEntry = useCallback(
+    (entryId: string) => {
+      mutateState(
+        (prev) => ({
+          ...prev,
+          christianFormationDiary: (prev.christianFormationDiary ?? []).filter((d) => d.id !== entryId),
+        }),
+        true,
+      );
+    },
+    [mutateState],
+  );
+
+  const handleAddFormationPersonalGoal = useCallback(
+    (goal: Omit<FormationPersonalGoal, 'id' | 'createdAtIso' | 'completed'>) => {
+      if (!goal.title.trim()) return;
+      trackAnalyticsEvent({ type: 'feature_use', moduleId: 'formacao_crista', featureKey: 'personal_goal' });
+      mutateState((prev) => {
+        const cur = normalizeFormationProgress(prev.christianFormationProgress);
+        const newGoal: FormationPersonalGoal = {
+          id: `fcg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          title: goal.title.trim().slice(0, 120),
+          categoryId: goal.categoryId,
+          completed: false,
+          createdAtIso: new Date().toISOString(),
+        };
+        return {
+          ...prev,
+          christianFormationProgress: {
+            ...cur,
+            personalGoals: [newGoal, ...cur.personalGoals].slice(0, 60),
+          },
+        };
+      }, true);
+    },
+    [mutateState],
+  );
+
+  const handleToggleFormationPersonalGoal = useCallback(
+    (goalId: string) => {
+      mutateState((prev) => {
+        const cur = normalizeFormationProgress(prev.christianFormationProgress);
+        const nowIso = new Date().toISOString();
+        return {
+          ...prev,
+          christianFormationProgress: {
+            ...cur,
+            personalGoals: cur.personalGoals.map((g) =>
+              g.id === goalId
+                ? { ...g, completed: !g.completed, completedAtIso: !g.completed ? nowIso : undefined }
+                : g,
+            ),
+          },
+        };
+      }, true);
+    },
+    [mutateState],
+  );
+
+  const handleDeleteFormationPersonalGoal = useCallback(
+    (goalId: string) => {
+      mutateState((prev) => {
+        const cur = normalizeFormationProgress(prev.christianFormationProgress);
+        return {
+          ...prev,
+          christianFormationProgress: {
+            ...cur,
+            personalGoals: cur.personalGoals.filter((g) => g.id !== goalId),
+          },
+        };
+      }, true);
+    },
+    [mutateState],
+  );
 
   const handleMarkCharacterStudied = (character: BiblicalCharacter) => {
     mutateState((prev, addReward) => {
@@ -2607,6 +3328,7 @@ export default function App() {
         nextRankTitle: lvl.nextSubLevelLabel,
         progressPercent: lvl.progressPercent,
       });
+      trackAnalyticsEvent({ type: 'activity_complete', moduleId: 'personagens', featureKey: 'study_char' });
       return {
         ...prev,
         ...bumpMinutes(prev, 3),
@@ -2618,6 +3340,7 @@ export default function App() {
   };
 
   const handleMarkBookStudied = (book: BookStudyInfo) => {
+    const today = getTodayDateStr();
     mutateState((prev, addReward) => {
       const current = prev.studiedBookIds ?? [];
       const actionKey = makeStudyActionKey('book', book.id);
@@ -2641,13 +3364,19 @@ export default function App() {
         nextRankTitle: lvl.nextSubLevelLabel,
         progressPercent: lvl.progressPercent,
       });
-      return {
-        ...prev,
-        ...bumpMinutes(prev, 3),
-        xp: newXp,
-        studiedBookIds: [...current, book.id],
-        rewardedActionIds: [...(prev.rewardedActionIds ?? []), actionKey],
-      };
+      trackAnalyticsEvent({ type: 'activity_complete', moduleId: 'livros', featureKey: 'study_book' });
+      return applyDailyModuleProgress(
+        {
+          ...prev,
+          ...bumpMinutes(prev, 3),
+          xp: newXp,
+          studiedBookIds: [...current, book.id],
+          rewardedActionIds: [...(prev.rewardedActionIds ?? []), actionKey],
+        },
+        'livros',
+        today,
+        1,
+      );
     });
   };
 
@@ -3018,9 +3747,12 @@ export default function App() {
         learnedIdkQuestionIds: nextLearnedIdk,
         rewardedQuestionAt: nextRewardedMap,
       };
-      return attempt.source === 'daily'
-        ? { ...baseNext, ...applyDailyQuestionSync(baseNext, attempt.outcome, today) }
-        : baseNext;
+      const afterDailySync =
+        attempt.source === 'daily'
+          ? { ...baseNext, ...applyDailyQuestionSync(baseNext, attempt.outcome, today) }
+          : baseNext;
+      trackAnalyticsEvent({ type: 'activity_complete', moduleId: 'quizzes', featureKey: attempt.source });
+      return applyDailyModuleProgress(afterDailySync, 'quizzes', today, 1);
     });
   };
 
@@ -3322,10 +4054,13 @@ export default function App() {
       ? 'escola_nt'
       : activeModule;
   const showMaintenanceGate = publicAppConfig.maintenanceMode && !isVerifiedAdmin;
+  const showSuspendedGate =
+    !isVerifiedAdmin && accountIntervention?.accountStatus === 'suspended';
   const showGlobalBanner =
     publicAppConfig.globalBannerEnabled &&
     publicAppConfig.globalBannerMessage.trim().length > 0 &&
     dismissedBannerText !== publicAppConfig.globalBannerMessage.trim();
+  const currentModuleGovState = getModuleGovernanceState(currentManagedModuleId, publicAppConfig);
   const isCurrentModuleDisabled = isModuleDisabled(currentManagedModuleId, publicAppConfig);
 
   return (
@@ -3335,6 +4070,8 @@ export default function App() {
       rewardedActionIds={state.rewardedActionIds ?? []}
       studiedCharacterIds={state.studiedCharacterIds ?? []}
       masteredTermIds={state.masteredTermIds ?? []}
+      collectedFlashcardIds={state.collectedFlashcardIds ?? []}
+      savedFlashcardIds={state.savedFlashcardIds ?? []}
       onOpenBibleChapter={(cid) => handleOpenBibleChapter(cid)}
       onOpenAtlasPlace={(pid) => handleOpenAtlasPlace(pid)}
       onOpenCharacter={handleOpenCharacter}
@@ -3342,12 +4079,16 @@ export default function App() {
       onOpenBookStudies={handleOpenBookStudies}
       onOpenOriginalLanguage={handleOpenOriginalLanguage}
       onCompleteStudyReward={handleCompleteStudyReward}
+      onCollectFlashcard={handleCollectFlashcard}
+      onToggleSaveFlashcard={handleToggleSaveFlashcard}
+      onOpenCollectibles={(cid) => handleOpenModule('colecionaveis', cid)}
     >
       <Layout
         state={state}
         activeTab={activeTab}
         activeModule={activeModule}
         notifications={smartNotifications}
+        publicAppConfig={publicAppConfig}
         pwa={pwa}
         syncSnapshot={syncSnap}
         connectivityState={connectivitySnap.state}
@@ -3356,6 +4097,15 @@ export default function App() {
         onGoBackOrigin={handleGoBackOrigin}
         pendingRewardsCount={(state.pendingRewards ?? []).length}
         onOpenPendingRewards={handleOpenPendingRewards}
+        onUpdateNotificationSettings={(notificationSettings: NotificationPreferences) =>
+          mutateState(
+            (prev) => ({
+              ...prev,
+              preferences: { ...prev.preferences, notificationSettings },
+            }),
+            true,
+          )
+        }
         onOpenNotification={handleOpenNotification}
         onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
         onNavigateTab={handleNavigateTab}
@@ -3427,7 +4177,49 @@ export default function App() {
           </div>
         )}
         <div key={`${activeTab}-${activeModule}`} className="animate-teolearn-fade">
-        {showMaintenanceGate ? (
+        {showSuspendedGate ? (
+          <div
+            data-testid="account-suspended-screen"
+            className="my-8 max-w-xl mx-auto rounded-3xl border border-rose-500/40 bg-[#0C1829] text-white p-8 text-center shadow-xl space-y-4"
+          >
+            <div className="w-12 h-12 mx-auto rounded-2xl bg-rose-500/15 border border-rose-500/40 flex items-center justify-center">
+              <ShieldAlert className="w-6 h-6 text-rose-400" />
+            </div>
+            <h2 className="font-serif text-2xl font-bold text-[#DFB858]">
+              Acesso temporariamente suspenso
+            </h2>
+            <p className="text-sm text-slate-300 leading-relaxed">
+              {accountIntervention?.suspensionReason
+                ? `Motivo registrado: ${accountIntervention.suspensionReason}`
+                : 'O acesso desta conta foi temporariamente suspenso pela administração do Tevok.'}
+            </p>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              Seu histórico de estudo, XP e conquistas permanecem preservados com segurança.
+            </p>
+            <div className="pt-2 flex flex-wrap justify-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  if (firebaseUser) {
+                    void fetchUserInterventionDoc(firebaseUser.uid).then(setAccountIntervention);
+                  }
+                }}
+                className="min-h-[42px] inline-flex items-center gap-2 px-4 rounded-xl bg-[#C89E3C] hover:bg-[#DFB858] text-[#08101C] text-xs font-semibold cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Verificar novamente</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleSignOut()}
+                className="min-h-[42px] inline-flex items-center gap-2 px-4 rounded-xl border border-white/20 text-slate-200 hover:bg-white/10 text-xs font-semibold cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Sair da conta</span>
+              </button>
+            </div>
+          </div>
+        ) : showMaintenanceGate ? (
           <div
             data-testid="maintenance-mode-screen"
             className="my-8 max-w-xl mx-auto rounded-3xl border border-[#C89E3C]/40 bg-[#0C1829] text-white p-8 text-center shadow-xl space-y-4"
@@ -3460,13 +4252,23 @@ export default function App() {
             className="my-8 max-w-xl mx-auto rounded-3xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0E1D33] p-8 text-center space-y-4"
           >
             <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 flex items-center justify-center">
-              <AlertTriangle className="w-6 h-6 text-amber-600 dark:text-amber-400" />
+              {currentModuleGovState === 'maintenance' ? (
+                <Wrench className="w-6 h-6 text-amber-600 dark:text-amber-400" />
+              ) : (
+                <AlertTriangle className="w-6 h-6 text-amber-600 dark:text-amber-400" />
+              )}
             </div>
             <h2 className="font-serif text-xl font-bold text-slate-900 dark:text-white">
-              Módulo temporariamente indisponível
+              {currentModuleGovState === 'maintenance'
+                ? 'Módulo em manutenção'
+                : currentModuleGovState === 'hidden'
+                  ? 'Módulo ocultado temporariamente'
+                  : 'Módulo temporariamente indisponível'}
             </h2>
             <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-              Este módulo foi pausado pela administração do Tevok para manutenção ou atualização. Seu progresso está salvo com segurança.
+              {currentModuleGovState === 'maintenance'
+                ? 'Este módulo está em manutenção técnica programada pela administração do Tevok. Seu histórico e progresso seguem preservados.'
+                : 'Este módulo foi pausado pela administração do Tevok para revisão ou atualização. Seu progresso está salvo com segurança.'}
             </p>
             <div className="pt-2">
               <button
@@ -3498,6 +4300,22 @@ export default function App() {
             onCompleteMission={handleCompleteMission}
             onToggleATInterest={handleToggleATInterest}
             onMarkDailyPsalmPrayed={handleMarkDailyPsalmPrayed}
+            onUpdateDailyGoalConfig={(dailyGoalConfig) => {
+              const today = getTodayDateStr();
+              trackAnalyticsEvent({
+                type: 'feature_use',
+                moduleId: 'tarefas_diarias',
+                featureKey: 'daily_goal_config',
+              });
+              mutateState((prev) => {
+                const nextState: TeolearnState = { ...prev, dailyGoalConfig };
+                const evaluation = evaluateDailyGoalsProgress(nextState, today);
+                return {
+                  ...nextState,
+                  dailyTaskHistory: upsertDailyTaskHistory(nextState.dailyTaskHistory, evaluation, today),
+                };
+              }, true);
+            }}
           />
         )}
 
@@ -3584,7 +4402,11 @@ export default function App() {
                 });
               }
 
-              return nextState;
+              trackAnalyticsEvent({ type: 'activity_complete', moduleId: 'biblia', featureKey: 'chapter_read' });
+              const shouldCountBibleTask = xpGain > 0 || !prev.readChapterIds.includes(chapterId);
+              return shouldCountBibleTask
+                ? applyDailyModuleProgress(nextState, 'biblia', today, 1)
+                : nextState;
             })
           }
           onToggleSaveContent={handleToggleSavedContent}
@@ -3636,6 +4458,7 @@ export default function App() {
 
       {activeTab === 'aprender' && activeModule === 'hub' && (
         <SchoolHub
+          publicAppConfig={publicAppConfig}
           onOpenModule={handleOpenModule}
           onNavigateTab={handleNavigateTab}
           sessionScopeKey={
@@ -3662,9 +4485,11 @@ export default function App() {
         <OTBibleSchoolModule
           state={state}
           initialBookId={bookTargetId ?? undefined}
+          initialQuickStudyId={quickStudyTargetId?.startsWith('qs-at-') ? quickStudyTargetId : undefined}
           resumeScopeKey={`${firebaseUser?.uid ?? 'guest'}:${activeProfileSlot ?? 'default'}`}
           onBack={() => {
             setBookTargetId(null);
+            setQuickStudyTargetId(null);
             setActiveModule('hub');
           }}
           onToggleSound={() =>
@@ -3688,11 +4513,18 @@ export default function App() {
             });
             mutateState((prev) => {
               if (prev.completedUnitIds.includes(study.id)) return prev;
-              return {
-                ...prev,
-                ...bumpMinutes(prev, study.estimatedMin ?? 8),
-                completedUnitIds: [...prev.completedUnitIds, study.id],
-              };
+              const today = getTodayDateStr();
+              trackAnalyticsEvent({ type: 'activity_complete', moduleId: 'escola_at', featureKey: 'ot_study' });
+              return applyDailyModuleProgress(
+                {
+                  ...prev,
+                  ...bumpMinutes(prev, study.estimatedMin ?? 8),
+                  completedUnitIds: [...prev.completedUnitIds, study.id],
+                },
+                'escola_at',
+                today,
+                1,
+              );
             }, true);
           }}
           onOpenBibleChapter={handleOpenBibleChapter}
@@ -3721,14 +4553,17 @@ export default function App() {
           state={state}
           initialUnitId={schoolUnitPreset}
           initialStepIdx={schoolStepPreset}
+          initialQuickStudyId={quickStudyTargetId?.startsWith('qs-nt-') ? quickStudyTargetId : undefined}
           resumeScopeKey={`${firebaseUser?.uid ?? 'guest'}:${activeProfileSlot ?? 'default'}`}
           onOpenATSchool={(otBookId) => {
             setBookTargetId(otBookId ?? null);
+            setQuickStudyTargetId(null);
             setActiveModule('escola_at');
           }}
           onBack={() => {
             setSchoolUnitPreset(undefined);
             setSchoolStepPreset(undefined);
+            setQuickStudyTargetId(null);
             setActiveModule('hub');
           }}
           onCloseLessonPreset={() => {
@@ -3758,17 +4593,25 @@ export default function App() {
                 nextRankTitle: lvl.nextSubLevelLabel,
                 progressPercent: lvl.progressPercent,
               });
-              return {
-                ...prev,
-                ...bumpMinutes(prev, unit?.durationMin ?? 10),
-                xp: newXp,
-                completedUnitIds: [...prev.completedUnitIds, unitId],
-                reviews: unit ? scheduleUnitReview(prev.reviews, unit, nowIso) : prev.reviews,
-              };
+              const today = getTodayDateStr();
+              trackAnalyticsEvent({ type: 'activity_complete', moduleId: 'escola_nt', featureKey: 'unit' });
+              return applyDailyModuleProgress(
+                {
+                  ...prev,
+                  ...bumpMinutes(prev, unit?.durationMin ?? 10),
+                  xp: newXp,
+                  completedUnitIds: [...prev.completedUnitIds, unitId],
+                  reviews: unit ? scheduleUnitReview(prev.reviews, unit, nowIso) : prev.reviews,
+                },
+                'escola_nt',
+                today,
+                1,
+              );
             })
           }
           onCompleteNTLesson={(lesson: NTLesson, outcome: AnswerOutcome) => {
             const actionKey = `nt-${lesson.id}`;
+            const today = getTodayDateStr();
             mutateState((prev, addReward) => {
               const normalizedDone = normalizeCompletedUnitIds(prev.completedUnitIds);
               const alreadyDone = normalizedDone.includes(lesson.id);
@@ -3818,7 +4661,7 @@ export default function App() {
                       source: 'quiz',
                     })
                   : prev.reviews;
-              return {
+              const nextState: TeolearnState = {
                 ...prev,
                 ...bumpMinutes(prev, canClaim ? lesson.estimatedMicroMin : 0),
                 xp: newXp,
@@ -3829,6 +4672,8 @@ export default function App() {
                 attempts: [nextAttempt, ...prev.attempts],
                 reviews: nextReviews,
               };
+              trackAnalyticsEvent({ type: 'activity_complete', moduleId: 'escola_nt', featureKey: 'nt_lesson' });
+              return applyDailyModuleProgress(nextState, 'escola_nt', today, 1);
             }, true);
           }}
           onToggleSound={() =>
@@ -4006,7 +4851,28 @@ export default function App() {
       )}
 
       {activeTab === 'aprender' && activeModule === 'conquistas' && (
-        <AchievementsModule state={state} onBack={() => setActiveModule('hub')} />
+        <AchievementsModule
+          state={state}
+          onBack={() => setActiveModule('hub')}
+          onToggleFeaturedAchievement={(achievementId) => {
+            mutateState((prev) => {
+              if (!prev.unlockedAchievementIds.includes(achievementId)) return prev;
+              const current = (prev.featuredAchievementIds ?? []).filter((id) =>
+                prev.unlockedAchievementIds.includes(id),
+              );
+              const exists = current.includes(achievementId);
+              const next = exists
+                ? current.filter((id) => id !== achievementId)
+                : current.length >= 3
+                ? current
+                : [...current, achievementId];
+              return {
+                ...prev,
+                featuredAchievementIds: next,
+              };
+            }, true);
+          }}
+        />
       )}
 
       {activeTab === 'aprender' && activeModule === 'livros' && (
@@ -4051,11 +4917,13 @@ export default function App() {
           completedDays={state.proverbsCompletedDays ?? []}
           completedDates={state.proverbsCompletedDates ?? []}
           dailyDoneIdsToday={state.dailyReadingDone?.[localTodayKey] ?? []}
+          savedItems={state.savedItems ?? []}
           glossaryPopovers={state.preferences.glossaryPopovers}
           scripturePopovers={state.preferences.scripturePopovers}
           onBack={() => setActiveModule('hub')}
           onCompleteProverbDay={handleCompleteProverbDay}
           onOpenBibleChapter={handleOpenBibleChapter}
+          onToggleSaveContent={handleToggleSavedContent}
         />
       )}
 
@@ -4117,13 +4985,20 @@ export default function App() {
               } else {
                 playSoundCue('save', soundRef.current);
               }
-              return {
-                ...prev,
-                ...bumpMinutes(prev, canClaim ? 5 : 0),
-                xp: newXp,
-                savedDiscoveries: nextDiscoveries,
-                rewardedActionIds: canClaim ? [...(prev.rewardedActionIds ?? []), actionKey] : prev.rewardedActionIds,
-              };
+              const today = getTodayDateStr();
+              trackAnalyticsEvent({ type: 'activity_complete', moduleId: 'laboratorio', featureKey: 'discovery' });
+              return applyDailyModuleProgress(
+                {
+                  ...prev,
+                  ...bumpMinutes(prev, canClaim ? 5 : 0),
+                  xp: newXp,
+                  savedDiscoveries: nextDiscoveries,
+                  rewardedActionIds: canClaim ? [...(prev.rewardedActionIds ?? []), actionKey] : prev.rewardedActionIds,
+                },
+                'laboratorio',
+                today,
+                1,
+              );
             })
           }
           onStartSermon={(baseText, theme) => {
@@ -4165,6 +5040,7 @@ export default function App() {
           onCompleteStudyReward={handleCompleteStudyReward}
           onOpenBibleChapter={handleOpenBibleChapter}
           onOpenCharacters={() => setActiveModule('personagens')}
+          onOpenCharacter={handleOpenCharacter}
         />
       )}
 
@@ -4251,13 +5127,8 @@ export default function App() {
           glossaryPopovers={state.preferences.glossaryPopovers}
           scripturePopovers={state.preferences.scripturePopovers}
           onOpenBibleChapter={handleOpenBibleChapter}
+          onOpenFormacaoAfinidades={() => handleOpenModule('formacao_crista', 'tab:afinidades')}
           onBack={() => setActiveModule('hub')}
-          onSaveGiftAnswer={(id, value) =>
-            mutateState((prev) => ({
-              ...prev,
-              giftAssessmentAnswers: { ...prev.giftAssessmentAnswers, [id]: value },
-            }), true)
-          }
           onRecordAttempt={handleRecordAttempt}
           onCompleteGiftsQuiz={(c, t) => handleCompleteDomainQuiz('dons', c, t)}
         />
@@ -4293,6 +5164,64 @@ export default function App() {
           onOpenCharacter={handleOpenCharacter}
           onOpenBookStudies={handleOpenBookStudies}
           onToggleSaveContent={handleToggleSavedContent}
+          onToggleSaveFlashcard={handleToggleSaveFlashcard}
+          onOpenCollectibles={(cid) => handleOpenModule('colecionaveis', cid)}
+        />
+      )}
+
+      {activeTab === 'aprender' && activeModule === 'formacao_crista' && (
+        <ChristianFormationModule
+          state={state}
+          resumeScopeKey={`${firebaseUser?.uid ?? 'guest'}:${activeProfileSlot ?? 'default'}`}
+          initialTopicId={formationTopicTargetId}
+          onBack={() => {
+            setFormationTopicTargetId(null);
+            setActiveModule('hub');
+          }}
+          onOpenBibleChapter={handleOpenBibleChapter}
+          onStartJourney={handleStartFormationJourney}
+          onCompleteTopic={handleCompleteFormationTopic}
+          onToggleChallenge={handleToggleFormationChallenge}
+          onAddDiaryEntry={handleAddFormationDiaryEntry}
+          onDeleteDiaryEntry={handleDeleteFormationDiaryEntry}
+          onAddPersonalGoal={handleAddFormationPersonalGoal}
+          onTogglePersonalGoal={handleToggleFormationPersonalGoal}
+          onDeletePersonalGoal={handleDeleteFormationPersonalGoal}
+          onSaveGiftAnswer={(id, value) => {
+            const today = getTodayDateStr();
+            mutateState((prev) => {
+              const wasAnswered = prev.giftAssessmentAnswers?.[id] !== undefined;
+              const nextState: TeolearnState = {
+                ...prev,
+                giftAssessmentAnswers: { ...prev.giftAssessmentAnswers, [id]: value },
+              };
+              return wasAnswered
+                ? nextState
+                : applyDailyModuleProgress(nextState, 'formacao_crista', today, 1);
+            }, true);
+          }}
+          onTrackAnalytics={(action, detail) =>
+            trackAnalyticsEvent({
+              type: action,
+              moduleId: 'formacao_crista',
+              featureKey: detail,
+            })
+          }
+        />
+      )}
+
+      {activeTab === 'aprender' && activeModule === 'colecionaveis' && (
+        <CollectiblesModule
+          state={state}
+          initialCollectibleId={collectibleTargetId}
+          onBack={() => {
+            setCollectibleTargetId(null);
+            setActiveModule('hub');
+          }}
+          onToggleSaveCollectible={handleToggleSaveCollectibleById}
+          onMarkReviewed={handleMarkCollectibleReviewed}
+          onOpenBibleChapter={handleOpenBibleChapter}
+          onOpenOriginModule={(mod, tid) => handleOpenModule(mod, tid)}
         />
       )}
 
@@ -4440,6 +5369,7 @@ export default function App() {
           onOpenBibleChapter={handleOpenBibleChapter}
           onOpenModule={handleOpenModule}
           onQuizActivityCleared={handleQuizActivityCleared}
+          onUnlockQuizFlashcard={handleUnlockQuizFlashcard}
         />
       )}
 
@@ -4540,6 +5470,42 @@ export default function App() {
             className="text-slate-400 hover:text-white p-1 cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {collectibleToast && !rewardToast && !reminderNudge && (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="collectible-unlock-toast"
+          className="fixed bottom-20 lg:bottom-5 right-4 left-4 sm:left-auto sm:max-w-sm z-40 bg-[#0C1829] text-white border border-[#DFB858]/45 rounded-2xl px-4 py-3 shadow-2xl flex items-center gap-3 animate-teolearn-toast"
+        >
+          <div className="w-8 h-8 rounded-xl bg-[#DFB858]/20 text-[#DFB858] flex items-center justify-center shrink-0">
+            <CheckCircle2 className="w-4 h-4" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="text-[11px] font-semibold text-[#DFB858]">{collectibleToast.sourceLabel}</div>
+            <div className="text-xs text-slate-100 truncate font-medium">{collectibleToast.title}</div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              const targetId = collectibleToast.id;
+              setCollectibleToast(null);
+              handleOpenModule('colecionaveis', targetId);
+            }}
+            className="text-[11px] font-semibold text-[#DFB858] hover:underline shrink-0 cursor-pointer"
+          >
+            Abrir →
+          </button>
+          <button
+            type="button"
+            aria-label="Fechar aviso de colecionável"
+            onClick={() => setCollectibleToast(null)}
+            className="text-slate-400 hover:text-white p-1 cursor-pointer shrink-0"
+          >
+            <X className="w-3.5 h-3.5" />
           </button>
         </div>
       )}

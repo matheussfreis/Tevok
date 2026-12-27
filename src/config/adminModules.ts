@@ -260,6 +260,36 @@ export const MANAGED_MODULES: readonly ManagedModuleDef[] = [
     mainFiles: ['src/components/SavedLibrarySection.tsx', 'src/utils/savedItems.ts'],
     highlights: ['Busca unificada', 'Filtros por tipo'],
   },
+  {
+    id: 'formacao_crista',
+    name: 'Formação Cristã',
+    description: '10 jornadas progressivas e 49 temas em 6 categorias com fundamentação bíblica, 5 etapas individuais, metas pessoais e diário estritamente privado.',
+    category: 'Estudo',
+    essential: false,
+    dependencies: ['christianFormationData', 'lessonResume', 'studyXp', 'firestore'],
+    mainFiles: [
+      'src/components/ChristianFormationModule.tsx',
+      'src/data/christianFormationTypes.ts',
+      'src/data/christianFormationData.ts',
+      'src/data/christianFormationDataA.ts',
+      'src/data/christianFormationDataB.ts',
+    ],
+    highlights: ['10 jornadas · 49 temas', '5 etapas progressivas', 'Diário estritamente privado'],
+  },
+  {
+    id: 'colecionaveis',
+    name: 'Colecionáveis',
+    description: 'Centralização expansível de todos os flashcards (161 de Termos + 42 de Quizzes = 203 itens) com migração segura e categorias preparadas para expansão.',
+    category: 'Gamificação',
+    essential: false,
+    dependencies: ['collectiblesRegistry', 'collectiblesMigration', 'glossaryData', 'quizData'],
+    mainFiles: [
+      'src/components/CollectiblesModule.tsx',
+      'src/data/collectiblesRegistry.ts',
+      'src/utils/collectiblesMigration.ts',
+    ],
+    highlights: ['203 flashcards unificados', 'Migração segura idempotente', 'Categorias expansíveis'],
+  },
 ];
 
 export const ESSENTIAL_MODULE_IDS = new Set(

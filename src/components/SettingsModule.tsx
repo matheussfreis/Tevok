@@ -28,6 +28,10 @@ import {
 import { ALL_TRANSLATIONS } from '../engine/bibleLibrary';
 import { computeRetentionProfile } from '../engine/adaptiveEngine';
 import { playSoundCue } from '../engine/soundEffects';
+import {
+  NOTIFICATION_CATEGORY_META,
+  sanitizeNotificationPreferences,
+} from '../engine/notificationPrefs';
 import { APP_COPYRIGHT_FULL, APP_VERSION_LABEL } from '../config/appMeta';
 import { UsePwaResult } from '../hooks/usePWA';
 import { useLocalDateKey } from '../hooks/useLocalDateKey';
@@ -899,6 +903,101 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
               </div>
             )}
           </div>
+
+          {(() => {
+            const notifPrefs = sanitizeNotificationPreferences(preferences.notificationSettings);
+            const updateNotifPrefs = (patch: Partial<typeof notifPrefs>) => {
+              onUpdatePreferences({
+                notificationSettings: sanitizeNotificationPreferences({
+                  ...notifPrefs,
+                  ...patch,
+                }),
+              });
+              notify('Preferências de notificação salvas');
+            };
+            return (
+              <div className="py-3 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-sm font-medium text-slate-900 dark:text-white">
+                      Categorias da central de notificações
+                    </div>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      Escolha quais áreas geram avisos internos e defina janela silenciosa.
+                    </p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    aria-label="Ativar avisos da central de notificações"
+                    checked={notifPrefs.enabled}
+                    onChange={(e) => updateNotifPrefs({ enabled: e.target.checked })}
+                    className="w-5 h-5 accent-[#C89E3C] cursor-pointer shrink-0"
+                  />
+                </div>
+
+                {notifPrefs.enabled && (
+                  <div className="space-y-2.5 pl-3 border-l-2 border-[#C89E3C]/35">
+                    <div className="grid sm:grid-cols-2 gap-1.5">
+                      {NOTIFICATION_CATEGORY_META.map((cat) => (
+                        <label
+                          key={cat.id}
+                          className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border border-slate-200 dark:border-white/10 text-xs cursor-pointer"
+                        >
+                          <span className="font-medium text-slate-800 dark:text-slate-200 truncate">
+                            {cat.label}
+                          </span>
+                          <input
+                            type="checkbox"
+                            checked={notifPrefs.categories[cat.id]}
+                            onChange={() =>
+                              updateNotifPrefs({
+                                categories: {
+                                  ...notifPrefs.categories,
+                                  [cat.id]: !notifPrefs.categories[cat.id],
+                                },
+                              })
+                            }
+                            className="w-4 h-4 accent-[#C89E3C] cursor-pointer shrink-0"
+                          />
+                        </label>
+                      ))}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3 pt-1 text-xs">
+                      <label className="inline-flex items-center gap-2 cursor-pointer font-medium text-slate-700 dark:text-slate-200">
+                        <input
+                          type="checkbox"
+                          checked={notifPrefs.quietHoursEnabled}
+                          onChange={(e) => updateNotifPrefs({ quietHoursEnabled: e.target.checked })}
+                          className="w-4 h-4 accent-[#C89E3C] cursor-pointer"
+                        />
+                        Horário silencioso
+                      </label>
+                      {notifPrefs.quietHoursEnabled && (
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="time"
+                            aria-label="Início do horário silencioso"
+                            value={notifPrefs.quietHoursStart}
+                            onChange={(e) => updateNotifPrefs({ quietHoursStart: e.target.value })}
+                            className="h-8 px-2 rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#091220] text-xs"
+                          />
+                          <span className="text-slate-400">até</span>
+                          <input
+                            type="time"
+                            aria-label="Término do horário silencioso"
+                            value={notifPrefs.quietHoursEnd}
+                            onChange={(e) => updateNotifPrefs({ quietHoursEnd: e.target.value })}
+                            className="h-8 px-2 rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#091220] text-xs"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         </div>
 
         {preferences.soundEffects && (

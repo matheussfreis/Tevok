@@ -129,22 +129,42 @@ export function getLocationCertainty(loc: AtlasLocation): AtlasCertainty {
   return loc.certainty ?? 'confirmed';
 }
 
+export function getCertaintyShortLabel(certainty: AtlasCertainty): 'Confirmada' | 'Tradicional' | 'Hipotética' {
+  switch (certainty) {
+    case 'debated':
+      return 'Hipotética';
+    case 'probable':
+      return 'Tradicional';
+    case 'confirmed':
+    default:
+      return 'Confirmada';
+  }
+}
+
 export function getCertaintyLabel(certainty: AtlasCertainty): string {
   switch (certainty) {
     case 'debated':
-      return 'Localização debatida';
+      return 'Hipotética · Localização debatida';
     case 'probable':
-      return 'Identificação provável';
+      return 'Tradicional · Identificação provável';
     case 'confirmed':
     default:
-      return 'Sítio histórico confirmado';
+      return 'Confirmada · Sítio histórico confirmado';
   }
 }
+
+export const ATLAS_CERTAINTY_OPTIONS: Array<{ id: 'all' | AtlasCertainty; label: string }> = [
+  { id: 'all', label: 'Todas as classificações' },
+  { id: 'confirmed', label: 'Confirmada' },
+  { id: 'probable', label: 'Tradicional' },
+  { id: 'debated', label: 'Hipotética' },
+];
 
 export interface AtlasFilterOptions {
   period: 'all' | AtlasPeriod;
   macroRegion: 'all' | AtlasMacroRegion;
   category?: 'all' | AtlasCategory;
+  certainty?: 'all' | AtlasCertainty;
   showCitiesAT: boolean;
   showCitiesNT: boolean;
   showUncertainOnly?: boolean;
@@ -178,6 +198,10 @@ export function filterAtlasLocations(
       return false;
     }
 
+    if (opts.certainty && opts.certainty !== 'all' && getLocationCertainty(loc) !== opts.certainty) {
+      return false;
+    }
+
     if (opts.showUncertainOnly && getLocationCertainty(loc) === 'confirmed') {
       return false;
     }
@@ -203,4 +227,21 @@ export function filterAtlasLocations(
 
 export function countDebatedLocations(locations: AtlasLocation[] = ATLAS_LOCATIONS): number {
   return locations.filter((l) => getLocationCertainty(l) !== 'confirmed').length;
+}
+
+export function getAtlasCertaintyCounts(locations: AtlasLocation[] = ATLAS_LOCATIONS): {
+  confirmed: number;
+  probable: number;
+  debated: number;
+} {
+  let confirmed = 0;
+  let probable = 0;
+  let debated = 0;
+  for (const loc of locations) {
+    const c = getLocationCertainty(loc);
+    if (c === 'debated') debated += 1;
+    else if (c === 'probable') probable += 1;
+    else confirmed += 1;
+  }
+  return { confirmed, probable, debated };
 }

@@ -35,6 +35,7 @@ import { QuickStudiesModal } from './QuickStudiesModal';
 interface OTBibleSchoolModuleProps {
   state: TeolearnState;
   initialBookId?: string;
+  initialQuickStudyId?: string;
   resumeScopeKey?: string;
   onBack: () => void;
   onCompleteOTStudy: (study: OTStudy) => void;
@@ -58,6 +59,7 @@ interface OTBibleSchoolModuleProps {
 export const OTBibleSchoolModule: React.FC<OTBibleSchoolModuleProps> = ({
   state,
   initialBookId,
+  initialQuickStudyId,
   resumeScopeKey,
   onBack,
   onCompleteOTStudy,
@@ -88,7 +90,7 @@ export const OTBibleSchoolModule: React.FC<OTBibleSchoolModuleProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [activeStudy, setActiveStudy] = useState<OTStudy | null>(null);
   const [showCurriculum, setShowCurriculum] = useState(Boolean(initialBookId));
-  const [showQuickStudies, setShowQuickStudies] = useState(false);
+  const [showQuickStudies, setShowQuickStudies] = useState(Boolean(initialQuickStudyId));
 
   const stats = useMemo(() => getOTSchoolStats(state), [state]);
   const quickProgress = useMemo(
@@ -510,11 +512,15 @@ export const OTBibleSchoolModule: React.FC<OTBibleSchoolModuleProps> = ({
         <QuickStudiesModal
           testament="AT"
           completedMissionIds={state.completedMissionIds ?? []}
+          savedItems={state.savedItems ?? []}
+          resumeScopeKey={resumeScopeKey}
+          initialQuickStudyId={initialQuickStudyId}
           translation={state.preferences.defaultTranslation}
           glossaryPopovers={state.preferences.glossaryPopovers}
           scripturePopovers={state.preferences.scripturePopovers}
           onCompleteQuickStudy={(item) => onCompleteQuickStudy?.(item)}
           onOpenBibleChapter={onOpenBibleChapter}
+          onToggleSaveContent={onToggleSaveContent}
           onClose={() => setShowQuickStudies(false)}
         />
       )}

@@ -97,6 +97,16 @@ const KIND_META: Record<
     defaultPraise: 'Excelente constância! Conhecimento bíblico registrado com verificação.',
     icon: GraduationCap,
   },
+  formation: {
+    label: 'Formação Cristã',
+    defaultPraise: 'Cada passo de caráter e prática edifica sua caminhada com Cristo.',
+    icon: Sparkles,
+  },
+  collectible: {
+    label: 'Novo Colecionável!',
+    defaultPraise: 'Mais um cartão bíblico centralizado para suas revisões rápidas.',
+    icon: Award,
+  },
 };
 
 export const RewardModal: React.FC<RewardModalProps> = ({

@@ -2,7 +2,17 @@ import { OT_QUICK_STUDIES } from './quickStudiesOT';
 import { NT_QUICK_STUDIES } from './quickStudiesNT';
 import type { QuickStudyItem, QuickStudyTestament } from './quickStudiesTypes';
 
-export type { QuickStudyCategory, QuickStudyItem, QuickStudyTestament } from './quickStudiesTypes';
+export type {
+  QuickStudyCategory,
+  QuickStudyFiveSteps,
+  QuickStudyItem,
+  QuickStudyTestament,
+} from './quickStudiesTypes';
+export {
+  buildQuickStudyFiveSteps,
+  QUICK_STUDY_STEP_LABELS,
+  QUICK_STUDY_TOTAL_STEPS,
+} from './quickStudiesSteps';
 export { OT_QUICK_STUDIES } from './quickStudiesOT';
 export { NT_QUICK_STUDIES } from './quickStudiesNT';
 

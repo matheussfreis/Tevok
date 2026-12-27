@@ -9,7 +9,7 @@
         "displayName": { "type": "string", "description": "Nome público exibido na seleção de conta." },
         "photoURL": { "type": "string", "description": "URL opcional do avatar Google." },
         "activeProfileSlot": { "type": "string", "description": "Último slot de perfil utilizado (slot_1, slot_2, slot_3 ou vazio)." },
-        "isAdmin": { "type": "boolean", "description": "Espelho não-escalável inicializado como false na criação. Nunca concede acesso administrativo isoladamente nem pode ser alterado pelo cliente." },
+        "isAdmin": { "type": "boolean", "description": "Espelho não-escalável inicializado como false na criação. Nunca pode ser alterado pelo cliente." },
         "cookiePreferences": {
           "type": "object",
           "description": "Preferências de consentimento de cookies do usuário.",
@@ -98,35 +98,25 @@
     },
     "ProfileStudyBucket": {
       "title": "ProfileStudyBucket",
-      "description": "Subdocumento particionado de dados de estudo de um perfil específico (progress, quizzes, library, ministry). O bucket library concentra a biblioteca centralizada Meus Salvos (savedItems) vinculada exclusivamente ao UID autenticado e ao slot do perfil.",
+      "description": "Subdocumento particionado de dados de estudo de um perfil específico (progress, quizzes, library, ministry). O bucket library permanece estritamente isolado ao titular (isOwner-only), protegendo diário privado e notas.",
       "type": "object",
       "properties": {
         "ownerUid": { "type": "string" },
         "profileSlot": { "type": "string", "enum": ["slot_1", "slot_2", "slot_3"] },
         "bucket": { "type": "string", "enum": ["progress", "quizzes", "library", "ministry"] },
-        "savedItems": {
-          "type": "array",
-          "maxItems": 500,
-          "description": "Coleção centralizada de conteúdos salvos (orações, bibliomancias, estudos, personagens, lugares, termos, bíblia e outros) presente no bucket library.",
-          "items": {
-            "type": "object",
-            "properties": {
-              "id": { "type": "string", "maxLength": 140 },
-              "category": { "type": "string", "enum": ["oracao", "bibliomancy", "estudo", "personagem", "lugar", "termo", "biblia", "outro"] },
-              "sourceId": { "type": "string", "maxLength": 120 },
-              "title": { "type": "string", "maxLength": 160 },
-              "subtitle": { "type": "string", "maxLength": 160 },
-              "excerpt": { "type": "string", "maxLength": 320 },
-              "reference": { "type": "string", "maxLength": 80 },
-              "moduleId": { "type": "string", "maxLength": 40 },
-              "targetId": { "type": "string", "maxLength": 120 },
-              "chapterId": { "type": "string", "maxLength": 32 },
-              "verseNumber": { "type": "integer" },
-              "savedAt": { "type": "string", "format": "date-time", "maxLength": 40 }
-            },
-            "required": ["id", "category", "sourceId", "title", "moduleId", "savedAt"]
-          }
-        },
+        "savedItems": { "type": "array", "maxItems": 500, "items": { "type": "object" } },
+        "dailyGoalConfig": { "type": "object" },
+        "featuredAchievementIds": { "type": "array", "maxItems": 3, "items": { "type": "string" } },
+        "achievementUnlockDates": { "type": "object" },
+        "specialRecognitionIds": { "type": "array", "maxItems": 20, "items": { "type": "string" } },
+        "collectedFlashcardIds": { "type": "array", "maxItems": 500, "items": { "type": "string" } },
+        "savedFlashcardIds": { "type": "array", "maxItems": 500, "items": { "type": "string" } },
+        "quickStudyReconciliations": { "type": "array", "maxItems": 50, "items": { "type": "object" } },
+        "christianFormationProgress": { "type": "object" },
+        "christianFormationDiary": { "type": "array", "maxItems": 500, "items": { "type": "object" } },
+        "dailyActivityCounts": { "type": "object" },
+        "dailyTaskHistory": { "type": "array", "maxItems": 35, "items": { "type": "object" } },
+        "collectiblesData": { "type": "object" },
         "revision": { "type": "integer" },
         "schemaVersion": { "type": "integer" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -135,18 +125,96 @@
     },
     "AdminRole": {
       "title": "AdminRole",
-      "description": "Autoridade administrativa verificada pelas regras do Firestore. Provisionada manualmente via Firebase Console ou Admin SDK; nunca gravável via cliente.",
+      "description": "Autoridade administrativa RBAC verificada pelas regras do Firestore. Somente Super Admins podem gerenciar operadores em /admins/{uid}; usuários comuns jamais podem criar ou escalar privilégios.",
       "type": "object",
       "properties": {
         "isAdmin": { "type": "boolean" },
-        "role": { "type": "string" },
-        "grantedAt": { "type": "string", "format": "date-time" }
+        "role": {
+          "type": "string",
+          "enum": ["super_admin", "users_admin", "content_admin", "analytics_admin", "support_admin", "operations_admin"]
+        },
+        "permissions": { "type": "array", "items": { "type": "string" } },
+        "displayName": { "type": "string", "maxLength": 80 },
+        "grantedByUid": { "type": "string", "maxLength": 128 },
+        "grantedAtIso": { "type": "string", "format": "date-time", "maxLength": 40 },
+        "updatedAtIso": { "type": "string", "format": "date-time", "maxLength": 40 },
+        "note": { "type": "string", "maxLength": 240 },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["isAdmin"]
     },
+    "AdminIntervention": {
+      "title": "AdminIntervention",
+      "description": "Registro auditado de intervenções administrativas sobre usuário (suspensão/reativação, conquistas manuais, ajustes de XP) sem exposição de diário privado.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "accountStatus": { "type": "string", "enum": ["active", "suspended"] },
+        "suspensionReason": { "type": "string", "maxLength": 240 },
+        "xpAdjustmentTotal": { "type": "integer" },
+        "grantedAchievementIds": { "type": "array", "items": { "type": "string" } },
+        "revokedAchievementIds": { "type": "array", "items": { "type": "string" } },
+        "pendingEntries": { "type": "array", "items": { "type": "object" } },
+        "history": { "type": "array", "items": { "type": "object" } },
+        "updatedByUid": { "type": "string" },
+        "updatedAtIso": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "accountStatus", "updatedByUid", "updatedAt"]
+    },
+    "AdminAuditLog": {
+      "title": "AdminAuditLog",
+      "description": "Trilha imutável (append-only) de auditoria administrativa com suporte a reversão rastreada.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string" },
+        "category": { "type": "string", "maxLength": 40 },
+        "module": { "type": "string", "maxLength": 60 },
+        "severity": { "type": "string", "enum": ["info", "warn", "error"] },
+        "action": { "type": "string", "maxLength": 80 },
+        "settingKey": { "type": "string", "maxLength": 80 },
+        "previousValue": { "type": "string", "maxLength": 200 },
+        "nextValue": { "type": "string", "maxLength": 200 },
+        "targetUid": { "type": "string", "maxLength": 128 },
+        "resourceType": { "type": "string", "maxLength": 40 },
+        "resourceId": { "type": "string", "maxLength": 128 },
+        "justification": { "type": "string", "maxLength": 240 },
+        "reversible": { "type": "boolean" },
+        "revertAction": { "type": "string", "maxLength": 80 },
+        "revertPayloadJson": { "type": "string", "maxLength": 1600 },
+        "revertsLogId": { "type": "string", "maxLength": 128 },
+        "simulationMode": { "type": "boolean" },
+        "result": { "type": "string", "enum": ["success", "failure"] },
+        "summary": { "type": "string", "maxLength": 400 },
+        "createdAtIso": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "category", "module", "severity", "action", "result", "summary", "updatedAt"]
+    },
+    "AdminErrorLog": {
+      "title": "AdminErrorLog",
+      "description": "Ocorrências persistentes sanitizadas para suporte e diagnóstico técnico (tokens, senhas e e-mails sempre redigidos).",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "timestampIso": { "type": "string", "format": "date-time" },
+        "category": { "type": "string", "maxLength": 40 },
+        "module": { "type": "string", "maxLength": 60 },
+        "severity": { "type": "string", "enum": ["info", "warn", "error"] },
+        "message": { "type": "string", "maxLength": 320 },
+        "errorCode": { "type": "string", "maxLength": 60 },
+        "technicalDetails": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["open", "analyzing", "resolved"] },
+        "adminNote": { "type": "string", "maxLength": 300 },
+        "resolvedByUid": { "type": "string", "maxLength": 128 },
+        "appVersion": { "type": "string", "maxLength": 24 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "timestampIso", "category", "module", "severity", "message", "status", "updatedAt"]
+    },
     "AdminDocument": {
       "title": "AdminDocument",
-      "description": "Dados internos, relatórios administrativos e logs de auditoria restritos exclusivamente a administradores.",
+      "description": "Dados internos e histórico de relatórios exportados restritos a administradores.",
       "type": "object",
       "properties": {
         "kind": { "type": "string" },
@@ -156,20 +224,36 @@
     },
     "PublicMeta": {
       "title": "PublicMeta",
-      "description": "Metadados públicos da aplicação (versão oficial e resumo geral de novidades). Leitura pública por documento; escrita apenas por administradores.",
+      "description": "Configuração pública global da plataforma (manutenção, estados de módulos, controle independente de traduções, categorias de notificações e overrides editoriais).",
       "type": "object",
       "properties": {
-        "appVersion": { "type": "string" },
-        "releaseDate": { "type": "string" },
-        "publicSummary": { "type": "string" }
+        "maintenanceMode": { "type": "boolean" },
+        "maintenanceMessage": { "type": "string", "maxLength": 400 },
+        "globalBannerEnabled": { "type": "boolean" },
+        "globalBannerMessage": { "type": "string", "maxLength": 300 },
+        "translationsEnabled": { "type": "boolean" },
+        "translationMode": { "type": "string", "enum": ["active", "paused", "blocked"] },
+        "translationScopes": { "type": "object" },
+        "translationBlockReason": { "type": "string", "maxLength": 300 },
+        "disabledModules": { "type": "array", "items": { "type": "string" } },
+        "moduleStates": { "type": "object" },
+        "moduleFlags": { "type": "object" },
+        "disabledNotificationCategories": { "type": "array", "items": { "type": "string" } },
+        "contentStatusOverrides": { "type": "object" },
+        "platformSettings": { "type": "object" },
+        "experimentalFeaturesEnabled": { "type": "boolean" },
+        "changelogHighlightVisible": { "type": "boolean" },
+        "diagnosticsLevel": { "type": "string", "enum": ["basic", "detailed"] },
+        "updatedAtIso": { "type": "string", "maxLength": 40 },
+        "updatedByUid": { "type": "string" }
       }
     },
     "LeaderboardEntry": {
       "title": "LeaderboardEntry",
-      "description": "Registro estritamente não sensível para o ranking global Top 100. Sem e-mail, sem tokens, sem dados privados. Quando isAnonymous=true, displayName e avatarId já são armazenados anonimizados.",
+      "description": "Registro estritamente não sensível para o ranking global Top 100.",
       "type": "object",
       "properties": {
-        "ownerUid": { "type": "string", "description": "Usado exclusivamente pelas regras de segurança para validar propriedade na escrita/exclusão. Nunca exibido na UI." },
+        "ownerUid": { "type": "string" },
         "profileSlot": { "type": "string", "enum": ["slot_1", "slot_2", "slot_3"] },
         "isPublic": { "type": "boolean" },
         "isAnonymous": { "type": "boolean" },
@@ -179,46 +263,51 @@
         "rankBadgeLabel": { "type": "string" },
         "rankTitle": { "type": "string" },
         "createdAtIso": { "type": "string", "format": "date-time" },
-        "createdLocalDate": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "description": "Data civil local da criação do perfil (YYYY-MM-DD) para alinhamento exato com o perfil." },
+        "createdLocalDate": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
         "bestRankingPosition": { "type": "integer" },
         "bestRankingMedalId": { "type": "string" },
-        "publicStats": {
-          "type": "object",
-          "properties": {
-            "readChapters": { "type": "integer" },
-            "completedLessons": { "type": "integer" },
-            "achievements": { "type": "integer" },
-            "streakDays": { "type": "integer" },
-            "studyDays": { "type": "integer" }
-          }
-        },
+        "publicStats": { "type": "object" },
+        "featuredAchievementIds": { "type": "array", "maxItems": 3, "items": { "type": "string" } },
         "schemaVersion": { "type": "integer" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": [
-        "ownerUid",
-        "profileSlot",
-        "isPublic",
-        "isAnonymous",
-        "displayName",
-        "avatarId",
-        "xp",
-        "rankBadgeLabel",
-        "rankTitle",
-        "createdAtIso",
-        "schemaVersion",
-        "updatedAt"
-      ]
+      "required": ["ownerUid", "profileSlot", "isPublic", "isAnonymous", "displayName", "avatarId", "xp", "rankBadgeLabel", "rankTitle", "createdAtIso", "schemaVersion", "updatedAt"]
+    },
+    "UserRecognition": {
+      "title": "UserRecognition",
+      "description": "Reconhecimentos verificados de desenvolvimento e comunidade gerenciados exclusivamente por administradores.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "awardIds": { "type": "array", "maxItems": 20, "items": { "type": "string" } },
+        "grantedByUid": { "type": "string" },
+        "reason": { "type": "string", "maxLength": 240 },
+        "grantedAtIso": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "awardIds", "grantedByUid", "reason", "grantedAtIso", "updatedAt"]
+    },
+    "AnalyticsUserDaily": {
+      "title": "AnalyticsUserDaily",
+      "description": "Resumo diário compacto e sem PII de utilização de módulos (/analytics_user_daily/{dateKey}_{uid}).",
+      "type": "object",
+      "properties": {
+        "dateKey": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "ownerUid": { "type": "string" },
+        "modules": { "type": "object" },
+        "updatedAtIso": { "type": "string", "format": "date-time" }
+      },
+      "required": ["dateKey", "ownerUid", "modules", "updatedAtIso"]
     }
   },
   "firestore": {
     "/users/{uid}": {
       "schema": { "$ref": "#/entities/Account" },
-      "description": "Documento principal de conta autenticada (somente o próprio dono autenticado e com e-mail verificado)."
+      "description": "Documento principal de conta autenticada (titular ou leitura administrativa restrita sem PII)."
     },
     "/users/{uid}/private/{docId}": {
       "schema": { "$ref": "#/entities/PrivateAccountRecord" },
-      "description": "Subcoleção privada para isolamento de PII (account_pii), log de migração (migration_log) e trilha de segurança (security_events)."
+      "description": "Subcoleção estritamente privada (isOwner-only) para isolamento de PII e eventos de segurança."
     },
     "/users/{uid}/profiles/{profileId}": {
       "schema": { "$ref": "#/entities/TevokProfile" },
@@ -226,11 +315,19 @@
     },
     "/users/{uid}/profiles/{profileId}/study_data/{bucketId}": {
       "schema": { "$ref": "#/entities/ProfileStudyBucket" },
-      "description": "Dados particionados de estudo, quizzes, biblioteca pessoal e ministério isolados por perfil."
+      "description": "Dados particionados de estudo. O bucket 'library' (diários e notas pessoais) é estritamente inacessível a administradores."
     },
     "/admins/{uid}": {
       "schema": { "$ref": "#/entities/AdminRole" },
-      "description": "Registro autoritativo de privilégios administrativos (somente leitura pelo próprio UID ou outro admin; nunca gravável via cliente)."
+      "description": "Registro autoritativo RBAC de operadores administrativos (gerenciado apenas por Super Admins)."
+    },
+    "/admin_interventions/{uid}": {
+      "schema": { "$ref": "#/entities/AdminIntervention" },
+      "description": "Intervenções administrativas auditadas por UID (leitura pelo titular ou admin; escrita exclusiva admin)."
+    },
+    "/admin_error_logs/{docId}": {
+      "schema": { "$ref": "#/entities/AdminErrorLog" },
+      "description": "Erros técnicos persistentes sanitizados para diagnóstico administrativo."
     },
     "/admin_data/{docId}": {
       "schema": { "$ref": "#/entities/AdminDocument" },
@@ -238,19 +335,27 @@
     },
     "/admin_reports/{docId}": {
       "schema": { "$ref": "#/entities/AdminDocument" },
-      "description": "Relatórios administrativos e auditorias restritas."
+      "description": "Relatórios administrativos e histórico de exportações."
     },
     "/admin_logs/{docId}": {
-      "schema": { "$ref": "#/entities/AdminDocument" },
-      "description": "Trilha de logs administrativos."
+      "schema": { "$ref": "#/entities/AdminAuditLog" },
+      "description": "Trilha imutável (append-only) de logs administrativos."
     },
     "/public_meta/{docId}": {
       "schema": { "$ref": "#/entities/PublicMeta" },
-      "description": "Informações públicas gerais (versão atual e resumo de novidades) separadas de dados internos."
+      "description": "Configuração pública global separada de dados internos."
     },
     "/leaderboard_entries/{entryId}": {
       "schema": { "$ref": "#/entities/LeaderboardEntry" },
-      "description": "Entradas públicas não sensíveis do ranking global Top 100. Leitura limitada a 100 documentos por consulta; escrita validada contra o XP real do perfil em /users/{uid}/profiles/{profileSlot}."
+      "description": "Entradas públicas não sensíveis do ranking global Top 100."
+    },
+    "/user_recognitions/{uid}": {
+      "schema": { "$ref": "#/entities/UserRecognition" },
+      "description": "Conquistas especiais de comunidade verificadas por administradores."
+    },
+    "/analytics_user_daily/{docId}": {
+      "schema": { "$ref": "#/entities/AnalyticsUserDaily" },
+      "description": "Resumos diários de uso por módulo sem PII."
     }
   }
 }

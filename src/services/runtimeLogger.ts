@@ -28,6 +28,11 @@ const MAX_SESSION_LOGS = 200;
 const sessionLogs: RuntimeLogEntry[] = [];
 const listeners = new Set<() => void>();
 let globalHooksInstalled = false;
+let persistentErrorSink: ((entry: RuntimeLogEntry) => void) | null = null;
+
+export function setPersistentErrorSink(sink: ((entry: RuntimeLogEntry) => void) | null): void {
+  persistentErrorSink = sink;
+}
 
 function sanitizeText(raw: unknown, maxLen: number): string {
   const str = typeof raw === 'string' ? raw : raw instanceof Error ? raw.message : String(raw ?? '');
@@ -68,6 +73,13 @@ export function recordSessionLog(input: {
     sessionLogs.length = MAX_SESSION_LOGS;
   }
   for (const cb of listeners) cb();
+  if (entry.severity === 'error' && persistentErrorSink && entry.module !== 'adminManagementService') {
+    try {
+      persistentErrorSink(entry);
+    } catch {
+      // Non-blocking error sink
+    }
+  }
   return entry;
 }
 

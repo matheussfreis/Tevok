@@ -4,6 +4,10 @@ import {
   ArrowLeftRight,
   BookOpen,
   CheckCircle2,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
   Compass,
   FileText,
   GitBranch,
@@ -20,9 +24,12 @@ import {
 } from 'lucide-react';
 import {
   filterLabStudies,
+  getLabStudyDifficulty,
   LAB_CATEGORIES,
+  LAB_DIFFICULTIES,
   LAB_STUDIES,
   LabCategoryId,
+  LabDifficulty,
 } from '../data/bibleLabData';
 import { BIBLICAL_CHARACTERS } from '../data/charactersData';
 import { GLOSSARY_TERMS } from '../data/glossaryData';
@@ -120,7 +127,9 @@ export const BibleLabModule: React.FC<BibleLabModuleProps> = ({
   // Tool 1: Structured Study
   const [categoryFilter, setCategoryFilter] = useState<'all' | LabCategoryId>('all');
   const [testamentFilter, setTestamentFilter] = useState<'ALL' | 'AT' | 'NT'>('ALL');
+  const [difficultyFilter, setDifficultyFilter] = useState<'Todas' | LabDifficulty>('Todas');
   const [searchQuery, setSearchQuery] = useState('');
+  const [showCatalog, setShowCatalog] = useState(false);
   const [studyId, setStudyId] = useState(LAB_STUDIES[0].id);
   const [activeTab, setActiveTab] = useState<StudyWorkspaceTab>('estruturado');
   const [selectedBranchIdx, setSelectedBranchIdx] = useState(0);
@@ -160,9 +169,10 @@ export const BibleLabModule: React.FC<BibleLabModuleProps> = ({
       filterLabStudies(LAB_STUDIES, {
         category: categoryFilter,
         testament: testamentFilter,
+        difficulty: difficultyFilter,
         query: searchQuery,
       }),
-    [categoryFilter, testamentFilter, searchQuery]
+    [categoryFilter, testamentFilter, difficultyFilter, searchQuery]
   );
 
   const study = useMemo(() => {
@@ -170,6 +180,11 @@ export const BibleLabModule: React.FC<BibleLabModuleProps> = ({
     if (exact) return exact;
     return filteredStudies[0] ?? LAB_STUDIES[0];
   }, [filteredStudies, studyId]);
+
+  const activeStudyIndex = useMemo(
+    () => Math.max(0, filteredStudies.findIndex((s) => s.id === study.id)),
+    [filteredStudies, study.id],
+  );
 
   const branch = study.themeTree.branches[selectedBranchIdx] ?? study.themeTree.branches[0];
 
@@ -359,101 +374,170 @@ export const BibleLabModule: React.FC<BibleLabModuleProps> = ({
       {/* ========================= TOOL 1: ESTUDO ESTRUTURADO ========================= */}
       {toolMode === 'estudo' && (
         <div className="space-y-4">
-          {/* Discovery Filter Bar */}
-          <div className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 space-y-3">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {LAB_CATEGORIES.map((cat) => (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => {
-                    setCategoryFilter(cat.id);
-                    setSelectedBranchIdx(0);
-                  }}
-                  className={`px-3 py-1.5 min-h-[36px] rounded-xl text-xs font-medium border transition-colors cursor-pointer ${
-                    categoryFilter === cat.id
-                      ? 'bg-navy-900 text-white border-navy-900 dark:bg-gold-400 dark:text-navy-950 dark:border-gold-400 font-semibold'
-                      : 'bg-slate-50 dark:bg-navy-950 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-gold-400'
-                  }`}
-                >
-                  {cat.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative flex-1 min-w-[200px]">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Buscar livro, personagem, passagem ou tema..."
-                  className="w-full h-9 pl-8 pr-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-950 text-xs"
-                />
-              </div>
-              <select
-                aria-label="Filtrar estudos por Testamento"
-                value={testamentFilter}
-                onChange={(e) => setTestamentFilter(e.target.value as 'ALL' | 'AT' | 'NT')}
-                className="h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-950 text-xs font-medium"
+          {/* Focused Study Switcher Bar + Collapsible Catalog Drawer */}
+          <div className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+            <div className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                data-testid="lab-toggle-catalog"
+                onClick={() => setShowCatalog((v) => !v)}
+                aria-expanded={showCatalog}
+                className="inline-flex items-center gap-2 text-xs font-semibold text-navy-900 dark:text-gold-300 hover:underline cursor-pointer"
               >
-                <option value="ALL">AT + NT</option>
-                <option value="AT">Antigo Testamento</option>
-                <option value="NT">Novo Testamento</option>
-              </select>
-              <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                {filteredStudies.length}/{LAB_STUDIES.length}
-              </span>
+                <Search className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {showCatalog
+                    ? 'Ocultar catálogo'
+                    : `Escolher outro estudo (${filteredStudies.length}/${LAB_STUDIES.length})`}
+                </span>
+                {showCatalog ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+              </button>
+
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 mr-1">
+                  {filteredStudies.length > 0 ? `${activeStudyIndex + 1}/${filteredStudies.length}` : '0/0'}
+                </span>
+                <button
+                  type="button"
+                  disabled={activeStudyIndex <= 0}
+                  onClick={() => {
+                    const prev = filteredStudies[activeStudyIndex - 1];
+                    if (prev) {
+                      setStudyId(prev.id);
+                      setSelectedBranchIdx(0);
+                    }
+                  }}
+                  aria-label="Estudo anterior"
+                  className="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center hover:border-gold-400 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  disabled={activeStudyIndex >= filteredStudies.length - 1}
+                  onClick={() => {
+                    const next = filteredStudies[activeStudyIndex + 1];
+                    if (next) {
+                      setStudyId(next.id);
+                      setSelectedBranchIdx(0);
+                    }
+                  }}
+                  aria-label="Próximo estudo"
+                  className="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center hover:border-gold-400 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
-            <div className="flex gap-2 overflow-x-auto pb-1">
-              {filteredStudies.map((st) => {
-                const active = st.id === study.id;
-                const done = rewardedSet.has(makeStudyActionKey('bible_lab', st.id));
-                return (
-                  <button
-                    key={st.id}
-                    type="button"
-                    onClick={() => {
-                      setStudyId(st.id);
-                      setSelectedBranchIdx(0);
-                    }}
-                    className={`shrink-0 w-56 text-left p-3 rounded-xl border transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-[#0C1829] text-white border-gold-400/60 shadow-sm'
-                        : 'bg-slate-50/70 dark:bg-navy-950 border-slate-200 dark:border-slate-800 hover:border-gold-400/60'
-                    }`}
-                  >
-                    <div className={`text-[11px] font-semibold flex items-center justify-between gap-1 ${active ? 'text-gold-300' : 'text-gold-700 dark:text-gold-300'}`}>
-                      <span className="truncate">{st.reference}</span>
-                      <span className="inline-flex items-center gap-1 font-mono text-[10px] opacity-85">
-                        {done && <CheckCircle2 className="w-3 h-3 text-emerald-400" />}
-                        {st.testament}
-                      </span>
-                    </div>
-                    <div className={`text-xs font-semibold mt-0.5 line-clamp-1 ${active ? 'text-white' : 'text-navy-900 dark:text-slate-100'}`}>
-                      {st.title}
-                    </div>
-                    <div className={`text-[11px] mt-0.5 truncate ${active ? 'text-slate-300' : 'text-slate-500 dark:text-slate-400'}`}>
-                      {st.categoryLabel} · {st.readingMinutes} min
-                    </div>
-                  </button>
-                );
-              })}
-              {filteredStudies.length === 0 && (
-                <div className="text-xs text-slate-500 py-2">
-                  Nenhum estudo corresponde a esta busca. Limpe os filtros para ver todos os {LAB_STUDIES.length} estudos.
+            {showCatalog && (
+              <div className="px-3.5 pb-3.5 pt-2.5 border-t border-slate-100 dark:border-slate-800 space-y-3 animate-teolearn-fade">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {LAB_CATEGORIES.map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => {
+                        setCategoryFilter(cat.id);
+                        setSelectedBranchIdx(0);
+                      }}
+                      className={`px-3 py-1.5 min-h-[34px] rounded-xl text-xs font-medium border transition-colors cursor-pointer ${
+                        categoryFilter === cat.id
+                          ? 'bg-navy-900 text-white border-navy-900 dark:bg-gold-400 dark:text-navy-950 dark:border-gold-400 font-semibold'
+                          : 'bg-slate-50 dark:bg-navy-950 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-gold-400'
+                      }`}
+                    >
+                      {cat.label}
+                    </button>
+                  ))}
                 </div>
-              )}
-            </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative flex-1 min-w-[190px]">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="search"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Buscar livro, personagem, passagem ou tema..."
+                      className="w-full h-9 pl-8 pr-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-950 text-xs"
+                    />
+                  </div>
+                  <select
+                    aria-label="Filtrar estudos por Testamento"
+                    value={testamentFilter}
+                    onChange={(e) => setTestamentFilter(e.target.value as 'ALL' | 'AT' | 'NT')}
+                    className="h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-950 text-xs font-medium"
+                  >
+                    <option value="ALL">AT + NT</option>
+                    <option value="AT">Antigo Testamento</option>
+                    <option value="NT">Novo Testamento</option>
+                  </select>
+                  <select
+                    aria-label="Filtrar estudos por nível"
+                    value={difficultyFilter}
+                    onChange={(e) => setDifficultyFilter(e.target.value as 'Todas' | LabDifficulty)}
+                    className="h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-950 text-xs font-medium"
+                  >
+                    {LAB_DIFFICULTIES.map((diff) => (
+                      <option key={diff} value={diff}>
+                        {diff === 'Todas' ? 'Nível: Todos' : diff}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-72 overflow-y-auto pr-1">
+                  {filteredStudies.map((st) => {
+                    const active = st.id === study.id;
+                    const done = rewardedSet.has(makeStudyActionKey('bible_lab', st.id));
+                    const diff = getLabStudyDifficulty(st);
+                    return (
+                      <button
+                        key={st.id}
+                        type="button"
+                        onClick={() => {
+                          setStudyId(st.id);
+                          setSelectedBranchIdx(0);
+                          setShowCatalog(false);
+                        }}
+                        className={`text-left p-2.5 rounded-xl border transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#0C1829] text-white border-gold-400/60 shadow-sm'
+                            : 'bg-slate-50/70 dark:bg-navy-950 border-slate-200 dark:border-slate-800 hover:border-gold-400/60'
+                        }`}
+                      >
+                        <div className={`text-[11px] font-semibold flex items-center justify-between gap-1 ${active ? 'text-gold-300' : 'text-gold-700 dark:text-gold-300'}`}>
+                          <span className="truncate">{st.reference}</span>
+                          <span className="inline-flex items-center gap-1 font-mono text-[10px] opacity-85 shrink-0">
+                            {done && <CheckCircle2 className="w-3 h-3 text-emerald-400" />}
+                            {st.testament}
+                          </span>
+                        </div>
+                        <div className={`text-xs font-semibold mt-0.5 line-clamp-1 ${active ? 'text-white' : 'text-navy-900 dark:text-slate-100'}`}>
+                          {st.title}
+                        </div>
+                        <div className={`text-[10px] mt-0.5 truncate ${active ? 'text-slate-300' : 'text-slate-500 dark:text-slate-400'}`}>
+                          {st.categoryLabel} · {diff} · {st.readingMinutes} min
+                        </div>
+                      </button>
+                    );
+                  })}
+                  {filteredStudies.length === 0 && (
+                    <div className="sm:col-span-2 lg:col-span-3 text-xs text-slate-500 py-3 text-center">
+                      Nenhum estudo corresponde a esta busca. Limpe os filtros para ver todos os {LAB_STUDIES.length} estudos.
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Focal Verse Hero */}
           <section className="bg-[#0C1829] text-white rounded-2xl p-5 sm:p-7 border border-gold-400/20 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-gold-300">
               <span className="font-semibold">
-                {study.reference} · {study.categoryLabel} · {study.readingMinutes} min de estudo
+                {study.reference} · {study.categoryLabel} · {getLabStudyDifficulty(study)} · {study.readingMinutes} min
               </span>
               <span className="text-slate-300">{study.testament === 'AT' ? 'Antigo Testamento' : 'Novo Testamento'}</span>
             </div>

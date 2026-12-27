@@ -195,6 +195,29 @@ function mergeDailyReadingDone(
   return out;
 }
 
+function mergeDailyActivityCounts(
+  local: Record<string, Record<string, number>> | undefined,
+  remote: Record<string, Record<string, number>> | undefined,
+): Record<string, Record<string, number>> {
+  const dates = Array.from(
+    new Set<string>([...Object.keys(remote ?? {}), ...Object.keys(local ?? {})]),
+  )
+    .sort()
+    .slice(-30);
+  const out: Record<string, Record<string, number>> = {};
+  for (const d of dates) {
+    const rDay = remote?.[d] ?? {};
+    const lDay = local?.[d] ?? {};
+    const mods = new Set<string>([...Object.keys(rDay), ...Object.keys(lDay)]);
+    const mergedDay: Record<string, number> = {};
+    for (const m of mods) {
+      mergedDay[m] = Math.max(Number(rDay[m]) || 0, Number(lDay[m]) || 0);
+    }
+    out[d] = mergedDay;
+  }
+  return out;
+}
+
 export interface ConflictMergeResult {
   mergedState: TeolearnState;
   hadConcurrentChanges: boolean;
@@ -578,6 +601,137 @@ export function mergeTeolearnStates(
     tutorialSeen: Boolean(remote.tutorialSeen || local.tutorialSeen),
     activeStudyDates: unionStrings(remote.activeStudyDates, local.activeStudyDates, 1000),
     rankHistory: mergedRankHistory,
+    dailyGoalConfig:
+      JSON.stringify(local.dailyGoalConfig) !== JSON.stringify(base.dailyGoalConfig)
+        ? local.dailyGoalConfig
+        : remote.dailyGoalConfig,
+    achievementUnlockDates: mergeStringMap(
+      base.achievementUnlockDates,
+      local.achievementUnlockDates,
+      remote.achievementUnlockDates,
+    ),
+    featuredAchievementIds:
+      JSON.stringify(local.featuredAchievementIds) !== JSON.stringify(base.featuredAchievementIds)
+        ? (local.featuredAchievementIds ?? []).slice(0, 3)
+        : (remote.featuredAchievementIds ?? []).slice(0, 3),
+    specialRecognitionIds: unionStrings(
+      remote.specialRecognitionIds,
+      local.specialRecognitionIds,
+      20,
+    ),
+    collectedFlashcardIds: unionStrings(
+      remote.collectedFlashcardIds,
+      local.collectedFlashcardIds,
+      500,
+    ),
+    savedFlashcardIds: unionStrings(
+      remote.savedFlashcardIds,
+      local.savedFlashcardIds,
+      500,
+    ),
+    quickStudyReconciliations: mergeAppendOnly(
+      local.quickStudyReconciliations,
+      remote.quickStudyReconciliations,
+      (r) => `${r.reconciledAt}:${r.studiesCredited}:${r.xpGranted}`,
+      20,
+    ),
+    christianFormationProgress: {
+      completedTopicIds: unionStrings(
+        remote.christianFormationProgress?.completedTopicIds,
+        local.christianFormationProgress?.completedTopicIds,
+        100,
+      ),
+      startedJourneyIds: unionStrings(
+        remote.christianFormationProgress?.startedJourneyIds,
+        local.christianFormationProgress?.startedJourneyIds,
+        30,
+      ),
+      completedJourneyIds: unionStrings(
+        remote.christianFormationProgress?.completedJourneyIds,
+        local.christianFormationProgress?.completedJourneyIds,
+        30,
+      ),
+      completedChallengeIds: unionStrings(
+        remote.christianFormationProgress?.completedChallengeIds,
+        local.christianFormationProgress?.completedChallengeIds,
+        100,
+      ),
+      selfReflections: mergeKeyedCollection(
+        base.christianFormationProgress?.selfReflections,
+        local.christianFormationProgress?.selfReflections,
+        remote.christianFormationProgress?.selfReflections,
+        (r) => r.topicId,
+        (r) => r.date,
+        100,
+      ),
+      personalGoals: mergeKeyedCollection(
+        base.christianFormationProgress?.personalGoals,
+        local.christianFormationProgress?.personalGoals,
+        remote.christianFormationProgress?.personalGoals,
+        (g) => g.id,
+        (g) => g.completedAtIso ?? g.createdAtIso,
+        60,
+      ),
+      lastVisitedTopicId:
+        local.christianFormationProgress?.lastVisitedTopicId ??
+        remote.christianFormationProgress?.lastVisitedTopicId,
+      lastVisitedJourneyId:
+        local.christianFormationProgress?.lastVisitedJourneyId ??
+        remote.christianFormationProgress?.lastVisitedJourneyId,
+    },
+    christianFormationDiary: mergeKeyedCollection(
+      base.christianFormationDiary,
+      local.christianFormationDiary,
+      remote.christianFormationDiary,
+      (e) => e.id,
+      (e) => e.createdAtIso,
+      500,
+    ),
+    dailyActivityCounts: mergeDailyActivityCounts(
+      local.dailyActivityCounts,
+      remote.dailyActivityCounts,
+    ),
+    dailyTaskHistory: mergeKeyedCollection(
+      base.dailyTaskHistory,
+      local.dailyTaskHistory,
+      remote.dailyTaskHistory,
+      (h) => h.date,
+      (h) => h.date,
+      30,
+    ),
+    collectiblesData: {
+      migrationVersion: Math.max(
+        remote.collectiblesData?.migrationVersion ?? 0,
+        local.collectiblesData?.migrationVersion ?? 0,
+      ),
+      unlockedIds: unionStrings(
+        remote.collectiblesData?.unlockedIds,
+        local.collectiblesData?.unlockedIds,
+        1000,
+      ),
+      savedIds: unionStrings(
+        remote.collectiblesData?.savedIds,
+        local.collectiblesData?.savedIds,
+        1000,
+      ),
+      reviewedIds: unionStrings(
+        remote.collectiblesData?.reviewedIds,
+        local.collectiblesData?.reviewedIds,
+        1000,
+      ),
+      recentUnlocks: mergeAppendOnly(
+        local.collectiblesData?.recentUnlocks,
+        remote.collectiblesData?.recentUnlocks,
+        (u) => u.id,
+        30,
+      ),
+      migratedAtIso:
+        remote.collectiblesData?.migratedAtIso ?? local.collectiblesData?.migratedAtIso,
+      lastMigratedLegacyCount: Math.max(
+        remote.collectiblesData?.lastMigratedLegacyCount ?? 0,
+        local.collectiblesData?.lastMigratedLegacyCount ?? 0,
+      ),
+    },
   });
 
   return {
@@ -600,7 +754,8 @@ export function inferSyncOperationType(
     next.journal.length !== prev.journal.length ||
     next.sermons.length !== prev.sermons.length ||
     (next.bookmarks?.length ?? 0) !== (prev.bookmarks?.length ?? 0) ||
-    (next.savedItems?.length ?? 0) !== (prev.savedItems?.length ?? 0)
+    (next.savedItems?.length ?? 0) !== (prev.savedItems?.length ?? 0) ||
+    (next.christianFormationDiary?.length ?? 0) !== (prev.christianFormationDiary?.length ?? 0)
   ) {
     return 'note_updated';
   }

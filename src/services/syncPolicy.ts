@@ -140,6 +140,11 @@ export function classifyStateChange(
   if (prev.sermons !== next.sermons) immediateReasons.push('sermons');
   if (prev.classSimulations !== next.classSimulations) immediateReasons.push('class_simulations');
   if (prev.giftAssessmentAnswers !== next.giftAssessmentAnswers) immediateReasons.push('gift_assessment');
+  if (prev.dailyGoalConfig !== next.dailyGoalConfig) immediateReasons.push('daily_goal_config');
+  if (prev.featuredAchievementIds !== next.featuredAchievementIds) immediateReasons.push('featured_achievements');
+  if (prev.specialRecognitionIds !== next.specialRecognitionIds) immediateReasons.push('special_recognitions');
+  if (prev.quickStudyReconciliations !== next.quickStudyReconciliations) immediateReasons.push('qs_reconciliation');
+  if (prev.savedFlashcardIds !== next.savedFlashcardIds) immediateReasons.push('saved_flashcards');
 
   // Preference changes:
   // - defaultTranslation: batched (useful across devices, no need for immediate write)
@@ -175,6 +180,7 @@ export function classifyStateChange(
   if (prev.rewardedQuestionAt !== next.rewardedQuestionAt) batchedReasons.push('rewarded_questions');
   if (prev.rewardedActionIds !== next.rewardedActionIds) batchedReasons.push('rewarded_actions');
   if (prev.interestedATGroups !== next.interestedATGroups) batchedReasons.push('at_interest');
+  if (prev.collectedFlashcardIds !== next.collectedFlashcardIds) batchedReasons.push('collected_flashcards');
 
   // === TIER C: BACKGROUND (non-urgent telemetry / read flags) ===
   if (prev.readNotificationIds !== next.readNotificationIds) backgroundReasons.push('notifications_read');

@@ -1,3 +1,17 @@
+import type {
+  ChristianFormationProgress,
+  FormationDiaryEntry,
+  FormationPersonalGoal,
+  FormationSelfReflectionRecord,
+} from '../data/christianFormationTypes';
+
+export type {
+  ChristianFormationProgress,
+  FormationDiaryEntry,
+  FormationPersonalGoal,
+  FormationSelfReflectionRecord,
+};
+
 export type MinistryCategory =
   | 'Novo Convertido'
   | 'Discípulo'
@@ -41,6 +55,8 @@ export type ModuleId =
   | 'oracao'
   | 'conquistas'
   | 'bibliomancy'
+  | 'formacao_crista'
+  | 'colecionaveis'
   | 'configuracoes'
   | 'admin';
 
@@ -371,7 +387,9 @@ export interface RewardNotification {
     | 'prayer'
     | 'bibliomancy'
     | 'daily_reading'
-    | 'study';
+    | 'study'
+    | 'formation'
+    | 'collectible';
   title: string;
   praise?: string;
   subtitle: string;
@@ -385,6 +403,35 @@ export interface RewardNotification {
 }
 
 export type NotificationIntervalMinutes = 0 | 5 | 10 | 20 | 30 | 60;
+
+export type NotificationGroupMode = 'grouped' | 'chronological';
+export type NotificationFrequencyMode = 'equilibrada' | 'essencial' | 'silenciosa';
+export type SmartNotificationGroupCategory =
+  | 'formacao'
+  | 'tarefas_diarias'
+  | 'conquistas'
+  | 'colecionaveis'
+  | 'estudos'
+  | 'revisao'
+  | 'novidades';
+
+export interface NotificationPreferences {
+  enabled: boolean;
+  frequency: NotificationFrequencyMode;
+  groupMode: NotificationGroupMode;
+  quietHoursEnabled: boolean;
+  quietHoursStart: string; // HH:MM
+  quietHoursEnd: string;   // HH:MM
+  categories: Record<SmartNotificationGroupCategory, boolean>;
+}
+
+export type StudentInterestId =
+  | 'oracao_devocional'
+  | 'biblia_fundamentos'
+  | 'historia_biblica'
+  | 'formacao_crista'
+  | 'dons_ministerio'
+  | 'teologia_apologetica';
 
 export interface AppPreferences {
   theme: 'light' | 'dark';
@@ -408,6 +455,7 @@ export interface AppPreferences {
   fontScale: number; // 0.9 .. 1.3
   lineHeight: LineHeightMode;
   versesPerSlide: VersesPerSlide;
+  notificationSettings?: NotificationPreferences;
 }
 
 export interface TeolearnState {
@@ -427,6 +475,8 @@ export interface TeolearnState {
   attempts: QuizAttempt[];
   reviews: SpacedReviewItem[];
   unlockedAchievementIds: string[];
+  /** Per-achievement ISO date (YYYY-MM-DD) recorded at unlock time (v0.4.8+). */
+  achievementUnlockDates?: Record<string, string>;
   completedMissionIds: string[];
   masteredTermIds: string[];
   studiedCharacterIds: string[];
@@ -477,6 +527,84 @@ export interface TeolearnState {
   xpRuleVersion?: string;
   /** Compact, bounded (<= 120 items) per-profile learning milestone events. */
   learningEvents?: LearningTimelineEvent[];
+  /** Customizable daily study goals (v0.4.6 / v0.4.8). */
+  dailyGoalConfig?: DailyGoalConfig;
+  /** Up to 3 unlocked achievement IDs chosen by the user for public profile & ranking showcase. */
+  featuredAchievementIds?: string[];
+  /** Verified community/development recognitions granted via Admin recognition flow (never self-granted). */
+  specialRecognitionIds?: string[];
+  /** Collectible glossary term flashcard IDs unlocked while reading texts across Tevok. */
+  collectedFlashcardIds?: string[];
+  /** Saved/pinned glossary flashcard IDs for quick study review. */
+  savedFlashcardIds?: string[];
+  /** Bounded audit trail (<= 20 entries) of idempotent Quick Study XP/achievement reconciliations. */
+  quickStudyReconciliations?: QuickStudyReconciliationRecord[];
+  /** Formação Cristã structured progress (topics, journeys, practical challenges, personal goals). */
+  christianFormationProgress?: ChristianFormationProgress;
+  /** Strictly private personal evolution diary (stored in owner-only library bucket, never admin/public). */
+  christianFormationDiary?: FormationDiaryEntry[];
+  /** Per-day automatic module activity counters (date YYYY-MM-DD -> taskId -> count, bounded to last 30 days). */
+  dailyActivityCounts?: Record<string, Record<string, number>>;
+  /** Per-day customizable daily tasks compliance history (bounded to last 30 days). */
+  dailyTaskHistory?: DailyTaskHistoryEntry[];
+  /** Centralized collectibles & migrated flashcards state (v0.4.7). */
+  collectiblesData?: CollectiblesUserState;
+}
+
+export interface DailyTaskModulePreference {
+  enabled: boolean;
+  target: number;
+}
+
+export interface DailyTaskHistoryEntry {
+  date: string; // YYYY-MM-DD
+  completedCount: number;
+  totalCount: number;
+  percent: number;
+  completedTaskIds: string[];
+}
+
+export interface CollectibleRecentUnlock {
+  id: string;
+  unlockedAt: string;
+  sourceModule: string;
+}
+
+export interface CollectiblesUserState {
+  migrationVersion: number;
+  unlockedIds: string[];
+  savedIds: string[];
+  reviewedIds: string[];
+  recentUnlocks: CollectibleRecentUnlock[];
+  migratedAtIso?: string;
+  lastMigratedLegacyCount?: number;
+}
+
+export interface DailyGoalConfig {
+  chaptersPerDay: number;
+  studiesPerDay: number;
+  quickStudiesPerDay: number;
+  flashcardReviewsPerDay: number;
+  quizzesPerDay: number;
+  proverbsEnabled: boolean;
+  psalmPrayerEnabled: boolean;
+  autoRecommend: boolean;
+  /** Extensible per-module customizable daily task preferences (v0.4.7). */
+  moduleTasks?: Record<string, DailyTaskModulePreference>;
+  /** User-selected study interests guiding adaptive recommendations (v0.4.8). */
+  focusInterests?: StudentInterestId[];
+  /** Whether the student explicitly personalized their daily routine. */
+  personalizedByUser?: boolean;
+  /** Toggle adaptive recommendations inside Daily Tasks & Study cards. */
+  showRecommendations?: boolean;
+  updatedAtIso?: string;
+}
+
+export interface QuickStudyReconciliationRecord {
+  reconciledAt: string;
+  studiesCredited: number;
+  achievementsUnlocked: number;
+  xpGranted: number;
 }
 
 export type SavedContentCategory =
@@ -526,7 +654,17 @@ export interface LearningTimelineEvent {
   id: string;
   kind: LearningEventKind;
   title: string;
-  origin: 'escola_at' | 'escola_nt' | 'biblia' | 'quiz' | 'revisao' | 'conquista' | 'rank' | 'sistema';
+  origin:
+    | 'escola_at'
+    | 'escola_nt'
+    | 'biblia'
+    | 'quiz'
+    | 'revisao'
+    | 'conquista'
+    | 'rank'
+    | 'formacao_crista'
+    | 'colecionaveis'
+    | 'sistema';
   refId: string;
   date: string;
   xp?: number;

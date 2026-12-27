@@ -404,7 +404,10 @@ export class TranslationBlockedError extends Error {
   }
 }
 
-export async function loadBibleTranslation(id: TranslationId): Promise<RawBibleData> {
+export async function loadBibleTranslation(
+  id: TranslationId,
+  scope: 'bibleTexts' | 'terms' | 'specificModules' = 'bibleTexts',
+): Promise<RawBibleData> {
   const cachedMem = memoryCache.get(id);
   if (cachedMem) return cachedMem;
 
@@ -421,8 +424,8 @@ export async function loadBibleTranslation(id: TranslationId): Promise<RawBibleD
       return idbData;
     }
 
-    // 2. Enforce global admin lock on new remote translation downloads
-    if (!isRemoteTranslationFetchEnabled()) {
+    // 2. Enforce global admin lock (full or granular) on new remote translation downloads
+    if (!isRemoteTranslationFetchEnabled(scope)) {
       const reason = getTranslationBlockReason();
       recordSessionLog({
         category: 'translation',

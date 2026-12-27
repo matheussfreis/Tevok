@@ -18,7 +18,10 @@ export type AchievementCategory =
   | 'Pregação & Oratória'
   | 'Dons & Discernimento'
   | 'Missões & Ministério'
-  | 'Ranks';
+  | 'Formação Cristã'
+  | 'Colecionáveis'
+  | 'Ranks'
+  | 'Comunidade & Evolução';
 
 export const ACHIEVEMENT_CATEGORIES: AchievementCategory[] = [
   'Constância',
@@ -33,7 +36,10 @@ export const ACHIEVEMENT_CATEGORIES: AchievementCategory[] = [
   'Pregação & Oratória',
   'Dons & Discernimento',
   'Missões & Ministério',
+  'Formação Cristã',
+  'Colecionáveis',
   'Ranks',
+  'Comunidade & Evolução',
 ];
 
 export interface AchievementEvalContext {
@@ -1485,6 +1491,360 @@ const INTERNAL_ACHIEVEMENTS: InternalAchievement[] = [
   { id: 'ach-qs-nt-20', category: 'Escola NT', title: 'Estudante dedicado (Estudos Rápidos NT)', description: 'Concluiu 20 estudos rápidos do Novo Testamento.', criteriaLabel: '20 estudos rápidos NT concluídos', xpReward: 150, check: (s) => countQuickStudiesNT(s) >= 20, progress: (s) => ({ current: countQuickStudiesNT(s), target: 20 }) },
   { id: 'ach-qs-nt-30', category: 'Escola NT', title: 'Conhecedor (Estudos Rápidos NT)', description: 'Concluiu 30 estudos rápidos do Novo Testamento.', criteriaLabel: '30 estudos rápidos NT concluídos', xpReward: 260, check: (s) => countQuickStudiesNT(s) >= 30, progress: (s) => ({ current: countQuickStudiesNT(s), target: 30 }) },
   { id: 'ach-qs-nt-50', category: 'Escola NT', title: 'Mestre dos estudos rápidos (NT)', description: 'Completou todos os 50 estudos rápidos do Novo Testamento!', criteriaLabel: '50 estudos rápidos NT concluídos', xpReward: 520, check: (s) => countQuickStudiesNT(s) >= 50, progress: (s) => ({ current: countQuickStudiesNT(s), target: 50 }) },
+
+  // --- TEVOK v0.4.6: Comunidade & Evolução (10 conquistas de reconhecimento verificado -> 320) ---
+  // IMPORTANTE: Nunca concedidas automaticamente; liberadas somente por elegibilidade verificada em `specialRecognitionIds`.
+  {
+    id: 'ach-dev-alpha-tester',
+    category: 'Comunidade & Evolução',
+    title: 'Alpha Tester',
+    description: 'Participou dos testes práticos iniciais da fase Alpha do Tevok.',
+    criteriaLabel: 'Reconhecimento verificado da fase Alpha',
+    xpReward: 220,
+    rarity: 'Épica',
+    check: (s) => (s.specialRecognitionIds ?? []).includes('ach-dev-alpha-tester'),
+  },
+  {
+    id: 'ach-dev-alpha-participant',
+    category: 'Comunidade & Evolução',
+    title: 'Participante da fase Alpha',
+    description: 'Integrou o grupo inicial de estudantes durante a fase Alpha.',
+    criteriaLabel: 'Elegibilidade verificada na fase Alpha',
+    xpReward: 200,
+    rarity: 'Épica',
+    check: (s) => (s.specialRecognitionIds ?? []).includes('ach-dev-alpha-participant'),
+  },
+  {
+    id: 'ach-dev-beta-tester',
+    category: 'Comunidade & Evolução',
+    title: 'Beta Tester',
+    description: 'Testou recursos e relatou melhorias durante a fase Beta do Tevok.',
+    criteriaLabel: 'Reconhecimento verificado da fase Beta',
+    xpReward: 160,
+    rarity: 'Rara',
+    check: (s) => (s.specialRecognitionIds ?? []).includes('ach-dev-beta-tester'),
+  },
+  {
+    id: 'ach-dev-beta-participant',
+    category: 'Comunidade & Evolução',
+    title: 'Participante da fase Beta',
+    description: 'Participou ativamente da jornada de validação na fase Beta.',
+    criteriaLabel: 'Elegibilidade verificada na fase Beta',
+    xpReward: 140,
+    rarity: 'Rara',
+    check: (s) => (s.specialRecognitionIds ?? []).includes('ach-dev-beta-participant'),
+  },
+  {
+    id: 'ach-dev-early-supporter',
+    category: 'Comunidade & Evolução',
+    title: 'Apoiador inicial',
+    description: 'Apoiou o desenvolvimento do Tevok desde as primeiras versões.',
+    criteriaLabel: 'Reconhecimento verificado de apoio inicial',
+    xpReward: 240,
+    rarity: 'Épica',
+    check: (s) => (s.specialRecognitionIds ?? []).includes('ach-dev-early-supporter'),
+  },
+  {
+    id: 'ach-dev-pioneer',
+    category: 'Comunidade & Evolução',
+    title: 'Pioneiro do Tevok',
+    description: 'Um dos primeiros estudantes a trilhar e incentivar a missão do Tevok.',
+    criteriaLabel: 'Reconhecimento verificado de pioneirismo',
+    xpReward: 520,
+    rarity: 'Lendária',
+    check: (s) => (s.specialRecognitionIds ?? []).includes('ach-dev-pioneer'),
+  },
+  {
+    id: 'ach-dev-test-collaborator',
+    category: 'Comunidade & Evolução',
+    title: 'Colaborador de testes',
+    description: 'Ajudou a identificar falhas e garantir estabilidade em múltiplas telas.',
+    criteriaLabel: 'Reconhecimento verificado de colaboração em testes',
+    xpReward: 180,
+    rarity: 'Rara',
+    check: (s) => (s.specialRecognitionIds ?? []).includes('ach-dev-test-collaborator'),
+  },
+  {
+    id: 'ach-dev-feature-explorer',
+    category: 'Comunidade & Evolução',
+    title: 'Explorador de novas funcionalidades',
+    description: 'Experimentou e avaliou novos módulos educacionais antes da consolidação.',
+    criteriaLabel: 'Reconhecimento verificado de exploração de recursos',
+    xpReward: 150,
+    rarity: 'Rara',
+    check: (s) => (s.specialRecognitionIds ?? []).includes('ach-dev-feature-explorer'),
+  },
+  {
+    id: 'ach-dev-evolution-contributor',
+    category: 'Comunidade & Evolução',
+    title: 'Contribuidor da evolução',
+    description: 'Contribuiu com sugestões relevantes para o aprimoramento pedagógico e visual.',
+    criteriaLabel: 'Reconhecimento verificado de contribuição',
+    xpReward: 260,
+    rarity: 'Épica',
+    check: (s) => (s.specialRecognitionIds ?? []).includes('ach-dev-evolution-contributor'),
+  },
+  {
+    id: 'ach-dev-founding-member',
+    category: 'Comunidade & Evolução',
+    title: 'Membro fundador da comunidade',
+    description: 'Reconhecimento especial aos membros fundadores da comunidade Tevok.',
+    criteriaLabel: 'Reconhecimento verificado de membro fundador',
+    xpReward: 550,
+    rarity: 'Lendária',
+    check: (s) => (s.specialRecognitionIds ?? []).includes('ach-dev-founding-member'),
+  },
+
+  // === 14. FORMAÇÃO CRISTÃ (16) ===
+  {
+    id: 'ach-fc-journey-start-1',
+    category: 'Formação Cristã',
+    title: 'Início de jornada cristã',
+    description: 'Iniciou sua primeira jornada prática no módulo Formação Cristã.',
+    criteriaLabel: 'Iniciar 1 jornada em Formação Cristã',
+    xpReward: 20,
+    check: (s) => (s.christianFormationProgress?.startedJourneyIds?.length ?? 0) >= 1,
+    progress: (s) => ({ current: s.christianFormationProgress?.startedJourneyIds?.length ?? 0, target: 1 }),
+  },
+  {
+    id: 'ach-fc-topic-1',
+    category: 'Formação Cristã',
+    title: 'Primeiro passo de formação',
+    description: 'Concluiu seu primeiro tema prático no módulo Formação Cristã.',
+    criteriaLabel: 'Concluir 1 tema de Formação Cristã',
+    xpReward: 30,
+    check: (s) => (s.christianFormationProgress?.completedTopicIds?.length ?? 0) >= 1,
+    progress: (s) => ({ current: s.christianFormationProgress?.completedTopicIds?.length ?? 0, target: 1 }),
+  },
+  {
+    id: 'ach-fc-challenge-1',
+    category: 'Formação Cristã',
+    title: 'Primeiro exercício praticado',
+    description: 'Realizou seu primeiro exercício prático bíblico em Formação Cristã.',
+    criteriaLabel: 'Concluir 1 exercício prático',
+    xpReward: 35,
+    check: (s) => (s.christianFormationProgress?.completedChallengeIds?.length ?? 0) >= 1,
+    progress: (s) => ({ current: s.christianFormationProgress?.completedChallengeIds?.length ?? 0, target: 1 }),
+  },
+  {
+    id: 'ach-fc-sequence-1',
+    category: 'Formação Cristã',
+    title: 'Caminho completo em prática',
+    description: 'Uniu estudo, exercício prático e reflexão pessoal em um tema de Formação Cristã.',
+    criteriaLabel: 'Concluir tema + exercício prático + reflexão pessoal',
+    xpReward: 50,
+    check: (s) => {
+      const p = s.christianFormationProgress;
+      if (!p) return false;
+      const doneTopics = new Set(p.completedTopicIds ?? []);
+      return (
+        doneTopics.size >= 1 &&
+        (p.completedChallengeIds?.length ?? 0) >= 1 &&
+        (p.selfReflections ?? []).some((r) => doneTopics.has(r.topicId))
+      );
+    },
+    progress: (s) => {
+      const p = s.christianFormationProgress;
+      const hasTopic = (p?.completedTopicIds?.length ?? 0) >= 1 ? 1 : 0;
+      const hasChal = (p?.completedChallengeIds?.length ?? 0) >= 1 ? 1 : 0;
+      const doneSet = new Set(p?.completedTopicIds ?? []);
+      const hasRef = (p?.selfReflections ?? []).some((r) => doneSet.has(r.topicId)) ? 1 : 0;
+      return { current: hasTopic + hasChal + hasRef, target: 3 };
+    },
+  },
+  {
+    id: 'ach-fc-topic-5',
+    category: 'Formação Cristã',
+    title: 'Caráter em construção',
+    description: 'Concluiu 5 temas fundamentados nas Escrituras em Formação Cristã.',
+    criteriaLabel: 'Concluir 5 temas de Formação Cristã',
+    xpReward: 75,
+    check: (s) => (s.christianFormationProgress?.completedTopicIds?.length ?? 0) >= 5,
+    progress: (s) => ({ current: s.christianFormationProgress?.completedTopicIds?.length ?? 0, target: 5 }),
+  },
+  {
+    id: 'ach-fc-topic-10',
+    category: 'Formação Cristã',
+    title: 'Dez passos na Palavra viva',
+    description: 'Completou 10 temas de formação espiritual, ética e relacional.',
+    criteriaLabel: 'Concluir 10 temas de Formação Cristã',
+    xpReward: 110,
+    check: (s) => (s.christianFormationProgress?.completedTopicIds?.length ?? 0) >= 10,
+    progress: (s) => ({ current: s.christianFormationProgress?.completedTopicIds?.length ?? 0, target: 10 }),
+  },
+  {
+    id: 'ach-fc-topic-15',
+    category: 'Formação Cristã',
+    title: 'Praticante da Palavra no cotidiano',
+    description: 'Concluiu 15 temas de Formação Cristã aplicando princípios bíblicos à vida diária.',
+    criteriaLabel: 'Concluir 15 temas de Formação Cristã',
+    xpReward: 160,
+    check: (s) => (s.christianFormationProgress?.completedTopicIds?.length ?? 0) >= 15,
+    progress: (s) => ({ current: s.christianFormationProgress?.completedTopicIds?.length ?? 0, target: 15 }),
+  },
+  {
+    id: 'ach-fc-topic-20',
+    category: 'Formação Cristã',
+    title: 'Vinte marcos de caráter',
+    description: 'Alcançou 20 temas concluídos em Formação Cristã com aplicação prática.',
+    criteriaLabel: 'Concluir 20 temas de Formação Cristã',
+    xpReward: 220,
+    check: (s) => (s.christianFormationProgress?.completedTopicIds?.length ?? 0) >= 20,
+    progress: (s) => ({ current: s.christianFormationProgress?.completedTopicIds?.length ?? 0, target: 20 }),
+  },
+  {
+    id: 'ach-fc-topic-30',
+    category: 'Formação Cristã',
+    title: 'Maturidade bíblica constante',
+    description: 'Alcançou 30 temas concluídos em Formação Cristã.',
+    criteriaLabel: 'Concluir 30 temas de Formação Cristã',
+    xpReward: 320,
+    check: (s) => (s.christianFormationProgress?.completedTopicIds?.length ?? 0) >= 30,
+    progress: (s) => ({ current: s.christianFormationProgress?.completedTopicIds?.length ?? 0, target: 30 }),
+  },
+  {
+    id: 'ach-fc-journey-1',
+    category: 'Formação Cristã',
+    title: 'Primeira jornada concluída',
+    description: 'Completou integralmente sua primeira jornada de Formação Cristã.',
+    criteriaLabel: 'Concluir 1 jornada completa',
+    xpReward: 120,
+    check: (s) => (s.christianFormationProgress?.completedJourneyIds?.length ?? 0) >= 1,
+    progress: (s) => ({ current: s.christianFormationProgress?.completedJourneyIds?.length ?? 0, target: 1 }),
+  },
+  {
+    id: 'ach-fc-theme-humildade',
+    category: 'Formação Cristã',
+    title: 'Coração ensinável em Cristo',
+    description: 'Concluiu toda a Jornada da Humildade em Formação Cristã.',
+    criteriaLabel: 'Concluir a Jornada da Humildade',
+    xpReward: 140,
+    check: (s) => (s.christianFormationProgress?.completedJourneyIds ?? []).includes('fj-humildade'),
+    progress: (s) => ({
+      current: (s.christianFormationProgress?.completedJourneyIds ?? []).includes('fj-humildade') ? 1 : 0,
+      target: 1,
+    }),
+  },
+  {
+    id: 'ach-fc-theme-lideranca',
+    category: 'Formação Cristã',
+    title: 'Liderança que serve com graça',
+    description: 'Concluiu toda a Jornada da Liderança Servidora em Formação Cristã.',
+    criteriaLabel: 'Concluir a Jornada da Liderança Servidora',
+    xpReward: 180,
+    check: (s) =>
+      (s.christianFormationProgress?.completedJourneyIds ?? []).includes('fj-lideranca-servidora'),
+    progress: (s) => ({
+      current: (s.christianFormationProgress?.completedJourneyIds ?? []).includes('fj-lideranca-servidora')
+        ? 1
+        : 0,
+      target: 1,
+    }),
+  },
+  {
+    id: 'ach-fc-theme-maturidade',
+    category: 'Formação Cristã',
+    title: 'Raízes firmadas em Cristo',
+    description: 'Concluiu toda a Jornada da Maturidade Espiritual em Formação Cristã.',
+    criteriaLabel: 'Concluir a Jornada da Maturidade Espiritual',
+    xpReward: 200,
+    check: (s) =>
+      (s.christianFormationProgress?.completedJourneyIds ?? []).includes('fj-maturidade-espiritual'),
+    progress: (s) => ({
+      current: (s.christianFormationProgress?.completedJourneyIds ?? []).includes('fj-maturidade-espiritual')
+        ? 1
+        : 0,
+      target: 1,
+    }),
+  },
+  {
+    id: 'ach-fc-journey-5',
+    category: 'Formação Cristã',
+    title: 'Caminhada de cinco jornadas',
+    description: 'Concluiu 5 jornadas completas em Formação Cristã.',
+    criteriaLabel: 'Concluir 5 jornadas completas',
+    xpReward: 280,
+    check: (s) => (s.christianFormationProgress?.completedJourneyIds?.length ?? 0) >= 5,
+    progress: (s) => ({ current: s.christianFormationProgress?.completedJourneyIds?.length ?? 0, target: 5 }),
+  },
+  {
+    id: 'ach-fc-journey-10',
+    category: 'Formação Cristã',
+    title: 'Formação cristã integral',
+    description: 'Completou todas as 10 jornadas de Formação Cristã no Tevok.',
+    criteriaLabel: 'Concluir todas as 10 jornadas',
+    xpReward: 600,
+    check: (s) => (s.christianFormationProgress?.completedJourneyIds?.length ?? 0) >= 10,
+    progress: (s) => ({ current: s.christianFormationProgress?.completedJourneyIds?.length ?? 0, target: 10 }),
+  },
+  {
+    id: 'ach-fc-challenge-5',
+    category: 'Formação Cristã',
+    title: 'Fé que se vê nas obras',
+    description: 'Marcou 5 exercícios práticos como realizados em Formação Cristã.',
+    criteriaLabel: 'Concluir 5 exercícios práticos',
+    xpReward: 90,
+    check: (s) => (s.christianFormationProgress?.completedChallengeIds?.length ?? 0) >= 5,
+    progress: (s) => ({ current: s.christianFormationProgress?.completedChallengeIds?.length ?? 0, target: 5 }),
+  },
+
+  // === 15. COLECIONÁVEIS & ROTINA DIÁRIA (4) ===
+  {
+    id: 'ach-col-10',
+    category: 'Colecionáveis',
+    title: 'Primeira coleção de estudo',
+    description: 'Desbloqueou 10 itens no módulo Colecionáveis.',
+    criteriaLabel: 'Desbloquear 10 colecionáveis',
+    xpReward: 40,
+    check: (s) => (s.collectiblesData?.unlockedIds?.length ?? s.collectedFlashcardIds?.length ?? 0) >= 10,
+    progress: (s) => ({
+      current: s.collectiblesData?.unlockedIds?.length ?? s.collectedFlashcardIds?.length ?? 0,
+      target: 10,
+    }),
+  },
+  {
+    id: 'ach-col-50',
+    category: 'Colecionáveis',
+    title: 'Curador de flashcards',
+    description: 'Alcançou 50 itens desbloqueados nos Colecionáveis.',
+    criteriaLabel: 'Desbloquear 50 colecionáveis',
+    xpReward: 140,
+    check: (s) => (s.collectiblesData?.unlockedIds?.length ?? s.collectedFlashcardIds?.length ?? 0) >= 50,
+    progress: (s) => ({
+      current: s.collectiblesData?.unlockedIds?.length ?? s.collectedFlashcardIds?.length ?? 0,
+      target: 50,
+    }),
+  },
+  {
+    id: 'ach-col-150',
+    category: 'Colecionáveis',
+    title: 'Acervo teológico vivo',
+    description: 'Desbloqueou 150 ou mais itens no acervo de Colecionáveis.',
+    criteriaLabel: 'Desbloquear 150 colecionáveis',
+    xpReward: 340,
+    check: (s) => (s.collectiblesData?.unlockedIds?.length ?? s.collectedFlashcardIds?.length ?? 0) >= 150,
+    progress: (s) => ({
+      current: s.collectiblesData?.unlockedIds?.length ?? s.collectedFlashcardIds?.length ?? 0,
+      target: 150,
+    }),
+  },
+  {
+    id: 'ach-daily-custom-7',
+    category: 'Constância',
+    title: 'Disciplina personalizada',
+    description: 'Cumpriu integralmente suas tarefas diárias personalizadas por 7 dias.',
+    criteriaLabel: '7 dias com 100% das metas diárias',
+    xpReward: 180,
+    check: (s) =>
+      (s.dailyTaskHistory ?? []).filter((h) => h.totalCount > 0 && h.completedCount >= h.totalCount)
+        .length >= 7,
+    progress: (s) => ({
+      current: (s.dailyTaskHistory ?? []).filter(
+        (h) => h.totalCount > 0 && h.completedCount >= h.totalCount,
+      ).length,
+      target: 7,
+    }),
+  },
 ];
 
 export const QUICK_STUDY_ACHIEVEMENT_IDS: readonly string[] = [
@@ -1498,6 +1858,19 @@ export const QUICK_STUDY_ACHIEVEMENT_IDS: readonly string[] = [
   'ach-qs-nt-20',
   'ach-qs-nt-30',
   'ach-qs-nt-50',
+];
+
+export const DEV_COMMUNITY_ACHIEVEMENT_IDS: readonly string[] = [
+  'ach-dev-alpha-tester',
+  'ach-dev-alpha-participant',
+  'ach-dev-beta-tester',
+  'ach-dev-beta-participant',
+  'ach-dev-early-supporter',
+  'ach-dev-pioneer',
+  'ach-dev-test-collaborator',
+  'ach-dev-feature-explorer',
+  'ach-dev-evolution-contributor',
+  'ach-dev-founding-member',
 ];
 
 function scaleAchievementXp(rawXp: number): number {
@@ -1571,6 +1944,34 @@ export function getAchievementProgress(
   const current = Math.max(0, Math.min(raw.target, raw.current));
   const percent = Math.round((current / raw.target) * 100);
   return { current, target: raw.target, percent };
+}
+
+const ALL_ACH_BY_ID = new Map<string, AchievementDef>(
+  ALL_ACHIEVEMENTS.map((a) => [a.id, a]),
+);
+
+export function getAchievementById(id: string): AchievementDef | undefined {
+  return ALL_ACH_BY_ID.get(id);
+}
+
+export function resolveFeaturedAchievements(
+  featuredIds: readonly string[] | undefined,
+  unlockedIds?: readonly string[],
+): AchievementDef[] {
+  if (!Array.isArray(featuredIds) || featuredIds.length === 0) return [];
+  const unlockedSet = unlockedIds ? new Set(unlockedIds) : null;
+  const out: AchievementDef[] = [];
+  const seen = new Set<string>();
+  for (const id of featuredIds) {
+    if (seen.has(id)) continue;
+    if (unlockedSet && !unlockedSet.has(id)) continue;
+    const def = ALL_ACH_BY_ID.get(id);
+    if (!def) continue;
+    seen.add(id);
+    out.push(def);
+    if (out.length >= 3) break;
+  }
+  return out;
 }
 
 export function evaluateAllAchievementIds(

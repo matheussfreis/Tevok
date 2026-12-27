@@ -37,19 +37,25 @@ import { evaluateRankProgress } from '../engine/adaptiveEngine';
 import { SmartNotification } from '../engine/notificationsEngine';
 import { APP_COPYRIGHT, APP_NAME, APP_VERSION_LABEL } from '../config/appMeta';
 import { UsePwaResult } from '../hooks/usePWA';
-import { MainTab, ModuleId, TeolearnState } from '../types/teolearn';
+import { MainTab, ModuleId, NotificationPreferences, TeolearnState } from '../types/teolearn';
 import { LegalTabId } from './LegalModal';
 import { NotificationsCenter } from './NotificationsCenter';
 import { PWAInstallButton } from './PWAInstallButton';
 import { SyncStatusIndicator } from './SyncStatusIndicator';
 import { SyncUiSnapshot } from '../services/syncEngine';
 import { ConnectivityState } from '../services/connectivityMonitor';
+import {
+  getModuleGovernanceState,
+  isModuleHidden,
+  type PublicAppConfig,
+} from '../services/adminConfigService';
 
 interface LayoutProps {
   state: TeolearnState;
   activeTab: MainTab;
   activeModule: ModuleId;
   notifications: SmartNotification[];
+  publicAppConfig?: PublicAppConfig;
   pwa?: UsePwaResult;
   syncSnapshot?: SyncUiSnapshot;
   connectivityState?: ConnectivityState;
@@ -58,6 +64,7 @@ interface LayoutProps {
   onGoBackOrigin?: () => void;
   pendingRewardsCount?: number;
   onOpenPendingRewards?: () => void;
+  onUpdateNotificationSettings?: (next: NotificationPreferences) => void;
   onOpenNotification: (n: SmartNotification) => void;
   onMarkAllNotificationsRead: () => void;
   onNavigateTab: (tab: MainTab) => void;
@@ -110,6 +117,7 @@ export const Layout: React.FC<LayoutProps> = ({
   activeTab,
   activeModule,
   notifications,
+  publicAppConfig,
   pwa,
   syncSnapshot,
   connectivityState = 'connected',
@@ -118,6 +126,7 @@ export const Layout: React.FC<LayoutProps> = ({
   onGoBackOrigin,
   pendingRewardsCount = 0,
   onOpenPendingRewards,
+  onUpdateNotificationSettings,
   onOpenNotification,
   onMarkAllNotificationsRead,
   onNavigateTab,
@@ -204,10 +213,11 @@ export const Layout: React.FC<LayoutProps> = ({
                 Jornada e Revisão
               </div>
               <div className="space-y-0.5">
-                {JOURNEY_MODULES.map((mod) => {
+                {JOURNEY_MODULES.filter((mod) => !isModuleHidden(mod.id, publicAppConfig)).map((mod) => {
                   const Icon = mod.icon;
                   const isActive = activeTab === 'aprender' && activeModule === mod.id;
                   const showCount = mod.id === 'revisao' && pendingWeakCount > 0;
+                  const gov = getModuleGovernanceState(mod.id, publicAppConfig);
                   return (
                     <button
                       key={mod.id}
@@ -223,11 +233,15 @@ export const Layout: React.FC<LayoutProps> = ({
                         <Icon className="w-3.5 h-3.5 shrink-0" />
                         <span className="leading-snug">{mod.label}</span>
                       </span>
-                      {showCount && (
+                      {gov !== 'active' ? (
+                        <span className="text-[10px] font-semibold text-amber-300 shrink-0">
+                          {gov === 'maintenance' ? 'Manut.' : 'Pausa'}
+                        </span>
+                      ) : showCount ? (
                         <span className="font-mono text-[11px] tabular-nums text-gold-300 shrink-0">
                           {pendingWeakCount}
                         </span>
-                      )}
+                      ) : null}
                     </button>
                   );
                 })}
@@ -239,22 +253,30 @@ export const Layout: React.FC<LayoutProps> = ({
                 Minha Escola
               </div>
               <div className="space-y-0.5">
-                {SCHOOL_MODULES.map((mod) => {
+                {SCHOOL_MODULES.filter((mod) => !isModuleHidden(mod.id, publicAppConfig)).map((mod) => {
                   const Icon = mod.icon;
                   const isActive = activeTab === 'aprender' && activeModule === mod.id;
+                  const gov = getModuleGovernanceState(mod.id, publicAppConfig);
                   return (
                     <button
                       key={mod.id}
                       type="button"
                       onClick={() => onOpenModule(mod.id)}
-                      className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] transition-colors text-left ${
+                      className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-[13px] transition-colors text-left ${
                         isActive
                           ? 'bg-white/10 text-gold-200 font-medium'
                           : 'text-slate-400 hover:text-white hover:bg-white/5'
                       }`}
                     >
-                      <Icon className="w-3.5 h-3.5 shrink-0" />
-                      <span className="leading-snug">{mod.label}</span>
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <Icon className="w-3.5 h-3.5 shrink-0" />
+                        <span className="leading-snug">{mod.label}</span>
+                      </span>
+                      {gov !== 'active' && (
+                        <span className="text-[10px] font-semibold text-amber-300 shrink-0">
+                          {gov === 'maintenance' ? 'Manut.' : 'Pausa'}
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -403,6 +425,8 @@ export const Layout: React.FC<LayoutProps> = ({
             )}
             <NotificationsCenter
               notifications={notifications}
+              notificationSettings={state.preferences.notificationSettings}
+              onUpdateNotificationSettings={onUpdateNotificationSettings}
               onOpenNotification={onOpenNotification}
               onMarkAllRead={onMarkAllNotificationsRead}
             />
@@ -490,6 +514,8 @@ export const Layout: React.FC<LayoutProps> = ({
               )}
               <NotificationsCenter
                 notifications={notifications}
+                notificationSettings={state.preferences.notificationSettings}
+                onUpdateNotificationSettings={onUpdateNotificationSettings}
                 onOpenNotification={onOpenNotification}
                 onMarkAllRead={onMarkAllNotificationsRead}
               />

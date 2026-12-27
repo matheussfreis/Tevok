@@ -48,6 +48,7 @@ export interface QueuedLeaderboardWritePayload {
     streakDays: number;
     studyDays: number;
   };
+  featuredAchievementIds?: string[];
   schemaVersion: number;
 }
 
@@ -81,6 +82,7 @@ export interface LocalLeaderboardCacheRecord {
       streakDays: number;
       studyDays: number;
     };
+    featuredAchievementIds?: string[];
     updatedAtIso?: string;
   }>;
   fetchedAtMs: number;

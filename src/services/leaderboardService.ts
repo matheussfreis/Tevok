@@ -158,6 +158,11 @@ async function fetchRemoteTop100FromFirestore(): Promise<RawLeaderboardEntry[]> 
               studyDays: Number((d.publicStats as Record<string, unknown>).studyDays) || 0,
             }
           : undefined,
+      featuredAchievementIds: Array.isArray(d.featuredAchievementIds)
+        ? (d.featuredAchievementIds as unknown[])
+            .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+            .slice(0, 3)
+        : [],
       updatedAtIso:
         d.updatedAt && typeof d.updatedAt.toDate === 'function'
           ? d.updatedAt.toDate().toISOString()
@@ -211,6 +216,11 @@ export function buildQueuedLeaderboardWrite(params: QueueLeaderboardWriteParams)
     (createdLocalDate ? `${createdLocalDate}T12:00:00.000Z` : new Date().toISOString())
   ).slice(0, 40);
 
+  const unlockedSet = new Set(state.unlockedAchievementIds ?? []);
+  const featuredAchievementIds = (state.featuredAchievementIds ?? [])
+    .filter((id) => typeof id === 'string' && unlockedSet.has(id))
+    .slice(0, 3);
+
   const fingerprint = computeLeaderboardSyncFingerprint({
     displayName: state.profile.name || displayName,
     avatarId,
@@ -221,6 +231,7 @@ export function buildQueuedLeaderboardWrite(params: QueueLeaderboardWriteParams)
     createdAtIso,
     createdLocalDate,
     bestRankingPosition: bestPos,
+    featuredAchievementIds,
     ...publicStats,
   });
 
@@ -250,6 +261,7 @@ export function buildQueuedLeaderboardWrite(params: QueueLeaderboardWriteParams)
     rankTitle: safeTitle,
     createdAtIso,
     publicStats,
+    featuredAchievementIds,
     schemaVersion: 1,
   };
 
@@ -276,6 +288,7 @@ export function buildQueuedLeaderboardWrite(params: QueueLeaderboardWriteParams)
     bestRankingPosition: bestPos,
     bestRankingMedalId: safeMedalId,
     publicStats,
+    featuredAchievementIds,
   };
 
   return { entryId, fingerprint, payload, rawEntry };

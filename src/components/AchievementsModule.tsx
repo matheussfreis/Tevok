@@ -1,5 +1,20 @@
-import React, { useMemo, useState } from 'react';
-import { ArrowLeft, Award, CheckCircle2, Lock, Target, Trophy } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  ArrowLeft,
+  Award,
+  Calendar,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Lock,
+  Search,
+  ShieldCheck,
+  Star,
+  Target,
+  Trophy,
+  X,
+} from 'lucide-react';
 import {
   ACHIEVEMENT_CATEGORIES,
   ACHIEVEMENT_RARITIES,
@@ -7,15 +22,16 @@ import {
   AchievementRarity,
   ALL_ACHIEVEMENTS,
   getAchievementProgress,
+  resolveFeaturedAchievements,
 } from '../data/achievementsData';
-import { ArrowCarousel } from './ArrowCarousel';
 import { InfoPopover } from './InfoPopover';
 import { evaluateRankProgress } from '../engine/adaptiveEngine';
-import { TeolearnState } from '../types/teolearn';
+import { AchievementDef, TeolearnState } from '../types/teolearn';
 
 interface AchievementsModuleProps {
   state: TeolearnState;
   onBack: () => void;
+  onToggleFeaturedAchievement?: (achievementId: string) => void;
 }
 
 const RARITY_STYLES: Record<AchievementRarity, string> = {
@@ -25,62 +41,157 @@ const RARITY_STYLES: Record<AchievementRarity, string> = {
   Lendária: 'bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300',
 };
 
-export const AchievementsModule: React.FC<AchievementsModuleProps> = ({ state, onBack }) => {
+function formatUnlockDate(raw?: string): string {
+  if (!raw || !/^\d{4}-\d{2}-\d{2}/.test(raw)) return 'Desbloqueada anteriormente';
+  const [y, m, d] = raw.slice(0, 10).split('-');
+  return `${d}/${m}/${y}`;
+}
+
+export const AchievementsModule: React.FC<AchievementsModuleProps> = ({
+  state,
+  onBack,
+  onToggleFeaturedAchievement,
+}) => {
   const [selectedCategory, setSelectedCategory] = useState<'Todas' | AchievementCategory>('Todas');
   const [rarityFilter, setRarityFilter] = useState<'Todas' | AchievementRarity>('Todas');
   const [statusFilter, setStatusFilter] = useState<'todas' | 'desbloqueadas' | 'pendentes'>('todas');
-  const [carouselIdx, setCarouselIdx] = useState(0);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [featuredNotice, setFeaturedNotice] = useState<string | null>(null);
+  const [selectedAchievement, setSelectedAchievement] = useState<AchievementDef | null>(null);
+
+  // Organized collapsible category accordions (clean progressive disclosure)
+  const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>(() => ({
+    'Formação Cristã': true,
+    Constância: true,
+  }));
+
+  useEffect(() => {
+    if (!selectedAchievement) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelectedAchievement(null);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [selectedAchievement]);
 
   const unlockedSet = useMemo(
     () => new Set(state.unlockedAchievementIds),
-    [state.unlockedAchievementIds]
+    [state.unlockedAchievementIds],
   );
   const levelInfo = useMemo(() => evaluateRankProgress(state), [state]);
 
+  const featuredList = useMemo(
+    () => resolveFeaturedAchievements(state.featuredAchievementIds, state.unlockedAchievementIds),
+    [state.featuredAchievementIds, state.unlockedAchievementIds],
+  );
+  const featuredIdSet = useMemo(
+    () => new Set(featuredList.map((a) => a.id)),
+    [featuredList],
+  );
+
   const unlockedCount = useMemo(
     () => ALL_ACHIEVEMENTS.filter((a) => unlockedSet.has(a.id)).length,
-    [unlockedSet]
+    [unlockedSet],
   );
   const totalCount = ALL_ACHIEVEMENTS.length;
   const pct = totalCount > 0 ? Math.round((unlockedCount / totalCount) * 100) : 0;
 
+  const categoryStats = useMemo(() => {
+    return ACHIEVEMENT_CATEGORIES.map((category) => {
+      const inCat = ALL_ACHIEVEMENTS.filter((a) => a.category === category);
+      const done = inCat.filter((a) => unlockedSet.has(a.id)).length;
+      const catPct = inCat.length > 0 ? Math.round((done / inCat.length) * 100) : 0;
+      return { category, total: inCat.length, done, pct: catPct };
+    });
+  }, [unlockedSet]);
+
   const filtered = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
     return ALL_ACHIEVEMENTS.filter((ach) => {
       if (selectedCategory !== 'Todas' && ach.category !== selectedCategory) return false;
       if (rarityFilter !== 'Todas' && (ach.rarity ?? 'Comum') !== rarityFilter) return false;
       const unlocked = unlockedSet.has(ach.id);
       if (statusFilter === 'desbloqueadas' && !unlocked) return false;
       if (statusFilter === 'pendentes' && unlocked) return false;
+      if (q) {
+        const hay = `${ach.title} ${ach.description} ${ach.criteriaLabel} ${ach.category}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
       return true;
     }).sort((a, b) => {
+      const aFeat = featuredIdSet.has(a.id) ? 0 : 1;
+      const bFeat = featuredIdSet.has(b.id) ? 0 : 1;
+      if (aFeat !== bFeat) return aFeat - bFeat;
       const aDone = unlockedSet.has(a.id) ? 0 : 1;
       const bDone = unlockedSet.has(b.id) ? 0 : 1;
       if (aDone !== bDone) return aDone - bDone;
       return a.xpReward - b.xpReward;
     });
-  }, [selectedCategory, rarityFilter, statusFilter, unlockedSet]);
+  }, [selectedCategory, rarityFilter, statusFilter, searchQuery, unlockedSet, featuredIdSet]);
 
-  // First pending goal to highlight clearly so users always know their next achievable reward
+  const groupedCategories = useMemo(() => {
+    const map = new Map<AchievementCategory, AchievementDef[]>();
+    for (const cat of ACHIEVEMENT_CATEGORIES) {
+      map.set(cat, []);
+    }
+    for (const ach of filtered) {
+      if (!ach.category) continue;
+      const list = map.get(ach.category as AchievementCategory);
+      if (list) list.push(ach);
+    }
+    return ACHIEVEMENT_CATEGORIES.map((category) => {
+      const items = map.get(category) ?? [];
+      const stat = categoryStats.find((c) => c.category === category);
+      return {
+        category,
+        items,
+        doneCount: stat?.done ?? 0,
+        totalInCategory: stat?.total ?? items.length,
+        pct: stat?.pct ?? 0,
+      };
+    }).filter((g) => g.items.length > 0);
+  }, [filtered, categoryStats]);
+
   const nextGoal = useMemo(() => {
-    const inView = filtered.find((a) => !unlockedSet.has(a.id));
+    const inView = filtered.find(
+      (a) => !unlockedSet.has(a.id) && a.category !== 'Comunidade & Evolução',
+    );
     if (inView) return inView;
-    return ALL_ACHIEVEMENTS.find((a) => !unlockedSet.has(a.id)) ?? null;
+    return (
+      ALL_ACHIEVEMENTS.find(
+        (a) => !unlockedSet.has(a.id) && a.category !== 'Comunidade & Evolução',
+      ) ?? null
+    );
   }, [filtered, unlockedSet]);
 
-  // Compact pages of 9 items (3x3 desktop / 1-2 cols mobile) to reduce scrolling
-  const slides = useMemo(() => {
-    const chunkSize = 9;
-    const result: (typeof ALL_ACHIEVEMENTS)[] = [];
-    for (let i = 0; i < filtered.length; i += chunkSize) {
-      result.push(filtered.slice(i, i + chunkSize));
+  const handleToggleFeatured = (achievementId: string) => {
+    if (!onToggleFeaturedAchievement) return;
+    if (!unlockedSet.has(achievementId)) return;
+    if (!featuredIdSet.has(achievementId) && featuredList.length >= 3) {
+      setFeaturedNotice('Você já selecionou 3 conquistas em destaque. Remova uma para adicionar outra.');
+      return;
     }
-    return result;
-  }, [filtered]);
+    setFeaturedNotice(null);
+    onToggleFeaturedAchievement(achievementId);
+  };
+
+  const toggleCategoryAccordion = (category: string) => {
+    setExpandedCategories((prev) => ({
+      ...prev,
+      [category]: !prev[category],
+    }));
+  };
+
+  const isFilteredNarrowly =
+    selectedCategory !== 'Todas' ||
+    rarityFilter !== 'Todas' ||
+    statusFilter !== 'todas' ||
+    searchQuery.trim().length > 0;
 
   return (
-    <div className="max-w-4xl mx-auto space-y-3">
-      {/* Compact Header + Integrated Progress Strip */}
-      <section className="rounded-2xl bg-[#0C1829] text-white p-3.5 sm:p-4 space-y-3 border border-white/10">
+    <div className="max-w-4xl mx-auto space-y-4">
+      {/* Compact Hero Header */}
+      <section className="rounded-2xl bg-[#0C1829] text-white p-4 space-y-3 border border-white/10">
         <div className="flex items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
@@ -97,8 +208,8 @@ export const AchievementsModule: React.FC<AchievementsModuleProps> = ({ state, o
                   Recompensas e Conquistas
                 </h1>
                 <InfoPopover
-                  title="Como funcionam as recompensas"
-                  body="Cada capítulo lido, lição concluída, oração e revisão desbloqueia medalhas e soma XP real ao seu progresso."
+                  title="Como funcionam as conquistas"
+                  body="Cada capítulo lido, estudo, oração e tema de Formação Cristã desbloqueia medalhas e soma XP real. Clique em qualquer conquista para ver critérios, data de desbloqueio e progresso."
                   align="left"
                 />
               </div>
@@ -116,17 +227,20 @@ export const AchievementsModule: React.FC<AchievementsModuleProps> = ({ state, o
           </div>
         </div>
 
-        {/* Repositioned Slim Progress Bar directly inside header card */}
         <div className="space-y-1.5">
           <div className="h-1.5 rounded-full bg-white/15 overflow-hidden">
             <div
               className="h-full bg-gradient-to-r from-[#C89E3C] to-[#E5C66B] rounded-full transition-all duration-500"
-              style={{ width: `${pct}%` }}
+              style={{ width: `${Math.max(2, pct)}%` }}
             />
           </div>
 
           {nextGoal && (
-            <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px] text-slate-200">
+            <button
+              type="button"
+              onClick={() => setSelectedAchievement(nextGoal)}
+              className="w-full flex items-center justify-between gap-2 pt-0.5 text-[11px] text-slate-200 hover:text-white cursor-pointer text-left"
+            >
               <span className="inline-flex items-center gap-1.5 min-w-0">
                 <Target className="w-3.5 h-3.5 text-[#DFB858] shrink-0" />
                 <span className="truncate">
@@ -137,183 +251,521 @@ export const AchievementsModule: React.FC<AchievementsModuleProps> = ({ state, o
               <span className="font-mono font-semibold text-[#DFB858] shrink-0 tabular-nums">
                 +{nextGoal.xpReward} XP
               </span>
+            </button>
+          )}
+        </div>
+      </section>
+
+      {/* Public Profile Featured Showcase (up to 3 unlocked achievements) */}
+      <section
+        data-testid="featured-achievements-panel"
+        className="rounded-2xl bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 p-3.5 space-y-2.5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <Star className="w-4 h-4 text-gold-600 dark:text-gold-300 fill-current shrink-0" />
+            <div className="min-w-0">
+              <h2 className="text-xs sm:text-sm font-semibold text-navy-950 dark:text-white leading-tight">
+                Destaques no Perfil ({featuredList.length}/3)
+              </h2>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Exibidos no seu Perfil e no Ranking. Clique em qualquer conquista para gerenciar.
+              </p>
+            </div>
+          </div>
+          {featuredNotice && (
+            <span className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
+              {featuredNotice}
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          {[0, 1, 2].map((slotIdx) => {
+            const ach = featuredList[slotIdx];
+            if (!ach) {
+              return (
+                <div
+                  key={`empty-${slotIdx}`}
+                  className="rounded-xl border border-dashed border-slate-200 dark:border-slate-700 px-3 py-2.5 text-[11px] text-slate-400 dark:text-slate-500 flex items-center gap-2"
+                >
+                  <Star className="w-3.5 h-3.5 shrink-0 opacity-60" />
+                  <span>Espaço {slotIdx + 1} livre</span>
+                </div>
+              );
+            }
+            return (
+              <div
+                key={ach.id}
+                className="rounded-xl border border-gold-400/70 bg-gold-50/70 dark:bg-gold-500/10 px-3 py-2 flex items-center justify-between gap-2"
+              >
+                <button
+                  type="button"
+                  onClick={() => setSelectedAchievement(ach)}
+                  className="min-w-0 flex items-center gap-2 text-left cursor-pointer flex-1"
+                >
+                  <Award className="w-4 h-4 text-gold-700 dark:text-gold-300 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-navy-950 dark:text-white truncate">
+                      {ach.title}
+                    </div>
+                    <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                      {ach.category}
+                    </div>
+                  </div>
+                </button>
+                {onToggleFeaturedAchievement && (
+                  <button
+                    type="button"
+                    onClick={() => handleToggleFeatured(ach.id)}
+                    aria-label={`Remover ${ach.title} dos destaques`}
+                    className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-navy-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Clean Search + Filters */}
+      <section className="space-y-2.5">
+        <div className="flex flex-col sm:flex-row gap-2">
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Buscar conquista por nome, tema ou critério..."
+              aria-label="Buscar conquista"
+              className="w-full pl-9 pr-3 py-2 rounded-xl bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 text-xs sm:text-sm"
+            />
+          </div>
+
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            {(['todas', 'desbloqueadas', 'pendentes'] as const).map((status) => (
+              <button
+                key={status}
+                type="button"
+                onClick={() => setStatusFilter(status)}
+                className={`shrink-0 min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                  statusFilter === status
+                    ? 'bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 border-navy-900 dark:border-gold-400'
+                    : 'bg-white dark:bg-[#111C30] border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                {status === 'todas'
+                  ? `Todas (${totalCount})`
+                  : status === 'desbloqueadas'
+                    ? `Conquistadas (${unlockedCount})`
+                    : `Pendentes (${totalCount - unlockedCount})`}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Category quick selector */}
+        <div className="flex gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+          <button
+            type="button"
+            onClick={() => setSelectedCategory('Todas')}
+            className={`shrink-0 rounded-xl px-3 py-2 border text-left transition-colors cursor-pointer ${
+              selectedCategory === 'Todas'
+                ? 'border-gold-500 bg-navy-900 text-white dark:bg-gold-400 dark:text-navy-950'
+                : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111C30] text-slate-700 dark:text-slate-300 hover:border-gold-400'
+            }`}
+          >
+            <div className="text-[11px] font-semibold leading-tight">Todas as áreas</div>
+            <div className="text-[10px] font-mono opacity-80 tabular-nums mt-0.5">
+              {unlockedCount}/{totalCount}
+            </div>
+          </button>
+          {categoryStats.map((cat) => {
+            const active = selectedCategory === cat.category;
+            return (
+              <button
+                key={cat.category}
+                type="button"
+                onClick={() => setSelectedCategory(active ? 'Todas' : cat.category)}
+                className={`shrink-0 min-w-[126px] rounded-xl px-3 py-2 border text-left transition-colors cursor-pointer space-y-1 ${
+                  active
+                    ? 'border-gold-500 bg-gold-50 dark:bg-gold-500/15 text-navy-950 dark:text-gold-200'
+                    : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111C30] text-slate-700 dark:text-slate-300 hover:border-gold-400'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold truncate">{cat.category}</span>
+                  <span className="text-[10px] font-mono tabular-nums opacity-75 shrink-0">
+                    {cat.done}/{cat.total}
+                  </span>
+                </div>
+                <div className="h-1 rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden">
+                  <div className="h-full bg-gold-500 rounded-full" style={{ width: `${cat.pct}%` }} />
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex gap-1 overflow-x-auto no-scrollbar">
+            {(['Todas', ...ACHIEVEMENT_RARITIES] as const).map((r) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => setRarityFilter(r)}
+                className={`shrink-0 min-h-[32px] px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer ${
+                  rarityFilter === r
+                    ? 'border-navy-900 bg-navy-900 text-white dark:bg-gold-400 dark:text-navy-950 dark:border-gold-400'
+                    : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111C30] text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                {r === 'Todas' ? 'Raridade: Todas' : r}
+              </button>
+            ))}
+          </div>
+
+          {selectedCategory === 'Todas' && groupedCategories.length > 1 && (
+            <div className="flex items-center gap-2 text-[11px]">
+              <button
+                type="button"
+                onClick={() => {
+                  const next: Record<string, boolean> = {};
+                  groupedCategories.forEach((g) => {
+                    next[g.category] = true;
+                  });
+                  setExpandedCategories(next);
+                }}
+                className="text-slate-500 dark:text-slate-400 hover:text-gold-700 dark:hover:text-gold-300 cursor-pointer"
+              >
+                Expandir todas
+              </button>
+              <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
+              <button
+                type="button"
+                onClick={() => setExpandedCategories({})}
+                className="text-slate-500 dark:text-slate-400 hover:text-gold-700 dark:hover:text-gold-300 cursor-pointer"
+              >
+                Recolher todas
+              </button>
             </div>
           )}
         </div>
       </section>
 
-      {/* Compact Filter Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-          {(['todas', 'desbloqueadas', 'pendentes'] as const).map((status) => (
-            <button
-              key={status}
-              type="button"
-              onClick={() => {
-                setStatusFilter(status);
-                setCarouselIdx(0);
-              }}
-              className={`shrink-0 min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
-                statusFilter === status
-                  ? 'bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 border-navy-900 dark:border-gold-400'
-                  : 'bg-white dark:bg-[#111C30] border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              {status === 'todas'
-                ? `Todas (${totalCount})`
-                : status === 'desbloqueadas'
-                ? `Conquistadas (${unlockedCount})`
-                : `Próximas (${totalCount - unlockedCount})`}
-            </button>
-          ))}
+      {/* Governance Note when browsing Comunidade & Evolução */}
+      {selectedCategory === 'Comunidade & Evolução' && (
+        <div className="rounded-xl bg-navy-950/5 dark:bg-white/[0.04] border border-slate-200 dark:border-slate-800 p-3 flex items-start gap-2.5 text-xs text-slate-600 dark:text-slate-300">
+          <ShieldCheck className="w-4 h-4 text-gold-600 dark:text-gold-300 shrink-0 mt-0.5" />
+          <p className="leading-relaxed">
+            As conquistas de <strong>Comunidade & Evolução</strong> reconhecem participantes reais das fases Alpha, Beta, testes e fundação do Tevok, liberadas apenas mediante verificação administrativa registrada.
+          </p>
         </div>
+      )}
 
-        <div className="flex gap-1 overflow-x-auto pb-0.5 no-scrollbar">
-          {(['Todas', ...ACHIEVEMENT_RARITIES] as const).map((r) => (
-            <button
-              key={r}
-              type="button"
-              onClick={() => {
-                setRarityFilter(r);
-                setCarouselIdx(0);
-              }}
-              className={`shrink-0 min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer ${
-                rarityFilter === r
-                  ? 'border-navy-900 bg-navy-900 text-white dark:bg-gold-400 dark:text-navy-950 dark:border-gold-400'
-                  : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111C30] text-slate-600 dark:text-slate-400'
-              }`}
-            >
-              {r === 'Todas' ? 'Raridade: Todas' : r}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="flex gap-1 overflow-x-auto pb-0.5 no-scrollbar">
-        {(['Todas', ...ACHIEVEMENT_CATEGORIES] as const).map((cat) => (
-          <button
-            key={cat}
-            type="button"
-            onClick={() => {
-              setSelectedCategory(cat);
-              setCarouselIdx(0);
-            }}
-            className={`shrink-0 min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer ${
-              selectedCategory === cat
-                ? 'border-gold-500 bg-gold-50 dark:bg-gold-500/15 text-navy-900 dark:text-gold-200'
-                : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111C30] text-slate-600 dark:text-slate-400'
-            }`}
-          >
-            {cat}
-          </button>
-        ))}
-      </div>
-
-      {/* Compact Achievement Grid Carousel */}
-      {slides.length === 0 ? (
-        <div className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 text-center space-y-1.5">
+      {/* Organized Collapsible Category Sections */}
+      {groupedCategories.length === 0 ? (
+        <div className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 text-center space-y-2">
           <Trophy className="w-6 h-6 mx-auto text-slate-400" />
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-            Nenhuma recompensa encontrada neste filtro ainda. Continue estudando e ela aparecerá aqui.
+            Nenhuma conquista encontrada neste filtro.
           </p>
         </div>
       ) : (
-        <ArrowCarousel
-          items={slides}
-          controlledIndex={carouselIdx}
-          onIndexChange={setCarouselIdx}
-          ariaLabel="Recompensas em carrossel"
-          title={selectedCategory === 'Todas' ? 'Catálogo de recompensas' : selectedCategory}
-          subtitle={`${filtered.length} itens`}
-          renderItem={(pageItems) => (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-              {pageItems.map((ach) => {
-                const unlocked = unlockedSet.has(ach.id);
-                const rarity: AchievementRarity = ach.rarity ?? 'Comum';
-                const prog = !unlocked ? getAchievementProgress(ach.id, state) : null;
-                return (
-                  <article
-                    key={ach.id}
-                    className={`rounded-xl p-3 border transition-colors flex flex-col justify-between gap-1.5 ${
-                      unlocked
-                        ? 'bg-white dark:bg-[#111C30] border-gold-400/80 shadow-xs'
-                        : 'bg-slate-50/80 dark:bg-[#0D1626] border-slate-200/90 dark:border-slate-800'
-                    }`}
-                  >
-                    <div className="flex items-start gap-2.5">
+        <div className="space-y-2.5">
+          {groupedCategories.map((group) => {
+            const isOpen = isFilteredNarrowly || Boolean(expandedCategories[group.category]);
+            return (
+              <section
+                key={group.category}
+                data-testid={`achievement-category-section-${group.category}`}
+                className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden"
+              >
+                <button
+                  type="button"
+                  onClick={() => toggleCategoryAccordion(group.category)}
+                  aria-expanded={isOpen}
+                  className="w-full px-4 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-white/[0.02] transition-colors cursor-pointer text-left"
+                >
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-xs sm:text-sm font-semibold text-navy-950 dark:text-white truncate">
+                        {group.category}
+                      </h3>
+                      <span className="font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
+                        {group.doneCount}/{group.totalInCategory} ({group.pct}%)
+                      </span>
+                    </div>
+                    <div className="h-1 rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden">
                       <div
-                        className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
-                          unlocked
-                            ? 'bg-gold-100 dark:bg-gold-500/20 text-gold-700 dark:text-gold-300'
-                            : 'bg-slate-200/80 dark:bg-white/5 text-slate-400'
-                        }`}
-                      >
-                        {unlocked ? <Award className="w-4 h-4" /> : <Lock className="w-3.5 h-3.5" />}
-                      </div>
+                        className="h-full bg-gold-500 rounded-full transition-all"
+                        style={{ width: `${group.pct}%` }}
+                      />
+                    </div>
+                  </div>
+                  {isOpen ? (
+                    <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+                  )}
+                </button>
 
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between gap-1.5">
-                          <span className={`px-1.5 py-0.5 rounded text-[9px] font-semibold shrink-0 ${RARITY_STYLES[rarity]}`}>
-                            {rarity}
-                          </span>
-                          <span
-                            className={`font-mono text-[10px] font-semibold shrink-0 tabular-nums ${
-                              unlocked
-                                ? 'text-emerald-700 dark:text-emerald-300'
-                                : 'text-gold-700 dark:text-gold-300'
-                            }`}
+                {isOpen && (
+                  <div className="px-3.5 pb-3.5 pt-1 border-t border-slate-100 dark:border-slate-800/80 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                    {group.items.map((ach) => {
+                      const unlocked = unlockedSet.has(ach.id);
+                      const isFeatured = featuredIdSet.has(ach.id);
+                      const rarity: AchievementRarity = ach.rarity ?? 'Comum';
+                      const prog = !unlocked ? getAchievementProgress(ach.id, state) : null;
+                      return (
+                        <button
+                          key={ach.id}
+                          type="button"
+                          data-testid={`achievement-card-${ach.id}`}
+                          onClick={() => setSelectedAchievement(ach)}
+                          className={`text-left rounded-xl p-3 border transition-colors flex flex-col justify-between gap-2 cursor-pointer ${
+                            isFeatured
+                              ? 'bg-gold-50/45 dark:bg-gold-500/10 border-gold-500'
+                              : unlocked
+                                ? 'bg-white dark:bg-[#0F1B2E] border-gold-400/60 hover:border-gold-400'
+                                : 'bg-slate-50/75 dark:bg-[#0D1626] border-slate-200/80 dark:border-slate-800/80 opacity-85 hover:opacity-100 hover:border-slate-300 dark:hover:border-slate-700'
+                          }`}
+                        >
+                          <div className="flex items-start gap-2.5">
+                            <div
+                              className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
+                                unlocked
+                                  ? 'bg-gold-100 dark:bg-gold-500/20 text-gold-700 dark:text-gold-300'
+                                  : 'bg-slate-200/70 dark:bg-white/5 text-slate-400'
+                              }`}
+                            >
+                              {unlocked ? (
+                                <Award className="w-4 h-4" />
+                              ) : (
+                                <Lock className="w-3.5 h-3.5" />
+                              )}
+                            </div>
+
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center justify-between gap-1.5">
+                                <span
+                                  className={`px-1.5 py-0.5 rounded text-[9px] font-semibold shrink-0 ${RARITY_STYLES[rarity]}`}
+                                >
+                                  {rarity}
+                                </span>
+                                <span
+                                  className={`font-mono text-[10px] font-semibold shrink-0 tabular-nums ${
+                                    unlocked
+                                      ? 'text-emerald-700 dark:text-emerald-300'
+                                      : 'text-gold-700 dark:text-gold-300'
+                                  }`}
+                                >
+                                  +{ach.xpReward} XP
+                                </span>
+                              </div>
+                              <h4 className="text-xs font-semibold leading-snug text-navy-950 dark:text-white flex items-center gap-1 mt-0.5">
+                                <span className="truncate">{ach.title}</span>
+                                {unlocked && (
+                                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                                )}
+                              </h4>
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug line-clamp-2 mt-0.5">
+                                {ach.description}
+                              </p>
+                            </div>
+                          </div>
+
+                          {prog && (
+                            <div className="space-y-0.5">
+                              <div className="h-1 rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden">
+                                <div
+                                  className="h-full bg-gold-500 rounded-full"
+                                  style={{ width: `${prog.percent}%` }}
+                                />
+                              </div>
+                              <div className="flex items-center justify-between text-[10px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                                <span>{prog.current}/{prog.target}</span>
+                                <span>{prog.percent}%</span>
+                              </div>
+                            </div>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Achievement Detail Modal */}
+      {selectedAchievement &&
+        createPortal(
+          <>
+            <div
+              className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs"
+              onClick={() => setSelectedAchievement(null)}
+              aria-hidden="true"
+            />
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="achievement-modal-title"
+              data-testid="achievement-detail-modal"
+              className="fixed inset-x-4 top-1/2 -translate-y-1/2 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:w-full sm:max-w-md z-50 rounded-2xl bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden animate-teolearn-fade"
+            >
+              {(() => {
+                const ach = selectedAchievement;
+                const unlocked = unlockedSet.has(ach.id);
+                const isFeatured = featuredIdSet.has(ach.id);
+                const rarity: AchievementRarity = ach.rarity ?? 'Comum';
+                const prog = getAchievementProgress(ach.id, state);
+                const unlockDateLabel = unlocked
+                  ? formatUnlockDate(state.achievementUnlockDates?.[ach.id])
+                  : null;
+                return (
+                  <div className="flex flex-col">
+                    <div className="bg-[#0C1829] text-white px-5 py-4 flex items-start justify-between gap-3">
+                      <div className="flex items-start gap-3 min-w-0">
+                        <div
+                          className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                            unlocked
+                              ? 'bg-gold-400/20 text-[#DFB858]'
+                              : 'bg-white/10 text-slate-300'
+                          }`}
+                        >
+                          {unlocked ? <Award className="w-5 h-5" /> : <Lock className="w-4 h-4" />}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                            <span className="px-2 py-0.5 rounded bg-white/10 text-slate-200 font-semibold">
+                              {ach.category}
+                            </span>
+                            <span className={`px-2 py-0.5 rounded font-semibold ${RARITY_STYLES[rarity]}`}>
+                              {rarity}
+                            </span>
+                          </div>
+                          <h2
+                            id="achievement-modal-title"
+                            className="font-editorial text-lg font-semibold leading-snug mt-1"
                           >
+                            {ach.title}
+                          </h2>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedAchievement(null)}
+                        aria-label="Fechar detalhes da conquista"
+                        className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer shrink-0"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <div className="p-5 space-y-4 text-xs sm:text-sm">
+                      <p className="text-slate-700 dark:text-slate-200 leading-relaxed">
+                        {ach.description}
+                      </p>
+
+                      <div className="rounded-xl bg-slate-50 dark:bg-[#0C1829] border border-slate-200/80 dark:border-slate-800 p-3.5 space-y-2 text-xs">
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="text-slate-500 dark:text-slate-400">Critério:</span>
+                          <span className="font-semibold text-navy-950 dark:text-white text-right">
+                            {ach.criteriaLabel}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-slate-500 dark:text-slate-400">Recompensa:</span>
+                          <span className="font-mono font-bold text-gold-700 dark:text-gold-300 tabular-nums">
                             +{ach.xpReward} XP
                           </span>
                         </div>
-                        <h3 className="text-xs font-semibold leading-snug text-navy-950 dark:text-white flex items-center gap-1 mt-0.5">
-                          <span className="truncate">{ach.title}</span>
-                          {unlocked && (
-                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                          )}
-                        </h3>
-                        <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug line-clamp-2 mt-0.5">
-                          {ach.description}
-                        </p>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-slate-500 dark:text-slate-400">Situação:</span>
+                          <span
+                            className={`font-semibold inline-flex items-center gap-1 ${
+                              unlocked
+                                ? 'text-emerald-700 dark:text-emerald-300'
+                                : 'text-slate-600 dark:text-slate-300'
+                            }`}
+                          >
+                            {unlocked ? (
+                              <>
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                Conquistada
+                              </>
+                            ) : (
+                              'Em andamento'
+                            )}
+                          </span>
+                        </div>
+                        {unlockDateLabel && (
+                          <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/70 dark:border-slate-800">
+                            <span className="text-slate-500 dark:text-slate-400 inline-flex items-center gap-1">
+                              <Calendar className="w-3.5 h-3.5" />
+                              Desbloqueio:
+                            </span>
+                            <span className="font-mono text-navy-950 dark:text-white tabular-nums">
+                              {unlockDateLabel}
+                            </span>
+                          </div>
+                        )}
                       </div>
+
+                      {prog && (
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-300">
+                            <span>Progresso atual</span>
+                            <span className="font-mono font-semibold tabular-nums">
+                              {unlocked ? prog.target : prog.current} de {prog.target} ({unlocked ? 100 : prog.percent}%)
+                            </span>
+                          </div>
+                          <div className="h-2 rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden">
+                            <div
+                              className={`h-full rounded-full ${unlocked ? 'bg-emerald-500' : 'bg-gold-500'}`}
+                              style={{ width: `${unlocked ? 100 : prog.percent}%` }}
+                            />
+                          </div>
+                        </div>
+                      )}
                     </div>
 
-                    {prog && (
-                      <div className="space-y-0.5 pt-0.5">
-                        <div className="h-1.5 rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden">
-                          <div
-                            className="h-full bg-gold-500 rounded-full transition-all"
-                            style={{ width: `${prog.percent}%` }}
-                          />
-                        </div>
-                        <div className="flex items-center justify-between text-[10px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                          <span>{prog.current}/{prog.target}</span>
-                          <span>{prog.percent}%</span>
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-100 dark:border-slate-800/80 text-[10px]">
-                      <span className="text-slate-500 dark:text-slate-400 truncate">
-                        {unlocked ? 'Conquistada' : `Meta: ${ach.criteriaLabel}`}
-                      </span>
-                      <span
-                        className={`font-semibold shrink-0 ${
-                          unlocked
-                            ? 'text-emerald-600 dark:text-emerald-400'
-                            : 'text-slate-400 dark:text-slate-500'
-                        }`}
+                    <div className="px-5 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0F1B2E] flex items-center justify-end gap-2">
+                      {unlocked && onToggleFeaturedAchievement && (
+                        <button
+                          type="button"
+                          onClick={() => handleToggleFeatured(ach.id)}
+                          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer transition-colors ${
+                            isFeatured
+                              ? 'bg-gold-500 text-navy-950'
+                              : 'bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950'
+                          }`}
+                        >
+                          <Star className={`w-3.5 h-3.5 ${isFeatured ? 'fill-current' : ''}`} />
+                          {isFeatured ? 'Em destaque no perfil' : 'Destacar no perfil'}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setSelectedAchievement(null)}
+                        className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-white/5 cursor-pointer"
                       >
-                        {unlocked ? 'Concluída' : 'Pendente'}
-                      </span>
+                        Fechar
+                      </button>
                     </div>
-                  </article>
+                  </div>
                 );
-              })}
+              })()}
             </div>
-          )}
-        />
-      )}
+          </>,
+          document.body,
+        )}
     </div>
   );
 };

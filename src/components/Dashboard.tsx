@@ -1,20 +1,24 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
   Award,
   BookOpen,
+  CalendarDays,
   CheckCircle2,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
   Flame,
   GraduationCap,
   Heart,
   Play,
+  SlidersHorizontal,
   Sparkles,
   Target,
   Zap,
 } from 'lucide-react';
-import { getNextNTLesson, NT_CURRICULUM } from '../data/ntCurriculumData';
+import { NT_CURRICULUM } from '../data/ntCurriculumData';
 import { normalizeCompletedUnitIds } from '../data/ntLessonMigration';
 import { PRAYERS_LIBRARY } from '../data/prayersData';
 import {
@@ -23,12 +27,30 @@ import {
   summarizeOutcomes,
 } from '../engine/adaptiveEngine';
 import { ALL_TRANSLATIONS } from '../engine/bibleLibrary';
+import {
+  buildDefaultModuleTasks,
+  computeAdaptiveDailyGoalSuggestions,
+  DAILY_TASK_MODULE_REGISTRY,
+  type DailyGoalProgressItem,
+  evaluateDailyGoalsProgress,
+  getRecommendedNextDailyTask,
+  sanitizeDailyGoalConfig,
+  STUDENT_INTERESTS_META,
+  summarizeDailyTaskHistory,
+} from '../engine/dailyGoals';
 import { getDailyReadingPlan } from '../engine/dailyReadingPlan';
 import { getMegaQuizStats } from '../engine/megaQuizBank';
 import { useLocalDateKey } from '../hooks/useLocalDateKey';
-import { MainTab, ModuleId, TeolearnState } from '../types/teolearn';
+import {
+  DailyGoalConfig,
+  MainTab,
+  ModuleId,
+  StudentInterestId,
+  TeolearnState,
+} from '../types/teolearn';
 import { useUiPref } from '../engine/uiPrefs';
 import { computeAccumulatedStudyDays } from '../utils/profileStats';
+import { recommendEssentialStudy } from '../utils/schoolRecommendations';
 import { InfoPopover } from './InfoPopover';
 
 interface DashboardProps {
@@ -41,6 +63,7 @@ interface DashboardProps {
   onCompleteMission?: (missionId: string, xpReward: number) => void;
   onToggleATInterest?: (groupId: string) => void;
   onMarkDailyPsalmPrayed?: (psalmNumber: number, chapterId: string) => void;
+  onUpdateDailyGoalConfig?: (config: DailyGoalConfig) => void;
   onOpenTutorial?: () => void;
 }
 
@@ -50,29 +73,34 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onOpenModule,
   onOpenBibleChapter,
   onStartDailyQuestion,
+  onUpdateDailyGoalConfig,
 }) => {
   const [showIdentityDetails, setShowIdentityDetails] = useUiPref('dash:identity', false);
   const [showEssential, setShowEssential] = useUiPref('dash:essential', true);
   const [showDailyTasks, setShowDailyTasks] = useUiPref('dash:daily', true);
   const [showShortcuts, setShowShortcuts] = useUiPref('dash:shortcuts', true);
   const [showStatsStrip, setShowStatsStrip] = useUiPref('dash:stats', false);
+
+  // Calm daily tasks secondary disclosure + step-by-step personalization flow
+  const [showRoutineDetails, setShowRoutineDetails] = useState(false);
+  const [editingDailyGoals, setEditingDailyGoals] = useState(false);
+  const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
+
   const levelInfo = evaluateRankProgress(state);
   const outcomes = summarizeOutcomes(state.attempts);
   const quizStats = useMemo(() => getMegaQuizStats(), []);
   const retention = computeRetentionProfile(
     state.attempts,
     state.reviews,
-    state.preferences.lessonPace
+    state.preferences.lessonPace,
   );
   const normalizedUnits = useMemo(
     () => normalizeCompletedUnitIds(state.completedUnitIds),
     [state.completedUnitIds],
   );
-  const nextNT = getNextNTLesson(normalizedUnits);
   const completedNTCount = NT_CURRICULUM.filter((l) =>
-    normalizedUnits.includes(l.id)
+    normalizedUnits.includes(l.id),
   ).length;
-  const ntPct = Math.round((completedNTCount / NT_CURRICULUM.length) * 100);
   const pendingWeak = state.reviews.filter((r) => !r.mastered).length;
   const transMeta =
     ALL_TRANSLATIONS.find((t) => t.id === state.preferences.defaultTranslation) ??
@@ -82,22 +110,124 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const displayRank = levelInfo.fullTitle;
   const displayRankBadge = levelInfo.badgeLabel;
   const todayStr = useLocalDateKey();
+
   const dailyPlan = useMemo(() => getDailyReadingPlan(state, todayStr), [state, todayStr]);
+  const dailyGoals = useMemo(
+    () => evaluateDailyGoalsProgress(state, todayStr),
+    [state, todayStr],
+  );
+  const nextDailyTask = useMemo(
+    () => getRecommendedNextDailyTask(dailyGoals),
+    [dailyGoals],
+  );
+  const historySummary = useMemo(
+    () => summarizeDailyTaskHistory(state.dailyTaskHistory, 7),
+    [state.dailyTaskHistory],
+  );
+
+  const [draftGoals, setDraftGoals] = useState<DailyGoalConfig>(() => dailyGoals.config);
+  const adaptiveSuggestion = useMemo(
+    () => computeAdaptiveDailyGoalSuggestions(state, draftGoals.focusInterests),
+    [state, draftGoals.focusInterests],
+  );
+
+  const essentialRec = useMemo(() => recommendEssentialStudy(state), [state]);
   const psalmItem = dailyPlan.items.find((i) => i.kind === 'psalm');
   const psalmPrayedToday = (state.dailyPsalmPrayedDates ?? []).includes(todayStr);
 
-  // Single Recommended Action (Essencial Agora)
-  const singleRecommendation = useMemo(() => {
-    return {
-      eyebrow: `Próximo passo recomendado · ${displayRankBadge}`,
-      title: `${nextNT.bookName} — ${nextNT.title}`,
-      subtitle: `Lição do Novo Testamento (${retention.lessonMode === 'micro' ? 'curta · 2 min' : `${nextNT.estimatedFullMin} min`}) para avançar com segurança na Palavra.`,
-      ctaLabel: `Estudar ${nextNT.bookName}`,
-      onPrimary: () => onOpenModule('escola', nextNT.id),
-    };
-  }, [displayRankBadge, nextNT, retention.lessonMode, onOpenModule]);
+  const openGoalEditor = () => {
+    setDraftGoals(sanitizeDailyGoalConfig(dailyGoals.config));
+    setWizardStep(1);
+    setEditingDailyGoals((prev) => !prev);
+  };
 
-  // Tier 2: 4 Primary Essential Shortcuts (Bíblia, Quizzes, Oração, Escola Bíblica)
+  const toggleDraftInterest = (interestId: StudentInterestId) => {
+    setDraftGoals((prev) => {
+      const cur = prev.focusInterests ?? [];
+      const exists = cur.includes(interestId);
+      const next = exists
+        ? cur.filter((id) => id !== interestId)
+        : cur.length >= 4
+          ? [...cur.slice(1), interestId]
+          : [...cur, interestId];
+      return sanitizeDailyGoalConfig({
+        ...prev,
+        focusInterests: next,
+      });
+    });
+  };
+
+  const toggleDraftModuleTask = (taskId: string) => {
+    setDraftGoals((prev) => {
+      const currentMap: Record<string, { enabled: boolean; target: number }> = {
+        ...buildDefaultModuleTasks(),
+        ...(prev.moduleTasks ?? {}),
+      };
+      const existing = currentMap[taskId] ?? { enabled: false, target: 1 };
+      currentMap[taskId] = { ...existing, enabled: !existing.enabled };
+      return sanitizeDailyGoalConfig({
+        ...prev,
+        autoRecommend: false,
+        moduleTasks: currentMap,
+      });
+    });
+  };
+
+  const adjustDraftModuleTarget = (taskId: string, delta: number, min: number, max: number) => {
+    setDraftGoals((prev) => {
+      const currentMap: Record<string, { enabled: boolean; target: number }> = {
+        ...buildDefaultModuleTasks(),
+        ...(prev.moduleTasks ?? {}),
+      };
+      const existing = currentMap[taskId] ?? { enabled: true, target: min };
+      const nextTarget = Math.max(min, Math.min(max, existing.target + delta));
+      currentMap[taskId] = { ...existing, enabled: true, target: nextTarget };
+      return sanitizeDailyGoalConfig({
+        ...prev,
+        autoRecommend: false,
+        moduleTasks: currentMap,
+      });
+    });
+  };
+
+  const handleSaveGoals = () => {
+    const clean = sanitizeDailyGoalConfig({
+      ...draftGoals,
+      personalizedByUser: true,
+      updatedAtIso: new Date().toISOString(),
+    });
+    onUpdateDailyGoalConfig?.(clean);
+    setEditingDailyGoals(false);
+  };
+
+  const handleApplyAdaptiveGoals = () => {
+    const clean = sanitizeDailyGoalConfig({
+      ...adaptiveSuggestion.config,
+      focusInterests: draftGoals.focusInterests,
+      showRecommendations: draftGoals.showRecommendations,
+      personalizedByUser: true,
+      autoRecommend: true,
+      updatedAtIso: new Date().toISOString(),
+    });
+    setDraftGoals(clean);
+    onUpdateDailyGoalConfig?.(clean);
+    setEditingDailyGoals(false);
+  };
+
+  const triggerDailyTaskAction = (goal: DailyGoalProgressItem) => {
+    if (goal.id === 'quizzes') {
+      onStartDailyQuestion();
+      return;
+    }
+    if (goal.actionTarget.type === 'bible') {
+      onOpenBibleChapter(state.lastBibleChapterId || 'jhn-1');
+    } else if (goal.actionTarget.type === 'tab') {
+      onNavigateTab(goal.actionTarget.tab);
+    } else {
+      onOpenModule(goal.actionTarget.moduleId, goal.actionTarget.targetId);
+    }
+  };
+
   const primaryActions: Array<{
     label: string;
     detail: string;
@@ -108,7 +238,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
       label: 'Bíblia',
       detail: `Continuar leitura · ${transMeta.short}`,
       icon: BookOpen,
-      action: () => onOpenBibleChapter(state.lastBibleChapterId || nextNT.chapterId),
+      action: () => onOpenBibleChapter(state.lastBibleChapterId || 'jhn-1'),
     },
     {
       label: 'Quizzes',
@@ -180,7 +310,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
           </div>
         </div>
 
-        {/* Highlight Metrics: Dias acumulados de estudo + XP acumulada */}
         <div className="grid grid-cols-2 gap-2.5 pt-1 border-t border-white/10">
           <div className="rounded-xl bg-white/[0.06] border border-white/10 px-3 py-2.5">
             <div className="text-[11px] text-slate-300 flex items-center gap-1.5">
@@ -211,7 +340,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
           </div>
         </div>
 
-        {/* Slim Progress to Next Level */}
         <div className="space-y-1">
           <div className="flex items-center justify-between gap-2 text-[11px] text-slate-300">
             <span className="truncate">
@@ -248,7 +376,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
         )}
       </header>
 
-      {/* NÍVEL 1: Essencial Agora (1 Recomendação Única e Direta) */}
+      {/* NÍVEL 1: Estudo Essencial Agora (Adaptado aos Interesses e Continuidade Pedagógica) */}
       <section aria-label="Ação principal de estudo" className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
         <button
           type="button"
@@ -258,13 +386,13 @@ export const Dashboard: React.FC<DashboardProps> = ({
         >
           <span className="text-xs sm:text-sm font-semibold flex items-center gap-2 min-w-0">
             <Play className="w-3.5 h-3.5 text-gold-600 dark:text-gold-300 shrink-0" />
-            <span className="truncate">Essencial agora</span>
+            <span className="truncate">Estudo Essencial agora</span>
             <span className="text-[11px] font-normal text-slate-500 dark:text-slate-400 truncate hidden sm:inline">
-              · {nextNT.bookName} ({ntPct}% NT concluído)
+              · {essentialRec.title}
             </span>
           </span>
           <span className="inline-flex items-center gap-2 text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
-            <span>{ntPct}% NT</span>
+            <span>{essentialRec.progressLabel}</span>
             {showEssential ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
           </span>
         </button>
@@ -274,30 +402,35 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <div className="bg-[#0C1829] text-white rounded-xl p-4 sm:px-5 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md">
               <div className="space-y-1.5 min-w-0">
                 <div className="text-[11px] font-medium text-gold-300 leading-snug">
-                  {singleRecommendation.eyebrow}
+                  {essentialRec.eyebrow}
                 </div>
-                <h1 className="font-editorial text-xl sm:text-2xl font-semibold leading-tight">
-                  {singleRecommendation.title}
-                </h1>
+                <h2 className="font-editorial text-xl sm:text-2xl font-semibold leading-tight">
+                  {essentialRec.title}
+                </h2>
                 <p className="text-xs text-slate-300 leading-snug max-w-xl">
-                  {singleRecommendation.subtitle}
+                  {essentialRec.subtitle}
                 </p>
                 <div className="pt-0.5 flex items-center gap-2 max-w-[240px]">
                   <div className="h-1.5 flex-1 bg-white/15 rounded-full overflow-hidden">
-                    <div className="h-full bg-gold-400 rounded-full" style={{ width: `${Math.max(4, ntPct)}%` }} />
+                    <div
+                      className="h-full bg-gold-400 rounded-full"
+                      style={{ width: `${Math.max(4, essentialRec.progressPercent)}%` }}
+                    />
                   </div>
-                  <span className="text-[11px] font-mono tabular-nums text-slate-300">{ntPct}% NT</span>
+                  <span className="text-[11px] font-mono tabular-nums text-slate-300">
+                    {essentialRec.progressLabel}
+                  </span>
                 </div>
               </div>
 
               <div className="flex shrink-0 sm:min-w-[150px]">
                 <button
                   type="button"
-                  onClick={singleRecommendation.onPrimary}
+                  onClick={() => onOpenModule(essentialRec.targetModule, essentialRec.targetId)}
                   className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-gold-400 hover:bg-gold-300 text-navy-950 font-semibold text-xs transition-colors cursor-pointer shadow"
                 >
                   <Play className="w-3.5 h-3.5 fill-current" />
-                  {singleRecommendation.ctaLabel}
+                  {essentialRec.ctaLabel}
                 </button>
               </div>
             </div>
@@ -305,95 +438,468 @@ export const Dashboard: React.FC<DashboardProps> = ({
         )}
       </section>
 
-      {/* NÍVEL 2: Tarefas Diárias logo abaixo do Essencial Agora (com expansor) */}
-      <section className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
-        <button
-          type="button"
-          onClick={() => setShowDailyTasks((v) => !v)}
-          aria-expanded={showDailyTasks}
-          className="w-full px-4 py-3 flex items-center justify-between gap-2 hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            <BookOpen className="w-4 h-4 text-gold-600 dark:text-gold-300 shrink-0" />
-            <h2 className="text-xs sm:text-sm font-semibold truncate">
-              Tarefas Diárias · Dia {dailyPlan.dayOfMonth}
-            </h2>
-          </div>
-
-          <div className="flex items-center gap-2.5 shrink-0">
-            <span className="text-xs font-mono font-semibold tabular-nums text-navy-900 dark:text-gold-300">
-              {dailyPlan.completedCount}/{dailyPlan.totalCount}
-            </span>
-            <div className="w-16 sm:w-20 h-1.5 rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden">
-              <div
-                className="h-full bg-emerald-500 rounded-full transition-all"
-                style={{ width: `${Math.max(dailyPlan.completedCount > 0 ? 12 : 0, dailyPlan.progressPercent)}%` }}
-              />
+      {/* NÍVEL 2: Tarefas Diárias — Visão Calma, Clara e Personalizável em Etapas */}
+      <section
+        data-testid="daily-tasks-section"
+        className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden"
+      >
+        <div className="px-4 py-3 flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setShowDailyTasks((v) => !v)}
+            aria-expanded={showDailyTasks}
+            className="flex-1 flex items-center justify-between gap-2 text-left cursor-pointer min-w-0"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <BookOpen className="w-4 h-4 text-gold-600 dark:text-gold-300 shrink-0" />
+              <div className="min-w-0">
+                <h2 className="text-xs sm:text-sm font-semibold truncate">
+                  Tarefas Diárias · Dia {dailyPlan.dayOfMonth}
+                </h2>
+              </div>
             </div>
-            {showDailyTasks ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
-          </div>
-        </button>
+
+            <div className="flex items-center gap-2.5 shrink-0">
+              <span className="text-xs font-mono font-semibold tabular-nums text-navy-900 dark:text-gold-300">
+                {dailyGoals.completedCount}/{dailyGoals.totalCount}
+              </span>
+              <div className="w-16 sm:w-20 h-1.5 rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden">
+                <div
+                  className="h-full bg-emerald-500 rounded-full transition-all"
+                  style={{ width: `${Math.max(dailyGoals.completedCount > 0 ? 12 : 0, dailyGoals.progressPercent)}%` }}
+                />
+              </div>
+              {showDailyTasks ? (
+                <ChevronUp className="w-4 h-4 text-slate-400" />
+              ) : (
+                <ChevronDown className="w-4 h-4 text-slate-400" />
+              )}
+            </div>
+          </button>
+
+          {onUpdateDailyGoalConfig && showDailyTasks && (
+            <button
+              type="button"
+              data-testid="customize-daily-goals-btn"
+              onClick={openGoalEditor}
+              className="ml-2 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-navy-900 dark:text-gold-300 hover:border-gold-400 transition-colors cursor-pointer shrink-0"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>{editingDailyGoals ? 'Fechar' : 'Personalizar'}</span>
+            </button>
+          )}
+        </div>
 
         {showDailyTasks && (
-          <div className="px-3.5 pb-3.5 pt-1 border-t border-slate-100 dark:border-slate-800 space-y-2.5 animate-teolearn-fade">
-            <p className="text-xs text-slate-500 dark:text-slate-400 leading-snug">
-              {dailyPlan.encouragement}
-            </p>
-            <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-2">
-              {dailyPlan.items.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  data-daily-kind={item.kind}
-                  data-daily-completed={item.completed ? 'true' : 'false'}
-                  onClick={() => {
-                    if (item.kind === 'proverb') onOpenModule('proverbios');
-                    else if (item.kind === 'question') onStartDailyQuestion();
-                    else if (item.kind === 'psalm_prayer') onOpenModule('oracao', 'daily-psalm');
-                    else onOpenBibleChapter(item.chapterId);
-                  }}
-                  className={`text-left p-3 rounded-xl border transition-colors flex flex-col justify-between gap-1.5 cursor-pointer ${
-                    item.completed
-                      ? 'bg-emerald-50 dark:bg-emerald-950/45 border-emerald-400 dark:border-emerald-700'
-                      : 'bg-slate-50 dark:bg-white/[0.03] border-slate-200 dark:border-slate-800 hover:border-gold-400'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span
-                      className={`font-semibold ${
-                        item.completed
-                          ? 'text-emerald-700 dark:text-emerald-300'
-                          : 'text-gold-700 dark:text-gold-300'
+          <div className="px-4 pb-4 pt-1 border-t border-slate-100 dark:border-slate-800 space-y-3 animate-teolearn-fade">
+            {/* Step-by-Step Personalization Flow */}
+            {editingDailyGoals ? (
+              <div
+                data-testid="daily-goals-editor"
+                className="rounded-xl border border-gold-300/70 dark:border-gold-500/30 bg-slate-50/90 dark:bg-navy-950/60 p-4 space-y-4"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-[11px] font-mono font-semibold text-gold-700 dark:text-gold-300">
+                      Etapa {wizardStep} de 3
+                    </div>
+                    <h3 className="text-sm font-semibold text-navy-900 dark:text-white">
+                      {wizardStep === 1
+                        ? 'Quais são seus interesses de estudo?'
+                        : wizardStep === 2
+                          ? 'Escolha sua rotina e quantidades'
+                          : 'Recomendações e revisão'}
+                    </h3>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    {([1, 2, 3] as const).map((step) => (
+                      <button
+                        key={step}
+                        type="button"
+                        onClick={() => setWizardStep(step)}
+                        className={`w-7 h-7 rounded-lg text-xs font-mono font-semibold cursor-pointer transition-colors ${
+                          wizardStep === step
+                            ? 'bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950'
+                            : 'bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-700 text-slate-500'
+                        }`}
+                      >
+                        {step}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Wizard Step 1: Student Interests */}
+                {wizardStep === 1 && (
+                  <div className="space-y-3">
+                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                      Opcional: selecione até 4 focos para adaptar seu Estudo Essencial, Trilhas e sugestões diárias.
+                    </p>
+                    <div className="grid sm:grid-cols-2 gap-2">
+                      {STUDENT_INTERESTS_META.map((interest) => {
+                        const active = (draftGoals.focusInterests ?? []).includes(interest.id);
+                        return (
+                          <button
+                            key={interest.id}
+                            type="button"
+                            data-testid={`interest-option-${interest.id}`}
+                            onClick={() => toggleDraftInterest(interest.id)}
+                            className={`text-left p-3 rounded-xl border transition-colors cursor-pointer space-y-1 ${
+                              active
+                                ? 'border-gold-500 bg-gold-50/70 dark:bg-gold-500/15'
+                                : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111C30] hover:border-gold-400'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-semibold text-navy-900 dark:text-white">
+                                {interest.label}
+                              </span>
+                              {active && (
+                                <CheckCircle2 className="w-4 h-4 text-gold-600 dark:text-gold-300 shrink-0" />
+                              )}
+                            </div>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                              {interest.description}
+                            </p>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Wizard Step 2: Modules & Targets */}
+                {wizardStep === 2 && (
+                  <div className="space-y-3">
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Ative somente o que faz sentido para sua rotina atual. O padrão inicial traz apenas 3 passos essenciais.
+                    </p>
+                    {(['Essencial', 'Formação', 'Exploração'] as const).map((groupName) => {
+                      const groupItems = DAILY_TASK_MODULE_REGISTRY.filter((r) => r.category === groupName);
+                      return (
+                        <div key={groupName} className="space-y-1.5">
+                          <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                            {groupName}
+                          </div>
+                          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                            {groupItems.map((reg) => {
+                              const pref = draftGoals.moduleTasks?.[reg.id] ?? {
+                                enabled: reg.defaultEnabled,
+                                target: reg.defaultTarget,
+                              };
+                              return (
+                                <div
+                                  key={reg.id}
+                                  className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 transition-colors ${
+                                    pref.enabled
+                                      ? 'bg-white dark:bg-[#111C30] border-gold-300/70 dark:border-gold-500/40'
+                                      : 'bg-slate-100/70 dark:bg-white/[0.02] border-slate-200 dark:border-slate-800 opacity-75'
+                                  }`}
+                                >
+                                  <label className="min-w-0 flex items-center gap-2 cursor-pointer">
+                                    <input
+                                      type="checkbox"
+                                      checked={pref.enabled}
+                                      onChange={() => toggleDraftModuleTask(reg.id)}
+                                      className="rounded accent-gold-500 shrink-0"
+                                    />
+                                    <span className="min-w-0">
+                                      <span className="block text-xs font-medium text-slate-800 dark:text-slate-100 truncate">
+                                        {reg.shortLabel}
+                                      </span>
+                                      <span className="block text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                                        {reg.unitLabel}
+                                      </span>
+                                    </span>
+                                  </label>
+                                  {reg.maxTarget > 1 ? (
+                                    <div className="flex items-center gap-1 shrink-0">
+                                      <button
+                                        type="button"
+                                        disabled={!pref.enabled || pref.target <= reg.minTarget}
+                                        onClick={() =>
+                                          adjustDraftModuleTarget(reg.id, -1, reg.minTarget, reg.maxTarget)
+                                        }
+                                        aria-label={`Diminuir meta de ${reg.label}`}
+                                        className="w-6 h-6 rounded border border-slate-200 dark:border-slate-700 text-xs font-bold hover:border-gold-400 disabled:opacity-40 cursor-pointer"
+                                      >
+                                        -
+                                      </button>
+                                      <span className="w-6 text-center font-mono text-xs font-bold tabular-nums">
+                                        {pref.target}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        disabled={!pref.enabled || pref.target >= reg.maxTarget}
+                                        onClick={() =>
+                                          adjustDraftModuleTarget(reg.id, 1, reg.minTarget, reg.maxTarget)
+                                        }
+                                        aria-label={`Aumentar meta de ${reg.label}`}
+                                        className="w-6 h-6 rounded border border-slate-200 dark:border-slate-700 text-xs font-bold hover:border-gold-400 disabled:opacity-40 cursor-pointer"
+                                      >
+                                        +
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400 shrink-0">
+                                      1/dia
+                                    </span>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Wizard Step 3: Optional Recommendations & Save */}
+                {wizardStep === 3 && (
+                  <div className="space-y-3">
+                    <div className="rounded-xl bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 p-3.5 space-y-2.5">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="space-y-0.5">
+                          <div className="text-xs font-semibold text-navy-900 dark:text-white">
+                            Sugestão opcional: {adaptiveSuggestion.paceLabel}
+                          </div>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                            {adaptiveSuggestion.rationale}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleApplyAdaptiveGoals}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gold-500/15 text-gold-800 dark:text-gold-200 text-[11px] font-semibold hover:bg-gold-500/25 cursor-pointer shrink-0"
+                        >
+                          <Sparkles className="w-3.5 h-3.5" />
+                          Aplicar sugestão
+                        </button>
+                      </div>
+                    </div>
+
+                    <label className="flex items-start gap-2.5 rounded-xl bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 p-3 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={draftGoals.showRecommendations ?? true}
+                        onChange={(e) =>
+                          setDraftGoals((prev) =>
+                            sanitizeDailyGoalConfig({
+                              ...prev,
+                              showRecommendations: e.target.checked,
+                            }),
+                          )
+                        }
+                        className="mt-0.5 rounded accent-gold-500"
+                      />
+                      <span className="text-xs text-slate-700 dark:text-slate-200">
+                        Exibir recomendações leves alinhadas aos meus interesses (em Estudo Essencial e Trilhas).
+                      </span>
+                    </label>
+                  </div>
+                )}
+
+                {/* Wizard Footer */}
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200/80 dark:border-slate-800">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      wizardStep > 1
+                        ? setWizardStep((s) => (s === 3 ? 2 : 1))
+                        : setEditingDailyGoals(false)
+                    }
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-white/5 cursor-pointer"
+                  >
+                    {wizardStep > 1 && <ChevronLeft className="w-3.5 h-3.5" />}
+                    {wizardStep > 1 ? 'Voltar' : 'Cancelar'}
+                  </button>
+
+                  {wizardStep < 3 ? (
+                    <button
+                      type="button"
+                      onClick={() => setWizardStep((s) => (s === 1 ? 2 : 3))}
+                      className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-navy-900 dark:bg-gold-500 text-white dark:text-navy-950 text-xs font-semibold cursor-pointer"
+                    >
+                      <span>Próxima etapa</span>
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      data-testid="save-daily-goals-btn"
+                      onClick={handleSaveGoals}
+                      className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+                    >
+                      Salvar rotina
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <>
+                {/* Recommended Next Step Focus Strip */}
+                {nextDailyTask ? (
+                  <div className="rounded-xl bg-slate-50 dark:bg-[#0C1829] border border-slate-200/80 dark:border-slate-800 p-3 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-[10px] font-semibold uppercase tracking-wide text-gold-700 dark:text-gold-300">
+                        Próximo passo de hoje
+                      </div>
+                      <div className="text-xs sm:text-sm font-semibold text-navy-900 dark:text-white truncate">
+                        {nextDailyTask.label}
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        {nextDailyTask.activityLabel}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => triggerDailyTaskAction(nextDailyTask)}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 text-xs font-semibold cursor-pointer shrink-0 whitespace-nowrap"
+                    >
+                      <span>Fazer agora</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="rounded-xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-300/70 dark:border-emerald-800 p-3 flex items-center gap-2.5 text-xs text-emerald-800 dark:text-emerald-200">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>
+                      Rotina de hoje concluída com constância ({dailyGoals.completedCount}/{dailyGoals.totalCount}).
+                    </span>
+                  </div>
+                )}
+
+                {/* Calm Active Task List (Default: 3 tasks — Oração, Provérbios, Pergunta do Dia) */}
+                <div className="grid sm:grid-cols-3 gap-2">
+                  {dailyGoals.enabledItems.map((goal) => (
+                    <button
+                      key={goal.id}
+                      type="button"
+                      data-testid={`daily-task-card-${goal.id}`}
+                      onClick={() => triggerDailyTaskAction(goal)}
+                      className={`text-left rounded-xl p-3 border transition-colors cursor-pointer space-y-1.5 ${
+                        goal.completed
+                          ? 'bg-emerald-50/70 dark:bg-emerald-950/35 border-emerald-300 dark:border-emerald-800'
+                          : goal.partial
+                            ? 'bg-gold-50/40 dark:bg-gold-500/10 border-gold-300/70 dark:border-gold-500/35'
+                            : 'bg-slate-50/70 dark:bg-white/[0.02] border-slate-200/80 dark:border-slate-800 hover:border-gold-400'
                       }`}
                     >
-                      {item.label}
-                    </span>
-                    {item.completed ? (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                    ) : (
-                      <span className="font-mono text-slate-500 dark:text-slate-400 tabular-nums">+{item.xpReward} XP</span>
-                    )}
-                  </div>
-                  <div className="font-editorial text-base font-semibold leading-tight">
-                    {item.reference}
-                  </div>
-                  <p
-                    className={`text-[11px] leading-snug ${
-                      item.completed
-                        ? 'text-emerald-700/90 dark:text-emerald-300/90 font-medium'
-                        : 'text-slate-600 dark:text-slate-300'
-                    }`}
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span
+                          className={`font-semibold truncate ${
+                            goal.completed
+                              ? 'text-emerald-700 dark:text-emerald-300'
+                              : 'text-navy-900 dark:text-white'
+                          }`}
+                        >
+                          {goal.shortLabel}
+                        </span>
+                        {goal.completed ? (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        ) : (
+                          <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
+                            {goal.current}/{goal.target}
+                          </span>
+                        )}
+                      </div>
+                      <div className="h-1 rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all ${
+                            goal.completed ? 'bg-emerald-500' : 'bg-gold-500'
+                          }`}
+                          style={{ width: `${Math.max(goal.current > 0 ? 12 : 0, goal.percent)}%` }}
+                        />
+                      </div>
+                    </button>
+                  ))}
+                </div>
+
+                {/* Collapsible Secondary Routine Details (7-day history + contextual reading) */}
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setShowRoutineDetails((v) => !v)}
+                    aria-expanded={showRoutineDetails}
+                    className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-navy-900 dark:hover:text-gold-300 cursor-pointer"
                   >
-                    {item.reason}
-                  </p>
-                </button>
-              ))}
-            </div>
+                    <CalendarDays className="w-3.5 h-3.5" />
+                    <span>
+                      {showRoutineDetails ? 'Ocultar detalhes da rotina' : 'Mais detalhes da rotina e leitura sugerida'}
+                    </span>
+                    {showRoutineDetails ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                  </button>
+
+                  {showRoutineDetails && (
+                    <div className="mt-2.5 space-y-2.5 animate-teolearn-fade">
+                      {historySummary.entries.length > 0 && (
+                        <div className="rounded-xl bg-slate-50 dark:bg-[#0C1829] border border-slate-200/80 dark:border-slate-800 p-3 space-y-2">
+                          <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                            <span>Últimos {historySummary.entries.length} dias registrados</span>
+                            <span className="font-mono tabular-nums">
+                              {historySummary.daysFullyCompleted} completo(s) · média {historySummary.averagePercent}%
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-7 gap-1.5">
+                            {historySummary.entries.map((entry) => (
+                              <div
+                                key={entry.date}
+                                className="rounded-md bg-white dark:bg-[#111C30] border border-slate-200/70 dark:border-slate-800 px-1.5 py-1 text-center"
+                              >
+                                <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                                  {entry.date.slice(8, 10)}/{entry.date.slice(5, 7)}
+                                </div>
+                                <div
+                                  className={`text-[11px] font-mono font-semibold tabular-nums ${
+                                    entry.percent >= 100
+                                      ? 'text-emerald-600 dark:text-emerald-400'
+                                      : entry.percent > 0
+                                        ? 'text-gold-700 dark:text-gold-300'
+                                        : 'text-slate-400'
+                                  }`}
+                                >
+                                  {entry.percent}%
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                        {dailyPlan.items
+                          .filter((it) => (it.kind === 'psalm' || it.kind === 'nt' || it.kind === 'proverb') && Boolean(it.chapterId))
+                          .map((item) => (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onClick={() => onOpenBibleChapter(item.chapterId)}
+                              className="text-left p-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-white/[0.02] hover:border-gold-400 transition-colors cursor-pointer space-y-0.5"
+                            >
+                              <div className="text-[10px] font-semibold text-gold-700 dark:text-gold-300">
+                                {item.label}
+                              </div>
+                              <div className="font-editorial text-sm font-semibold">
+                                {item.reference}
+                              </div>
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1">
+                                {item.reason}
+                              </p>
+                            </button>
+                          ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
           </div>
         )}
       </section>
 
-      {/* NÍVEL 3: 4 Atalhos Diretos (Bíblia, Quizzes, Oração, Escola Bíblica) com expansor */}
+      {/* NÍVEL 3: 4 Atalhos Diretos */}
       <section className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
         <button
           type="button"
@@ -438,7 +944,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
         )}
       </section>
 
-      {/* NÍVEL 4: Resumo Rápido de Progresso (expansor) */}
+      {/* NÍVEL 4: Resumo Rápido de Progresso */}
       <section className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
         <button
           type="button"

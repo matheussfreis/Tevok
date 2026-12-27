@@ -33,23 +33,203 @@ export interface StructuredChangelogEntry {
  * Padrão obrigatório: MAJOR.MINOR.PATCH, onde cada posição assume valores de 0 a 9.
  * Incremento único por ciclo de atualização concluído.
  */
-export const PREVIOUS_APP_VERSION = '0.4.1';
-export const APP_VERSION = '0.4.2';
+export const PREVIOUS_APP_VERSION = '0.4.8';
+export const APP_VERSION = '0.4.9';
 export const APP_RELEASE_DATE = '27/12/2026';
 export const APP_VERSION_COMPATIBILITY =
-  'Compatível retroativamente com perfis existentes (schemaVersion atual), migração automática de IDs legados do NT preservando 100% do progresso/XP, fila criptografada v1 e documentos /users/{uid}.';
+  'Compatível retroativamente com perfis existentes: administradores legados (Custom Claim admin===true, /users.isAdmin===true ou /admins sem campo role) preservam integralmente papel Super Administrador; controles globais em /public_meta/app_config mantêm chaves legadas (disabledModules, translationsEnabled) sincronizadas aos novos estados granulares (moduleStates, translationMode, translationScopes, contentStatusOverrides); intervenções e reparos de integridade preservam dados e diário privado (isOwner-only) dos estudantes; regras Firestore atualizadas e implantadas.';
 
 /**
  * Versão interna de esquema de cache do PWA (Workbox/Cache Storage).
  * Mantida separada de APP_VERSION para nunca confundir a versão oficial do aplicativo
  * com a versão interna do armazenamento de cache.
  */
-export const PWA_CACHE_SCHEMA_VERSION = 'v8';
+export const PWA_CACHE_SCHEMA_VERSION = 'v9';
 
 /**
  * Histórico estruturado recente (categorias padronizadas) para consulta no Painel Admin.
  */
 export const STRUCTURED_CHANGELOG_ENTRIES: readonly StructuredChangelogEntry[] = [
+  {
+    version: '0.4.9',
+    date: '27/12/2026',
+    category: 'Added',
+    module: 'Central Administrativa (14 Áreas)',
+    description:
+      'Expansão da Central Administrativa para um centro de comando visual completo em 14 áreas (Visão Geral, Usuários, Analytics Completo, Módulos, Conquistas & XP, Tarefas & Jornadas, Colecionáveis, Traduções, Conteúdos & Pedagogia, Notificações & Comunicados, Diagnósticos & Integridade, Logs & Auditoria, Configurações & RBAC e Exportações), com busca global Ctrl+K, modo simulação (dry-run), reversão auditada de ações e layout responsivo Desktop + Mobile.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.4.9',
+    date: '27/12/2026',
+    category: 'Added',
+    module: 'Exportação Profissional (PDF / XLSX / CSV / JSON)',
+    description:
+      'Central de Relatórios com 15 relatórios especializados, filtros de período/módulos/nível de detalhamento/campos, pré-visualização antes do download e exportação em 4 formatos reais client-side (PDF Navy & Gold com gráficos, XLSX OOXML multi-abas real com acentuação UTF-8, CSV com BOM e JSON estruturado) mais histórico em /admin_reports.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.4.9',
+    date: '27/12/2026',
+    category: 'Added',
+    module: 'RBAC, Intervenções em Usuários & Reparo de Integridade',
+    description:
+      'Controle de acesso em 6 papéis (Super Admin, Gestor de Usuários, Conteúdo, Analista de Dados, Suporte/Diagnóstico e Operações) gerenciado visualmente sem digitar UIDs; intervenções auditadas e idempotentes em /admin_interventions/{uid} (conceder/revogar conquistas, ajustar XP com teto, suspender/reativar conta); e reparo guiado de integridade com simulação prévia.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.4.9',
+    date: '27/12/2026',
+    category: 'Improved',
+    module: 'Analytics (24h/Timeline/Categorias) & Bloqueios Reais',
+    description:
+      'Ampliação de analyticsAggregation.ts com recorte 24h, série temporal diária, distribuição por categoria e comparativos reais; integração real no app de estados de módulo (ativo/desativado/oculto/manutenção), bloqueio independente de traduções por escopo (bíblicas, termos, módulos) preservando cache local e manutenção global com acesso admin preservado.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.4.9',
+    date: '27/12/2026',
+    category: 'Security',
+    module: 'Firestore Rules, LGPD & Logs Persistentes',
+    description:
+      'Regras Firestore endurecidas, validadas com ESLint e implantadas para /admins/{uid} (RBAC), /admin_interventions/{uid}, /admin_error_logs/{errorId} (logs sanitizados sem tokens/e-mails), /admin_reports/{reportId} e /admin_logs append-only; isolamento estrito LGPD mantendo diário privado (christianFormationDiary) e /private/* inacessíveis à Central Admin.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.4.8',
+    date: '27/12/2026',
+    category: 'Improved',
+    module: 'Notificações Internas & Preferências',
+    description:
+      'Alinhamento completo das notificações aos novos módulos (Formação Cristã, Colecionáveis, Conquistas desbloqueadas hoje/próximas, Tarefas Diárias, Estudos e Novidades), com painel de preferências configurável (ativar/desativar, modos Equilibrada/Essenciais/Sem popups, agrupamento por área ou prioridade, horário silencioso inclusive atravessando meia-noite e filtros por categoria) sem repetição e sem prometer Web Push inexistente.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.4.8',
+    date: '27/12/2026',
+    category: 'Improved',
+    module: 'Conquistas (340/400) & Modal Individual',
+    description:
+      'Ampliação das conquistas de Formação Cristã (+8 → 340 no catálogo, dentro do limite 400 do Firestore), reorganização hierárquica com categorias colapsáveis e novo modal individual exibindo data real de desbloqueio (achievementUnlockDates), critério detalhado, progresso e controle de destaques públicos.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.4.8',
+    date: '27/12/2026',
+    category: 'Improved',
+    module: 'Tarefas Diárias, Interesses & Ensino Adaptativo',
+    description:
+      'Perfis iniciam com rotina calma e limpa de exatamente 3 tarefas diárias (Oração do Dia, Provérbios do Dia e Pergunta do Dia), assistente opcional em 3 passos com foco de interesses (focusInterests), adaptação real de Estudo Essencial e Trilha da História preservando continuidade pedagógica.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.4.8',
+    date: '27/12/2026',
+    category: 'Changed',
+    module: 'Formação Cristã (Afinidades) & Dons em 3 Etapas',
+    description:
+      'Migração de Afinidades de Serviço para nova aba dedicada dentro de Formação Cristã com ressalva doutrinária explícita (preservando giftAssessmentAnswers e ach-dons-*); redesenho progressivo do módulo Dons Espirituais em 3 etapas guiadas (Visão Geral + 5 categorias → Lista → Leitor passo a passo em 6 estágios com Aprofundamento recolhido).',
+    impact: 'Alto',
+  },
+  {
+    version: '0.4.8',
+    date: '27/12/2026',
+    category: 'Improved',
+    module: 'Centralização Definitiva de Colecionáveis & Toast',
+    description:
+      'Remoção da gestão duplicada de flashcards em Glossário e Quizzes, mantendo gatilhos naturais de descoberta, atalho direto para Colecionáveis e toast discreto não bloqueante com ícone, mensagem e abertura direta ao desbloquear um item.',
+    impact: 'Médio',
+  },
+  {
+    version: '0.4.7',
+    date: '27/12/2026',
+    category: 'Added',
+    module: 'Formação Cristã (formacao_crista)',
+    description:
+      'Novo módulo Formação Cristã com 10 jornadas progressivas livremente exploráveis e 6 categorias totalizando 49 temas biblicamente fundamentados em 5 etapas (Fundamento, Entendimento, Prática no dia a dia, Autoavaliação reflexiva não diagnóstica e Metas/Diário), incluindo diário evolutivo estritamente privado (isOwner apenas), metas pessoais, +6 conquistas e XP idempotente.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.4.7',
+    date: '27/12/2026',
+    category: 'Improved',
+    module: 'Tarefas Diárias Personalizáveis (14 Módulos)',
+    description:
+      'Expansão completa das Tarefas Diárias para cobrir 14 módulos (Bíblia, Escola NT/AT, Estudos Rápidos, Quizzes, Formação Cristã, Colecionáveis, Provérbios, Orações, Termos, Laboratório, Dons, Mundo Bíblico e Livros), com ativação/desativação, quantidades configuráveis, registro automático parcial/concluído, histórico de 30 dias, recomendações não invasivas e política estrita module_only (zero XP duplicado).',
+    impact: 'Alto',
+  },
+  {
+    version: '0.4.7',
+    date: '27/12/2026',
+    category: 'Added',
+    module: 'Colecionáveis (colecionaveis) & Migração Segura',
+    description:
+      'Novo módulo Colecionáveis centralizando os 203 flashcards existentes (161 do Glossário col:term:* + 42 dos Quizzes col:quiz:*), com migração automática e idempotente (migrateLegacyFlashcardsToCollectibles) preservando campos legados, descoberta progressiva nas telas de origem sem popup intrusivo, revisão espaçada leve, +6 conquistas (332/400) e categorias futuras preparadas.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.4.7',
+    date: '27/12/2026',
+    category: 'Added',
+    module: 'Analytics Administrativo (Analytics de Módulos)',
+    description:
+      'Nova aba Analytics de Módulos na Central Administrativa com Visão Geral, ranking ordenável por 6 métricas, drill-down por módulo e filtros 7d/30d/90d/tudo com comparativo de período, alimentada por resumo diário compacto (/analytics_user_daily/{dateKey}_{uid}) com deduplicação de eventos, custo mínimo de cota e zero PII ou dados de diário privado.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.4.7',
+    date: '27/12/2026',
+    category: 'Security',
+    module: 'Firestore Rules & Privacidade',
+    description:
+      'Regras Firestore atualizadas, validadas via ESLint e implantadas: christianFormationDiary isolado exclusivamente para isOwner(uid) no bucket library; /analytics_user_daily/{docId} com docId YYYY-MM-DD_{uid}, zero PII, listagem restrita a isAdmin() (limit <= 200) e novos campos limitados no bucket progress.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.4.6',
+    date: '27/12/2026',
+    category: 'Fixed',
+    module: 'Estudos Rápidos (XP & Reconciliação)',
+    description:
+      'Corrigida a concessão de XP e conquistas na conclusão dos Estudos Rápidos e implementada reconciliação automática idempotente (quickStudyReconciliation.ts) respeitando o teto de +500 XP por gravação no Firestore, aplicando apenas recompensas faltantes sem duplicação nem reset de progresso.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.4.6',
+    date: '27/12/2026',
+    category: 'Improved',
+    module: 'Estudos Rápidos (5 Etapas) & Metas Diárias',
+    description:
+      'Todos os 100 Estudos Rápidos (50 AT + 50 NT) reestruturados em 5 etapas guiadas (uma por vez, com retomada e botão Salvar); novas metas diárias personalizáveis com recomendações adaptativas ao vivo na Página Inicial (dailyGoals.ts).',
+    impact: 'Alto',
+  },
+  {
+    version: '0.4.6',
+    date: '27/12/2026',
+    category: 'Added',
+    module: 'Conquistas, Laboratório Bíblico & Flashcards Colecionáveis',
+    description:
+      'Conquistas reorganizadas por categoria com até 3 destaques públicos (Perfil e Ranking) e +10 conquistas especiais de desenvolvimento/comunidade verificadas via /user_recognitions/{uid} (320/400); Laboratório Bíblico ampliado para 102 estudos únicos; flashcards de glossário colecionáveis automaticamente na leitura sem bloqueio aos 161 termos.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.4.6',
+    date: '27/12/2026',
+    category: 'Improved',
+    module: 'Atlas Mobile, Mundo Bíblico, Dons (5 Categorias) & Provérbios',
+    description:
+      'Atlas Bíblico responsivo no mobile (0px overflow) com classificação explícita Confirmada, Tradicional e Hipotética + filtro; Mundo Bíblico expandido com 10 domínios culturais (12 dossiês epistêmicos) integrados a Personagens; Dons reestruturado em 5 categorias distintas (37 fichas × 7 seções) distinguindo Fruto e Mordomia de dons espirituais; Provérbios abrindo no dia atual com seletor discreto e 93 perspectivas únicas (3 por capítulo).',
+    impact: 'Alto',
+  },
+  {
+    version: '0.4.6',
+    date: '27/12/2026',
+    category: 'Security',
+    module: 'Firestore Rules & Central Administrativa',
+    description:
+      'Allowlist dos novos campos de progresso e destaques públicos no ranking, nova coleção /user_recognitions/{uid} com governança administrativa auditada em /admin_logs e métricas 100% dinâmicas na Central Administrativa.',
+    impact: 'Alto',
+  },
   {
     version: '0.4.2',
     date: '27/12/2026',
@@ -281,6 +461,30 @@ export const STRUCTURED_CHANGELOG_ENTRIES: readonly StructuredChangelogEntry[] =
  * Histórico resumido das versões oficiais concluídas (mais recente primeiro).
  */
 export const OFFICIAL_RELEASE_HISTORY: readonly VersionReleaseMeta[] = [
+  {
+    version: '0.4.9',
+    date: '27/12/2026',
+    summary:
+      'Central Administrativa Completa (+0.0.1): transformação do painel administrativo em centro de comando visual com 14 áreas integradas (Visão Geral, Usuários, Analytics Completo com 24h/gráficos/funil, Módulos com estados Ativo/Desativado/Oculto/Manutenção, Conquistas & XP, Tarefas & Jornadas, Colecionáveis, Traduções por escopo independente preservando cache local, Conteúdos & Pedagogia 66 livros, Notificações & Comunicados com notas honestas sem Web Push falso, Diagnósticos & Reparo de Integridade, Logs & Auditoria com diff e reversão justificada, Configurações & RBAC de 6 papéis sem UID manual, e Central de Exportações com 15 relatórios em 4 formatos reais: PDF, XLSX OOXML multi-abas, CSV e JSON), além de Busca Global Ctrl+K, Modo Simulação (Dry-Run), isolamento estrito LGPD (zero acesso a diários privados ou e-mails) e atualização/implantação das regras Firestore.',
+  },
+  {
+    version: '0.4.8',
+    date: '27/12/2026',
+    summary:
+      'Conclusão e Refinamento Integrado (+0.0.1): alinhamento completo das notificações internas aos novos módulos (Formação Cristã, Colecionáveis, Conquistas, Tarefas Diárias e Novidades) com preferências configuráveis (frequência Equilibrada/Essenciais/Sem popups, agrupamento, horário silencioso inclusive após meia-noite e filtros por categoria) sem repetição; +8 conquistas em Formação Cristã (340/400) com categorias recolhíveis e modal individual exibindo data real de desbloqueio (achievementUnlockDates); Tarefas Diárias simplificadas começando estritamente com 3 itens (Oração do Dia, Provérbios do Dia e Pergunta do Dia) + assistente em 3 passos com interesses que adaptam Estudo Essencial e Trilha da História sem quebrar continuidade; migração de Afinidades de Serviço para Formação Cristã (com distinção doutrinária e 100% dos dados preservados); redesenho progressivo em 3 etapas de Dons Espirituais; centralização definitiva de Colecionáveis removendo UI duplicada de flashcards em Termos e Quizzes + toast não bloqueante de desbloqueio; e atualização/implantação de firestore.rules.',
+  },
+  {
+    version: '0.4.7',
+    date: '27/12/2026',
+    summary:
+      'Expansão e Evolução (+0.0.1): novo módulo Formação Cristã (10 jornadas livremente exploráveis, 6 categorias e 49 temas em 5 etapas com diário evolutivo estritamente privado isOwner-only, metas pessoais e +6 conquistas); expansão das Tarefas Diárias para 14 módulos configuráveis (ativar/desativar, metas ajustáveis, registro automático parcial/concluído, histórico de 30 dias, recomendações não invasivas e política module_only sem XP duplicado); novo módulo Colecionáveis centralizando os 203 flashcards existentes (161 do Glossário col:term:* + 42 dos Quizzes col:quiz:*) via migração automática idempotente preservando campos legados, +6 conquistas (332/400) e categorias futuras preparadas; novo painel Analytics de Módulos na Central Administrativa (/analytics_user_daily/{dateKey}_{uid} compacto sem PII, deduplicação de eventos, ranking ordenável por 6 métricas, drill-down e comparativo 7d/30d/90d/tudo); e regras Firestore atualizadas e implantadas.',
+  },
+  {
+    version: '0.4.6',
+    date: '27/12/2026',
+    summary:
+      'Correções críticas, expansão educacional e evolução dos módulos (+0.0.4): correção da concessão de XP/conquistas nos Estudos Rápidos com reconciliação automática idempotente (respeitando o teto de +500 XP por escrita no Firestore); reestruturação dos 100 Estudos Rápidos (50 AT + 50 NT) em 5 etapas guiadas uma por vez com retomada e salvamento; metas diárias personalizáveis e adaptativas no Dashboard; Conquistas reorganizadas por categoria com até 3 destaques públicos (Perfil e Ranking) e 10 novas conquistas de desenvolvimento/comunidade verificadas via /user_recognitions/{uid} (320/400); Laboratório Bíblico ampliado de 42 para 102 estudos únicos com interface mais limpa; Atlas Bíblico corrigido para mobile (0px overflow) e auditado com classificações explícitas Confirmada, Tradicional e Hipotética; flashcards de glossário colecionáveis na leitura com salvamento e filtros preservando acesso aberto aos 161 termos; Mundo Bíblico expandido em 10 domínios culturais (12 dossiês epistêmicos ligados a Personagens); Dons reestruturado em 5 categorias distintas (37 fichas em 7 seções) distinguindo Fruto e Mordomia de dons espirituais; Provérbios abrindo no dia atual com seletor discreto "Outro dia" e 93 perspectivas únicas (3 por capítulo); regras Firestore atualizadas e implantadas e Central Administrativa com métricas 100% vivas + gestor de reconhecimentos.',
+  },
   {
     version: '0.4.2',
     date: '27/12/2026',

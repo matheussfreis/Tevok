@@ -87,6 +87,7 @@ export interface RawLeaderboardEntry {
   readonly bestRankingPosition?: number;
   readonly bestRankingMedalId?: string;
   readonly publicStats?: LeaderboardPublicStats;
+  readonly featuredAchievementIds?: string[];
   readonly updatedAtIso?: string;
 }
 
@@ -113,6 +114,7 @@ export interface PublicLeaderboardEntry {
   readonly accountAgeLabel: string;
   readonly accountAgeDays: number | null;
   readonly publicStats: LeaderboardPublicStats | null;
+  readonly featuredAchievementIds: string[];
 }
 
 export const ANONYMOUS_AVATAR: ResolvedProfileAvatar = {
@@ -416,6 +418,11 @@ export function projectPublicProfile(
     accountAgeLabel: formatAccountAge(raw.createdAtIso, options.nowMs, raw.createdLocalDate),
     accountAgeDays,
     publicStats,
+    featuredAchievementIds: Array.isArray(raw.featuredAchievementIds)
+      ? raw.featuredAchievementIds
+          .filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+          .slice(0, 3)
+      : [],
   };
 }
 
@@ -489,10 +496,14 @@ export function computeLeaderboardSyncFingerprint(params: {
   achievements: number;
   streakDays: number;
   studyDays: number;
+  featuredAchievementIds?: string[];
 }): string {
   const effectiveName =
     params.visibility === 'anonymous' ? ANONYMOUS_DISPLAY_NAME : params.displayName.trim().slice(0, 60);
   const effectiveAvatar = params.visibility === 'anonymous' ? ANONYMOUS_AVATAR_ID : params.avatarId;
+  const featured = Array.isArray(params.featuredAchievementIds)
+    ? params.featuredAchievementIds.slice(0, 3)
+    : [];
   return JSON.stringify([
     params.visibility,
     effectiveName,
@@ -508,6 +519,7 @@ export function computeLeaderboardSyncFingerprint(params: {
     Math.max(0, Math.floor(params.achievements)),
     Math.max(0, Math.floor(params.streakDays)),
     Math.max(0, Math.floor(params.studyDays)),
+    featured,
   ]);
 }
 

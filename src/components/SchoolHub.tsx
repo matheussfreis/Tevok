@@ -12,11 +12,13 @@ import {
   Heart,
   HelpCircle,
   Languages,
+  Layers,
   Lightbulb,
   Map,
   Mic,
   Scale,
   ScrollText,
+  ShieldCheck,
   Sparkles,
   Trophy,
   Users,
@@ -30,6 +32,11 @@ import { ALL_ACHIEVEMENTS } from '../data/achievementsData';
 import { ATLAS_LOCATIONS, ATLAS_ROUTES } from '../data/atlasData';
 import { LAB_STUDIES } from '../data/bibleLabData';
 import { BIBLICAL_CHARACTERS } from '../data/charactersData';
+import {
+  ALL_FORMATION_TOPICS,
+  FORMATION_JOURNEYS,
+} from '../data/christianFormationData';
+import { ALL_COLLECTIBLES } from '../data/collectiblesRegistry';
 import { GLOSSARY_TERMS } from '../data/glossaryData';
 import { OT_TOTAL_STUDIES } from '../data/otStudies';
 import { ALL_COMPARATIVE_PERSPECTIVES } from '../data/theologicalPerspectivesExtra';
@@ -39,10 +46,16 @@ import { playSoundCue } from '../engine/soundEffects';
 import {
   markGuideModalSeen,
 } from '../services/navigationSession';
+import {
+  getModuleGovernanceState,
+  isModuleHidden,
+  type PublicAppConfig,
+} from '../services/adminConfigService';
 import { SchoolFavoritesIntroModal } from './GuidedIntroModals';
 
 interface SchoolHubProps {
   sessionScopeKey?: string;
+  publicAppConfig?: PublicAppConfig;
   onOpenModule: (mod: ModuleId) => void;
   onNavigateTab: (tab: MainTab) => void;
 }
@@ -78,13 +91,20 @@ const MODULES: Array<{
   { num: '19', id: 'bibliomancy', title: 'Bibliomancia e Direção', shortTitle: 'Bibliomancia', group: 'Guia devocional', desc: '240+ passagens aleatórias com reflexão profunda, lente de Cristo e aplicação.', detail: 'Gere passagens aleatórias com orientação devocional, reflexão bíblica e aplicação prática imediata.', icon: Sparkles },
   { num: '20', id: 'gamificacao', title: '8 Ranks × 5 Níveis', shortTitle: 'Ranks', group: 'Acompanhamento', desc: 'De Rank 8 (Novo Convertido) a Rank 1 (Mestre) com metas reais de domínio.', detail: 'Evolua com base em leitura bíblica, lições concluídas, acertos em quizzes e constância diária.', icon: Award },
   { num: '21', id: 'conquistas', title: `Conquistas (${ALL_ACHIEVEMENTS.length})`, shortTitle: 'Conquistas', group: 'Recompensas', desc: `${ALL_ACHIEVEMENTS.length} medalhas em 13 categorias com raridades e barras de progresso.`, detail: `Desbloqueie ${ALL_ACHIEVEMENTS.length} medalhas (Comum, Rara, Épica e Lendária) com progresso em tempo real e validação anti-farming.`, icon: Trophy },
+  { num: '22', id: 'formacao_crista', title: 'Formação Cristã', shortTitle: 'Formação Cristã', group: 'Caráter & Vida', desc: `${FORMATION_JOURNEYS.length} jornadas e ${ALL_FORMATION_TOPICS.length} temas práticos fundamentados na Bíblia.`, detail: `Desenvolvimento pessoal, caráter cristão, liderança, relacionamentos e maturidade espiritual em 5 etapas progressivas com diário privado e metas pessoais.`, icon: ShieldCheck },
+  { num: '23', id: 'colecionaveis', title: `Colecionáveis (${ALL_COLLECTIBLES.length})`, shortTitle: 'Colecionáveis', group: 'Coleção', desc: `${ALL_COLLECTIBLES.length} flashcards bíblicos centralizados de Termos e Quizzes.`, detail: `Centralize, filtre e revise todos os seus flashcards descobertos durante a leitura, glossário e desafios em um único espaço expansível.`, icon: Layers },
 ];
 
 export const SchoolHub: React.FC<SchoolHubProps> = ({
   sessionScopeKey,
+  publicAppConfig,
   onOpenModule,
   onNavigateTab,
 }) => {
+  const resolveGovId = (rawId: (typeof MODULES)[number]['id']): string =>
+    rawId === 'goto-biblia' ? 'biblia' : rawId === 'goto-desafios' ? 'quizzes' : rawId;
+
+  const visibleModules = MODULES.filter((m) => !isModuleHidden(resolveGovId(m.id), publicAppConfig));
   const [activeModalModule, setActiveModalModule] = useState<(typeof MODULES)[number] | null>(null);
   const [showFavoritesGuide, setShowFavoritesGuide] = useState(false);
   const [favorites, setFavorites] = useUiPref<string[]>('teolearn_favorites_v1', [
@@ -121,7 +141,7 @@ export const SchoolHub: React.FC<SchoolHubProps> = ({
     }
   };
 
-  const favoriteModules = MODULES.filter((m) => favorites.includes(m.id));
+  const favoriteModules = visibleModules.filter((m) => favorites.includes(m.id));
 
   React.useEffect(() => {
     if (!activeModalModule) return;
@@ -157,7 +177,7 @@ export const SchoolHub: React.FC<SchoolHubProps> = ({
           </button>
         </div>
         <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
-          {MODULES.length} módulos
+          {visibleModules.length} módulos
         </span>
       </div>
 
@@ -198,9 +218,10 @@ export const SchoolHub: React.FC<SchoolHubProps> = ({
 
       {/* Compact Icon Grid — avoids long scrolling */}
       <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2.5">
-        {MODULES.map((m) => {
+        {visibleModules.map((m) => {
           const Icon = m.icon;
           const isFav = favorites.includes(m.id);
+          const govState = getModuleGovernanceState(resolveGovId(m.id), publicAppConfig);
           return (
             <button
               key={m.num}
@@ -215,6 +236,11 @@ export const SchoolHub: React.FC<SchoolHubProps> = ({
               {isFav && (
                 <span className="absolute top-2 right-2 text-gold-500 dark:text-gold-300">
                   <Star className="w-3 h-3 fill-current" />
+                </span>
+              )}
+              {govState !== 'active' && (
+                <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/50 text-[9px] font-semibold text-amber-800 dark:text-amber-200">
+                  {govState === 'maintenance' ? 'Manut.' : 'Pausa'}
                 </span>
               )}
               <div className="w-10 h-10 rounded-xl bg-gold-100/80 dark:bg-gold-500/15 flex items-center justify-center text-gold-800 dark:text-gold-300 group-hover:scale-105 transition-transform">
@@ -330,24 +356,30 @@ export const SchoolHub: React.FC<SchoolHubProps> = ({
         )}
 
       {/* Direct shortcut comparing both independent Bible Schools */}
-      <section className="pt-2 border-t border-slate-200 dark:border-slate-800 grid sm:grid-cols-2 gap-2.5">
-        <button
-          type="button"
-          onClick={() => onOpenModule('escola_at')}
-          className="py-3 px-4 rounded-xl border border-gold-300/60 dark:border-gold-500/30 bg-gold-50/50 dark:bg-gold-500/10 flex items-center justify-between text-left text-xs font-semibold text-navy-900 dark:text-gold-200 hover:border-gold-400 cursor-pointer"
-        >
-          <span>Escola Bíblica AT · 39 livros / {OT_TOTAL_STUDIES} estudos</span>
-          <ArrowRight className="w-4 h-4 shrink-0 text-gold-600 dark:text-gold-300" />
-        </button>
-        <button
-          type="button"
-          onClick={() => onOpenModule('escola_nt')}
-          className="py-3 px-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111C30] flex items-center justify-between text-left text-xs font-semibold text-navy-900 dark:text-white hover:border-gold-400 cursor-pointer"
-        >
-          <span>Escola Bíblica NT · 27 livros / 216 lições</span>
-          <ArrowRight className="w-4 h-4 shrink-0 text-gold-600 dark:text-gold-300" />
-        </button>
-      </section>
+      {(!isModuleHidden('escola_at', publicAppConfig) || !isModuleHidden('escola_nt', publicAppConfig)) && (
+        <section className="pt-2 border-t border-slate-200 dark:border-slate-800 grid sm:grid-cols-2 gap-2.5">
+          {!isModuleHidden('escola_at', publicAppConfig) && (
+            <button
+              type="button"
+              onClick={() => onOpenModule('escola_at')}
+              className="py-3 px-4 rounded-xl border border-gold-300/60 dark:border-gold-500/30 bg-gold-50/50 dark:bg-gold-500/10 flex items-center justify-between text-left text-xs font-semibold text-navy-900 dark:text-gold-200 hover:border-gold-400 cursor-pointer"
+            >
+              <span>Escola Bíblica AT · 39 livros / {OT_TOTAL_STUDIES} estudos</span>
+              <ArrowRight className="w-4 h-4 shrink-0 text-gold-600 dark:text-gold-300" />
+            </button>
+          )}
+          {!isModuleHidden('escola_nt', publicAppConfig) && (
+            <button
+              type="button"
+              onClick={() => onOpenModule('escola_nt')}
+              className="py-3 px-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111C30] flex items-center justify-between text-left text-xs font-semibold text-navy-900 dark:text-white hover:border-gold-400 cursor-pointer"
+            >
+              <span>Escola Bíblica NT · 27 livros / 216 lições</span>
+              <ArrowRight className="w-4 h-4 shrink-0 text-gold-600 dark:text-gold-300" />
+            </button>
+          )}
+        </section>
+      )}
 
       <SchoolFavoritesIntroModal
         open={showFavoritesGuide}

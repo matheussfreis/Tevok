@@ -41,6 +41,7 @@ interface BibleSchoolModuleProps {
   state: TeolearnState;
   initialUnitId?: string;
   initialStepIdx?: number;
+  initialQuickStudyId?: string;
   resumeScopeKey?: string;
   onBack: () => void;
   onCompleteUnit: (unitId: string) => void;
@@ -69,6 +70,7 @@ export const BibleSchoolModule: React.FC<BibleSchoolModuleProps> = ({
   state,
   initialUnitId,
   initialStepIdx,
+  initialQuickStudyId,
   resumeScopeKey,
   onBack,
   onCompleteNTLesson,
@@ -103,7 +105,7 @@ export const BibleSchoolModule: React.FC<BibleSchoolModuleProps> = ({
   const [activeStepIdx, setActiveStepIdx] = useState<number | undefined>(initialStepIdx);
 
   const [showCurriculum, setShowCurriculum] = useState(false);
-  const [showQuickStudies, setShowQuickStudies] = useState(false);
+  const [showQuickStudies, setShowQuickStudies] = useState(Boolean(initialQuickStudyId));
 
   useEffect(() => {
     if (initialLesson) {
@@ -575,11 +577,15 @@ export const BibleSchoolModule: React.FC<BibleSchoolModuleProps> = ({
         <QuickStudiesModal
           testament="NT"
           completedMissionIds={state.completedMissionIds ?? []}
+          savedItems={state.savedItems ?? []}
+          resumeScopeKey={resumeScopeKey}
+          initialQuickStudyId={initialQuickStudyId}
           translation={state.preferences.defaultTranslation}
           glossaryPopovers={state.preferences.glossaryPopovers}
           scripturePopovers={state.preferences.scripturePopovers}
           onCompleteQuickStudy={(item) => onCompleteQuickStudy?.(item)}
           onOpenBibleChapter={onOpenBibleChapter}
+          onToggleSaveContent={onToggleSaveContent}
           onClose={() => setShowQuickStudies(false)}
         />
       )}

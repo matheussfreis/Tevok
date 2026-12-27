@@ -12,9 +12,7 @@ import {
   GraduationCap,
   HelpCircle,
   Layers,
-  RotateCcw,
   Scale,
-  Shuffle,
   SlidersHorizontal,
   Sparkles,
   Target,
@@ -26,7 +24,7 @@ import {
 import { InfoPopover } from './InfoPopover';
 import { QuizResultModal, QuizSessionItem } from './QuizResultModal';
 import { RichBibleText } from './RichBibleText';
-import { FLASHCARDS, TRUTH_OR_MYTH } from '../data/quizData';
+import { TRUTH_OR_MYTH } from '../data/quizData';
 import {
   buildFixationTest,
   buildTargetedReviewQuestions,
@@ -45,7 +43,6 @@ import {
   DEFAULT_CHALLENGE_FILTERS,
   extractStudiedContext,
   filterChallengeQuestions,
-  filterFlashcardItems,
   filterTruthOrMythItems,
   reconcileChallengeFilters,
   selectChallengeSessionQuestions,
@@ -99,6 +96,7 @@ interface QuizModuleProps {
   onOpenBibleChapter?: (chapterId: string) => void;
   onOpenModule: (mod: ModuleId, targetId?: string) => void;
   onQuizActivityCleared?: () => void;
+  onUnlockQuizFlashcard?: (flashcardId: string, reviewed?: boolean) => void;
 }
 
 const FORMAT_LABELS: Record<QuizQuestion['format'], string> = {
@@ -132,6 +130,7 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
   onOpenBibleChapter,
   onOpenModule,
   onQuizActivityCleared,
+  onUnlockQuizFlashcard,
 }) => {
   const megaBank = useMemo(() => getMegaQuizBank(), []);
   const megaStats = useMemo(() => getMegaQuizStats(), []);
@@ -165,12 +164,18 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
     };
   }, [hasAutoReview, hasAutoFixation, sessionScopeKey, megaBank]);
 
-  const [view, setView] = useState<'hub' | 'play' | 'review' | 'daily' | 'truth' | 'flashcards'>(() => {
+  const [view, setView] = useState<'hub' | 'play' | 'review' | 'daily' | 'truth'>(() => {
     if (hasAutoReview || hasAutoFixation) return 'play';
     if (restoredSession) return 'play';
-    // Avoid landing on an empty 'play' screen if no active session exists
-    return initialSubView === 'play' ? 'hub' : initialSubView;
+    if (initialSubView === 'play' || initialSubView === 'flashcards') return 'hub';
+    return initialSubView;
   });
+
+  useEffect(() => {
+    if (initialSubView === 'flashcards') {
+      onOpenModule('colecionaveis');
+    }
+  }, [initialSubView, onOpenModule]);
 
   // Guided hub progression: Mode -> Configure -> Summary
   const [hubStep, setHubStep] = useState<'mode' | 'configure' | 'summary'>('mode');
@@ -249,15 +254,6 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
   const [tmTestament, setTmTestament] = useState<'ALL' | 'AT' | 'NT'>('ALL');
   const [tmTheme, setTmTheme] = useState<string>('Todos');
 
-  // Flashcards local filters & mastery tracking
-  const [fcTestament, setFcTestament] = useState<'ALL' | 'AT' | 'NT'>('ALL');
-  const [fcCategory, setFcCategory] = useState<string>('Todas');
-  const [cardIdx, setCardIdx] = useState(0);
-  const [cardFlipped, setCardFlipped] = useState(false);
-  const [masteredCardIds, setMasteredCardIds] = useState<string[]>([]);
-  const [reviewLaterCardIds, setReviewLaterCardIds] = useState<string[]>([]);
-  const [cardOrderSeed, setCardOrderSeed] = useState(0);
-
   const updateFilters = (patch: Partial<ChallengeFilterConfig>) => {
     setFilters((prev) => reconcileChallengeFilters(prev, patch));
   };
@@ -292,17 +288,6 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
         count: items.length,
         fallbackToBookUsed: false,
         emptyReason: items.length === 0 ? 'Nenhum item de Verdadeiro ou Mito encontrado para este livro/filtro.' : undefined,
-      };
-    }
-    if (filters.activityType === 'flashcards') {
-      const items = filterFlashcardItems(FLASHCARDS, {
-        testament: filters.testament,
-        bookName: filters.bookName,
-      });
-      return {
-        count: items.length,
-        fallbackToBookUsed: false,
-        emptyReason: items.length === 0 ? 'Nenhum flashcard encontrado para este livro/filtro.' : undefined,
       };
     }
     const effectiveFilters: ChallengeFilterConfig =
@@ -342,28 +327,6 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
     }
     return { answered, correct, idk };
   }, [state.truthMythAnswers]);
-
-  // Flashcards filtered & optionally shuffled
-  const fcCategories = useMemo(
-    () => ['Todas', ...Array.from(new Set(FLASHCARDS.map((c) => c.category)))],
-    []
-  );
-  const filteredFlashcards = useMemo(() => {
-    const base = filterFlashcardItems(FLASHCARDS, { testament: fcTestament, category: fcCategory });
-    if (cardOrderSeed === 0) return base;
-    return [...base].sort((a, b) => {
-      const ha = Math.sin((a.id.charCodeAt(3) || 7) * 19.3 + cardOrderSeed * 11.7);
-      const hb = Math.sin((b.id.charCodeAt(3) || 13) * 19.3 + cardOrderSeed * 11.7);
-      return ha - hb;
-    });
-  }, [fcTestament, fcCategory, cardOrderSeed]);
-
-  useEffect(() => {
-    if (cardIdx >= filteredFlashcards.length) {
-      setCardIdx(0);
-      setCardFlipped(false);
-    }
-  }, [filteredFlashcards.length, cardIdx]);
 
   // Report sub-view changes upward so App.tsx persists navigation across refreshes
   useEffect(() => {
@@ -532,11 +495,7 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
       return;
     }
     if (filters.activityType === 'flashcards') {
-      setFcTestament(filters.testament);
-      setFcCategory('Todas');
-      setCardIdx(0);
-      setCardFlipped(false);
-      setView('flashcards');
+      onOpenModule('colecionaveis');
       return;
     }
     if (filters.activityType === 'adaptive') {
@@ -776,8 +735,6 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
               ? 'Revisão de pendências'
               : view === 'truth'
               ? 'Verdadeiro ou Mito'
-              : view === 'flashcards'
-              ? 'Flashcards'
               : view === 'daily'
               ? 'Pergunta do Dia'
               : 'Desafio em andamento'}
@@ -785,7 +742,7 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
           {view === 'hub' && hubStep === 'mode' && (
             <InfoPopover
               title="Central de Desafios"
-              body={`Mais de ${megaStats.total.toLocaleString('pt-BR')} questões bíblicas, ${TRUTH_OR_MYTH.length} itens de Verdadeiro ou Mito e ${FLASHCARDS.length} flashcards. Escolha primeiro a modalidade desejada para estudar com foco.`}
+              body={`Mais de ${megaStats.total.toLocaleString('pt-BR')} questões bíblicas e ${TRUTH_OR_MYTH.length} itens de Verdadeiro ou Mito. Os flashcards agora vivem centralizados em Colecionáveis.`}
               align="left"
             />
           )}
@@ -968,22 +925,23 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
               </div>
             </button>
 
-            {/* 6. Flashcards */}
+            {/* 6. Link direto aos Colecionáveis */}
             <button
               type="button"
-              data-testid="mode-flashcards"
-              onClick={() => setView('flashcards')}
+              data-testid="mode-collectibles-bridge"
+              onClick={() => onOpenModule('colecionaveis')}
               className="text-left p-4 rounded-2xl bg-white dark:bg-[#111C30] border border-slate-200 dark:border-white/10 hover:border-gold-400/60 transition-colors cursor-pointer group flex items-start gap-3.5"
             >
               <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-white/[0.06] text-gold-700 dark:text-gold-300 flex items-center justify-center shrink-0 mt-0.5">
                 <Layers className="w-4 h-4" />
               </div>
               <div className="min-w-0 space-y-0.5">
-                <div className="font-semibold text-sm text-slate-900 dark:text-white">
-                  Flashcards
+                <div className="font-semibold text-sm text-slate-900 dark:text-white flex items-center gap-1.5">
+                  <span>Flashcards nos Colecionáveis</span>
+                  <ArrowRight className="w-3.5 h-3.5 text-gold-600 dark:text-gold-300" />
                 </div>
                 <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                  {FLASHCARDS.length} cartões rápidos de termos, livros e contextos históricos.
+                  Todos os flashcards de termos e quizzes estão centralizados em Colecionáveis.
                 </p>
               </div>
             </button>
@@ -1060,7 +1018,6 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
                 { id: 'review_studied', label: 'Já estudados' },
                 { id: 'review_errors', label: 'Erros e Não sei' },
                 { id: 'truth_myth', label: 'Verdade / Mito' },
-                { id: 'flashcards', label: 'Flashcards' },
               ] as Array<{ id: ChallengeActivityType; label: string }>
             ).map((mode) => (
               <button
@@ -2076,173 +2033,6 @@ export const QuizModule: React.FC<QuizModuleProps> = ({
               );
             })}
           </div>
-        </div>
-      )}
-
-      {/* ==================== FLASHCARDS VIEW ==================== */}
-      {view === 'flashcards' && (
-        <div className="max-w-2xl mx-auto space-y-4">
-          <div className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="font-editorial text-lg font-semibold">
-                Flashcards Bíblicos ({filteredFlashcards.length})
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Dominados nesta sessão: {masteredCardIds.length} · Para revisar: {reviewLaterCardIds.length}
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                aria-label="Filtrar Flashcards por Testamento"
-                value={fcTestament}
-                onChange={(e) => {
-                  setFcTestament(e.target.value as 'ALL' | 'AT' | 'NT');
-                  setCardIdx(0);
-                  setCardFlipped(false);
-                }}
-                className="h-9 px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-navy-950 text-xs"
-              >
-                <option value="ALL">AT + NT</option>
-                <option value="AT">Antigo Testamento</option>
-                <option value="NT">Novo Testamento</option>
-              </select>
-              <select
-                aria-label="Filtrar Flashcards por Categoria"
-                value={fcCategory}
-                onChange={(e) => {
-                  setFcCategory(e.target.value);
-                  setCardIdx(0);
-                  setCardFlipped(false);
-                }}
-                className="h-9 px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-navy-950 text-xs"
-              >
-                {fcCategories.map((c) => (
-                  <option key={c} value={c}>{c === 'Todas' ? 'Todas as categorias' : c}</option>
-                ))}
-              </select>
-              <button
-                type="button"
-                onClick={() => {
-                  setCardOrderSeed((s) => s + 1);
-                  setCardIdx(0);
-                  setCardFlipped(false);
-                }}
-                title="Embaralhar baralho"
-                className="inline-flex items-center gap-1 h-9 px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer"
-              >
-                <Shuffle className="w-3.5 h-3.5" />
-                Embaralhar
-              </button>
-            </div>
-          </div>
-
-          {filteredFlashcards.length > 0 && filteredFlashcards[cardIdx] ? (
-            <>
-              <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 px-1">
-                <span>
-                  Cartão {cardIdx + 1} de {filteredFlashcards.length} · <strong>{filteredFlashcards[cardIdx].category}</strong>
-                </span>
-                <span className="font-mono text-[11px]">{filteredFlashcards[cardIdx].testament}</span>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setCardFlipped((f) => !f)}
-                className={`w-full min-h-[250px] p-6 sm:p-8 rounded-2xl border transition-all flex flex-col items-center justify-center text-center space-y-3 cursor-pointer ${
-                  cardFlipped
-                    ? 'bg-[#0C1829] text-white border-gold-400/50'
-                    : 'bg-white dark:bg-[#111C30] border-slate-200 dark:border-slate-800 hover:border-gold-400'
-                }`}
-              >
-                <span className={`text-xs font-medium ${cardFlipped ? 'text-gold-300' : 'text-gold-700 dark:text-gold-300'}`}>
-                  {cardFlipped ? 'Explicação e referência bíblica' : 'Toque para virar o cartão'}
-                </span>
-                <div className={`font-editorial leading-snug ${cardFlipped ? 'text-base sm:text-lg font-normal text-slate-100' : 'text-2xl sm:text-3xl font-semibold'}`}>
-                  {cardFlipped ? filteredFlashcards[cardIdx].back : filteredFlashcards[cardIdx].front}
-                </div>
-                {cardFlipped && (
-                  <div
-                    className="font-mono text-xs text-gold-300 pt-2"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <RichBibleText
-                      text={filteredFlashcards[cardIdx].reference}
-                      translation={state.preferences.defaultTranslation}
-                      enableGlossary={false}
-                      enableScripture={state.preferences.scripturePopovers}
-                      onOpenBibleChapter={onOpenBibleChapter}
-                    />
-                  </div>
-                )}
-              </button>
-
-              {cardFlipped && (
-                <div className="grid grid-cols-2 gap-2.5 animate-teolearn-fade">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const id = filteredFlashcards[cardIdx].id;
-                      setReviewLaterCardIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
-                      setMasteredCardIds((prev) => prev.filter((x) => x !== id));
-                      setCardIdx((i) => (i + 1) % filteredFlashcards.length);
-                      setCardFlipped(false);
-                    }}
-                    className="min-h-[44px] px-4 py-2 rounded-xl border border-gold-400/60 text-gold-800 dark:text-gold-300 bg-gold-50/70 dark:bg-gold-500/10 text-xs font-semibold cursor-pointer"
-                  >
-                    Revisar depois
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const id = filteredFlashcards[cardIdx].id;
-                      setMasteredCardIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
-                      setReviewLaterCardIds((prev) => prev.filter((x) => x !== id));
-                      setCardIdx((i) => (i + 1) % filteredFlashcards.length);
-                      setCardFlipped(false);
-                    }}
-                    className="min-h-[44px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer"
-                  >
-                    Dominei este cartão ✓
-                  </button>
-                </div>
-              )}
-
-              <div className="flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCardIdx((i) => (i - 1 + filteredFlashcards.length) % filteredFlashcards.length);
-                    setCardFlipped(false);
-                  }}
-                  className="px-4 py-2.5 min-h-[42px] rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-medium cursor-pointer"
-                >
-                  ← Anterior
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCardFlipped((f) => !f)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 min-h-[42px] rounded-xl text-xs font-medium text-navy-700 dark:text-gold-300 cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  Virar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCardIdx((i) => (i + 1) % filteredFlashcards.length);
-                    setCardFlipped(false);
-                  }}
-                  className="px-4 py-2.5 min-h-[42px] rounded-xl bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 text-xs font-semibold cursor-pointer"
-                >
-                  Próximo →
-                </button>
-              </div>
-            </>
-          ) : (
-            <div className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-xl p-6 text-center text-xs text-slate-500">
-              Nenhum flashcard corresponde a este filtro.
-            </div>
-          )}
         </div>
       )}
 

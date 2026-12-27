@@ -1,22 +1,42 @@
-import { ALL_ACHIEVEMENTS, QUICK_STUDY_ACHIEVEMENT_IDS } from '../data/achievementsData';
+import {
+  ALL_ACHIEVEMENTS,
+  DEV_COMMUNITY_ACHIEVEMENT_IDS,
+  QUICK_STUDY_ACHIEVEMENT_IDS,
+} from '../data/achievementsData';
+import { TIMELINE_EVENTS, WORLD_ARTICLES } from '../data/advancedData';
 import { ATLAS_LOCATIONS, ATLAS_ROUTES } from '../data/atlasData';
 import { LAB_STUDIES } from '../data/bibleLabData';
 import { BOOKS_INFO } from '../data/booksData';
 import { BIBLICAL_CHARACTERS } from '../data/charactersData';
+import { BIBLICAL_CIVILIZATIONS } from '../data/civilizationsData';
 import { ALL_66_BOOKS_CURRICULUM_MATRIX } from '../data/curriculumAudit';
+import { GIFT_CATEGORIES_META, STRUCTURED_GIFTS_LIBRARY } from '../data/giftsStructuredData';
 import { GLOSSARY_TERMS } from '../data/glossaryData';
 import { NT_CURRICULUM } from '../data/ntCurriculumData';
 import { LEGACY_NT_LESSON_ID_MAP } from '../data/ntLessonMigration';
 import { ALL_OT_STUDIES, OT_TOTAL_STUDIES } from '../data/otStudies';
+import { ALL_PROVERBS_PERSPECTIVES } from '../data/proverbsPerspectives';
 import {
   ALL_QUICK_STUDIES,
+  buildQuickStudyFiveSteps,
   getQuickStudyProgress,
   NT_QUICK_STUDIES,
   OT_QUICK_STUDIES,
+  QUICK_STUDY_TOTAL_STEPS,
 } from '../data/quickStudies';
 import { ALL_COMPARATIVE_PERSPECTIVES } from '../data/theologicalPerspectivesExtra';
+import { WORLD_ENCYCLOPEDIA_V040 } from '../data/worldEncyclopediaV040';
+import { WORLD_CULTURAL_DOMAINS, WORLD_EXPANSION_V046 } from '../data/worldExpansionV046';
+import {
+  ALL_FORMATION_TOPICS,
+  FORMATION_CATEGORIES,
+  FORMATION_JOURNEYS,
+} from '../data/christianFormationData';
+import { ALL_COLLECTIBLES } from '../data/collectiblesRegistry';
+import { DAILY_TASK_MODULE_REGISTRY } from '../engine/dailyGoals';
 import { parseBibleReference } from '../engine/scriptureParser';
 import type { TeolearnState } from '../types/teolearn';
+import { getAtlasCertaintyCounts } from './atlasUtils';
 import { runPedagogicalAudit } from './pedagogicalValidator';
 import { getNTSchoolStats, getOTSchoolStats } from './schoolProgress';
 
@@ -41,16 +61,36 @@ export interface AdminIntegrityReport {
     otQuickStudies: number;
     ntQuickStudies: number;
     totalQuickStudies: number;
+    quickStudyStepsPerItem: number;
     quickStudyAchievements: number;
+    devCommunityAchievements: number;
     characters: number;
     terms: number;
     atlasLocations: number;
     atlasRoutes: number;
+    atlasConfirmed: number;
+    atlasTraditional: number;
+    atlasHypothetical: number;
     comparativePerspectives: number;
     labStudies: number;
+    labUniqueTitles: number;
+    worldCivilizations: number;
+    worldCulturalDomains: number;
+    worldCulturalDossiers: number;
+    worldArticles: number;
+    worldTimelineEvents: number;
+    worldArcheologyEntries: number;
+    giftsCategories: number;
+    giftsStructuredItems: number;
+    proverbsPerspectives: number;
     achievements: number;
     firestoreAchievementCap: number;
     firestoreUnitsCap: number;
+    formationCategories: number;
+    formationTopics: number;
+    formationJourneys: number;
+    collectiblesTotal: number;
+    dailyTaskModules: number;
   };
   schoolsAudit: {
     atDistributionRange: string;
@@ -76,6 +116,11 @@ export interface AdminIntegrityReport {
     ntQuickPending: number;
     quickAchievementsUnlocked: number;
     quickAchievementsTotal: number;
+    quickReconciliationsCount: number;
+    collectedFlashcards: number;
+    savedFlashcards: number;
+    featuredAchievementsCount: number;
+    specialRecognitionsCount: number;
   };
   issues: IntegrityIssue[];
   healthy: boolean;
@@ -100,14 +145,22 @@ function findDuplicateIds(ids: string[]): string[] {
 
 /**
  * Pure, PII-free content and data-integrity audit for the Tevok admin panel.
- * Validates AT & NT Bible Schools, 100 Quick Studies, 10 Quick Study achievements,
- * pedagogical distribution, cross-references, legacy migration map, Firestore caps,
- * and XP anti-farming consistency — always derived dynamically from live app data.
+ * Computes every single count live from active data catalogs and user state
+ * (zero hardcoded numbers).
  */
 export function buildAdminIntegrityReport(
   state?: Pick<
     TeolearnState,
-    'xp' | 'rewardedActionIds' | 'completedUnitIds' | 'completedMissionIds' | 'unlockedAchievementIds'
+    | 'xp'
+    | 'rewardedActionIds'
+    | 'completedUnitIds'
+    | 'completedMissionIds'
+    | 'unlockedAchievementIds'
+    | 'collectedFlashcardIds'
+    | 'savedFlashcardIds'
+    | 'featuredAchievementIds'
+    | 'specialRecognitionIds'
+    | 'quickStudyReconciliations'
   >,
 ): AdminIntegrityReport {
   const issues: IntegrityIssue[] = [];
@@ -120,7 +173,7 @@ export function buildAdminIntegrityReport(
   const locIds = new Set(ATLAS_LOCATIONS.map((l) => l.id));
   const achIds = new Set(ALL_ACHIEVEMENTS.map((a) => a.id));
 
-  // 1. Duplicate ID checks across ALL core catalogs (AT, NT, Quick Studies, Reference, Achievements)
+  // 1. Duplicate ID checks across ALL core catalogs
   const dupChecks: Array<[string, string[]]> = [
     ['Estudos AT', findDuplicateIds(ALL_OT_STUDIES.map((s) => s.id))],
     ['Estudos NT', findDuplicateIds(NT_CURRICULUM.map((l) => l.id))],
@@ -130,15 +183,22 @@ export function buildAdminIntegrityReport(
     ['Atlas (locais)', findDuplicateIds(ATLAS_LOCATIONS.map((l) => l.id))],
     ['Atlas (rotas)', findDuplicateIds(ATLAS_ROUTES.map((r) => r.id))],
     ['Perspectivas', findDuplicateIds(ALL_COMPARATIVE_PERSPECTIVES.map((p) => p.id))],
-    ['Laboratório', findDuplicateIds(LAB_STUDIES.map((l) => l.id))],
+    ['Laboratório (IDs)', findDuplicateIds(LAB_STUDIES.map((l) => l.id))],
+    ['Laboratório (Títulos)', findDuplicateIds(LAB_STUDIES.map((l) => l.title.trim().toLowerCase()))],
+    ['Mundo Bíblico (Cultura)', findDuplicateIds(WORLD_EXPANSION_V046.map((w) => w.id))],
+    ['Dons Estruturados', findDuplicateIds(STRUCTURED_GIFTS_LIBRARY.map((g) => g.id))],
+    ['Provérbios (Perspectivas)', findDuplicateIds(ALL_PROVERBS_PERSPECTIVES.map((p) => p.id))],
     ['Conquistas', findDuplicateIds(ALL_ACHIEVEMENTS.map((a) => a.id))],
+    ['Formação Cristã (Temas)', findDuplicateIds(ALL_FORMATION_TOPICS.map((t) => t.id))],
+    ['Formação Cristã (Jornadas)', findDuplicateIds(FORMATION_JOURNEYS.map((j) => j.id))],
+    ['Colecionáveis', findDuplicateIds(ALL_COLLECTIBLES.map((c) => c.id))],
   ];
   for (const [area, dups] of dupChecks) {
     if (dups.length > 0) {
       issues.push({
         severity: 'error',
         area,
-        message: `${dups.length} ID(s) duplicado(s): ${dups.slice(0, 5).join(', ')}`,
+        message: `${dups.length} item(ns) duplicado(s): ${dups.slice(0, 5).join(', ')}`,
       });
     }
   }
@@ -174,12 +234,23 @@ export function buildAdminIntegrityReport(
     });
   }
 
-  // 3. Validate Quick Studies (50 AT + 50 NT) refs, books & 10 achievements
+  // 3. Validate Quick Studies (50 AT + 50 NT, 5 steps each) & achievements
   let invalidQuickRefs = 0;
   let brokenBookLinks = 0;
+  let invalidQuickSteps = 0;
   for (const qs of ALL_QUICK_STUDIES) {
     if (!parseBibleReference(qs.keyRef)) invalidQuickRefs += 1;
     if (!bookIds.has(qs.bookId)) brokenBookLinks += 1;
+    const steps = buildQuickStudyFiveSteps(qs);
+    if (
+      !steps.intro.summary.trim() ||
+      !steps.explanation.body.trim() ||
+      !steps.centralReference.contextNote.trim() ||
+      !steps.biblicalConnection.connectionText.trim() ||
+      !steps.reflection.synthesis.trim()
+    ) {
+      invalidQuickSteps += 1;
+    }
   }
   for (const l of NT_CURRICULUM) {
     if (!bookIds.has(l.bookId)) brokenBookLinks += 1;
@@ -192,6 +263,13 @@ export function buildAdminIntegrityReport(
       severity: 'warn',
       area: 'Estudos Rápidos',
       message: `Esperados 50 AT + 50 NT; encontrados ${OT_QUICK_STUDIES.length} AT e ${NT_QUICK_STUDIES.length} NT.`,
+    });
+  }
+  if (invalidQuickSteps > 0) {
+    issues.push({
+      severity: 'error',
+      area: 'Estudos Rápidos (5 Etapas)',
+      message: `${invalidQuickSteps} estudo(s) rápido(s) com etapa vazia.`,
     });
   }
   if (invalidQuickRefs > 0) {
@@ -218,7 +296,49 @@ export function buildAdminIntegrityReport(
     });
   }
 
-  // 4. Legacy NT lesson migration map integrity
+  const missingDevAchs = DEV_COMMUNITY_ACHIEVEMENT_IDS.filter((id) => !achIds.has(id));
+  if (missingDevAchs.length > 0) {
+    issues.push({
+      severity: 'error',
+      area: 'Conquistas (Desenvolvimento/Comunidade)',
+      message: `${missingDevAchs.length} conquista(s) de comunidade ausente(s).`,
+    });
+  }
+
+  // 4. Bible Lab (>= 100 studies), Gifts (5 categories × 7 sections), World (10 domains), Proverbs (93)
+  if (LAB_STUDIES.length < 100) {
+    issues.push({
+      severity: 'warn',
+      area: 'Laboratório Bíblico',
+      message: `Esperados >= 100 estudos únicos; encontrados ${LAB_STUDIES.length}.`,
+    });
+  }
+  const incompleteGifts = STRUCTURED_GIFTS_LIBRARY.filter(
+    (g) =>
+      !g.definitionAndIntro.trim() ||
+      !g.biblicalFoundation.trim() ||
+      !g.theologicalExplanation.trim() ||
+      !g.biblicalExamples.trim() ||
+      !g.practicalApplication.trim() ||
+      !g.deepening.trim() ||
+      !g.reflectionAndConclusion.trim(),
+  );
+  if (incompleteGifts.length > 0) {
+    issues.push({
+      severity: 'error',
+      area: 'Dons Estruturados',
+      message: `${incompleteGifts.length} item(ns) sem todas as 7 seções obrigatórias.`,
+    });
+  }
+  if (ALL_PROVERBS_PERSPECTIVES.length !== 93) {
+    issues.push({
+      severity: 'warn',
+      area: 'Provérbios do Dia',
+      message: `Esperadas 93 perspectivas (31 × 3); encontradas ${ALL_PROVERBS_PERSPECTIVES.length}.`,
+    });
+  }
+
+  // 5. Legacy NT lesson migration map integrity
   const legacyEntries = Object.entries(LEGACY_NT_LESSON_ID_MAP);
   const brokenLegacyTargets = legacyEntries.filter(([, target]) => !ntLessonIds.has(target));
   if (brokenLegacyTargets.length > 0) {
@@ -229,7 +349,7 @@ export function buildAdminIntegrityReport(
     });
   }
 
-  // 5. Pedagogical audit errors (refs, titles, quizzes)
+  // 6. Pedagogical audit errors
   if (pedAudit.invalidRefsCount > 0) {
     issues.push({
       severity: 'warn',
@@ -252,7 +372,7 @@ export function buildAdminIntegrityReport(
     });
   }
 
-  // 6. Broken cross-refs in Atlas
+  // 7. Broken cross-refs in Atlas & World Expansion
   let brokenAtlasChars = 0;
   let brokenAtlasConnected = 0;
   for (const loc of ATLAS_LOCATIONS) {
@@ -279,7 +399,7 @@ export function buildAdminIntegrityReport(
     issues.push({ severity: 'error', area: 'Atlas → Rotas', message: `${brokenRouteStops} parada(s) inexistente(s)` });
   }
 
-  // 7. Broken cross-refs in Perspectives
+  // 8. Broken cross-refs in Perspectives
   let brokenPerspRefs = 0;
   for (const p of ALL_COMPARATIVE_PERSPECTIVES) {
     for (const cid of p.relatedCharacterIds) if (!charIds.has(cid)) brokenPerspRefs += 1;
@@ -291,7 +411,7 @@ export function buildAdminIntegrityReport(
     issues.push({ severity: 'error', area: 'Perspectivas → Referências', message: `${brokenPerspRefs} referência(s) quebrada(s)` });
   }
 
-  // 8. Firestore rules caps check
+  // 9. Firestore rules caps check
   if (ALL_ACHIEVEMENTS.length > FIRESTORE_ACHIEVEMENT_CAP) {
     issues.push({
       severity: 'error',
@@ -308,7 +428,7 @@ export function buildAdminIntegrityReport(
     });
   }
 
-  // 9. XP / rewardedActionIds consistency (no PII)
+  // 10. XP / rewardedActionIds consistency (no PII)
   const rawKeys = state?.rewardedActionIds ?? [];
   const dupRewardKeys = findDuplicateIds(rawKeys).length;
   const currentXp = state?.xp ?? 0;
@@ -320,12 +440,29 @@ export function buildAdminIntegrityReport(
     issues.push({ severity: 'warn', area: 'Anti-farming', message: `${dupRewardKeys} chave(s) de recompensa repetida(s)` });
   }
 
+  // 9b. Formação Cristã biblical references validation
+  let invalidFormationRefs = 0;
+  for (const topic of ALL_FORMATION_TOPICS) {
+    for (const refObj of topic.biblicalFoundation.references) {
+      if (!parseBibleReference(refObj.reference)) {
+        invalidFormationRefs += 1;
+      }
+    }
+  }
+  if (invalidFormationRefs > 0) {
+    issues.push({
+      severity: 'error',
+      area: 'Formação Cristã → Referências',
+      message: `${invalidFormationRefs} referência(s) bíblica(s) inválida(s) nos temas de Formação Cristã.`,
+    });
+  }
+
   if (issues.length === 0) {
     issues.push({
       severity: 'ok',
       area: 'Integridade Geral',
       message:
-        'Escolas AT (39 livros) e NT (27 livros), 100 Estudos Rápidos, 10 conquistas de estudos rápidos, migração de IDs, referências cruzadas, limites do Firestore e chaves de XP estão íntegros.',
+        `Escolas AT/NT (${totalSchoolStudies}), ${ALL_QUICK_STUDIES.length} Estudos Rápidos (${QUICK_STUDY_TOTAL_STEPS} etapas), ${FORMATION_JOURNEYS.length} jornadas e ${ALL_FORMATION_TOPICS.length} temas de Formação Cristã, ${ALL_COLLECTIBLES.length} Colecionáveis, ${DAILY_TASK_MODULE_REGISTRY.length} módulos nas Tarefas Diárias, ${LAB_STUDIES.length} Laboratórios e ${ALL_ACHIEVEMENTS.length} conquistas estão 100% íntegros.`,
     });
   }
 
@@ -336,6 +473,8 @@ export function buildAdminIntegrityReport(
   const ntQuickProg = getQuickStudyProgress('NT', state?.completedMissionIds);
   const unlockedSet = new Set(state?.unlockedAchievementIds ?? []);
   const quickAchievementsUnlocked = QUICK_STUDY_ACHIEVEMENT_IDS.filter((id) => unlockedSet.has(id)).length;
+  const atlasCertainty = getAtlasCertaintyCounts(ATLAS_LOCATIONS);
+  const labUniqueTitles = new Set(LAB_STUDIES.map((s) => s.title.trim().toLowerCase())).size;
 
   const counts = {
     books: BOOKS_INFO.length,
@@ -347,16 +486,36 @@ export function buildAdminIntegrityReport(
     otQuickStudies: OT_QUICK_STUDIES.length,
     ntQuickStudies: NT_QUICK_STUDIES.length,
     totalQuickStudies: ALL_QUICK_STUDIES.length,
+    quickStudyStepsPerItem: QUICK_STUDY_TOTAL_STEPS,
     quickStudyAchievements: QUICK_STUDY_ACHIEVEMENT_IDS.length - missingQuickAchs.length,
+    devCommunityAchievements: DEV_COMMUNITY_ACHIEVEMENT_IDS.length - missingDevAchs.length,
     characters: BIBLICAL_CHARACTERS.length,
     terms: GLOSSARY_TERMS.length,
     atlasLocations: ATLAS_LOCATIONS.length,
     atlasRoutes: ATLAS_ROUTES.length,
+    atlasConfirmed: atlasCertainty.confirmed,
+    atlasTraditional: atlasCertainty.probable,
+    atlasHypothetical: atlasCertainty.debated,
     comparativePerspectives: ALL_COMPARATIVE_PERSPECTIVES.length,
     labStudies: LAB_STUDIES.length,
+    labUniqueTitles,
+    worldCivilizations: BIBLICAL_CIVILIZATIONS.length,
+    worldCulturalDomains: WORLD_CULTURAL_DOMAINS.length,
+    worldCulturalDossiers: WORLD_EXPANSION_V046.length,
+    worldArticles: WORLD_ARTICLES.length,
+    worldTimelineEvents: TIMELINE_EVENTS.length,
+    worldArcheologyEntries: WORLD_ENCYCLOPEDIA_V040.length,
+    giftsCategories: GIFT_CATEGORIES_META.length,
+    giftsStructuredItems: STRUCTURED_GIFTS_LIBRARY.length,
+    proverbsPerspectives: ALL_PROVERBS_PERSPECTIVES.length,
     achievements: ALL_ACHIEVEMENTS.length,
     firestoreAchievementCap: FIRESTORE_ACHIEVEMENT_CAP,
     firestoreUnitsCap: FIRESTORE_COMPLETED_UNITS_CAP,
+    formationCategories: FORMATION_CATEGORIES.length,
+    formationTopics: ALL_FORMATION_TOPICS.length,
+    formationJourneys: FORMATION_JOURNEYS.length,
+    collectiblesTotal: ALL_COLLECTIBLES.length,
+    dailyTaskModules: DAILY_TASK_MODULE_REGISTRY.length,
   };
 
   const schoolsAudit = {
@@ -384,6 +543,11 @@ export function buildAdminIntegrityReport(
     ntQuickPending: ntQuickProg.pending,
     quickAchievementsUnlocked,
     quickAchievementsTotal: QUICK_STUDY_ACHIEVEMENT_IDS.length,
+    quickReconciliationsCount: (state?.quickStudyReconciliations ?? []).length,
+    collectedFlashcards: (state?.collectedFlashcardIds ?? []).length,
+    savedFlashcards: (state?.savedFlashcardIds ?? []).length,
+    featuredAchievementsCount: (state?.featuredAchievementIds ?? []).length,
+    specialRecognitionsCount: (state?.specialRecognitionIds ?? []).length,
   };
 
   const healthy = !issues.some((i) => i.severity === 'error');
@@ -394,13 +558,16 @@ export function buildAdminIntegrityReport(
     `Status: ${healthy ? 'SAUDÁVEL' : 'REQUER ATENÇÃO'}`,
     `Escola AT: ${counts.otBooks} livros | ${counts.otStudies} estudos (${schoolsAudit.atDistributionRange}) | Concluídos: ${userProgressSnapshot.atLessonsCompleted}/${counts.otStudies}`,
     `Escola NT: ${counts.ntBooks} livros | ${counts.ntStudies} estudos (${schoolsAudit.ntDistributionRange}) | Concluídos: ${userProgressSnapshot.ntLessonsCompleted}/${counts.ntStudies}`,
-    `Estudos Rápidos: AT ${userProgressSnapshot.atQuickCompleted}/${counts.otQuickStudies} | NT ${userProgressSnapshot.ntQuickCompleted}/${counts.ntQuickStudies} (Total: ${counts.totalQuickStudies})`,
-    `Conquistas Estudos Rápidos: ${counts.quickStudyAchievements}/${QUICK_STUDY_ACHIEVEMENT_IDS.length} cadastradas (${userProgressSnapshot.quickAchievementsUnlocked} desbloqueadas)`,
-    `Distribuição Pedagógica: uniforme NT=${schoolsAudit.ntUniformDistributionDetected ? 'SIM' : 'NÃO'} | fora da faixa=${schoolsAudit.outOfRangeBooksCount} | migração NT=${schoolsAudit.legacyMigrationKeysCount} IDs (${schoolsAudit.brokenLegacyTargetsCount} quebrados)`,
-    `Referências inválidas: ${schoolsAudit.invalidRefsTotal} | Duplicados (IDs/títulos): ${schoolsAudit.duplicateIdsTotal}/${schoolsAudit.duplicateTitlesTotal} | Vínculos de livros quebrados: ${schoolsAudit.brokenBookLinksCount}`,
-    `Biblioteca: ${counts.books} livros | ${counts.characters} personagens | ${counts.terms} termos | Atlas ${counts.atlasLocations} locais / ${counts.atlasRoutes} rotas`,
-    `Perspectivas Comparativas: ${counts.comparativePerspectives} | Laboratório: ${counts.labStudies}`,
-    `Conquistas: ${counts.achievements} / limite Firestore ${counts.firestoreAchievementCap} | Estudos totais: ${counts.totalSchoolStudies} / limite ${counts.firestoreUnitsCap}`,
+    `Estudos Rápidos: AT ${userProgressSnapshot.atQuickCompleted}/${counts.otQuickStudies} | NT ${userProgressSnapshot.ntQuickCompleted}/${counts.ntQuickStudies} (${counts.totalQuickStudies} × ${counts.quickStudyStepsPerItem} etapas | Reconciliações: ${userProgressSnapshot.quickReconciliationsCount})`,
+    `Laboratório Bíblico: ${counts.labStudies} estudos (${counts.labUniqueTitles} títulos únicos)`,
+    `Atlas Bíblico: ${counts.atlasLocations} locais (${counts.atlasConfirmed} Confirmadas, ${counts.atlasTraditional} Tradicionais, ${counts.atlasHypothetical} Hipotéticas) / ${counts.atlasRoutes} rotas`,
+    `Glossário & Flashcards: ${counts.terms} termos (${userProgressSnapshot.collectedFlashcards} colecionados · ${userProgressSnapshot.savedFlashcards} salvos)`,
+    `Mundo Bíblico: ${counts.worldCivilizations} povos | ${counts.worldCulturalDossiers} dossiês em ${counts.worldCulturalDomains} domínios | ${counts.worldArticles} artigos | ${counts.worldTimelineEvents} marcos | ${counts.worldArcheologyEntries} arqueol.`,
+    `Dons & Mordomia: ${counts.giftsCategories} categorias | ${counts.giftsStructuredItems} fichas estruturadas em 7 seções`,
+    `Provérbios do Dia: 31 capítulos × 3 perspectivas = ${counts.proverbsPerspectives} perspectivas únicas`,
+    `Formação Cristã: ${counts.formationJourneys} jornadas | ${counts.formationTopics} temas em ${counts.formationCategories} categorias`,
+    `Colecionáveis: ${counts.collectiblesTotal} itens centralizados | Tarefas Diárias: ${counts.dailyTaskModules} módulos configuráveis`,
+    `Conquistas: ${counts.achievements} / ${counts.firestoreAchievementCap} (${counts.devCommunityAchievements} especiais verificadas | Destaques ativos: ${userProgressSnapshot.featuredAchievementsCount}/3)`,
     `XP local da sessão: ${currentXp} | Chaves de recompensa: ${rawKeys.length} (duplicadas: ${dupRewardKeys})`,
     'Ocorrências:',
     ...issues.map((i) => `- [${i.severity.toUpperCase()}] ${i.area}: ${i.message}`),

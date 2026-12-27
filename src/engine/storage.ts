@@ -12,6 +12,10 @@ import { createProfileCreationTimestamps } from '../utils/profileIdentity';
 import { sanitizeSavedItemsList } from '../utils/savedItems';
 import { XP_RULE_VERSION } from '../config/xpRewardMatrix';
 import { normalizeCompletedUnitIds } from '../data/ntLessonMigration';
+import { normalizeFormationProgress } from '../data/christianFormationData';
+import { normalizeCollectiblesState } from '../data/collectiblesRegistry';
+import { sanitizeDailyGoalConfig } from './dailyGoals';
+import { sanitizeNotificationPreferences } from './notificationPrefs';
 
 export function getTodayDateStr(now?: Date, timeZone?: string): string {
   return getLocalDateKey(now, timeZone);
@@ -65,6 +69,7 @@ export function createInitialState(): TeolearnState {
       fontScale: 1,
       lineHeight: 'normal',
       versesPerSlide: 1,
+      notificationSettings: sanitizeNotificationPreferences(),
     },
     xp: 0,
     streakDays: 1,
@@ -79,6 +84,7 @@ export function createInitialState(): TeolearnState {
     attempts: [],
     reviews: [],
     unlockedAchievementIds: [],
+    achievementUnlockDates: {},
     completedMissionIds: [],
     masteredTermIds: [],
     studiedCharacterIds: [],
@@ -123,6 +129,16 @@ export function createInitialState(): TeolearnState {
     activeStudyDates: [],
     rankHistory: [],
     xpRuleVersion: XP_RULE_VERSION,
+    featuredAchievementIds: [],
+    specialRecognitionIds: [],
+    collectedFlashcardIds: [],
+    savedFlashcardIds: [],
+    quickStudyReconciliations: [],
+    christianFormationProgress: normalizeFormationProgress(),
+    christianFormationDiary: [],
+    dailyActivityCounts: {},
+    dailyTaskHistory: [],
+    collectiblesData: normalizeCollectiblesState(),
   };
 }
 
@@ -141,6 +157,18 @@ function safeStringArray(val: unknown, maxItems: number): string[] {
   return val
     .filter((item): item is string => typeof item === 'string' && item.length <= 160)
     .slice(0, maxItems);
+}
+
+function sanitizeUnlockDatesMap(val: unknown): Record<string, string> {
+  if (!val || typeof val !== 'object' || Array.isArray(val)) return {};
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+    if (typeof k === 'string' && k.length <= 80 && typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v)) {
+      out[k] = v.slice(0, 24);
+      if (Object.keys(out).length >= 400) break;
+    }
+  }
+  return out;
 }
 
 export function hydrateState(parsed: Partial<TeolearnState>): TeolearnState {
@@ -198,7 +226,11 @@ export function hydrateState(parsed: Partial<TeolearnState>): TeolearnState {
       createdLocalDate: resolvedCreatedLocalDate,
       birthDate: resolvedBirthDate,
     },
-    preferences: { ...base.preferences, ...(parsed.preferences ?? {}) },
+    preferences: {
+      ...base.preferences,
+      ...(parsed.preferences ?? {}),
+      notificationSettings: sanitizeNotificationPreferences(parsed.preferences?.notificationSettings),
+    },
     xp,
     streakDays,
     bestStreakDays,
@@ -211,6 +243,7 @@ export function hydrateState(parsed: Partial<TeolearnState>): TeolearnState {
     readChapterIds: safeStringArray(parsed.readChapterIds, 1500),
     readingHistory: Array.isArray(parsed.readingHistory) ? parsed.readingHistory.slice(0, 100) : [],
     unlockedAchievementIds: safeStringArray(parsed.unlockedAchievementIds, 400),
+    achievementUnlockDates: sanitizeUnlockDatesMap(parsed.achievementUnlockDates),
     favorites: Array.isArray(parsed.favorites) ? parsed.favorites.slice(0, 1000) : [],
     notes: Array.isArray(parsed.notes) ? parsed.notes.slice(0, 1000) : [],
     highlights: Array.isArray(parsed.highlights) ? parsed.highlights.slice(0, 2000) : [],
@@ -307,5 +340,56 @@ export function hydrateState(parsed: Partial<TeolearnState>): TeolearnState {
       typeof parsed.xpRuleVersion === 'string' && parsed.xpRuleVersion.trim()
         ? parsed.xpRuleVersion.trim().slice(0, 24)
         : XP_RULE_VERSION,
+    dailyGoalConfig:
+      parsed.dailyGoalConfig &&
+      typeof parsed.dailyGoalConfig === 'object' &&
+      !Array.isArray(parsed.dailyGoalConfig)
+        ? sanitizeDailyGoalConfig(parsed.dailyGoalConfig)
+        : undefined,
+    featuredAchievementIds: safeStringArray(parsed.featuredAchievementIds, 3),
+    specialRecognitionIds: safeStringArray(parsed.specialRecognitionIds, 20),
+    collectedFlashcardIds: safeStringArray(parsed.collectedFlashcardIds, 500),
+    savedFlashcardIds: safeStringArray(parsed.savedFlashcardIds, 500),
+    quickStudyReconciliations: Array.isArray(parsed.quickStudyReconciliations)
+      ? parsed.quickStudyReconciliations
+          .filter(
+            (r): r is NonNullable<TeolearnState['quickStudyReconciliations']>[number] =>
+              Boolean(r) &&
+              typeof r === 'object' &&
+              typeof r.reconciledAt === 'string' &&
+              typeof r.xpGranted === 'number',
+          )
+          .slice(-20)
+      : [],
+    christianFormationProgress: normalizeFormationProgress(parsed.christianFormationProgress),
+    christianFormationDiary: Array.isArray(parsed.christianFormationDiary)
+      ? parsed.christianFormationDiary
+          .filter(
+            (e): e is NonNullable<TeolearnState['christianFormationDiary']>[number] =>
+              Boolean(e) &&
+              typeof e === 'object' &&
+              typeof e.id === 'string' &&
+              typeof e.content === 'string',
+          )
+          .slice(0, 500)
+      : [],
+    dailyActivityCounts:
+      parsed.dailyActivityCounts &&
+      typeof parsed.dailyActivityCounts === 'object' &&
+      !Array.isArray(parsed.dailyActivityCounts)
+        ? parsed.dailyActivityCounts
+        : {},
+    dailyTaskHistory: Array.isArray(parsed.dailyTaskHistory)
+      ? parsed.dailyTaskHistory
+          .filter(
+            (h): h is NonNullable<TeolearnState['dailyTaskHistory']>[number] =>
+              Boolean(h) &&
+              typeof h === 'object' &&
+              typeof h.date === 'string' &&
+              typeof h.percent === 'number',
+          )
+          .slice(-30)
+      : [],
+    collectiblesData: normalizeCollectiblesState(parsed.collectiblesData),
   };
 }

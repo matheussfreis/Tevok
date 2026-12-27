@@ -1,11 +1,16 @@
 import { BOOKS_INFO } from '../data/booksData';
+import {
+  ALL_FORMATION_TOPICS,
+  getRecommendedFormationStep,
+  normalizeFormationProgress,
+} from '../data/christianFormationData';
 import { ALL_OT_STUDIES, OT_STUDIES_BY_BOOK } from '../data/otStudies';
 import type { OTStudy, OTGroup } from '../data/otStudiesTypes';
 import { NT_CURRICULUM, type NTLesson } from '../data/ntCurriculumData';
 import { normalizeCompletedUnitIds } from '../data/ntLessonMigration';
 import { getLastResumedLessonForTestament } from './lessonResume';
 import { normalizeSearchText } from './textSearch';
-import type { TeolearnState } from '../types/teolearn';
+import type { ModuleId, StudentInterestId, TeolearnState } from '../types/teolearn';
 
 export interface SchoolStudyRecommendation<T> {
   item: T;
@@ -71,6 +76,24 @@ const TRACK_TO_NT_BOOKS: Record<string, readonly string[]> = {
   'trilha-escatologia': ['1th', '2th', 'rev', 'mat'],
 };
 
+const STUDENT_INTEREST_TO_OT_BOOKS: Record<StudentInterestId, readonly string[]> = {
+  oracao_devocional: ['psa', 'pro', 'ecc', 'dan'],
+  biblia_fundamentos: ['gen', 'exo', 'isa', 'psa'],
+  historia_biblica: ['jos', 'jdg', '1sa', '2sa', '1ki', 'neh'],
+  formacao_crista: ['pro', 'psa', 'rut', 'dan'],
+  dons_ministerio: ['exo', '1sa', 'isa', 'neh'],
+  teologia_apologetica: ['gen', 'isa', 'dan', 'lev'],
+};
+
+const STUDENT_INTEREST_TO_NT_BOOKS: Record<StudentInterestId, readonly string[]> = {
+  oracao_devocional: ['jhn', 'php', '1jn', 'luk'],
+  biblia_fundamentos: ['jhn', 'mat', 'act', 'rom'],
+  historia_biblica: ['act', 'luk', 'mat', '1co'],
+  formacao_crista: ['jas', 'eph', 'php', 'col'],
+  dons_ministerio: ['1co', 'act', 'eph', '1ti'],
+  teologia_apologetica: ['rom', 'heb', 'gal', 'col'],
+};
+
 function findWeakBookIdsForTestament(
   state: TeolearnState,
   testament: 'AT' | 'NT',
@@ -134,16 +157,6 @@ function findWeakBookIdsForTestament(
   return Array.from(new Set(out));
 }
 
-/**
- * Adaptive recommendation engine for Escola Bíblica — Antigo Testamento.
- * Considers:
- *  1. Unfinished resumed study in progress
- *  2. Current AT book already started (avoids erratic jumps mid-book)
- *  3. Weak categories / quiz misses needing reinforcement
- *  4. Active track or user-selected AT interest groups
- *  5. Essential unexplored AT books (Gênesis, Êxodo, Salmos, Provérbios, Isaías…)
- *  6. Next sequential pending AT study
- */
 export function recommendNextATStudy(
   state: TeolearnState,
   resumeScopeKey?: string,
@@ -198,7 +211,22 @@ export function recommendNextATStudy(
     }
   }
 
-  // 4. Active track or interested AT groups
+  // 4. Student focus interests, active track, or AT interest groups
+  for (const interestId of state.dailyGoalConfig?.focusInterests ?? []) {
+    const books = STUDENT_INTEREST_TO_OT_BOOKS[interestId] ?? [];
+    for (const bookId of books) {
+      const candidate = (OT_STUDIES_BY_BOOK[bookId] ?? []).find((s) => !completedSet.has(s.id));
+      if (candidate) {
+        return {
+          item: candidate,
+          isResumed: false,
+          reason: `Alinhado ao seu interesse em ${candidate.group}`,
+          source: 'track_or_interest',
+        };
+      }
+    }
+  }
+
   const trackBooks = state.profile.activeTrackId
     ? TRACK_TO_OT_BOOKS[state.profile.activeTrackId] ?? []
     : [];
@@ -253,10 +281,6 @@ export function recommendNextATStudy(
   };
 }
 
-/**
- * Adaptive recommendation engine for Escola Bíblica — Novo Testamento.
- * Mirrors AT recommendation intelligence identically while preserving free navigation.
- */
 export function recommendNextNTStudy(
   state: TeolearnState,
   resumeScopeKey?: string,
@@ -321,7 +345,22 @@ export function recommendNextNTStudy(
     }
   }
 
-  // 4. Active track or user focus
+  // 4. Student focus interests or active track
+  for (const interestId of state.dailyGoalConfig?.focusInterests ?? []) {
+    const books = STUDENT_INTEREST_TO_NT_BOOKS[interestId] ?? [];
+    for (const bookId of books) {
+      const candidate = (lessonsByBook.get(bookId) ?? []).find((l) => !completedSet.has(l.id));
+      if (candidate) {
+        return {
+          item: candidate,
+          isResumed: false,
+          reason: `Alinhado ao seu interesse em ${candidate.bookName}`,
+          source: 'track_or_interest',
+        };
+      }
+    }
+  }
+
   const trackBooks = state.profile.activeTrackId
     ? TRACK_TO_NT_BOOKS[state.profile.activeTrackId] ?? []
     : [];
@@ -359,5 +398,115 @@ export function recommendNextNTStudy(
       ? 'Revisão sugerida — todas as aulas do NT concluídas'
       : 'Próximo passo na sequência canônica do NT',
     source: 'sequential_next',
+  };
+}
+
+export interface EssentialStudyRecommendation {
+  targetModule: ModuleId;
+  targetId: string;
+  eyebrow: string;
+  title: string;
+  subtitle: string;
+  ctaLabel: string;
+  progressPercent: number;
+  progressLabel: string;
+  interestTag?: string;
+}
+
+/**
+ * Adapts the home screen's "Estudo Essencial" recommendation to user interests
+ * while strictly preserving pedagogical continuity (resumed lessons or started books first).
+ */
+export function recommendEssentialStudy(
+  state: TeolearnState,
+  resumeScopeKey?: string,
+): EssentialStudyRecommendation {
+  const normalizedUnits = normalizeCompletedUnitIds(state.completedUnitIds);
+  const completedNTCount = NT_CURRICULUM.filter((l) => normalizedUnits.includes(l.id)).length;
+  const ntPct = Math.round((completedNTCount / Math.max(1, NT_CURRICULUM.length)) * 100);
+  const completedATCount = ALL_OT_STUDIES.filter((s) => normalizedUnits.includes(s.id)).length;
+  const atPct = Math.round((completedATCount / Math.max(1, ALL_OT_STUDIES.length)) * 100);
+
+  const ntRec = recommendNextNTStudy(state, resumeScopeKey);
+  const atRec = recommendNextATStudy(state, resumeScopeKey);
+  const interests = state.dailyGoalConfig?.focusInterests ?? [];
+
+  // Preserve active resumed / mid-book continuity first
+  if (ntRec.isResumed || ntRec.source === 'book_in_progress') {
+    return {
+      targetModule: 'escola_nt',
+      targetId: ntRec.item.id,
+      eyebrow: `Estudo Essencial · ${ntRec.reason}`,
+      title: `${ntRec.item.bookName} — ${ntRec.item.title}`,
+      subtitle: 'Continue o livro em andamento para manter a sequência pedagógica sem saltos.',
+      ctaLabel: `Estudar ${ntRec.item.bookName}`,
+      progressPercent: ntPct,
+      progressLabel: `${ntPct}% NT`,
+    };
+  }
+  if (atRec.isResumed || atRec.source === 'book_in_progress') {
+    return {
+      targetModule: 'escola_at',
+      targetId: atRec.item.bookId,
+      eyebrow: `Estudo Essencial · ${atRec.reason}`,
+      title: `${atRec.item.bookName} — ${atRec.item.title}`,
+      subtitle: 'Continue este livro do Antigo Testamento de onde você parou.',
+      ctaLabel: `Estudar ${atRec.item.bookName}`,
+      progressPercent: atPct,
+      progressLabel: `${atPct}% AT`,
+    };
+  }
+
+  // Adapt by chosen focusInterests when starting next module/book
+  const primaryInterest = interests[0];
+
+  if (primaryInterest === 'formacao_crista') {
+    const fcProgress = normalizeFormationProgress(state.christianFormationProgress);
+    const fcRec = getRecommendedFormationStep(fcProgress);
+    const fcPct = Math.round(
+      (fcProgress.completedTopicIds.length / Math.max(1, ALL_FORMATION_TOPICS.length)) * 100,
+    );
+    if (fcProgress.completedTopicIds.length < ALL_FORMATION_TOPICS.length) {
+      return {
+        targetModule: 'formacao_crista',
+        targetId: fcRec.topic.id,
+        eyebrow: 'Estudo Essencial · Adaptado ao seu interesse em Formação Cristã',
+        title: `${fcRec.topic.title}`,
+        subtitle: fcRec.reason,
+        ctaLabel: 'Estudar tema',
+        progressPercent: fcPct,
+        progressLabel: `${fcProgress.completedTopicIds.length}/${ALL_FORMATION_TOPICS.length} temas`,
+        interestTag: 'Formação Cristã',
+      };
+    }
+  }
+
+  if (primaryInterest === 'historia_biblica') {
+    return {
+      targetModule: 'escola_at',
+      targetId: atRec.item.bookId,
+      eyebrow: `Estudo Essencial · Adaptado a História Bíblica`,
+      title: `${atRec.item.bookName} — ${atRec.item.title}`,
+      subtitle: `${atRec.reason}. Integra narrativa histórica, alianças e contexto do Antigo Testamento.`,
+      ctaLabel: `Estudar ${atRec.item.bookName}`,
+      progressPercent: atPct,
+      progressLabel: `${atPct}% AT`,
+      interestTag: 'História Bíblica',
+    };
+  }
+
+  return {
+    targetModule: 'escola_nt',
+    targetId: ntRec.item.id,
+    eyebrow:
+      interests.length > 0
+        ? `Estudo Essencial · Adaptado aos seus interesses`
+        : 'Estudo Essencial · Próximo passo recomendado',
+    title: `${ntRec.item.bookName} — ${ntRec.item.title}`,
+    subtitle: `${ntRec.reason}. Passo focado para crescer com consistência na Palavra.`,
+    ctaLabel: `Estudar ${ntRec.item.bookName}`,
+    progressPercent: ntPct,
+    progressLabel: `${ntPct}% NT`,
+    interestTag: primaryInterest ? 'Personalizado' : undefined,
   };
 }

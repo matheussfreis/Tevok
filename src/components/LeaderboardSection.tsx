@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, Award, ChevronRight, Clock, Crown, Trophy } from 'lucide-react';
+import { AlertCircle, Award, ChevronRight, Clock, Crown, Star, Trophy } from 'lucide-react';
 import {
   formatLastUpdatedPtBr,
   globalLeaderboardLoader,
@@ -25,6 +25,7 @@ export interface CurrentUserLeaderboardMeta {
   joinedAt?: string;
   createdLocalDate?: string;
   publicStats?: LeaderboardPublicStats;
+  featuredAchievementIds?: string[];
 }
 
 interface LeaderboardSectionProps {
@@ -180,6 +181,8 @@ export const LeaderboardSection: React.FC<LeaderboardSectionProps> = ({
         accountAgeLabel: formatAccountAge(joinedAt, Date.now(), createdLocalDate),
         accountAgeDays: computeDaysSinceCreation({ joinedAt, createdLocalDate }),
         publicStats: currentUserMeta.publicStats ?? entry.publicStats,
+        featuredAchievementIds:
+          currentUserMeta.featuredAchievementIds ?? entry.featuredAchievementIds,
       };
     });
   }, [result?.entries, currentUserMeta, todayLocalKey]);
@@ -318,6 +321,15 @@ export const LeaderboardSection: React.FC<LeaderboardSectionProps> = ({
                         {entry.isCurrentUser && (
                           <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 shrink-0 whitespace-nowrap">
                             · Você
+                          </span>
+                        )}
+                        {entry.featuredAchievementIds.length > 0 && (
+                          <span
+                            title={`${entry.featuredAchievementIds.length} conquista(s) em destaque`}
+                            className="inline-flex items-center gap-0.5 text-[10px] font-mono font-semibold text-[#C89E3C] dark:text-[#DFB858] shrink-0"
+                          >
+                            <Star className="w-3 h-3 fill-current" />
+                            <span>{entry.featuredAchievementIds.length}</span>
                           </span>
                         )}
                       </span>

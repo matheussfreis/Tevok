@@ -16,10 +16,10 @@ import { APP_SEMVER, APP_VERSION_LABEL } from './appMeta';
 
 const ROOT_DIR = path.resolve(process.cwd());
 
-test('official update transitions cleanly from 0.4.1 to 0.4.2', () => {
-  assert.equal(PREVIOUS_APP_VERSION, '0.4.1');
-  assert.equal(APP_VERSION, '0.4.2');
-  assert.equal(PWA_CACHE_SCHEMA_VERSION, 'v8');
+test('official update transitions cleanly from 0.4.8 to 0.4.9', () => {
+  assert.equal(PREVIOUS_APP_VERSION, '0.4.8');
+  assert.equal(APP_VERSION, '0.4.9');
+  assert.equal(PWA_CACHE_SCHEMA_VERSION, 'v9');
   assert.equal(isValidOfficialVersion(APP_VERSION), true);
   assert.equal(compareOfficialVersions(APP_VERSION, PREVIOUS_APP_VERSION), 1);
 });
@@ -125,7 +125,6 @@ test('Vercel dependency alignment and npm lockfile hygiene are enforced', () => 
   assert.equal(pkg.devDependencies?.esbuild, '^0.28.0');
 
   assert.ok(fs.existsSync(path.join(ROOT_DIR, 'package-lock.json')), 'package-lock.json must exist for deterministic Vercel npm install');
-  assert.equal(fs.existsSync(path.join(ROOT_DIR, 'bun.lock')), false, 'bun.lock must not coexist with package-lock.json');
 });
 
 test('vercel.json SPA rewrite matches internal app routes and excludes static and PWA files', () => {

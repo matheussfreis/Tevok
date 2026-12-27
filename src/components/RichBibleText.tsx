@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, ArrowRight, BookMarked, BookOpen, Languages, Loader2, MapPin, Users, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Bookmark, BookMarked, BookOpen, CheckCircle2, Languages, Loader2, MapPin, Users, X } from 'lucide-react';
 import { MatchedEntity } from '../data/entityLexicon';
 import { GLOSSARY_TERMS, GlossaryEntry } from '../data/glossaryData';
 import { ALL_TRANSLATIONS, loadBibleTranslation } from '../engine/bibleLibrary';
@@ -11,6 +11,7 @@ import {
   tokenizeRichText,
 } from '../engine/scriptureParser';
 import { TranslationId } from '../types/teolearn';
+import { isFlashcardCollected } from '../utils/glossaryFlashcards';
 import {
   buildAtlasStudyCheck,
   buildOriginalWordStudyCheck,
@@ -69,6 +70,9 @@ export const RichBibleText: React.FC<RichBibleTextProps> = ({
 
   const pushEntry = (entry: ModalEntry) => {
     setExpanded(false);
+    if (entry.kind === 'glossary') {
+      navCtx.onCollectFlashcard?.(entry.glossary);
+    }
     setStack((prev) => [...prev, entry]);
   };
 
@@ -399,6 +403,50 @@ export const RichBibleText: React.FC<RichBibleTextProps> = ({
                   </div>
 
                   <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-3">
+                    {navCtx.onCollectFlashcard && (() => {
+                      const isCollected = isFlashcardCollected(navCtx.collectedFlashcardIds, activeGlossary);
+                      const isSaved = isFlashcardCollected(navCtx.savedFlashcardIds, activeGlossary);
+                      return (
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/50 px-3 py-2">
+                          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-800 dark:text-emerald-200">
+                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                            {isCollected ? 'Adicionado aos Colecionáveis' : 'Disponível nos Colecionáveis'}
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            {navCtx.onOpenCollectibles && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const termKey = activeGlossary.id ?? activeGlossary.term;
+                                  closeAll();
+                                  navCtx.onOpenCollectibles!(`col:term:${termKey}`);
+                                }}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold text-emerald-900 dark:text-emerald-200 hover:underline cursor-pointer"
+                              >
+                                Ver coleção
+                                <ArrowRight className="w-3 h-3" />
+                              </button>
+                            )}
+                            {navCtx.onToggleSaveFlashcard && (
+                              <button
+                                type="button"
+                                onClick={() => navCtx.onToggleSaveFlashcard!(activeGlossary)}
+                                aria-pressed={isSaved}
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer transition-colors ${
+                                  isSaved
+                                    ? 'bg-gold-50 dark:bg-gold-500/20 border-gold-400 text-gold-900 dark:text-gold-200'
+                                    : 'bg-white dark:bg-[#132036] border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-gold-400'
+                                }`}
+                              >
+                                <Bookmark className={`w-3 h-3 ${isSaved ? 'fill-current' : ''}`} />
+                                {isSaved ? 'Salvo' : 'Salvar'}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })()}
+
                     <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
                       {renderNested(activeGlossary.shortDef, [activeGlossary.term])}
                     </p>

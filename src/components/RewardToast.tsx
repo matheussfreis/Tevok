@@ -23,6 +23,8 @@ const KIND_LABELS: Record<RewardNotification['kind'], string> = {
   daily: 'Desafio diário concluído',
   daily_reading: 'Leitura diária concluída',
   achievement: 'Conquista desbloqueada',
+  formation: 'Formação Cristã concluída',
+  collectible: 'Colecionável desbloqueado',
 };
 
 export const RewardToast: React.FC<RewardToastProps> = ({

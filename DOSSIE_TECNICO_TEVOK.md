@@ -1,8 +1,8 @@
 # DOSSIÊ TÉCNICO E FUNCIONAL — TEVOK
 
-**Versão oficial:** `0.4.2` (Alpha)  
+**Versão oficial:** `0.4.9` (Alpha)  
 **Última atualização:** `27/12/2026`  
-**Esquema de cache PWA:** `v8`  
+**Esquema de cache PWA:** `v9`  
 **Identidade editorial e teológica:** Batista Pentecostal (com apresentação respeitosa e honesta de outras tradições cristãs)  
 **Aviso de escopo:** Este documento representa fielmente o código real do repositório em `27/12/2026`. Nenhum segredo ou valor confidencial está registrado aqui.
 
@@ -32,13 +32,13 @@
 
 ### 1.2. Estrutura de diretórios
 
-- `src/App.tsx`: Orquestrador principal de navegação, sessão, estado do perfil, sincronização, modais e configurações globais.
-- `src/components/`: Componentes React (módulos de estudo, autenticação, perfis, modais legais, rede contextual, exercícios ministeriais v0.4.0 e Central Administrativa com 10 abas).
+- `src/App.tsx`: Orquestrador principal de navegação, sessão, estado do perfil, sincronização, registro de atividades diárias, modais e configurações globais.
+- `src/components/`: Componentes React (módulos de estudo, `ChristianFormationModule.tsx` incluindo aba `Afinidades`, `CollectiblesModule.tsx`, `GiftsModule.tsx` em 3 etapas progressivas, `NotificationsCenter.tsx`, `AchievementsModule.tsx` com modal individual, autenticação, perfis, modais legais, rede contextual e Central Administrativa em `AdminPanelModule.tsx` + `src/components/admin/` cobrindo 14 áreas integradas).
 - `src/config/`: Fontes únicas de metadados (`versioning.ts`, `appMeta.ts`, `adminModules.ts`, `technicalDossierData.ts`, `xpRewardMatrix.ts`).
-- `src/data/`: Catálogos bíblicos (39 livros AT em `otStudies/` com 298 estudos, 27 livros NT com 170 estudos orgânicos de 3–10/livro + `ntLessonMigration.ts`, 100 Estudos Rápidos em `quickStudiesOT.ts`/`quickStudiesNT.ts`, 120 personagens, 161 termos, Atlas 118/28, 42 Perspectivas comparativas, 42 estudos únicos do Laboratório, enciclopédia epistêmica do Mundo Bíblico, 10 trilhas estruturadas, 310 conquistas, orações e 3.155 questões em quizzes).
-- `src/engine/`: Motores puros (biblioteca bíblica, retenção adaptativa, desafios, 20 modalidades de quiz, parser bíblico, sons, storage sanitizado).
-- `src/services/`: Firebase, repositório Firestore, `adminAccess.ts`, `adminConfigService.ts`, `runtimeLogger.ts`, fila criptografada, conectividade, consentimento de cookies e ranking.
-- `src/utils/`: Referências cruzadas, integridade administrativa (`adminIntegrity.ts`), recomendações adaptativas das escolas (`schoolRecommendations.ts`), XP verificado, embaralhamento de quiz, geração de PDF, PWA, salvos e retomada de etapa (`lessonResume.ts`).
+- `src/data/`: Catálogos bíblicos (39 livros AT em `otStudies/` com 298 estudos, 27 livros NT com 170 estudos orgânicos + `ntLessonMigration.ts`, 100 Estudos Rápidos em 5 etapas, Formação Cristã em `christianFormationData*.ts` com 10 jornadas e 49 temas em 6 categorias, `collectiblesRegistry.ts` centralizando 203 flashcards, 120 personagens, 161 termos, Atlas 118/28 com precisão explícita Confirmada/Tradicional/Hipotética, 42 Perspectivas comparativas, 102 estudos únicos do Laboratório, Mundo Bíblico com 12 dossiês culturais em 10 domínios epistêmicos, Dons estruturado em 5 categorias × 37 fichas × 7 seções, Provérbios com 93 perspectivas únicas, 10 trilhas estruturadas adaptáveis por interesse, 340 conquistas incluindo 10 verificadas de comunidade e 16 de Formação Cristã, orações e 3.155 questões em quizzes).
+- `src/engine/`: Motores puros (biblioteca bíblica, retenção adaptativa, desafios, `dailyGoals.ts` iniciando com 3 metas essenciais e expansível para 14 módulos configuráveis com interesses `focusInterests` e política `module_only`, `notificationPrefs.ts` e `notificationsEngine.ts`, 20 modalidades de quiz, parser bíblico, sons, storage sanitizado).
+- `src/services/`: Firebase, repositório Firestore, `adminAccess.ts` (RBAC em 6 papéis), `adminConfigService.ts`, `adminManagementService.ts`, `communityRecognitionService.ts`, `analyticsService.ts`, `runtimeLogger.ts`, fila criptografada, conectividade, consentimento de cookies e ranking.
+- `src/utils/`: Referências cruzadas, integridade administrativa (`adminIntegrity.ts` e `adminIntegrityRepair.ts`), exportações 4 formatos (`adminExports.ts` e `xlsxGenerator.ts`), reconciliação idempotente (`quickStudyReconciliation.ts`), migração segura para colecionáveis (`collectiblesMigration.ts`), agregação de analytics (`analyticsAggregation.ts`), flashcards colecionáveis (`glossaryFlashcards.ts`), recomendações das escolas (`schoolRecommendations.ts`), XP verificado, embaralhamento de quiz, geração de PDF, PWA, salvos e retomada de etapa (`lessonResume.ts`).
 - `public/`: Ícones PWA, `icon.svg` e sonda anti-cache `connectivity.json`.
 - `functions/`: Scaffold TypeScript de Cloud Functions v2 (não ativo no plano Spark).
 
@@ -60,11 +60,15 @@
 - `/users/{uid}`: Conta Google (sem e-mail/PII; campo `isAdmin` imutável via cliente).
 - `/users/{uid}/private/{docId}`: `account_pii`, `migration_log`, `security_events` (estritamente do próprio `uid`).
 - `/users/{uid}/profiles/{slot_1|slot_2|slot_3}`: Até 3 perfis independentes por conta.
-- `/users/{uid}/profiles/{slot}/study_data/{progress|quizzes|library|ministry}`: Dados de estudo particionados em 4 buckets.
-- `/admins/{uid}`: Coleção opcional de autoridade administrativa (não gravável via cliente).
-- `/public_meta/app_config`: Configuração global única (manutenção, banner, bloqueio de traduções, módulos desativados, diagnósticos).
-- `/admin_logs/{docId}`: Logs administrativos append-only (leitura/criação apenas para `isAdmin()`).
-- `/admin_data/{docId}` e `/admin_reports/{docId}`: Reservadas exclusivamente a administradores.
+- `/users/{uid}/profiles/{slot}/study_data/{progress|quizzes|library|ministry}`: Dados de estudo particionados em 4 buckets (`progress` inclui `christianFormationProgress`, `dailyGoalConfig` com `focusInterests`, `dailyActivityCounts`, `dailyTaskHistory`, `achievementUnlockDates` e `collectiblesData`; `ministry` preserva `giftAssessmentAnswers`; `library` guarda `christianFormationDiary` estritamente sob `isOwner(uid)`).
+- `/admins/{uid}`: Autoridade administrativa e papéis RBAC em 6 perfis (`super_admin`, `users_admin`, `content_admin`, `analytics_admin`, `support_admin`, `operations_admin`, gravável apenas por Super Admin ou servidor).
+- `/admin_interventions/{uid}`: Intervenções auditadas por usuário (conquista manual, ajuste de XP, suspensão/reativação e histórico), restritas a administradores e leitura própria do usuário.
+- `/admin_error_logs/{errorId}`: Ocorrências técnicas sanitizadas (tokens/e-mails redigidos) com triagem administrativa (`open` | `analyzing` | `resolved`).
+- `/user_recognitions/{uid}`: Conquistas especiais de comunidade/desenvolvimento auditadas por administradores.
+- `/public_meta/app_config`: Configuração global única (manutenção, banner, bloqueio de traduções e escopos, `moduleStates`, `contentStatusOverrides`, `platformSettings`, diagnósticos).
+- `/analytics_user_daily/{YYYY-MM-DD}_{uid}`: Resumo diário compacto de analytics por módulo (zero PII, sem diário privado; listagem restrita a `isAdmin()` com `limit <= 200`).
+- `/admin_logs/{docId}`: Logs administrativos append-only com snapshots reversíveis e justificativa (leitura/criação apenas para `isAdmin()`).
+- `/admin_data/{docId}` e `/admin_reports/{docId}`: Reservadas exclusivamente a administradores (incluindo histórico de exportações).
 - `/leaderboard_entries/{entryId}`: Ranking público Top 100 sem PII com validação anti-fraude de XP.
 - `/test/connection`: Sonda leve de conectividade para usuários autenticados.
 
@@ -79,10 +83,10 @@ Cada módulo abaixo descreve identificação, funcionalidades reais, funcionamen
    - *Estado:* Implementada e funcional.
    - *Atenção:* Pop-up depende do domínio autorizado no Firebase Console e cabeçalho COOP na Vercel.
 
-2. **Página Inicial (Dashboard)** (`Dashboard.tsx`)
-   - *Funcionalidades:* Saudação, resumo de rank/XP/ofensiva, tarefas diárias, leitura do dia e atalhos essenciais (card `"Mais ferramentas"` removido definitivamente na v0.4.2).
-   - *Integrações:* XP, níveis, conquistas, notificações e navegação para todos os módulos.
-   - *Estado:* Implementada e funcional.
+2. **Página Inicial (Dashboard) & Notificações** (`Dashboard.tsx`, `NotificationsCenter.tsx`, `notificationsEngine.ts`, `notificationPrefs.ts`)
+   - *Funcionalidades:* Saudação, resumo de rank/XP/ofensiva, Tarefas Diárias iniciando com 3 metas calmas (`Oração do Dia`, `Provérbios do Dia`, `Pergunta do Dia`) e assistente em 3 passos com `focusInterests`, `Estudo Essencial` adaptado ao vivo, leitura do dia e central de notificações configurável (frequência, agrupamento, horário silencioso e filtros por categoria).
+   - *Integrações:* XP, níveis, conquistas, Formação Cristã, Colecionáveis, Trilha Adaptativa e navegação geral.
+   - *Estado:* Implementada e funcional (refinada na v0.4.8).
 
 3. **Bíblia Sagrada e Sistema de Tradução** (`BibleModule.tsx`, `src/engine/bibleLibrary.ts`)
    - *Funcionalidades:* 66 livros, 21 traduções baixadas sob demanda (KJA padrão) via jsDelivr / GitHub Raw com cache público em IndexedDB, modo carrossel, destaques, notas, favoritos, marcadores e popovers.
@@ -141,7 +145,7 @@ Cada módulo abaixo descreve identificação, funcionalidades reais, funcionamen
     - *Estado:* Implementada e funcional.
 
 15. **XP, Níveis, Ranks e Conquistas** (`AchievementsModule.tsx`, `AdaptiveModule.tsx`, `studyXp.ts`, `achievementsData.ts`)
-    - *Funcionalidades:* 8 ranks invertidos (8 → 1), anti-farming com `rewardedActionIds`, 310 conquistas (incluindo 10 conquistas independentes de Estudos Rápidos: 5 AT + 5 NT) em 13 categorias com raridade e progresso real (`unlockedAchievementIds` limitado a `400`).
+    - *Funcionalidades:* 8 ranks invertidos (8 → 1), anti-farming com `rewardedActionIds`, 340 conquistas (incluindo 10 de Estudos Rápidos, 10 verificadas de comunidade, 16 de Formação Cristã e 6 de Colecionáveis) em 15 categorias recolhíveis com raridade, modal individual com data real de desbloqueio (`achievementUnlockDates`), critério e progresso (`unlockedAchievementIds` limitado a `400`).
     - *Estado:* Implementada e funcional.
 
 16. **Ranking Global Top 100** (`LeaderboardSection.tsx`, `leaderboardService.ts`)
@@ -153,20 +157,32 @@ Cada módulo abaixo descreve identificação, funcionalidades reais, funcionamen
     - *Estado:* Implementada e funcional.
 
 18. **Pregação, Oratória, Idiomas Originais, Dons e Mundo Bíblico** (`PreacherModule.tsx`, `OratoryModule.tsx`, `LanguagesModule.tsx`, `GiftsModule.tsx`, `WorldModule.tsx`)
-    - *Estado:* Implementadas e funcionais (`Mundo Bíblico` sem aba duplicada `pessoas`, com ponte direta para `Personagens`, e 4 abas: `Povos`, `História`, `Linha`, `Arqueol.`).
+    - *Estado:* Implementadas e funcionais (`Mundo Bíblico` com 10 domínios culturais; `Dons` redesenhado em 3 etapas progressivas cobrindo 5 categorias × 37 fichas × 7 seções em 6 passos com ponte para `Afinidades` em Formação Cristã).
 
-19. **Configurações** (`SettingsModule.tsx`)
-    - *Funcionalidades:* Preferências de leitura, tema, sons, lembretes, tradução padrão, privacidade LGPD, teste de conexão e atalho discreto **"Administração do Tevok"** ao final da página (visível apenas para `isAdmin === true`).
+19. **Formação Cristã (`formacao_crista`) & Afinidades de Serviço** (`ChristianFormationModule.tsx`, `christianFormationData.ts`, `giftsData.ts`)
+    - *Funcionalidades:* 10 jornadas progressivas livremente exploráveis e 6 categorias totalizando 49 temas biblicamente fundamentados em 5 etapas, diário evolutivo estritamente privado (`isOwner(uid)` apenas), metas pessoais, nova aba `Afinidades` migrada de Dons (com distinção doutrinária explícita preservando `giftAssessmentAnswers` e `ach-dons-*`), XP idempotente e 16 conquistas próprias.
+    - *Estado:* Implementada e funcional (atualizada na v0.4.8).
+
+20. **Colecionáveis (`colecionaveis`)** (`CollectiblesModule.tsx`, `collectiblesRegistry.ts`, `collectiblesMigration.ts`)
+    - *Funcionalidades:* Hub central exclusivo dos 203 flashcards (161 do Glossário `col:term:*` + 42 dos Quizzes `col:quiz:*`) após remoção de gestão duplicada em `TermsModule.tsx` e `QuizModule.tsx`, com migração automática idempotente preservando campos legados, toast discreto ao desbloquear na leitura/quiz, revisão espaçada leve, conquistas dedicadas e categorias futuras preparadas.
+    - *Estado:* Implementada e funcional (centralização definitiva concluída na v0.4.8).
+
+21. **Tarefas Diárias Personalizáveis (3 Iniciais → 14 Módulos)** (`dailyGoals.ts`, `Dashboard.tsx`, `App.tsx`)
+    - *Funcionalidades:* Rotina inicial calma com exatamente 3 tarefas (`Oração do Dia`, `Provérbios do Dia`, `Pergunta do Dia`), assistente em 3 passos com `focusInterests`, personalização para 14 módulos reais, atualização automática parcial/concluída, histórico de 30 dias, adaptação de `Estudo Essencial` e `Trilha da História` e política `DAILY_TASK_XP_POLICY = 'module_only'` (zero XP duplicado).
+    - *Estado:* Implementada e funcional (refinada na v0.4.8).
+
+22. **Configurações** (`SettingsModule.tsx`, `notificationPrefs.ts`)
+    - *Funcionalidades:* Preferências de leitura, tema, sons, configurações completas de notificações internas (frequência, horário silencioso e filtros por categoria), tradução padrão, privacidade LGPD, teste de conexão e atalho discreto **"Administração do Tevok"** ao final da página (visível apenas para `isAdmin === true`).
     - *Estado:* Implementada e funcional.
 
-20. **Central Administrativa** (`AdminPanelModule.tsx`, `AdminPedagogyAuditTab.tsx`, `AdminV040ExpansionTab.tsx`, `adminAccess.ts`, `adminConfigService.ts`, `runtimeLogger.ts`, `adminIntegrity.ts`)
-    - *Funcionalidades:* 10 áreas protegidas por RBAC (`custom_claim`, `/admins/{uid}` e `/users/{uid}.isAdmin === true` imutável pelo cliente), incluindo auditoria dinâmica de conteúdo e integridade (AT, NT, 100 Estudos Rápidos, 10 conquistas, equilíbrio pedagógico, mapa de migração NT e limites reais) e aba **"Pedagogia (66 livros)"** com exportação CSV/JSON.
-    - *Estado:* Implementada e funcional.
+23. **Central Administrativa (14 Áreas) & Analytics Completo** (`AdminPanelModule.tsx`, `src/components/admin/*`, `adminAccess.ts`, `adminConfigService.ts`, `adminManagementService.ts`, `adminIntegrityRepair.ts`, `adminExports.ts`, `xlsxGenerator.ts`, `analyticsService.ts`, `analyticsAggregation.ts`, `runtimeLogger.ts`, `adminIntegrity.ts`)
+    - *Funcionalidades:* Centro de comando responsivo (Desktop + Mobile) com **14 áreas** (`Visão Geral`, `Usuários`, `Analytics`, `Módulos`, `Conquistas e XP`, `Tarefas e Jornadas`, `Colecionáveis`, `Traduções`, `Conteúdos`, `Notificações`, `Diagnósticos`, `Logs e Auditoria`, `Configurações` e `Relatórios e Exportações`), RBAC em 6 papéis, Busca Global `Ctrl+K`, Modo Simulação (`dry-run`), intervenções idempotentes em usuários sem digitar UIDs, reparo guiado de integridade, reversão de ações com justificativa, Analytics `24h`/`7d`/`30d`/`90d`/`all` com gráficos, governança real de módulos/traduções e 15 relatórios exportáveis em **PDF, XLSX, CSV e JSON** mantendo isolamento estrito LGPD (zero diário privado/PII).
+    - *Estado:* Implementada e funcional (v0.4.9).
 
-21. **Instalação PWA e Conectividade** (`usePWA.ts`, `pwaManager.ts`, `connectivityMonitor.ts`, `ConnectionFailureScreen.tsx`)
-    - *Estado:* Implementada e funcional (esquema `v8`).
+24. **Instalação PWA e Conectividade** (`usePWA.ts`, `pwaManager.ts`, `connectivityMonitor.ts`, `ConnectionFailureScreen.tsx`)
+    - *Estado:* Implementada e funcional (esquema `v9`).
 
-22. **App Check e Cloud Functions v2** (`src/services/firebase.ts`, `functions/`)
+25. **App Check e Cloud Functions v2** (`src/services/firebase.ts`, `functions/`)
     - *Estado:* Implementada, mas parcialmente funcional (aguardando chave reCAPTCHA v3 no Console Firebase e plano Blaze para Cloud Functions remotas).
 
 ---

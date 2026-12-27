@@ -20,6 +20,8 @@ const ORIGIN_LABEL: Record<LearningTimelineEvent['origin'], string> = {
   revisao: 'Revisão',
   conquista: 'Conquista',
   rank: 'Rank',
+  formacao_crista: 'Formação Cristã',
+  colecionaveis: 'Colecionáveis',
   sistema: 'Jornada',
 };
 

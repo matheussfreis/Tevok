@@ -1,5 +1,17 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, ChevronLeft, ChevronRight, Clock, Globe2, Landmark, Search, Shuffle, SlidersHorizontal, Users } from 'lucide-react';
+import {
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Compass,
+  Globe2,
+  Landmark,
+  Search,
+  Shuffle,
+  SlidersHorizontal,
+  Users,
+} from 'lucide-react';
 import { TIMELINE_EVENTS, WORLD_ARTICLES } from '../data/advancedData';
 import { BIBLICAL_CIVILIZATIONS } from '../data/civilizationsData';
 import {
@@ -7,7 +19,14 @@ import {
   WORLD_ENCYCLOPEDIA_V040,
   type EpistemicLevel,
 } from '../data/worldEncyclopediaV040';
+import {
+  WORLD_CULTURAL_DOMAINS,
+  WORLD_EXPANSION_V046,
+  type WorldCulturalDomain,
+  type WorldEpistemicTag,
+} from '../data/worldExpansionV046';
 import { TranslationId } from '../types/teolearn';
+import { resolveRelatedCharacters } from '../utils/bibleCrossRefs';
 import {
   buildArticleStudyCheck,
   buildTimelineStudyCheck,
@@ -29,16 +48,32 @@ interface WorldModuleProps {
   onCompleteStudyReward?: (req: Omit<StudyRewardRequest, 'dateKey'>) => void;
   onOpenBibleChapter?: (chapterId: string) => void;
   onOpenCharacters?: () => void;
+  onOpenCharacter?: (charId: string) => void;
 }
 
-type WorldTab = 'povos' | 'artigos' | 'linha' | 'enciclopedia';
+type WorldTab = 'povos' | 'cotidiano' | 'artigos' | 'linha' | 'enciclopedia';
 type ArticleSection = 'Todas' | 'História' | 'Arqueologia' | 'Cultura' | 'Política e sociedade';
 type TestamentFilter = 'Todos' | 'AT' | 'NT';
 
-const EPISTEMIC_BADGE: Record<EpistemicLevel, { label: string; cls: string }> = {
-  evidencia: { label: 'Evidência', cls: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30' },
-  interpretacao: { label: 'Interpretação', cls: 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30' },
-  hipotese: { label: 'Hipótese', cls: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30' },
+const EPISTEMIC_BADGE: Record<EpistemicLevel, { label: WorldEpistemicTag; cls: string }> = {
+  evidencia: {
+    label: 'Fato documentado',
+    cls: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
+  },
+  interpretacao: {
+    label: 'Interpretação histórica',
+    cls: 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30',
+  },
+  hipotese: {
+    label: 'Hipótese aberta',
+    cls: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30',
+  },
+};
+
+const EPISTEMIC_TAG_CLASS: Record<WorldEpistemicTag, string> = {
+  'Fato documentado': 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
+  'Interpretação histórica': 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30',
+  'Hipótese aberta': 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30',
 };
 
 export const WorldModule: React.FC<WorldModuleProps> = ({
@@ -50,6 +85,7 @@ export const WorldModule: React.FC<WorldModuleProps> = ({
   onCompleteStudyReward,
   onOpenBibleChapter,
   onOpenCharacters,
+  onOpenCharacter,
 }) => {
   const rich = (text: string, enableGloss = glossaryPopovers) => (
     <RichBibleText
@@ -66,6 +102,9 @@ export const WorldModule: React.FC<WorldModuleProps> = ({
   const [tab, setTab] = useState<WorldTab>('povos');
   const [sectionFilter, setSectionFilter] = useState<ArticleSection>('Todas');
   const [testamentFilter, setTestamentFilter] = useState<TestamentFilter>('Todos');
+  const [domainFilter, setDomainFilter] = useState<'Todos' | WorldCulturalDomain>('Todos');
+  const [epistemicFilter, setEpistemicFilter] = useState<'Todas' | WorldEpistemicTag>('Todas');
+  const [cultureQuery, setCultureQuery] = useState('');
   const [timelineQuery, setTimelineQuery] = useState('');
   const [civQuery, setCivQuery] = useState('');
   const [showControls, setShowControls] = useState(false);
@@ -99,6 +138,20 @@ export const WorldModule: React.FC<WorldModuleProps> = ({
       c.region.toLowerCase().includes(q) ||
       c.summary.toLowerCase().includes(q) ||
       c.bibleConnection.toLowerCase().includes(q)
+    );
+  });
+
+  const culturalEntries = WORLD_EXPANSION_V046.filter((entry) => {
+    if (domainFilter !== 'Todos' && entry.domain !== domainFilter) return false;
+    if (epistemicFilter !== 'Todas' && entry.epistemicTag !== epistemicFilter) return false;
+    const q = cultureQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      entry.title.toLowerCase().includes(q) ||
+      entry.domain.toLowerCase().includes(q) ||
+      entry.summary.toLowerCase().includes(q) ||
+      entry.documentedFact.toLowerCase().includes(q) ||
+      entry.bibleRefs.toLowerCase().includes(q)
     );
   });
 
@@ -150,6 +203,9 @@ export const WorldModule: React.FC<WorldModuleProps> = ({
   const hasActiveFilter =
     sectionFilter !== 'Todas' ||
     testamentFilter !== 'Todos' ||
+    domainFilter !== 'Todos' ||
+    epistemicFilter !== 'Todas' ||
+    cultureQuery.trim().length > 0 ||
     timelineQuery.trim().length > 0 ||
     civQuery.trim().length > 0;
 
@@ -171,7 +227,7 @@ export const WorldModule: React.FC<WorldModuleProps> = ({
           </h1>
           <InfoPopover
             title="Mundo Bíblico e Contexto"
-            body={`${BIBLICAL_CIVILIZATIONS.length} povos e civilizações, ${WORLD_ARTICLES.length} artigos históricos, ${TIMELINE_EVENTS.length} marcos na linha do tempo e ${WORLD_ENCYCLOPEDIA_V040.length} registros arqueológicos epistêmicos. Biografias individuais ficam centralizadas no módulo Personagens.`}
+            body={`${BIBLICAL_CIVILIZATIONS.length} povos e civilizações, ${WORLD_EXPANSION_V046.length} dossiês culturais em ${WORLD_CULTURAL_DOMAINS.length} domínios históricos, ${WORLD_ARTICLES.length} artigos, ${TIMELINE_EVENTS.length} marcos na linha do tempo e ${WORLD_ENCYCLOPEDIA_V040.length} registros arqueológicos epistêmicos.`}
             align="left"
           />
         </div>
@@ -194,10 +250,11 @@ export const WorldModule: React.FC<WorldModuleProps> = ({
         </button>
       </div>
 
-      {/* Seletor rápido de modo em 4 abas distintas (sem duplicação com Personagens) */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 bg-white dark:bg-[#111C30] p-1 rounded-2xl border border-slate-200 dark:border-slate-800">
+      {/* Seletor rápido de modo em 5 abas distintas */}
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-1 bg-white dark:bg-[#111C30] p-1 rounded-2xl border border-slate-200 dark:border-slate-800">
         {[
           { id: 'povos' as const, label: `Povos · ${BIBLICAL_CIVILIZATIONS.length}`, icon: Landmark },
+          { id: 'cotidiano' as const, label: `Cultura · ${WORLD_EXPANSION_V046.length}`, icon: Compass },
           { id: 'artigos' as const, label: `História · ${WORLD_ARTICLES.length}`, icon: Globe2 },
           { id: 'linha' as const, label: `Linha · ${TIMELINE_EVENTS.length}`, icon: Clock },
           { id: 'enciclopedia' as const, label: `Arqueol. · ${WORLD_ENCYCLOPEDIA_V040.length}`, icon: Landmark },
@@ -223,7 +280,7 @@ export const WorldModule: React.FC<WorldModuleProps> = ({
         })}
       </div>
 
-      {/* Gaveta oculta por fricção para busca e filtros */}
+      {/* Gaveta de busca e filtros */}
       {showControls && (
         <div className="bg-white dark:bg-[#132036] border border-slate-200 dark:border-slate-700 rounded-2xl p-3.5 space-y-3 shadow-sm animate-pop-in">
           {tab === 'povos' && (
@@ -275,6 +332,54 @@ export const WorldModule: React.FC<WorldModuleProps> = ({
             </>
           )}
 
+          {tab === 'cotidiano' && (
+            <div className="space-y-3">
+              <div className="relative">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="search"
+                  value={cultureQuery}
+                  onChange={(e) => setCultureQuery(e.target.value)}
+                  placeholder="Buscar costume, alimentação, vestimenta, arquitetura, comércio..."
+                  className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1626] text-xs sm:text-sm"
+                />
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap gap-1.5">
+                  {(['Todas', 'Fato documentado', 'Interpretação histórica', 'Hipótese aberta'] as const).map(
+                    (tag) => (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() => setEpistemicFilter(tag)}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer ${
+                          epistemicFilter === tag
+                            ? 'bg-gold-400 text-navy-950'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        {tag}
+                      </button>
+                    ),
+                  )}
+                </div>
+                {(cultureQuery || domainFilter !== 'Todos' || epistemicFilter !== 'Todas') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCultureQuery('');
+                      setDomainFilter('Todos');
+                      setEpistemicFilter('Todas');
+                    }}
+                    className="text-xs font-semibold text-gold-700 dark:text-gold-300 hover:underline cursor-pointer"
+                  >
+                    Limpar filtros
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
           {tab === 'artigos' && (
             <div className="flex flex-wrap gap-1.5">
               {(['Todas', 'História', 'Arqueologia', 'Cultura', 'Política e sociedade'] as const).map(
@@ -311,16 +416,181 @@ export const WorldModule: React.FC<WorldModuleProps> = ({
               />
             </div>
           )}
+
+          {tab === 'enciclopedia' && (
+            <p className="text-xs text-slate-600 dark:text-slate-300">
+              Todos os registros arqueológicos abaixo já separam <strong>Fato documentado</strong>,{' '}
+              <strong>Interpretação histórica</strong> e <strong>Hipótese aberta</strong>.
+            </p>
+          )}
         </div>
       )}
 
-      {tab === 'enciclopedia' ? (
+      {/* NOVA ABA: COTIDIANO, CULTURA & DOMÍNIOS HISTÓRICOS (10 domínios, 12 dossiês) */}
+      {tab === 'cotidiano' ? (
+        <div className="space-y-4" data-testid="world-culture-expansion">
+          <div className="p-4 sm:p-5 rounded-2xl bg-[#0C1829] text-white border border-white/10 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-editorial text-lg sm:text-xl font-semibold">
+                Vida Cotidiana, Cultura Material e Instituições
+              </h2>
+              <span className="text-[11px] font-mono text-gold-300">
+                {culturalEntries.length}/{WORLD_EXPANSION_V046.length} dossiês · {WORLD_CULTURAL_DOMAINS.length} domínios
+              </span>
+            </div>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Explore os 10 domínios do mundo bíblico — clima, dieta, vestimentas, habitações, economia,
+              guerra, instituições e arqueologia — distinguindo sempre{' '}
+              <strong className="text-emerald-300">Fato documentado</strong>,{' '}
+              <strong className="text-sky-300">Interpretação histórica</strong> e{' '}
+              <strong className="text-amber-300">Hipótese aberta</strong>.
+            </p>
+          </div>
+
+          {/* Seletor horizontal dos 10 domínios */}
+          <div className="flex gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+            <button
+              type="button"
+              onClick={() => setDomainFilter('Todos')}
+              className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                domainFilter === 'Todos'
+                  ? 'bg-navy-900 text-white border-navy-900 dark:bg-gold-400 dark:text-navy-950 dark:border-gold-400'
+                  : 'bg-white dark:bg-[#111C30] border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              Todos ({WORLD_EXPANSION_V046.length})
+            </button>
+            {WORLD_CULTURAL_DOMAINS.map((domain) => (
+              <button
+                key={domain}
+                type="button"
+                onClick={() => setDomainFilter(domain)}
+                className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                  domainFilter === domain
+                    ? 'bg-navy-900 text-white border-navy-900 dark:bg-gold-400 dark:text-navy-950 dark:border-gold-400'
+                    : 'bg-white dark:bg-[#111C30] border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-gold-400'
+                }`}
+              >
+                {domain}
+              </button>
+            ))}
+          </div>
+
+          {culturalEntries.length === 0 ? (
+            <div className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-8 text-center space-y-3">
+              <p className="text-sm text-slate-600 dark:text-slate-300">
+                Nenhum dossiê cultural encontrado para esse filtro.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setDomainFilter('Todos');
+                  setEpistemicFilter('Todas');
+                  setCultureQuery('');
+                }}
+                className="px-4 py-2 rounded-xl bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 text-xs font-semibold cursor-pointer"
+              >
+                Limpar filtros
+              </button>
+            </div>
+          ) : (
+            <div className="grid md:grid-cols-2 gap-4">
+              {culturalEntries.map((entry) => {
+                const relatedChars = resolveRelatedCharacters(entry.relatedCharacterIds);
+                return (
+                  <article
+                    key={entry.id}
+                    data-testid={`world-culture-${entry.id}`}
+                    className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-3.5 shadow-sm flex flex-col justify-between"
+                  >
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold text-gold-700 dark:text-gold-300">
+                          {entry.domain} · {entry.testament} · {entry.period}
+                        </span>
+                        <span
+                          className={`inline-flex px-2 py-0.5 rounded-lg border text-[10px] font-semibold ${EPISTEMIC_TAG_CLASS[entry.epistemicTag]}`}
+                        >
+                          {entry.epistemicTag}
+                        </span>
+                      </div>
+
+                      <h3 className="font-editorial text-lg font-semibold text-navy-900 dark:text-white leading-snug">
+                        {entry.title}
+                      </h3>
+
+                      <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
+                        {rich(entry.summary)}
+                      </p>
+
+                      <div className="space-y-2 pt-2.5 border-t border-slate-100 dark:border-slate-800 text-xs">
+                        <div className="rounded-xl bg-emerald-500/5 border border-emerald-500/20 p-2.5">
+                          <span className="font-semibold text-emerald-700 dark:text-emerald-300">
+                            Fato documentado:{' '}
+                          </span>
+                          <span className="text-slate-700 dark:text-slate-300">{entry.documentedFact}</span>
+                        </div>
+                        <div className="rounded-xl bg-sky-500/5 border border-sky-500/20 p-2.5">
+                          <span className="font-semibold text-sky-700 dark:text-sky-300">
+                            Interpretação histórica:{' '}
+                          </span>
+                          <span className="text-slate-700 dark:text-slate-300">
+                            {entry.historicalInterpretation}
+                          </span>
+                        </div>
+                        <div className="rounded-xl bg-amber-500/5 border border-amber-500/20 p-2.5">
+                          <span className="font-semibold text-amber-700 dark:text-amber-300">
+                            Hipótese aberta:{' '}
+                          </span>
+                          <span className="text-slate-700 dark:text-slate-300">{entry.openHypothesis}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                      <div className="text-[11px] font-mono text-gold-700 dark:text-gold-300">
+                        <span className="font-sans font-semibold text-slate-500 dark:text-slate-400 mr-1.5">
+                          Passagens:
+                        </span>
+                        {rich(entry.bibleRefs, false)}
+                      </div>
+
+                      {relatedChars.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400 mr-0.5">
+                            <Users className="w-3 h-3 text-gold-500" />
+                            Personagens:
+                          </span>
+                          {relatedChars.map((ch) => (
+                            <button
+                              key={ch.id}
+                              type="button"
+                              onClick={() =>
+                                onOpenCharacter ? onOpenCharacter(ch.id) : onOpenCharacters?.()
+                              }
+                              className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-white/[0.06] hover:bg-gold-500/20 text-[11px] font-semibold text-navy-900 dark:text-gold-200 transition-colors cursor-pointer"
+                            >
+                              {ch.name}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : tab === 'enciclopedia' ? (
         <div className="space-y-4" data-testid="world-encyclopedia-v040">
           <div className="p-4 rounded-2xl bg-[#0C1829] text-white border border-white/10 space-y-1">
-            <h2 className="font-editorial text-lg font-semibold">Enciclopédia Epistêmica & Arqueologia (v0.4.0)</h2>
+            <h2 className="font-editorial text-lg font-semibold">
+              Enciclopédia Epistêmica &amp; Arqueologia
+            </h2>
             <p className="text-xs text-slate-300">
-              Cada registro separa explicitamente o que é <strong>Evidência</strong> material verificável,{' '}
-              <strong>Interpretação</strong> histórica fundamentada e <strong>Hipótese</strong> acadêmica aberta.
+              Cada registro separa explicitamente <strong>Fato documentado</strong>,{' '}
+              <strong>Interpretação histórica</strong> e <strong>Hipótese aberta</strong>.
             </p>
           </div>
           <div className="grid md:grid-cols-2 gap-3">
@@ -345,15 +615,21 @@ export const WorldModule: React.FC<WorldModuleProps> = ({
                   <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">{rich(entry.summary)}</p>
                   <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
                     <div>
-                      <span className="font-semibold text-emerald-700 dark:text-emerald-300">Evidência: </span>
+                      <span className="font-semibold text-emerald-700 dark:text-emerald-300">
+                        Fato documentado:{' '}
+                      </span>
                       <span className="text-slate-600 dark:text-slate-300">{entry.evidence}</span>
                     </div>
                     <div>
-                      <span className="font-semibold text-sky-700 dark:text-sky-300">Interpretação: </span>
+                      <span className="font-semibold text-sky-700 dark:text-sky-300">
+                        Interpretação histórica:{' '}
+                      </span>
                       <span className="text-slate-600 dark:text-slate-300">{entry.interpretation}</span>
                     </div>
                     <div>
-                      <span className="font-semibold text-amber-700 dark:text-amber-300">Hipótese aberta: </span>
+                      <span className="font-semibold text-amber-700 dark:text-amber-300">
+                        Hipótese aberta:{' '}
+                      </span>
                       <span className="text-slate-600 dark:text-slate-300">{entry.hypothesis}</span>
                     </div>
                   </div>
@@ -410,7 +686,6 @@ export const WorldModule: React.FC<WorldModuleProps> = ({
         </div>
       ) : (
         <div className="space-y-3">
-
           {tab === 'povos' && currentCiv && (
             <article
               key={currentCiv.id}
@@ -633,7 +908,7 @@ export const WorldModule: React.FC<WorldModuleProps> = ({
         </div>
       )}
 
-      {/* Clean contextual bridge to dedicated Personagens module (zero duplicate encyclopedia) */}
+      {/* Bridge contextual para Personagens (sem duplicação biográfica) */}
       {onOpenCharacters && (
         <div
           data-testid="world-characters-bridge"

@@ -4,8 +4,9 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     // =========================================================================
-    // TEVOK — Regras Oficiais de Segurança do Cloud Firestore
+    // TEVOK v0.4.9 — Regras Oficiais de Segurança do Cloud Firestore
     // Arquitetura: Conta Google autenticada -> até 3 perfis isolados (slot_1..3)
+    // Privacidade: Diário pessoal (study_data/library) e PII (/private) isolados
     // =========================================================================
 
     function isSignedIn() {
@@ -31,6 +32,25 @@ service cloud.firestore {
           || (
             exists(/databases/$(database)/documents/users/$(request.auth.uid))
             && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isAdmin == true
+          )
+        );
+    }
+
+    function isSuperAdmin() {
+      return isAdmin()
+        && (
+          request.auth.token.admin == true
+          || (
+            exists(/databases/$(database)/documents/users/$(request.auth.uid))
+            && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isAdmin == true
+          )
+          || (
+            exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+            && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.isAdmin == true
+            && (
+              !('role' in get(/databases/$(database)/documents/admins/$(request.auth.uid)).data)
+              || get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'super_admin'
+            )
           )
         );
     }
@@ -118,6 +138,17 @@ service cloud.firestore {
       && (!('consentVersion' in data) || isBoundedString(data.consentVersion, 24))
       && isBoundedInt(data.schemaVersion, 1, 100)
       && data.updatedAt == request.time;
+    }
+
+    function isValidAdminAccountSlotRepair(uid) {
+      let data = request.resource.data;
+      let existing = resource.data;
+      let changed = data.diff(existing).affectedKeys();
+      return changed.hasOnly(['activeProfileSlot', 'updatedAt'])
+        && data.uid == existing.uid
+        && data.uid == uid
+        && data.activeProfileSlot in ['', 'slot_1', 'slot_2', 'slot_3']
+        && data.updatedAt == request.time;
     }
 
     function isValidPrivateWrite(uid, docId) {
@@ -259,6 +290,22 @@ service cloud.firestore {
         && (isNormalProgression || isOneTimeMigration);
     }
 
+    function isValidAdminProfilePatch(uid, profileId) {
+      let data = request.resource.data;
+      let existing = resource.data;
+      let changed = data.diff(existing).affectedKeys();
+      return isValidProfileSlot(profileId)
+        && changed.hasOnly(['xp', 'xpHistory', 'revision', 'updatedAt'])
+        && data.ownerUid == existing.ownerUid
+        && data.ownerUid == uid
+        && data.slot == existing.slot
+        && data.createdAt == existing.createdAt
+        && data.revision == existing.revision + 1
+        && isBoundedInt(data.xp, 0, 1000000)
+        && data.xpHistory is list && data.xpHistory.size() <= 60
+        && data.updatedAt == request.time;
+    }
+
     function isValidStudyBucketPayload(bucketId, data) {
       return (bucketId == 'progress'
         && data.keys().hasOnly([
@@ -269,12 +316,27 @@ service cloud.firestore {
           'dailyPsalmPrayedDates', 'atlasVisitedPlaceIds', 'unlockedAchievementIds',
           'interestedATGroups', 'dailyAssignedChapters', 'dailyReadingDone',
           'dailyAssignedQuestionIds', 'chapterVisitedVerses', 'dailyQuestionDate',
-          'dailyQuestionOutcome', 'lastBibleChapterId', 'lastBibleVerse'
+          'dailyQuestionOutcome', 'lastBibleChapterId', 'lastBibleVerse',
+          'dailyGoalConfig', 'featuredAchievementIds', 'specialRecognitionIds',
+          'collectedFlashcardIds', 'savedFlashcardIds', 'quickStudyReconciliations',
+          'christianFormationProgress', 'dailyActivityCounts', 'dailyTaskHistory', 'collectiblesData',
+          'achievementUnlockDates'
         ])
         && data.completedUnitIds is list && data.completedUnitIds.size() <= 500
         && data.readChapterIds is list && data.readChapterIds.size() <= 1500
         && data.readingHistory is list && data.readingHistory.size() <= 100
-        && data.unlockedAchievementIds is list && data.unlockedAchievementIds.size() <= 400)
+        && data.unlockedAchievementIds is list && data.unlockedAchievementIds.size() <= 400
+        && (!('dailyGoalConfig' in data) || (data.dailyGoalConfig is map && data.dailyGoalConfig.size() <= 15))
+        && (!('featuredAchievementIds' in data) || (data.featuredAchievementIds is list && data.featuredAchievementIds.size() <= 3))
+        && (!('specialRecognitionIds' in data) || (data.specialRecognitionIds is list && data.specialRecognitionIds.size() <= 20))
+        && (!('collectedFlashcardIds' in data) || (data.collectedFlashcardIds is list && data.collectedFlashcardIds.size() <= 500))
+        && (!('savedFlashcardIds' in data) || (data.savedFlashcardIds is list && data.savedFlashcardIds.size() <= 500))
+        && (!('quickStudyReconciliations' in data) || (data.quickStudyReconciliations is list && data.quickStudyReconciliations.size() <= 50))
+        && (!('christianFormationProgress' in data) || (data.christianFormationProgress is map && data.christianFormationProgress.size() <= 12))
+        && (!('dailyActivityCounts' in data) || (data.dailyActivityCounts is map && data.dailyActivityCounts.size() <= 35))
+        && (!('dailyTaskHistory' in data) || (data.dailyTaskHistory is list && data.dailyTaskHistory.size() <= 35))
+        && (!('collectiblesData' in data) || (data.collectiblesData is map && data.collectiblesData.size() <= 10))
+        && (!('achievementUnlockDates' in data) || (data.achievementUnlockDates is map && data.achievementUnlockDates.size() <= 400)))
       ||
       (bucketId == 'quizzes'
         && data.keys().hasOnly([
@@ -292,14 +354,16 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'ownerUid', 'profileSlot', 'bucket', 'revision', 'schemaVersion', 'updatedAt',
           'favorites', 'highlights', 'notes', 'bookmarks', 'journal',
-          'savedDiscoveries', 'bibliomancySavedIds', 'bibliomancyAppliedIds', 'savedItems'
+          'savedDiscoveries', 'bibliomancySavedIds', 'bibliomancyAppliedIds', 'savedItems',
+          'christianFormationDiary'
         ])
         && data.favorites is list && data.favorites.size() <= 1000
         && data.highlights is list && data.highlights.size() <= 2000
         && data.notes is list && data.notes.size() <= 1000
         && data.bookmarks is list && data.bookmarks.size() <= 500
         && data.journal is list && data.journal.size() <= 1000
-        && (!('savedItems' in data) || (data.savedItems is list && data.savedItems.size() <= 500)))
+        && (!('savedItems' in data) || (data.savedItems is list && data.savedItems.size() <= 500))
+        && (!('christianFormationDiary' in data) || (data.christianFormationDiary is list && data.christianFormationDiary.size() <= 500)))
       ||
       (bucketId == 'ministry'
         && data.keys().hasOnly([
@@ -342,6 +406,23 @@ service cloud.firestore {
         && isValidStudyBucketPayload(bucketId, data);
     }
 
+    function isValidAdminProgressPatch(uid, profileId) {
+      let data = request.resource.data;
+      let existing = resource.data;
+      let changed = data.diff(existing).affectedKeys();
+      return isValidProfileSlot(profileId)
+        && changed.hasOnly(['unlockedAchievementIds', 'achievementUnlockDates', 'collectedFlashcardIds', 'revision', 'updatedAt'])
+        && data.ownerUid == existing.ownerUid
+        && data.ownerUid == uid
+        && data.profileSlot == existing.profileSlot
+        && data.bucket == 'progress'
+        && data.revision == existing.revision + 1
+        && data.unlockedAchievementIds is list && data.unlockedAchievementIds.size() <= 400
+        && (!('collectedFlashcardIds' in data) || (data.collectedFlashcardIds is list && data.collectedFlashcardIds.size() <= 500))
+        && (!('achievementUnlockDates' in data) || (data.achievementUnlockDates is map && data.achievementUnlockDates.size() <= 400))
+        && data.updatedAt == request.time;
+    }
+
     // -------------------------------------------------------------------------
     // /users/{uid} — Conta Google do usuário
     // -------------------------------------------------------------------------
@@ -349,10 +430,11 @@ service cloud.firestore {
       allow get: if isOwner(uid) || isAdmin();
       allow list: if isAdmin() && request.query.limit <= 50;
       allow create: if isOwner(uid) && isValidAccountCreate(uid);
-      allow update: if isOwner(uid) && isValidAccountUpdate(uid);
+      allow update: if (isOwner(uid) && isValidAccountUpdate(uid))
+        || (isAdmin() && isValidAdminAccountSlotRepair(uid));
       allow delete: if isOwner(uid);
 
-      // Subcoleção estritamente privada (PII isolada, migração, auditoria)
+      // Subcoleção estritamente privada (PII isolada, migração, auditoria — NUNCA legível por admins)
       match /private/{docId} {
         allow get: if isOwner(uid) && isValidPrivateDoc(docId);
         allow list: if false;
@@ -365,30 +447,151 @@ service cloud.firestore {
 
       // Até 3 perfis independentes por conta Google (slot_1, slot_2, slot_3)
       match /profiles/{profileId} {
-        allow get: if isOwner(uid) && isValidProfileSlot(profileId);
-        allow list: if isOwner(uid) && request.query.limit <= 10;
+        allow get: if (isOwner(uid) || isAdmin()) && isValidProfileSlot(profileId);
+        allow list: if (isOwner(uid) || isAdmin()) && request.query.limit <= 10;
         allow create: if isOwner(uid) && isValidProfileCreate(uid, profileId);
-        allow update: if isOwner(uid) && isValidProfileUpdate(uid, profileId);
+        allow update: if (isOwner(uid) && isValidProfileUpdate(uid, profileId))
+          || (isAdmin() && isValidAdminProfilePatch(uid, profileId));
         allow delete: if isOwner(uid) && isValidProfileSlot(profileId);
 
-        // Dados de estudo isolados por perfil e particionados em 4 buckets
+        // Dados de estudo isolados por perfil — 'library' (diários e notas) é estritamente isOwner-only
         match /study_data/{bucketId} {
-          allow get: if isOwner(uid) && isValidProfileSlot(profileId) && isValidStudyBucket(bucketId);
+          allow get: if isValidProfileSlot(profileId)
+            && isValidStudyBucket(bucketId)
+            && (isOwner(uid) || (isAdmin() && bucketId != 'library'));
           allow list: if isOwner(uid) && isValidProfileSlot(profileId) && request.query.limit <= 10;
           allow create: if isOwner(uid) && isValidStudyBucketCreate(uid, profileId, bucketId);
-          allow update: if isOwner(uid) && isValidStudyBucketUpdate(uid, profileId, bucketId);
+          allow update: if (isOwner(uid) && isValidStudyBucketUpdate(uid, profileId, bucketId))
+            || (isAdmin() && bucketId == 'progress' && isValidAdminProgressPatch(uid, profileId));
           allow delete: if isOwner(uid) && isValidProfileSlot(profileId) && isValidStudyBucket(bucketId);
         }
       }
     }
 
     // -------------------------------------------------------------------------
-    // /admins/{uid} — Autoridade de papel administrativo (nunca gravável via cliente)
-    // Provisionamento manual via Firebase Console ou Admin SDK fora do app.
+    // /admins/{uid} — Autoridade RBAC de operadores administrativos
+    // Leitura por titular ou admin; gestão exclusiva de Super Admins
     // -------------------------------------------------------------------------
+    function isValidAdminRoleDoc(data) {
+      return data.keys().hasOnly([
+          'isAdmin',
+          'role',
+          'permissions',
+          'displayName',
+          'grantedByUid',
+          'grantedAtIso',
+          'updatedAtIso',
+          'note',
+          'updatedAt'
+        ])
+        && data.isAdmin == true
+        && data.role in ['super_admin', 'users_admin', 'content_admin', 'analytics_admin', 'support_admin', 'operations_admin']
+        && data.permissions is list && data.permissions.size() <= 25
+        && isBoundedString(data.displayName, 80)
+        && data.grantedByUid == request.auth.uid
+        && isBoundedString(data.grantedAtIso, 40)
+        && isBoundedString(data.updatedAtIso, 40)
+        && isBoundedString(data.note, 240)
+        && data.updatedAt == request.time;
+    }
+
     match /admins/{uid} {
       allow get: if isOwner(uid) || isAdmin();
-      allow list, create, update, delete: if false;
+      allow list: if isAdmin() && request.query.limit <= 50;
+      allow create: if isSuperAdmin() && isValidAdminRoleDoc(request.resource.data);
+      allow update: if isSuperAdmin()
+        && isValidAdminRoleDoc(request.resource.data)
+        && (uid != request.auth.uid || request.resource.data.role == 'super_admin');
+      allow delete: if isSuperAdmin() && uid != request.auth.uid;
+    }
+
+    // -------------------------------------------------------------------------
+    // /admin_interventions/{uid} — Intervenções administrativas auditadas
+    // Leitura pelo titular (para sincronizar status/conquistas) ou admin
+    // -------------------------------------------------------------------------
+    function isValidAdminIntervention(data, uid) {
+      return data.keys().hasOnly([
+          'uid',
+          'accountStatus',
+          'suspensionReason',
+          'xpAdjustmentTotal',
+          'grantedAchievementIds',
+          'revokedAchievementIds',
+          'pendingEntries',
+          'history',
+          'updatedByUid',
+          'updatedAtIso',
+          'updatedAt'
+        ])
+        && data.uid == uid
+        && data.accountStatus in ['active', 'suspended']
+        && isBoundedString(data.suspensionReason, 240)
+        && isBoundedInt(data.xpAdjustmentTotal, -1000000, 1000000)
+        && data.grantedAchievementIds is list && data.grantedAchievementIds.size() <= 50
+        && data.revokedAchievementIds is list && data.revokedAchievementIds.size() <= 50
+        && data.pendingEntries is list && data.pendingEntries.size() <= 20
+        && data.history is list && data.history.size() <= 30
+        && data.updatedByUid == request.auth.uid
+        && isBoundedString(data.updatedAtIso, 40)
+        && data.updatedAt == request.time;
+    }
+
+    match /admin_interventions/{uid} {
+      allow get: if isOwner(uid) || isAdmin();
+      allow list: if isAdmin() && request.query.limit <= 50;
+      allow create, update: if isAdmin() && isValidAdminIntervention(request.resource.data, uid);
+      allow delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // /admin_error_logs/{docId} — Diagnósticos persistentes sanitizados (sem PII)
+    // -------------------------------------------------------------------------
+    function isValidAdminErrorLog(data) {
+      return data.keys().hasOnly([
+          'ownerUid',
+          'timestampIso',
+          'category',
+          'module',
+          'severity',
+          'message',
+          'errorCode',
+          'technicalDetails',
+          'status',
+          'adminNote',
+          'resolvedByUid',
+          'appVersion',
+          'updatedAt'
+        ])
+        && data.ownerUid == request.auth.uid
+        && isBoundedString(data.timestampIso, 40)
+        && isNonEmptyString(data.category, 40)
+        && isNonEmptyString(data.module, 60)
+        && data.severity in ['info', 'warn', 'error']
+        && isNonEmptyString(data.message, 320)
+        && isBoundedString(data.errorCode, 60)
+        && isBoundedString(data.technicalDetails, 500)
+        && data.status == 'open'
+        && isBoundedString(data.adminNote, 300)
+        && isBoundedString(data.resolvedByUid, 128)
+        && isBoundedString(data.appVersion, 24)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidAdminErrorStatusUpdate(data, existing) {
+      let changed = data.diff(existing).affectedKeys();
+      return changed.hasOnly(['status', 'adminNote', 'resolvedByUid', 'updatedAt'])
+        && data.status in ['open', 'analyzing', 'resolved']
+        && isBoundedString(data.adminNote, 300)
+        && isBoundedString(data.resolvedByUid, 128)
+        && data.updatedAt == request.time;
+    }
+
+    match /admin_error_logs/{docId} {
+      allow get: if isAdmin();
+      allow list: if isAdmin() && request.query.limit <= 100;
+      allow create: if isVerifiedEmail() && isValidAdminErrorLog(request.resource.data);
+      allow update: if isAdmin() && isValidAdminErrorStatusUpdate(request.resource.data, resource.data);
+      allow delete: if isSuperAdmin();
     }
 
     // -------------------------------------------------------------------------
@@ -403,59 +606,136 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
 
+    function isValidAdminAuditLog(data) {
+      return data.actorUid == request.auth.uid
+        && data.keys().hasAll([
+          'actorUid', 'category', 'module', 'severity', 'action',
+          'result', 'summary', 'createdAtIso', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'actorUid', 'category', 'module', 'severity', 'action',
+          'settingKey', 'previousValue', 'nextValue',
+          'targetUid', 'resourceType', 'resourceId', 'justification',
+          'reversible', 'revertAction', 'revertPayloadJson', 'revertsLogId', 'simulationMode',
+          'result', 'summary', 'createdAtIso', 'updatedAt'
+        ])
+        && isNonEmptyString(data.category, 40)
+        && isNonEmptyString(data.module, 60)
+        && data.severity in ['info', 'warn', 'error']
+        && isNonEmptyString(data.action, 80)
+        && (!('settingKey' in data) || isBoundedString(data.settingKey, 80))
+        && (!('previousValue' in data) || isBoundedString(data.previousValue, 200))
+        && (!('nextValue' in data) || isBoundedString(data.nextValue, 200))
+        && (!('targetUid' in data) || isBoundedString(data.targetUid, 128))
+        && (!('resourceType' in data) || isBoundedString(data.resourceType, 40))
+        && (!('resourceId' in data) || isBoundedString(data.resourceId, 128))
+        && (!('justification' in data) || isBoundedString(data.justification, 240))
+        && (!('reversible' in data) || data.reversible is bool)
+        && (!('revertAction' in data) || isBoundedString(data.revertAction, 80))
+        && (!('revertPayloadJson' in data) || isBoundedString(data.revertPayloadJson, 1600))
+        && (!('revertsLogId' in data) || isBoundedString(data.revertsLogId, 128))
+        && (!('simulationMode' in data) || data.simulationMode is bool)
+        && isBoundedString(data.summary, 400)
+        && data.result in ['success', 'failure']
+        && isBoundedString(data.createdAtIso, 40)
+        && data.updatedAt == request.time;
+    }
+
     match /admin_logs/{docId} {
       allow get: if isAdmin();
       allow list: if isAdmin() && request.query.limit <= 100;
-      allow create: if isAdmin()
-        && request.resource.data.actorUid == request.auth.uid
-        && request.resource.data.keys().hasOnly([
-          'actorUid', 'category', 'module', 'severity', 'action',
-          'settingKey', 'previousValue', 'nextValue', 'result',
-          'summary', 'createdAtIso', 'updatedAt'
-        ])
-        && isNonEmptyString(request.resource.data.category, 40)
-        && isNonEmptyString(request.resource.data.module, 60)
-        && request.resource.data.severity in ['info', 'warn', 'error']
-        && isNonEmptyString(request.resource.data.action, 80)
-        && isBoundedString(request.resource.data.summary, 400)
-        && request.resource.data.result in ['success', 'failure']
-        && request.resource.data.updatedAt == request.time;
+      allow create: if isAdmin() && isValidAdminAuditLog(request.resource.data);
       allow update, delete: if false;
     }
 
     // -------------------------------------------------------------------------
-    // /public_meta/{docId} — Metadados públicos (versão, manutenção e config global)
-    // Leitura pública por documento; escrita restrita a administradores.
+    // /user_recognitions/{uid} — Conquistas especiais de desenvolvimento/comunidade
+    // -------------------------------------------------------------------------
+    function isValidUserRecognition(data, uid) {
+      return data.keys().hasOnly([
+          'uid',
+          'awardIds',
+          'grantedByUid',
+          'reason',
+          'grantedAtIso',
+          'updatedAt'
+        ])
+        && data.uid == uid
+        && data.awardIds is list && data.awardIds.size() <= 20
+        && data.grantedByUid == request.auth.uid
+        && isBoundedString(data.reason, 240)
+        && isBoundedString(data.grantedAtIso, 40)
+        && data.updatedAt == request.time;
+    }
+
+    match /user_recognitions/{uid} {
+      allow get: if isOwner(uid) || isAdmin();
+      allow list: if isAdmin() && request.query.limit <= 100;
+      allow create, update: if isAdmin() && isValidUserRecognition(request.resource.data, uid);
+      allow delete: if isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // /public_meta/{docId} — Metadados públicos (manutenção, módulos, traduções)
     // -------------------------------------------------------------------------
     function isValidPublicAppConfig(data) {
-      return data.keys().hasOnly([
-        'maintenanceMode',
-        'maintenanceMessage',
-        'globalBannerEnabled',
-        'globalBannerMessage',
-        'translationsEnabled',
-        'translationBlockReason',
-        'disabledModules',
-        'experimentalFeaturesEnabled',
-        'changelogHighlightVisible',
-        'diagnosticsLevel',
-        'updatedAtIso',
-        'updatedByUid',
-        'updatedAt'
-      ])
-      && data.maintenanceMode is bool
-      && isBoundedString(data.maintenanceMessage, 400)
-      && data.globalBannerEnabled is bool
-      && isBoundedString(data.globalBannerMessage, 300)
-      && data.translationsEnabled is bool
-      && isBoundedString(data.translationBlockReason, 300)
-      && data.disabledModules is list && data.disabledModules.size() <= 30
-      && data.experimentalFeaturesEnabled is bool
-      && data.changelogHighlightVisible is bool
-      && data.diagnosticsLevel in ['basic', 'detailed']
-      && isBoundedString(data.updatedAtIso, 40)
-      && data.updatedByUid == request.auth.uid
-      && data.updatedAt == request.time;
+      return data.keys().hasAll([
+          'maintenanceMode',
+          'maintenanceMessage',
+          'globalBannerEnabled',
+          'globalBannerMessage',
+          'translationsEnabled',
+          'translationBlockReason',
+          'disabledModules',
+          'experimentalFeaturesEnabled',
+          'changelogHighlightVisible',
+          'diagnosticsLevel',
+          'updatedAtIso',
+          'updatedByUid',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'maintenanceMode',
+          'maintenanceMessage',
+          'globalBannerEnabled',
+          'globalBannerMessage',
+          'translationsEnabled',
+          'translationMode',
+          'translationScopes',
+          'translationBlockReason',
+          'disabledModules',
+          'moduleStates',
+          'moduleFlags',
+          'disabledNotificationCategories',
+          'contentStatusOverrides',
+          'platformSettings',
+          'experimentalFeaturesEnabled',
+          'changelogHighlightVisible',
+          'diagnosticsLevel',
+          'updatedAtIso',
+          'updatedByUid',
+          'updatedAt'
+        ])
+        && data.maintenanceMode is bool
+        && isBoundedString(data.maintenanceMessage, 400)
+        && data.globalBannerEnabled is bool
+        && isBoundedString(data.globalBannerMessage, 300)
+        && data.translationsEnabled is bool
+        && (!('translationMode' in data) || data.translationMode in ['active', 'paused', 'blocked'])
+        && (!('translationScopes' in data) || (data.translationScopes is map && data.translationScopes.size() <= 5))
+        && isBoundedString(data.translationBlockReason, 300)
+        && data.disabledModules is list && data.disabledModules.size() <= 30
+        && (!('moduleStates' in data) || (data.moduleStates is map && data.moduleStates.size() <= 40))
+        && (!('moduleFlags' in data) || (data.moduleFlags is map && data.moduleFlags.size() <= 40))
+        && (!('disabledNotificationCategories' in data) || (data.disabledNotificationCategories is list && data.disabledNotificationCategories.size() <= 20))
+        && (!('contentStatusOverrides' in data) || (data.contentStatusOverrides is map && data.contentStatusOverrides.size() <= 60))
+        && (!('platformSettings' in data) || (data.platformSettings is map && data.platformSettings.size() <= 12))
+        && data.experimentalFeaturesEnabled is bool
+        && data.changelogHighlightVisible is bool
+        && data.diagnosticsLevel in ['basic', 'detailed']
+        && isBoundedString(data.updatedAtIso, 40)
+        && data.updatedByUid == request.auth.uid
+        && data.updatedAt == request.time;
     }
 
     match /public_meta/{docId} {
@@ -468,10 +748,6 @@ service cloud.firestore {
 
     // -------------------------------------------------------------------------
     // /leaderboard_entries/{entryId} — Ranking Global Top 100 (sem PII)
-    // - Leitura pública autenticada limitada rigidamente a <= 100 docs.
-    // - Sem get() em `list` para manter performance e baixo custo.
-    // - Escrita valida XP contra o perfil real do usuário (anti-tampering).
-    // - Modo anônimo grava displayName='Perfil anônimo' no próprio documento.
     // -------------------------------------------------------------------------
     function isValidLeaderboardEntryId(entryId) {
       return entryId.matches('^lb_[a-f0-9]{24}$');
@@ -504,6 +780,7 @@ service cloud.firestore {
           'bestRankingPosition',
           'bestRankingMedalId',
           'publicStats',
+          'featuredAchievementIds',
           'schemaVersion',
           'updatedAt'
         ])
@@ -522,6 +799,7 @@ service cloud.firestore {
         && (!('bestRankingPosition' in data) || isBoundedInt(data.bestRankingPosition, 1, 100))
         && (!('bestRankingMedalId' in data) || isBoundedString(data.bestRankingMedalId, 24))
         && (!('publicStats' in data) || isValidLeaderboardPublicStats(data.publicStats))
+        && (!('featuredAchievementIds' in data) || (data.featuredAchievementIds is list && data.featuredAchievementIds.size() <= 3))
         && isBoundedInt(data.schemaVersion, 1, 10)
         && data.updatedAt == request.time
         && data.xp == get(/databases/$(database)/documents/users/$(uid)/profiles/$(data.profileSlot)).data.xp
@@ -553,6 +831,39 @@ service cloud.firestore {
         && request.resource.data.xp >= resource.data.xp
         && request.resource.data.xp <= resource.data.xp + 100000;
       allow delete: if isOwner(resource.data.ownerUid);
+    }
+
+    // -------------------------------------------------------------------------
+    // /analytics_user_daily/{docId} — Resumo diário compacto de analytics (sem PII)
+    // -------------------------------------------------------------------------
+    function isValidAnalyticsUserDaily(data, docId) {
+      return data.keys().hasOnly(['dateKey', 'ownerUid', 'modules', 'updatedAtIso'])
+        && data.dateKey is string
+        && data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.ownerUid == request.auth.uid
+        && docId == data.dateKey + '_' + request.auth.uid
+        && data.modules is map
+        && data.modules.size() <= 40
+        && isBoundedString(data.updatedAtIso, 40);
+    }
+
+    match /analytics_user_daily/{docId} {
+      allow get: if isAdmin()
+        || (
+          isVerifiedEmail()
+          && docId.size() >= 12
+          && docId[10:11] == '_'
+          && docId[11:docId.size()] == request.auth.uid
+          && (resource == null || resource.data.ownerUid == request.auth.uid)
+        );
+      allow list: if isAdmin() && request.query.limit <= 200;
+      allow create: if isOwner(request.resource.data.ownerUid)
+        && isValidAnalyticsUserDaily(request.resource.data, docId);
+      allow update: if isOwner(resource.data.ownerUid)
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && request.resource.data.dateKey == resource.data.dateKey
+        && isValidAnalyticsUserDaily(request.resource.data, docId);
+      allow delete: if isAdmin();
     }
 
     // -------------------------------------------------------------------------

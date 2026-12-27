@@ -252,9 +252,68 @@ export const LEARNING_TRAILS_V040: readonly StructuredLearningTrail[] = [
   },
 ];
 
+export interface AdaptedLearningTrail extends StructuredLearningTrail {
+  progress: { completed: number; target: number; percent: number };
+  matchedByInterest: boolean;
+  interestNote?: string;
+}
+
 export function evaluateAllLearningTrails(state: TeolearnState) {
   return LEARNING_TRAILS_V040.map((trail) => ({
     ...trail,
     progress: trail.evaluateProgress(state),
   }));
+}
+
+export function getAdaptedLearningTrails(state: TeolearnState): AdaptedLearningTrail[] {
+  const interests = state.dailyGoalConfig?.focusInterests ?? [];
+  const interestSet = new Set(interests);
+
+  return LEARNING_TRAILS_V040.map((trail) => {
+    const progress = trail.evaluateProgress(state);
+    let matchedByInterest = false;
+    let interestNote: string | undefined;
+
+    if (
+      interestSet.has('historia_biblica') &&
+      (trail.id === 'trail-historia-israel' || trail.id === 'trail-contexto-historico')
+    ) {
+      matchedByInterest = true;
+      interestNote =
+        trail.id === 'trail-historia-israel'
+          ? 'Destacada pelo seu interesse em História Bíblica — integra Livros Históricos, civilizações e Atlas.'
+          : 'Alinhada ao seu interesse em História e Contexto Bíblico.';
+    } else if (
+      interestSet.has('biblia_fundamentos') &&
+      (trail.id === 'trail-conhecendo-biblia' || trail.id === 'trail-pentateuco' || trail.id === 'trail-vida-jesus')
+    ) {
+      matchedByInterest = true;
+      interestNote = 'Recomendada para fortalecer sua base bíblica.';
+    } else if (
+      interestSet.has('dons_ministerio') &&
+      (trail.id === 'trail-ministerial' || trail.id === 'trail-igreja-primitiva')
+    ) {
+      matchedByInterest = true;
+      interestNote = 'Alinhada ao seu interesse em Dons e Serviço.';
+    } else if (
+      interestSet.has('teologia_apologetica') &&
+      (trail.id === 'trail-doutrinas' || trail.id === 'trail-interpretacao')
+    ) {
+      matchedByInterest = true;
+      interestNote = 'Alinhada ao seu interesse em Doutrina, Termos e Exegese.';
+    } else if (
+      interestSet.has('oracao_devocional') &&
+      (trail.id === 'trail-vida-jesus' || trail.id === 'trail-profetas')
+    ) {
+      matchedByInterest = true;
+      interestNote = 'Conecta leitura devocional e espiritualidade bíblica.';
+    }
+
+    return {
+      ...trail,
+      progress,
+      matchedByInterest,
+      interestNote,
+    };
+  });
 }

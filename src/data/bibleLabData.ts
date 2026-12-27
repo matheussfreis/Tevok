@@ -1,11 +1,21 @@
 import { EXTRA_LAB_STUDIES } from './bibleLabExtra';
 import { LAB_STUDIES_V040 } from './bibleLabV040';
+import { LAB_STUDIES_V046 } from './bibleLabV046';
 
 export type LabCategoryId =
   | 'passagens'
   | 'personagens'
   | 'temas_teologicos'
   | 'contexto_aplicacao';
+
+export type LabDifficulty = 'Essencial' | 'Intermediário' | 'Avançado';
+
+export const LAB_DIFFICULTIES: readonly ('Todas' | LabDifficulty)[] = [
+  'Todas',
+  'Essencial',
+  'Intermediário',
+  'Avançado',
+];
 
 export interface LabStudy {
   id: string;
@@ -15,6 +25,7 @@ export interface LabStudy {
   testament: 'AT' | 'NT';
   category: LabCategoryId;
   categoryLabel: string;
+  difficulty?: LabDifficulty;
   title: string;
   summary: string;
   readingMinutes: number;
@@ -1107,13 +1118,22 @@ export const LAB_STUDIES: LabStudy[] = [
   },
   ...EXTRA_LAB_STUDIES,
   ...LAB_STUDIES_V040,
+  ...LAB_STUDIES_V046,
 ];
+
+export function getLabStudyDifficulty(study: LabStudy): LabDifficulty {
+  if (study.difficulty) return study.difficulty;
+  if (study.readingMinutes >= 7 || study.levels.length >= 7) return 'Avançado';
+  if (study.readingMinutes >= 6 || study.category === 'temas_teologicos') return 'Intermediário';
+  return 'Essencial';
+}
 
 export function filterLabStudies(
   studies: LabStudy[],
   opts: {
     category: 'all' | LabCategoryId;
     testament: 'ALL' | 'AT' | 'NT';
+    difficulty?: 'Todas' | LabDifficulty;
     query?: string;
   }
 ): LabStudy[] {
@@ -1126,6 +1146,9 @@ export function filterLabStudies(
   return studies.filter((s) => {
     if (opts.category !== 'all' && s.category !== opts.category) return false;
     if (opts.testament !== 'ALL' && s.testament !== opts.testament) return false;
+    if (opts.difficulty && opts.difficulty !== 'Todas' && getLabStudyDifficulty(s) !== opts.difficulty) {
+      return false;
+    }
     if (normQ) {
       const hay = [
         s.title,

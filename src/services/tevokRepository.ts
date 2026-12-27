@@ -305,7 +305,24 @@ export function buildStudyBucketPayload(params: {
         chapterVisitedVerses: stripUndefined(state.chapterVisitedVerses ?? {}),
         lastBibleChapterId: (state.lastBibleChapterId || 'jhn-4').slice(0, 32),
         lastBibleVerse: Math.max(1, Math.min(200, Math.floor(state.lastBibleVerse || 1))),
+        featuredAchievementIds: (state.featuredAchievementIds ?? []).slice(0, 3),
+        specialRecognitionIds: (state.specialRecognitionIds ?? []).slice(0, 20),
+        collectedFlashcardIds: (state.collectedFlashcardIds ?? []).slice(0, 500),
+        savedFlashcardIds: (state.savedFlashcardIds ?? []).slice(0, 500),
+        quickStudyReconciliations: (state.quickStudyReconciliations ?? []).slice(-20),
+        dailyActivityCounts: stripUndefined(state.dailyActivityCounts ?? {}),
+        dailyTaskHistory: (state.dailyTaskHistory ?? []).slice(-30),
       };
+      if (state.dailyGoalConfig) payload.dailyGoalConfig = stripUndefined(state.dailyGoalConfig);
+      if (state.christianFormationProgress) {
+        payload.christianFormationProgress = stripUndefined(state.christianFormationProgress);
+      }
+      if (state.collectiblesData) {
+        payload.collectiblesData = stripUndefined(state.collectiblesData);
+      }
+      if (state.achievementUnlockDates && Object.keys(state.achievementUnlockDates).length > 0) {
+        payload.achievementUnlockDates = stripUndefined(state.achievementUnlockDates);
+      }
       if (state.dailyQuestionDate) payload.dailyQuestionDate = state.dailyQuestionDate;
       if (state.dailyQuestionOutcome) payload.dailyQuestionOutcome = state.dailyQuestionOutcome;
       return stripUndefined(payload);
@@ -337,6 +354,7 @@ export function buildStudyBucketPayload(params: {
         bibliomancySavedIds: (state.bibliomancySavedIds ?? []).slice(0, 300),
         bibliomancyAppliedIds: (state.bibliomancyAppliedIds ?? []).slice(0, 300),
         savedItems: sanitizeSavedItemsList(state.savedItems),
+        christianFormationDiary: (state.christianFormationDiary ?? []).slice(0, 500),
       });
     case 'ministry':
       return stripUndefined({
@@ -392,7 +410,18 @@ export function detectDirtyScopes(
     prev.dailyQuestionDate !== next.dailyQuestionDate ||
     prev.dailyQuestionOutcome !== next.dailyQuestionOutcome ||
     prev.lastBibleChapterId !== next.lastBibleChapterId ||
-    prev.lastBibleVerse !== next.lastBibleVerse
+    prev.lastBibleVerse !== next.lastBibleVerse ||
+    prev.dailyGoalConfig !== next.dailyGoalConfig ||
+    prev.featuredAchievementIds !== next.featuredAchievementIds ||
+    prev.specialRecognitionIds !== next.specialRecognitionIds ||
+    prev.collectedFlashcardIds !== next.collectedFlashcardIds ||
+    prev.savedFlashcardIds !== next.savedFlashcardIds ||
+    prev.quickStudyReconciliations !== next.quickStudyReconciliations ||
+    prev.christianFormationProgress !== next.christianFormationProgress ||
+    prev.dailyActivityCounts !== next.dailyActivityCounts ||
+    prev.dailyTaskHistory !== next.dailyTaskHistory ||
+    prev.collectiblesData !== next.collectiblesData ||
+    prev.achievementUnlockDates !== next.achievementUnlockDates
   ) {
     buckets.push('progress');
   }
@@ -422,7 +451,8 @@ export function detectDirtyScopes(
     prev.savedDiscoveries !== next.savedDiscoveries ||
     prev.bibliomancySavedIds !== next.bibliomancySavedIds ||
     prev.bibliomancyAppliedIds !== next.bibliomancyAppliedIds ||
-    prev.savedItems !== next.savedItems
+    prev.savedItems !== next.savedItems ||
+    prev.christianFormationDiary !== next.christianFormationDiary
   ) {
     buckets.push('library');
   }

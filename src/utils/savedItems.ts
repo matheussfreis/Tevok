@@ -96,6 +96,8 @@ export const VALID_SAVED_CATEGORIES: ReadonlySet<SavedContentCategory> = new Set
 const VALID_MODULE_IDS: ReadonlySet<ModuleId> = new Set<ModuleId>([
   'hub',
   'escola',
+  'escola_at',
+  'escola_nt',
   'biblia',
   'quizzes',
   'revisao',

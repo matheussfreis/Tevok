@@ -29,6 +29,7 @@ import {
   ATLAS_LOCATIONS,
   ATLAS_ROUTES,
   AtlasCategory,
+  AtlasCertainty,
   AtlasLocation,
   AtlasMacroRegion,
   AtlasPeriod,
@@ -36,10 +37,12 @@ import {
 import { ATLAS_CATEGORY_LABELS } from '../data/atlasExtra';
 import {
   ATLAS_CATEGORY_OPTIONS,
+  ATLAS_CERTAINTY_OPTIONS,
   ATLAS_MACRO_REGION_OPTIONS,
   ATLAS_PERIOD_OPTIONS,
   filterAtlasLocations,
   getCertaintyLabel,
+  getCertaintyShortLabel,
   getLocationCategory,
   getLocationCertainty,
 } from '../utils/atlasUtils';
@@ -76,6 +79,9 @@ const HOLY_LAND_IDS = new Set([
   'mar_morto', 'hebrom', 'berseba', 'moabe', 'edom', 'cades',
   'betel', 'da', 'megido', 'en_gedi', 'gaza', 'massada',
   'lida', 'betsaida', 'monte_carmelo', 'monte_nebo', 'petra', 'deserto_judeia',
+  'monte_oliveiras', 'monte_moria', 'monte_gerizim', 'monte_ebal', 'monte_tabor',
+  'monte_hermom', 'gibeao', 'laquis', 'jezreel', 'rama', 'asdode', 'gate',
+  'sodoma', 'deserto_para',
 ]);
 
 interface AtlasModuleProps {
@@ -131,10 +137,11 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
   } | null>(null);
   const suppressPinClickRef = useRef(false);
 
-  // Filters: period, macro-region, category, route testament, search
+  // Filters: period, macro-region, category, certainty, route testament, search
   const [periodFilter, setPeriodFilter] = useState<'all' | AtlasPeriod>('all');
   const [macroRegionFilter, setMacroRegionFilter] = useState<'all' | AtlasMacroRegion>('all');
   const [categoryFilter, setCategoryFilter] = useState<'all' | AtlasCategory>('all');
+  const [certaintyFilter, setCertaintyFilter] = useState<'all' | AtlasCertainty>('all');
   const [routeFilter, setRouteFilter] = useState<'ALL' | 'NT' | 'AT'>('ALL');
   const [query, setQuery] = useState('');
   const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
@@ -236,19 +243,20 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
     [routeFilter]
   );
 
-  // Filtered locations honoring period, macro-region, category, AT/NT layers, uncertainty filter, and search
+  // Filtered locations honoring period, macro-region, category, certainty, AT/NT layers, uncertainty filter, and search
   const filteredPool = useMemo(
     () =>
       filterAtlasLocations(ATLAS_LOCATIONS, {
         period: periodFilter,
         macroRegion: macroRegionFilter,
         category: categoryFilter,
+        certainty: certaintyFilter,
         showCitiesAT,
         showCitiesNT,
         showUncertainOnly,
         query,
       }),
-    [periodFilter, macroRegionFilter, categoryFilter, showCitiesAT, showCitiesNT, showUncertainOnly, query]
+    [periodFilter, macroRegionFilter, categoryFilter, certaintyFilter, showCitiesAT, showCitiesNT, showUncertainOnly, query]
   );
 
   // Dynamic viewBox with zoom & pan
@@ -335,6 +343,7 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
       periodFilter !== 'all' ||
       macroRegionFilter !== 'all' ||
       categoryFilter !== 'all' ||
+      certaintyFilter !== 'all' ||
       showUncertainOnly ||
       query.trim().length > 0;
     const base = filteredPool.some((l) => l.id === selectedLoc.id)
@@ -354,7 +363,7 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
       }
       return true;
     });
-  }, [filteredPool, selectedLoc, viewPreset, isClose, showRoutes, activeRoute, periodFilter, macroRegionFilter, categoryFilter, showUncertainOnly, query]);
+  }, [filteredPool, selectedLoc, viewPreset, isClose, showRoutes, activeRoute, periodFilter, macroRegionFilter, categoryFilter, certaintyFilter, showUncertainOnly, query]);
 
   // Curved path segments for active route
   const routeSegments = useMemo(() => {
@@ -745,15 +754,16 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
     viewPreset !== 'completo' ||
     periodFilter !== 'all' ||
     macroRegionFilter !== 'all' ||
-    categoryFilter !== 'all';
+    categoryFilter !== 'all' ||
+    certaintyFilter !== 'all';
   const hasActiveLayerFilter = showUncertainOnly || !showCitiesAT || !showCitiesNT;
   const hasSearchQuery = query.trim().length > 0;
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3 min-w-0 max-w-full overflow-x-clip">
       {/* Slim Single-Row Header + Contextual Icon Panels */}
-      <div ref={headerAreaRef} className="relative space-y-2">
-        <div className="flex items-center justify-between gap-2">
+      <div ref={headerAreaRef} className="relative space-y-2 min-w-0">
+        <div className="flex items-center justify-between gap-2 min-w-0">
           <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
@@ -763,7 +773,7 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
-            <h1 className="font-editorial text-lg sm:text-2xl font-semibold leading-tight">
+            <h1 className="font-editorial text-lg sm:text-2xl font-semibold leading-tight truncate">
               Atlas Bíblico
             </h1>
           </div>
@@ -908,7 +918,7 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
               ))}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
               <label className="space-y-1 text-[11px] font-medium text-slate-600 dark:text-slate-300">
                 <span>Categoria</span>
                 <select
@@ -966,6 +976,20 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
                   ))}
                 </select>
               </label>
+
+              <label className="space-y-1 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                <span>Precisão geográfica</span>
+                <select
+                  aria-label="Filtrar Atlas por precisão geográfica"
+                  value={certaintyFilter}
+                  onChange={(e) => setCertaintyFilter(e.target.value as 'all' | AtlasCertainty)}
+                  className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-950 text-xs font-medium text-slate-800 dark:text-slate-100"
+                >
+                  {ATLAS_CERTAINTY_OPTIONS.map((c) => (
+                    <option key={c.id} value={c.id}>{c.label}</option>
+                  ))}
+                </select>
+              </label>
             </div>
 
             {hasActiveFilters && (
@@ -977,6 +1001,7 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
                     setPeriodFilter('all');
                     setMacroRegionFilter('all');
                     setCategoryFilter('all');
+                    setCertaintyFilter('all');
                     setZoomScale(1.1);
                     setPanOffset({ x: 0, y: 0 });
                   }}
@@ -1231,24 +1256,32 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
               </button>
             </div>
             <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-              {ATLAS_LOCATIONS.length} locais e {ATLAS_ROUTES.length} rotas entre Antigo e Novo Testamento, com diferenciação de nomes semelhantes, nomes históricos e sinalização honesta de sítios arqueologicamente debatidos.
+              {ATLAS_LOCATIONS.length} locais e {ATLAS_ROUTES.length} rotas entre Antigo e Novo Testamento, com diferenciação explícita entre sítios de localização <strong>Confirmada</strong>, <strong>Tradicional</strong> e <strong>Hipotética</strong>.
             </p>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-[11px] text-slate-700 dark:text-slate-200">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1 text-[11px] text-slate-700 dark:text-slate-200">
               <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-amber-600 shrink-0" />
+                <span className="w-2.5 h-2.5 rounded-full bg-amber-700 shrink-0" />
                 <span>Antigo Testamento</span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-sky-500 shrink-0" />
+                <span className="w-2.5 h-2.5 rounded-full bg-navy-800 dark:bg-sky-500 shrink-0" />
                 <span>Novo Testamento</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-amber-500/40 shrink-0" />
-                <span>Sítio debatido</span>
               </div>
               <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-gold-400 ring-2 ring-navy-900/30 dark:ring-white/40 shrink-0" />
                 <span>Local selecionado</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" />
+                <span>Confirmada</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full border border-dashed border-sky-600 bg-sky-400/30 shrink-0" />
+                <span>Tradicional</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full border border-dashed border-amber-600 bg-amber-400/30 shrink-0" />
+                <span>Hipotética</span>
               </div>
             </div>
           </div>
@@ -1256,7 +1289,7 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
       </div>
 
       {/* Main Layout */}
-      <div className="grid lg:grid-cols-12 gap-5 items-start">
+      <div className="grid lg:grid-cols-12 gap-4 sm:gap-5 items-start min-w-0">
         {/* Historical Cartographic SVG Frame */}
         <div className="lg:col-span-8 space-y-2.5 min-w-0">
           <div
@@ -1266,18 +1299,17 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
             onPointerMove={handlePointerMoveMap}
             onPointerUp={handlePointerUpMap}
             onPointerCancel={handlePointerUpMap}
-            className={`relative w-full max-w-full aspect-[1000/620] max-h-[560px] bg-[#BFD6E9] dark:bg-[#081322] border-2 border-[#0C1829]/20 dark:border-gold-400/25 rounded-2xl overflow-hidden shadow-md touch-none select-none ${
+            className={`relative w-full max-w-full aspect-[4/3] sm:aspect-[1000/620] min-h-[260px] sm:min-h-0 max-h-[560px] bg-[#BFD6E9] dark:bg-[#081322] border-2 border-[#0C1829]/20 dark:border-gold-400/25 rounded-2xl overflow-hidden shadow-md touch-none select-none ${
               isDragging ? 'cursor-grabbing' : 'cursor-grab'
             }`}
           >
-            {/* Top-left subtle navigation hint */}
-            <div className="absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/90 dark:bg-[#0C1829]/90 backdrop-blur-sm border border-slate-200/80 dark:border-slate-700/80 text-[10px] font-medium text-slate-700 dark:text-slate-200 pointer-events-none">
+            {/* Desktop/tablet floating overlays (hidden on narrow mobile to prevent pin occlusion) */}
+            <div className="hidden sm:inline-flex absolute top-2.5 left-2.5 z-10 items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/90 dark:bg-[#0C1829]/90 backdrop-blur-sm border border-slate-200/80 dark:border-slate-700/80 text-[10px] font-medium text-slate-700 dark:text-slate-200 pointer-events-none">
               <Move className="w-3 h-3 text-gold-600 dark:text-gold-300" />
               <span>Arraste · Zoom {Math.round(zoomScale * 100)}%</span>
             </div>
 
-            {/* Top-right Zoom & Framing Controls */}
-            <div className="absolute top-2.5 right-2.5 z-10 flex items-center gap-0.5 bg-white/92 dark:bg-[#0C1829]/92 backdrop-blur-sm border border-slate-200 dark:border-slate-700 rounded-xl p-1 shadow-sm">
+            <div className="hidden sm:flex absolute top-2.5 right-2.5 z-10 items-center gap-0.5 bg-white/92 dark:bg-[#0C1829]/92 backdrop-blur-sm border border-slate-200 dark:border-slate-700 rounded-xl p-1 shadow-sm">
               <button
                 type="button"
                 aria-label="Aumentar zoom do mapa"
@@ -1318,7 +1350,6 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
               </button>
             </div>
 
-            {/* Bottom-right Compact Legend Overlay */}
             <div className="absolute bottom-2.5 right-2.5 z-10 hidden sm:flex items-center gap-3 px-2.5 py-1.5 rounded-lg bg-white/90 dark:bg-[#0C1829]/90 backdrop-blur-sm border border-slate-200/80 dark:border-slate-700/80 text-[10px] text-slate-700 dark:text-slate-200 pointer-events-none">
               <span className="inline-flex items-center gap-1">
                 <span className="w-2.5 h-2.5 rounded-full bg-[#7C5826] border border-white" /> AT
@@ -1327,12 +1358,14 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
                 <span className="w-2.5 h-2.5 rounded-full bg-[#1E3A5F] border border-white" /> NT
               </span>
               <span className="inline-flex items-center gap-1">
-                <span className="w-2.5 h-2.5 rounded-full border border-dashed border-amber-600 bg-amber-400/30" /> Sítio debatido
+                <span className="w-2.5 h-2.5 rounded-full border border-dashed border-sky-600 bg-sky-400/30" /> Tradicional
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2.5 h-2.5 rounded-full border border-dashed border-amber-600 bg-amber-400/30" /> Hipotética
               </span>
             </div>
 
-            {/* Bottom-left Scale & Compass Overlay (always visible & legible at every zoom level) */}
-            <div className="absolute bottom-2.5 left-2.5 z-10 flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg bg-white/90 dark:bg-[#0C1829]/90 backdrop-blur-sm border border-slate-200/80 dark:border-slate-700/80 text-[10px] text-slate-700 dark:text-slate-200 pointer-events-none">
+            <div className="hidden sm:flex absolute bottom-2.5 left-2.5 z-10 items-center gap-2.5 px-2.5 py-1.5 rounded-lg bg-white/90 dark:bg-[#0C1829]/90 backdrop-blur-sm border border-slate-200/80 dark:border-slate-700/80 text-[10px] text-slate-700 dark:text-slate-200 pointer-events-none">
               <span className="font-bold text-navy-900 dark:text-gold-300 flex items-center gap-1">
                 <Compass className="w-3.5 h-3.5" /> N
               </span>
@@ -1693,20 +1726,99 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
             </svg>
           </div>
 
+          {/* Mobile Docked Controls + Quick Location Bar (zero occlusion on 390px screens) */}
+          <div className="sm:hidden flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-xl px-2.5 py-2">
+            <div className="flex items-center gap-1.5 text-[11px] font-mono tabular-nums text-slate-600 dark:text-slate-300">
+              <Compass className="w-3.5 h-3.5 text-gold-600 dark:text-gold-300 shrink-0" />
+              <span>{Math.round(zoomScale * 100)}%</span>
+              <span className="text-slate-300 dark:text-slate-600">·</span>
+              <span>~{approxKm} km</span>
+            </div>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                aria-label="Aumentar zoom"
+                onClick={() => setZoomScale((z) => Math.min(4, Number((z + 0.35).toFixed(2))))}
+                className="w-9 h-9 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-200"
+              >
+                <ZoomIn className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                aria-label="Reduzir zoom"
+                onClick={() => setZoomScale((z) => Math.max(1, Number((z - 0.35).toFixed(2))))}
+                className="w-9 h-9 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-200"
+              >
+                <ZoomOut className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                aria-label="Centralizar local"
+                onClick={centerOnSelected}
+                className="w-9 h-9 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center text-gold-700 dark:text-gold-300"
+              >
+                <Crosshair className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                aria-label="Reiniciar mapa"
+                onClick={() => {
+                  setViewPreset('completo');
+                  setZoomScale(1);
+                  setPanOffset({ x: 0, y: 0 });
+                }}
+                className="w-9 h-9 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-200"
+              >
+                <Maximize2 className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          <div className="lg:hidden flex items-center justify-between gap-2 bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2.5 min-w-0">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="font-semibold text-sm text-navy-900 dark:text-white truncate">
+                  {selectedLoc.name}
+                </span>
+                <span
+                  className={`px-1.5 py-0.5 rounded text-[10px] font-semibold shrink-0 ${
+                    selectedCertainty === 'debated'
+                      ? 'bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300'
+                      : selectedCertainty === 'probable'
+                      ? 'bg-sky-100 dark:bg-sky-950/50 text-sky-800 dark:text-sky-300'
+                      : 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300'
+                  }`}
+                >
+                  {getCertaintyShortLabel(selectedCertainty)}
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                {selectedLoc.region} · {selectedLoc.testament}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setMobileDetailOpen(true)}
+              className="px-3 py-2 min-h-[36px] rounded-xl bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 text-xs font-semibold shrink-0 cursor-pointer"
+            >
+              Ver ficha
+            </button>
+          </div>
+
           {/* Route Stepper Card below map */}
           {activeRoute && (
-            <div className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 space-y-2.5">
+            <div className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 space-y-2.5 min-w-0">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-semibold text-gold-700 dark:text-gold-300">
-                  <Route className="w-4 h-4" style={{ color: activeRoute.color }} />
-                  <span>{activeRoute.name}</span>
+                <div className="flex items-center gap-2 text-xs font-semibold text-gold-700 dark:text-gold-300 min-w-0">
+                  <Route className="w-4 h-4 shrink-0" style={{ color: activeRoute.color }} />
+                  <span className="truncate">{activeRoute.name}</span>
                   <span className="text-slate-400">·</span>
-                  <span className="text-slate-500 dark:text-slate-400">{activeRoute.distanceApprox}</span>
+                  <span className="text-slate-500 dark:text-slate-400 shrink-0">{activeRoute.distanceApprox}</span>
                 </div>
                 <span className="text-[11px] text-slate-500 dark:text-slate-400">{activeRoute.period}</span>
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">{activeRoute.summary}</p>
-              <div className="flex items-center gap-2 pt-1">
+              <div className="flex items-center gap-2 pt-1 min-w-0">
                 <button
                   type="button"
                   disabled={activeRoute.stops.length === 0}
@@ -1716,11 +1828,11 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
                     if (loc) selectPlace(loc);
                   }}
                   aria-label="Parada anterior da rota"
-                  className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer"
+                  className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer shrink-0"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
-                <div className="flex-1 flex gap-1.5 overflow-x-auto py-0.5">
+                <div className="flex-1 min-w-0 flex gap-1.5 overflow-x-auto py-0.5">
                   {activeRoute.stops.map((id, idx) => {
                     const loc = ATLAS_LOCATION_BY_ID[id];
                     if (!loc) return null;
@@ -1750,7 +1862,7 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
                     if (loc) selectPlace(loc);
                   }}
                   aria-label="Próxima parada da rota"
-                  className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer"
+                  className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer shrink-0"
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
@@ -1760,7 +1872,7 @@ export const AtlasModule: React.FC<AtlasModuleProps> = ({
         </div>
 
         {/* Desktop Detail Panel + Searchable Locations */}
-        <aside className="lg:col-span-4 space-y-4">
+        <aside className="lg:col-span-4 space-y-4 min-w-0">
           <div className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-3">
             <div className="flex items-start justify-between gap-2">
               <h2 className="font-editorial text-xl sm:text-2xl font-semibold leading-tight">

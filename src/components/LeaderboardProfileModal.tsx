@@ -8,9 +8,11 @@ import {
   Flame,
   GraduationCap,
   Shield,
+  Star,
   Trophy,
   X,
 } from 'lucide-react';
+import { resolveFeaturedAchievements } from '../data/achievementsData';
 import { useModalViewportLock } from '../hooks/useModalViewportLock';
 import type { PublicLeaderboardEntry } from '../utils/leaderboard';
 import { RankingMedalBadge } from './RankingMedalBadge';
@@ -183,6 +185,35 @@ export const LeaderboardProfileModal: React.FC<LeaderboardProfileModalProps> = (
               </div>
             </div>
           </div>
+
+          {/* Featured Public Achievements (up to 3) */}
+          {(() => {
+            const featured = resolveFeaturedAchievements(entry.featuredAchievementIds);
+            if (featured.length === 0) return null;
+            return (
+              <div
+                data-testid="lb-modal-featured-achievements"
+                className="rounded-2xl bg-[#101F37] border border-[#C89E3C]/30 p-4 space-y-2.5"
+              >
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#F0CF77]">
+                  <Star className="w-4 h-4 fill-current shrink-0" />
+                  <span>Conquistas em destaque</span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {featured.map((ach) => (
+                    <span
+                      key={ach.id}
+                      title={ach.description}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#C89E3C]/15 border border-[#C89E3C]/40 text-[11px] font-semibold text-[#F0CF77]"
+                    >
+                      <Award className="w-3.5 h-3.5 shrink-0" />
+                      <span>{ach.title}</span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Public learning stats (if available) */}
           {entry.publicStats && (

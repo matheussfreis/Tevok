@@ -6,7 +6,6 @@ import {
   BookOpen,
   CheckCircle2,
   HelpCircle,
-  RotateCw,
   Search,
   Sparkles,
   X,
@@ -19,6 +18,10 @@ import {
   resolveRelatedTerms,
   resolveTermByIdOrName,
 } from '../utils/bibleCrossRefs';
+import {
+  getFlashcardCollectionStats,
+  isFlashcardCollected,
+} from '../utils/glossaryFlashcards';
 import { isContentSavedInState, type SaveContentInput } from '../utils/savedItems';
 import { ArrowCarousel } from './ArrowCarousel';
 import { InfoPopover } from './InfoPopover';
@@ -34,6 +37,8 @@ interface TermsModuleProps {
   onOpenCharacter?: (charId: string) => void;
   onOpenBookStudies?: (bookId: string, studyId?: string) => void;
   onToggleSaveContent?: (input: SaveContentInput) => boolean;
+  onToggleSaveFlashcard?: (entry: GlossaryEntry) => void;
+  onOpenCollectibles?: (collectibleId?: string) => void;
 }
 
 type TermCategory =
@@ -108,13 +113,13 @@ export const TermsModule: React.FC<TermsModuleProps> = ({
   onOpenCharacter,
   onOpenBookStudies,
   onToggleSaveContent,
+  onToggleSaveFlashcard,
+  onOpenCollectibles,
 }) => {
-  const [view, setView] = useState<'explorar' | 'flashcards' | 'quiz'>('explorar');
+  const [view, setView] = useState<'explorar' | 'quiz'>('explorar');
   const [category, setCategory] = useState<TermCategory>('Todos');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<GlossaryEntry | null>(null);
-  const [cardIndex, setCardIndex] = useState(0);
-  const [flipped, setFlipped] = useState(false);
 
   // Quick Quiz state — "Não sei" tracked separately from wrong answers
   const [quizIdx, setQuizIdx] = useState(0);
@@ -126,6 +131,16 @@ export const TermsModule: React.FC<TermsModuleProps> = ({
   const masteredSet = useMemo(
     () => new Set(state.masteredTermIds ?? []),
     [state.masteredTermIds]
+  );
+
+  const collectionStats = useMemo(
+    () =>
+      getFlashcardCollectionStats(
+        state.collectedFlashcardIds,
+        state.savedFlashcardIds,
+        state.masteredTermIds
+      ),
+    [state.collectedFlashcardIds, state.savedFlashcardIds, state.masteredTermIds]
   );
 
   useEffect(() => {
@@ -194,7 +209,6 @@ export const TermsModule: React.FC<TermsModuleProps> = ({
     return items;
   }, []);
 
-  const currentCard = filtered[cardIndex % Math.max(1, filtered.length)]?.entry ?? GLOSSARY_TERMS[0];
   const currentQ = quizDeck[quizIdx % quizDeck.length];
 
   return (
@@ -222,7 +236,6 @@ export const TermsModule: React.FC<TermsModuleProps> = ({
         <div className="flex items-center gap-1 bg-slate-200/70 dark:bg-white/10 rounded-xl p-1">
           {([
             ['explorar', 'Explorar'],
-            ['flashcards', 'Flashcards'],
             ['quiz', 'Quiz'],
           ] as const).map(([id, label]) => (
             <button
@@ -230,7 +243,6 @@ export const TermsModule: React.FC<TermsModuleProps> = ({
               type="button"
               onClick={() => {
                 setView(id);
-                setFlipped(false);
               }}
               className={`px-2.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
                 view === id
@@ -244,6 +256,31 @@ export const TermsModule: React.FC<TermsModuleProps> = ({
         </div>
       </div>
 
+      {/* Compact link to centralized Colecionáveis module */}
+      {view !== 'quiz' && (
+        <div className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 text-navy-900 dark:text-slate-100 font-semibold">
+            <Sparkles className="w-3.5 h-3.5 text-gold-600 dark:text-gold-300 shrink-0" />
+            <span>Acervo de Flashcards centralizado em Colecionáveis</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="text-[11px] font-mono tabular-nums text-slate-600 dark:text-slate-300">
+              {collectionStats.collectedCount}/{collectionStats.total} descobertos ·{' '}
+              {collectionStats.masteredCount} dominados
+            </span>
+            {onOpenCollectibles && (
+              <button
+                type="button"
+                onClick={() => onOpenCollectibles()}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 text-[11px] font-semibold cursor-pointer"
+              >
+                Abrir Colecionáveis →
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Single Clean Swipeable Carousel driven by search & category */}
       {view === 'explorar' && (
         <div className="space-y-4">
@@ -255,7 +292,6 @@ export const TermsModule: React.FC<TermsModuleProps> = ({
                 value={query}
                 onChange={(e) => {
                   setQuery(e.target.value);
-                  setCardIndex(0);
                   setCarouselIdx(0);
                 }}
                 placeholder="Buscar termo (ex.: Wesleyano, Pentateuco, Pentecostes, Graça...)"
@@ -271,7 +307,6 @@ export const TermsModule: React.FC<TermsModuleProps> = ({
                   type="button"
                   onClick={() => {
                     setCategory(cat);
-                    setCardIndex(0);
                     setCarouselIdx(0);
                   }}
                   className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
@@ -300,12 +335,21 @@ export const TermsModule: React.FC<TermsModuleProps> = ({
               subtitle={`${filtered.length} termos`}
               renderItem={({ entry: t, cat }) => {
                 const done = masteredSet.has(t.term);
+                const collected = isFlashcardCollected(state.collectedFlashcardIds, t);
+                const saved =
+                  isFlashcardCollected(state.savedFlashcardIds, t) ||
+                  isContentSavedInState(state, 'termo', t.term);
                 return (
                   <article className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-4">
                     <div className="bg-[#0C1829] text-white rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                       <div className="space-y-1.5 min-w-0">
-                        <div className="text-[11px] font-medium text-gold-300">
-                          {cat} · {t.origin ?? 'Vocabulário bíblico'}
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium text-gold-300">
+                          <span>{cat} · {t.origin ?? 'Vocabulário bíblico'}</span>
+                          {collected && (
+                            <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-200 text-[10px] font-semibold">
+                              Colecionado na leitura
+                            </span>
+                          )}
                         </div>
                         <h2 className="font-editorial text-2xl sm:text-3xl font-semibold leading-tight flex items-center gap-2">
                           {t.term}
@@ -330,6 +374,21 @@ export const TermsModule: React.FC<TermsModuleProps> = ({
                           <Sparkles className="w-3.5 h-3.5" />
                           {done ? 'Revisar detalhes' : 'Estudar detalhes'}
                         </button>
+                        {onToggleSaveFlashcard && (
+                          <button
+                            type="button"
+                            onClick={() => onToggleSaveFlashcard(t)}
+                            aria-pressed={saved}
+                            className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
+                              saved
+                                ? 'bg-gold-400/20 border-gold-300 text-gold-200'
+                                : 'border-white/20 text-slate-200 hover:border-gold-300'
+                            }`}
+                          >
+                            <Bookmark className={`w-3.5 h-3.5 ${saved ? 'fill-current' : ''}`} />
+                            {saved ? 'Salvo' : 'Salvar flashcard'}
+                          </button>
+                        )}
                         {done && (
                           <span className="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-xl text-[11px] font-medium bg-emerald-500/20 text-emerald-200">
                             <CheckCircle2 className="w-3.5 h-3.5" />
@@ -356,93 +415,6 @@ export const TermsModule: React.FC<TermsModuleProps> = ({
               }}
             />
           )}
-        </div>
-      )}
-
-      {/* Flashcards View */}
-      {view === 'flashcards' && currentCard && (
-        <div className="max-w-xl mx-auto space-y-4">
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-            <span>Cartão {(cardIndex % Math.max(1, filtered.length)) + 1} de {filtered.length}</span>
-            <span className="font-mono">{masteredSet.size} dominados</span>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setFlipped((f) => !f)}
-            className="w-full min-h-[240px] rounded-3xl bg-[#0C1829] text-white border border-gold-400/30 p-7 flex flex-col items-center justify-center text-center gap-3 shadow-xl cursor-pointer transition-colors"
-          >
-            {!flipped ? (
-              <>
-                <span className="text-[11px] font-medium text-gold-300">
-                  {currentCard.origin ?? 'Termo bíblico'}
-                </span>
-                <h2 className="font-editorial text-3xl sm:text-4xl font-semibold">
-                  {currentCard.term}
-                </h2>
-                <span className="inline-flex items-center gap-1.5 text-xs text-slate-300 pt-2">
-                  <RotateCw className="w-3.5 h-3.5" />
-                  Toque para revelar o significado
-                </span>
-              </>
-            ) : (
-              <>
-                <span className="text-xs font-semibold text-gold-300">{currentCard.term}</span>
-                <p className="text-sm sm:text-base text-slate-100 leading-relaxed max-w-md">
-                  {currentCard.shortDef}
-                </p>
-                {currentCard.detail && (
-                  <p className="text-xs text-slate-300 max-w-md">{currentCard.detail}</p>
-                )}
-                {currentCard.biblicalExample && (
-                  <span className="text-[11px] font-mono text-gold-200 pt-1">
-                    Ex.: {currentCard.biblicalExample}
-                  </span>
-                )}
-              </>
-            )}
-          </button>
-
-          <div className="grid grid-cols-3 gap-2.5">
-            <button
-              type="button"
-              onClick={() => {
-                setFlipped(false);
-                setCardIndex((i) => (i - 1 + filtered.length) % Math.max(1, filtered.length));
-              }}
-              className="px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold cursor-pointer"
-            >
-              ← Anterior
-            </button>
-            <button
-              type="button"
-              disabled={!flipped && !masteredSet.has(currentCard.term)}
-              onClick={() => {
-                if (flipped && !masteredSet.has(currentCard.term)) {
-                  onMasterTerm(currentCard.term);
-                }
-                setFlipped(false);
-                setCardIndex((i) => (i + 1) % Math.max(1, filtered.length));
-              }}
-              className="px-4 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-            >
-              {masteredSet.has(currentCard.term)
-                ? 'Próximo →'
-                : flipped
-                ? 'Dominei (+6 XP)'
-                : 'Vire para confirmar'}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setFlipped(false);
-                setCardIndex((i) => (i + 1) % Math.max(1, filtered.length));
-              }}
-              className="px-4 py-3 rounded-xl bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 text-xs font-semibold cursor-pointer"
-            >
-              Revisar →
-            </button>
-          </div>
         </div>
       )}
 

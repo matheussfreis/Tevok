@@ -198,6 +198,7 @@ export const EXTRA_ATLAS_LOCATIONS: AtlasLocation[] = [
     historicalNames: ['Eira de Araúna', 'Monte do Templo'],
     category: 'monte',
     certainty: 'confirmed',
+    certaintyNote: 'Confirmado na tradição bíblica de 2 Cr 3:1 como o sítio do Templo em Jerusalém; em Gn 22:2 o texto menciona a "terra de Moriá" como região mais ampla.',
     coordinates: { lat: 31.778, lon: 35.236 },
     region: 'Judeia',
     testament: 'AT',

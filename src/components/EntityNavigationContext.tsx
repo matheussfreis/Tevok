@@ -1,4 +1,5 @@
 import React, { createContext, useContext } from 'react';
+import type { GlossaryEntry } from '../data/glossaryData';
 import type { StudyRewardRequest } from '../utils/studyXp';
 
 export interface EntityNavigationContextValue {
@@ -7,6 +8,8 @@ export interface EntityNavigationContextValue {
   rewardedActionIds?: string[];
   studiedCharacterIds?: string[];
   masteredTermIds?: string[];
+  collectedFlashcardIds?: string[];
+  savedFlashcardIds?: string[];
   onOpenBibleChapter?: (chapterId: string) => void;
   onOpenAtlasPlace?: (placeId: string) => void;
   onOpenCharacter?: (charId: string) => void;
@@ -14,6 +17,9 @@ export interface EntityNavigationContextValue {
   onOpenBookStudies?: (bookId: string, studyId?: string) => void;
   onOpenOriginalLanguage?: () => void;
   onCompleteStudyReward?: (req: Omit<StudyRewardRequest, 'dateKey'>) => void;
+  onCollectFlashcard?: (entry: GlossaryEntry) => void;
+  onToggleSaveFlashcard?: (entry: GlossaryEntry) => void;
+  onOpenCollectibles?: (collectibleId?: string) => void;
 }
 
 const EntityNavigationContext = createContext<EntityNavigationContextValue>({
@@ -29,6 +35,8 @@ export const EntityNavigationProvider: React.FC<
   rewardedActionIds,
   studiedCharacterIds,
   masteredTermIds,
+  collectedFlashcardIds,
+  savedFlashcardIds,
   onOpenBibleChapter,
   onOpenAtlasPlace,
   onOpenCharacter,
@@ -36,6 +44,9 @@ export const EntityNavigationProvider: React.FC<
   onOpenBookStudies,
   onOpenOriginalLanguage,
   onCompleteStudyReward,
+  onCollectFlashcard,
+  onToggleSaveFlashcard,
+  onOpenCollectibles,
   children,
 }) => (
   <EntityNavigationContext.Provider
@@ -45,6 +56,8 @@ export const EntityNavigationProvider: React.FC<
       rewardedActionIds,
       studiedCharacterIds,
       masteredTermIds,
+      collectedFlashcardIds,
+      savedFlashcardIds,
       onOpenBibleChapter,
       onOpenAtlasPlace,
       onOpenCharacter,
@@ -52,6 +65,9 @@ export const EntityNavigationProvider: React.FC<
       onOpenBookStudies,
       onOpenOriginalLanguage,
       onCompleteStudyReward,
+      onCollectFlashcard,
+      onToggleSaveFlashcard,
+      onOpenCollectibles,
     }}
   >
     {children}
