@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { CheckCircle2, Download, Share, Smartphone, X } from 'lucide-react';
 import { PwaRuntimeSnapshot } from '../utils/pwaManager';
 
@@ -30,76 +31,87 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
     };
   }, [showIOSGuide]);
 
-  const iosModal = showIOSGuide ? (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="pwa-ios-guide-title"
-      className="fixed inset-0 z-50 bg-navy-950/75 backdrop-blur-sm flex items-center justify-center p-4"
-    >
-      <div className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 p-5 shadow-2xl space-y-4 animate-teolearn-modal">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-navy-900 text-gold-300 flex items-center justify-center shrink-0">
-              <Smartphone className="w-4 h-4" />
-            </div>
-            <div>
-              <h3 id="pwa-ios-guide-title" className="font-editorial text-base font-semibold text-slate-900 dark:text-white">
-                Instalar Tevok no iOS
-              </h3>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Safari no iPhone ou iPad
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
+  const iosModal =
+    showIOSGuide && typeof document !== 'undefined'
+      ? createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="pwa-ios-guide-title"
+            className="fixed inset-0 z-[130] bg-navy-950/75 backdrop-blur-sm flex items-center justify-center p-4"
             onClick={() => setShowIOSGuide(false)}
-            aria-label="Fechar instruções de instalação"
-            className="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-500 hover:text-slate-800 dark:hover:text-white cursor-pointer"
           >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 p-5 shadow-2xl space-y-4 animate-teolearn-modal"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-navy-900 text-gold-300 flex items-center justify-center shrink-0">
+                    <Smartphone className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3
+                      id="pwa-ios-guide-title"
+                      className="font-editorial text-base font-semibold text-slate-900 dark:text-white"
+                    >
+                      Instalar TEVOK no iOS
+                    </h3>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Safari no iPhone ou iPad
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowIOSGuide(false)}
+                  aria-label="Fechar instruções de instalação"
+                  className="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-500 hover:text-slate-800 dark:hover:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
 
-        <ol className="space-y-2.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-          <li className="flex items-start gap-2">
-            <span className="w-5 h-5 rounded-md bg-gold-500/20 text-gold-700 dark:text-gold-300 font-semibold flex items-center justify-center shrink-0 text-[11px]">
-              1
-            </span>
-            <span>
-              Toque no botão <strong>Compartilhar</strong>{' '}
-              <Share className="w-3.5 h-3.5 inline align-text-bottom text-navy-700 dark:text-gold-300" /> na barra do Safari.
-            </span>
-          </li>
-          <li className="flex items-start gap-2">
-            <span className="w-5 h-5 rounded-md bg-gold-500/20 text-gold-700 dark:text-gold-300 font-semibold flex items-center justify-center shrink-0 text-[11px]">
-              2
-            </span>
-            <span>
-              Role as opções e selecione <strong>Adicionar à Tela de Início</strong>.
-            </span>
-          </li>
-          <li className="flex items-start gap-2">
-            <span className="w-5 h-5 rounded-md bg-gold-500/20 text-gold-700 dark:text-gold-300 font-semibold flex items-center justify-center shrink-0 text-[11px]">
-              3
-            </span>
-            <span>
-              Confirme tocando em <strong>Adicionar</strong> para abrir o Tevok em tela dedicada.
-            </span>
-          </li>
-        </ol>
+              <ol className="space-y-2.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                <li className="flex items-start gap-2">
+                  <span className="w-5 h-5 rounded-md bg-gold-500/20 text-gold-700 dark:text-gold-300 font-semibold flex items-center justify-center shrink-0 text-[11px]">
+                    1
+                  </span>
+                  <span>
+                    Toque no botão <strong>Compartilhar</strong>{' '}
+                    <Share className="w-3.5 h-3.5 inline align-text-bottom text-navy-700 dark:text-gold-300" /> na barra do Safari.
+                  </span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="w-5 h-5 rounded-md bg-gold-500/20 text-gold-700 dark:text-gold-300 font-semibold flex items-center justify-center shrink-0 text-[11px]">
+                    2
+                  </span>
+                  <span>
+                    Role as opções e selecione <strong>Adicionar à Tela de Início</strong>.
+                  </span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="w-5 h-5 rounded-md bg-gold-500/20 text-gold-700 dark:text-gold-300 font-semibold flex items-center justify-center shrink-0 text-[11px]">
+                    3
+                  </span>
+                  <span>
+                    Confirme tocando em <strong>Adicionar</strong> para abrir o TEVOK em tela dedicada.
+                  </span>
+                </li>
+              </ol>
 
-        <button
-          type="button"
-          onClick={() => setShowIOSGuide(false)}
-          className="w-full py-2.5 rounded-xl bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 text-xs font-semibold cursor-pointer"
-        >
-          Entendi
-        </button>
-      </div>
-    </div>
-  ) : null;
+              <button
+                type="button"
+                onClick={() => setShowIOSGuide(false)}
+                className="w-full py-2.5 rounded-xl bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 text-xs font-semibold cursor-pointer"
+              >
+                Entendi
+              </button>
+            </div>
+          </div>,
+          document.body,
+        )
+      : null;
 
   // Já instalado em modo standalone
   if (snapshot.isInstalled) {

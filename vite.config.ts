@@ -4,7 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
-import { APP_NAME, APP_SHORT_NAME, APP_VERSION, PWA_CACHE_SCHEMA_VERSION } from './src/config/appMeta';
+import { APP_VERSION, PWA_CACHE_SCHEMA_VERSION } from './src/config/appMeta';
 
 export default defineConfig(() => {
   return {
@@ -19,10 +19,10 @@ export default defineConfig(() => {
         registerType: 'prompt',
         manifest: {
           id: '/',
-          name: APP_NAME,
-          short_name: APP_SHORT_NAME,
+          name: 'TEVOK',
+          short_name: 'TEVOK',
           description:
-            'Tevok é o seu espaço de ensino teológico, estudo bíblico, oração e comunhão — com autenticação Google, múltiplos perfis e sincronização segura na nuvem.',
+            'TEVOK é o seu espaço de ensino teológico, estudo bíblico, oração e comunhão — com autenticação Google, múltiplos perfis e sincronização segura na nuvem.',
           lang: 'pt-BR',
           dir: 'ltr',
           theme_color: '#0C1829',
@@ -32,6 +32,7 @@ export default defineConfig(() => {
           orientation: 'any',
           start_url: '/',
           scope: '/',
+          prefer_related_applications: false,
           categories: ['education', 'books'],
           icons: [
             {
@@ -61,7 +62,7 @@ export default defineConfig(() => {
           maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
           cleanupOutdatedCaches: true,
           navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/api\//, /^\/connectivity\.json/, /\/[^/?]+\.[^/]+$/],
+          navigateFallbackDenylist: [/^\/api\//, /^\/__\//, /^\/connectivity\.json/, /\/[^/?]+\.[^/]+$/],
           runtimeCaching: [
             // Endpoint oficial de verificação real de conectividade: jamais servir do cache.
             {

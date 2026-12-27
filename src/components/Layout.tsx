@@ -308,7 +308,7 @@ export const Layout: React.FC<LayoutProps> = ({
             {pwa && (
               <PWAInstallButton
                 snapshot={pwa.snapshot}
-                isDismissedInCooldown={pwa.isDismissedInCooldown}
+                isDismissedInCooldown={pwa.isDismissedInCooldown || pwa.neverShowAgain}
                 onInstall={pwa.promptInstall}
                 variant="sidebar"
               />
@@ -389,7 +389,7 @@ export const Layout: React.FC<LayoutProps> = ({
             {pwa && (
               <PWAInstallButton
                 snapshot={pwa.snapshot}
-                isDismissedInCooldown={pwa.isDismissedInCooldown}
+                isDismissedInCooldown={pwa.isDismissedInCooldown || pwa.neverShowAgain}
                 onInstall={pwa.promptInstall}
                 variant="compact"
               />
@@ -475,7 +475,7 @@ export const Layout: React.FC<LayoutProps> = ({
               {pwa && (
                 <PWAInstallButton
                   snapshot={pwa.snapshot}
-                  isDismissedInCooldown={pwa.isDismissedInCooldown}
+                  isDismissedInCooldown={pwa.isDismissedInCooldown || pwa.neverShowAgain}
                   onInstall={pwa.promptInstall}
                   variant="compact"
                 />

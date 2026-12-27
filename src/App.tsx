@@ -28,6 +28,7 @@ import { ProfileModule } from './components/ProfileModule';
 import { ProfileSelectorScreen } from './components/ProfileSelectorScreen';
 import { ProverbsModule } from './components/ProverbsModule';
 import { PWABanners } from './components/PWABanners';
+import { PWAInstallModal } from './components/PWAInstallModal';
 import { QuizModule } from './components/QuizModule';
 import { RewardModal } from './components/RewardModal';
 import { BibliomancyModule } from './components/BibliomancyModule';
@@ -40,6 +41,7 @@ import { TheologyModule } from './components/TheologyModule';
 import { WeakPointsModule } from './components/WeakPointsModule';
 import { WorldModule } from './components/WorldModule';
 import { usePWA } from './hooks/usePWA';
+import { shouldAutoShowInstallModal } from './utils/pwaManager';
 import {
   ConnectivityPhase,
 } from './services/connectivity';
@@ -252,6 +254,7 @@ export default function App() {
   const [openIntroId, setOpenIntroId] = useState<SectionIntroId | null>(null);
   const [localSeenIntros, setLocalSeenIntros] = useState<Record<string, boolean>>({});
   const [introsReadyScope, setIntrosReadyScope] = useState<string | null>(null);
+  const [installModalOpen, setInstallModalOpen] = useState(false);
 
   // Centralized real connectivity monitor + smart encrypted sync engine snapshots
   const [connectivitySnap, setConnectivitySnap] = useState<ConnectivitySnapshot>(() =>
@@ -2627,6 +2630,105 @@ export default function App() {
     });
   }, [openIntroId]);
 
+  const markInstallModalShown = pwa.markInstallModalShownInSession;
+
+  // Smart discrete PWA install prompt scheduler: waits for full login + active profile
+  // + zero active overlays/critical flows, then shows at most once per session.
+  useEffect(() => {
+    const isAppReady =
+      !limitedLocalMode &&
+      startupPassed &&
+      authReady &&
+      startupReadyHoldDone &&
+      !isFailureConnectivityState(connectivitySnap.state);
+
+    const isAuthenticated = Boolean(firebaseUser);
+    const hasActiveProfile = Boolean(activeProfileSlot);
+    const expectedIntroScope =
+      firebaseUser && activeProfileSlot ? `${firebaseUser.uid}:${activeProfileSlot}` : null;
+
+    if (
+      pwa.snapshot.isInstalled ||
+      !isAppReady ||
+      !isAuthenticated ||
+      !hasActiveProfile
+    ) {
+      if (installModalOpen) {
+        setInstallModalOpen(false);
+      }
+      return;
+    }
+
+    const evaluation = shouldAutoShowInstallModal({
+      isAppReady,
+      isAuthenticated,
+      hasActiveProfile,
+      isCriticalFlowBusy:
+        restoringSession ||
+        isSyncingAfterRecovery ||
+        loadingProfiles ||
+        introsReadyScope !== expectedIntroScope,
+      hasBlockingOverlayOpen:
+        Boolean(openIntroId) ||
+        legalModal.open ||
+        cookieBannerVisible ||
+        cookieCustomizeOpen ||
+        pendingLogoutModal.open ||
+        Boolean(rewardToast),
+      isInstalled: pwa.snapshot.isInstalled,
+      neverShowAgain: pwa.neverShowAgain,
+      isDismissedInCooldown: pwa.isDismissedInCooldown,
+      shownThisSession: pwa.shownThisSession,
+      platform: pwa.snapshot.platform,
+      isInstallable: pwa.snapshot.isInstallable,
+    });
+
+    if (!evaluation.shouldShow || installModalOpen) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      if (typeof document !== 'undefined') {
+        const hasDomModal =
+          document.body.classList.contains('teolearn-modal-open') ||
+          Boolean(document.querySelector('[role="dialog"], [aria-modal="true"]'));
+        if (hasDomModal) return;
+      }
+      markInstallModalShown();
+      setInstallModalOpen(true);
+    }, 3800);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [
+    limitedLocalMode,
+    startupPassed,
+    authReady,
+    startupReadyHoldDone,
+    connectivitySnap.state,
+    firebaseUser,
+    activeProfileSlot,
+    restoringSession,
+    isSyncingAfterRecovery,
+    loadingProfiles,
+    introsReadyScope,
+    openIntroId,
+    legalModal.open,
+    cookieBannerVisible,
+    cookieCustomizeOpen,
+    pendingLogoutModal.open,
+    rewardToast,
+    pwa.snapshot.isInstalled,
+    pwa.snapshot.platform,
+    pwa.snapshot.isInstallable,
+    pwa.neverShowAgain,
+    pwa.isDismissedInCooldown,
+    pwa.shownThisSession,
+    installModalOpen,
+    markInstallModalShown,
+  ]);
+
   const handleResetSectionIntros = useCallback(() => {
     const uid = firebaseUserRef.current?.uid;
     const slot = activeProfileSlotRef.current;
@@ -4069,6 +4171,21 @@ export default function App() {
         item={openIntroId ? SECTION_INTROS[openIntroId] : null}
         open={Boolean(openIntroId)}
         onDismiss={handleDismissSectionIntro}
+      />
+
+      <PWAInstallModal
+        open={installModalOpen}
+        snapshot={pwa.snapshot}
+        onPromptNativeInstall={pwa.promptInstall}
+        onLater={() => {
+          pwa.dismissInstall();
+          setInstallModalOpen(false);
+        }}
+        onNeverShow={() => {
+          pwa.dismissInstallPermanently();
+          setInstallModalOpen(false);
+        }}
+        onClose={() => setInstallModalOpen(false)}
       />
 
       {sharedLegalAndCookieUi}
