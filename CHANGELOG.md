@@ -1,9 +1,27 @@
 # Tevok — CHANGELOG
 
-Versão atual: 0.4.9
+Versão atual: 0.5.0
 
 Registro oficial, permanente e cronológico das alterações concluídas no Tevok.
 Padrão de versionamento: `MAJOR.MINOR.PATCH` (dígitos de `0` a `9` em cada posição, incremento único por ciclo concluído).
+
+---
+
+## [0.5.0] — 28/12/2026
+
+### Fixed
+- **Continuidade e progresso real em Formação Cristã e navegação multi-salto** (`src/App.tsx`, `src/components/ChristianFormationModule.tsx`, `src/services/studyReturnContext.ts`, `src/services/suspendedActivities.ts`, `src/utils/studyProgressReconciliation.ts`, `src/components/Layout.tsx`, `src/components/CollectiblesModule.tsx`): preservação automática da etapa atual e do status real (`in_progress`/`paused`/`completed`) em `topicStates`, retorno garantido ao estudo de origem mesmo após visitar Flashcards/Colecionáveis e outros módulos (`StudyReturnOrigin` + `SuspendedActivityDock`), seção `"Continue sua formação"`, bloqueio estrito de conclusão prematura (`canCompleteProgressiveStepStudy`) e garantia de que abrir outros módulos ou desbloquear flashcards jamais marca o estudo de origem como concluído. — *Módulo: Formação Cristã / Navegação · Impacto: Alto*
+- **Correção de Maria, mãe de Jesus (`ch-maria-mae`) e padronização dos 120 Personagens Bíblicos** (`src/utils/characterProgress.ts`, `src/utils/studyXp.ts`, `src/utils/studyProgressReconciliation.ts`, `src/services/conflictResolver.ts`, `src/components/CharactersModule.tsx`, `src/components/RichBibleText.tsx`, `src/App.tsx`): eliminada a divergência entre ID canônico (`ch-maria-mae`) e nome normalizado legado (`maria-mae-de-jesus`), padronizando todos os `120` personagens com recompensa uniforme (`+8 XP`), idempotência estrita (zero XP duplicado), reconciliação automática de registros legados/órfãos e feedback visual definitivo de conclusão. — *Módulo: Personagens Bíblicos / XP · Impacto: Alto*
+
+### Improved
+- **Histórico Unificado de Atividades em todos os módulos** (`src/utils/learningTimeline.ts`, `src/components/LearningTimelinePanel.tsx`, `src/App.tsx`): registro coerente e filtrado para Formação Cristã, Personagens, Colecionáveis, Estudos Rápidos, Escolas AT/NT, Bíblia, Provérbios, Orações, Salmo do Dia, Atlas, Termos, Bibliomancia, Laboratório, Perspectivas, Oratória e Quizzes, distinguindo claramente `iniciado`, `em andamento`, `interrompido`, `retomado`, `concluído`, `colecionável` e `recompensa`. — *Módulo: Histórico de Atividades · Impacto: Alto*
+- **Refinamento visual e ergonômico de Provérbios do Dia** (`src/components/ProverbsModule.tsx`): preservados integralmente os `31` capítulos, `93` perspectivas e o texto completo com hierarquia de leitura mais confortável (`Capítulo → Título → Versículo → Perspectiva única → Painéis`), destaque discreto de `"Provérbio de Hoje"`, seletor limpo de capítulos (`1–31`) e áreas de toque otimizadas (`>= 44px`) para Android. — *Módulo: Provérbios · Impacto: Médio*
+
+### Added
+- **Compartilhamento Visual Navy & Gold (PNG + Web Share + Download/Cópia)** (`src/utils/shareCardModel.ts`, `src/utils/shareCardCanvas.ts`, `src/components/ShareStudyModal.tsx`): novo botão discreto `<ShareStudyButton />` integrado a `8` módulos (`Provérbios`, `Bibliomancia`, `Bíblia`, `Personagens`, `Colecionáveis`, `Termos`, `Formação Cristã` e `Orações`), gerando cartões PNG Navy `#0C1829` & Gold `#DFB858` em alta resolução (`1080×1080` e `1080×1350`) com emblema oficial Tevok, Web Share nativo (`navigator.share({ files })`) e fallback confiável para baixar imagem ou copiar texto — com garantia estrita de privacidade (zero diário privado, XP, rank, e-mail ou UID). — *Módulo: Compartilhamento Visual · Impacto: Alto*
+
+### Technical
+- **Testes automatizados, regras Firestore & Versionamento `0.5.0`** (`src/utils/studyContinuityAndIntegrity.test.ts`, `firestore.rules`, `package.json`, `src/config/versioning.ts`, `DOSSIE_TECNICO_TEVOK.md`, `src/config/technicalDossierData.ts`): nova suíte unitária cobrindo continuidade multi-salto, todos os `120` personagens (incluindo `ch-maria-mae`), merge 3-vias, histórico unificado e cartões de compartilhamento; versão oficial atualizada de `0.4.9` para `0.5.0` (regra oficial 0–9, esquema PWA `v10`). — *Módulo: Qualidade / Versionamento · Impacto: Alto*
 
 ---
 

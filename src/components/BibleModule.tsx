@@ -49,6 +49,7 @@ import {
 } from './GuidedIntroModals';
 import { InfoPopover } from './InfoPopover';
 import { RichBibleText } from './RichBibleText';
+import { ShareStudyButton } from './ShareStudyModal';
 import {
   ALL_TRANSLATIONS,
   CURATED_READING_PLANS,
@@ -2284,6 +2285,18 @@ export const BibleModule: React.FC<BibleModuleProps> = ({
                           </>
                         )}
                       </button>
+
+                      <ShareStudyButton
+                        variant="outline"
+                        label="Compartilhar"
+                        className="!min-h-[32px] !py-1.5 !px-3 !rounded-lg"
+                        input={{
+                          origin: 'biblia',
+                          kicker: primaryMeta.short,
+                          quote: vText,
+                          reference: `${book.name} ${chapter}:${vNum} (${primaryMeta.short})`,
+                        }}
+                      />
                     </div>
 
                     <div className="flex items-center gap-1.5">

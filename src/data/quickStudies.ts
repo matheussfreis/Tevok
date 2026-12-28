@@ -21,6 +21,10 @@ export const ALL_QUICK_STUDIES: readonly QuickStudyItem[] = [
   ...NT_QUICK_STUDIES,
 ];
 
+export const QUICK_STUDIES_BY_ID: ReadonlyMap<string, QuickStudyItem> = new Map(
+  ALL_QUICK_STUDIES.map((q) => [q.id, q]),
+);
+
 export const VALID_OT_QUICK_STUDY_IDS: ReadonlySet<string> = new Set(
   OT_QUICK_STUDIES.map((q) => q.id),
 );

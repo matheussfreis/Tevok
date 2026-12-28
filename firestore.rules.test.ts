@@ -66,6 +66,8 @@ test('firestore.rules validates study buckets, immutable fields, bounded XP, opt
   assert.match(rulesText, /data\.createdAt\s*==\s*existing\.createdAt/);
   assert.match(rulesText, /data\.revision\s*==\s*existing\.revision\s*\+\s*1/);
   assert.match(rulesText, /data\.xp\s*<=\s*existing\.xp\s*\+\s*500/);
+  assert.match(rulesText, /'learningEvents'/);
+  assert.match(rulesText, /data\.learningEvents\.size\(\)\s*<=\s*120/);
   assert.match(rulesText, /request\.query\.limit\s*<=\s*10/);
 });
 

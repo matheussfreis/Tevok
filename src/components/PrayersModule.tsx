@@ -28,6 +28,7 @@ import { TeolearnState } from '../types/teolearn';
 import { isContentSavedInState, SaveContentInput } from '../utils/savedItems';
 import { InfoPopover } from './InfoPopover';
 import { RichBibleText } from './RichBibleText';
+import { ShareStudyButton } from './ShareStudyModal';
 
 interface PrayersModuleProps {
   state: TeolearnState;
@@ -622,6 +623,21 @@ export const PrayersModule: React.FC<PrayersModuleProps> = ({
                   {isCurrentSaved ? 'Salva' : 'Salvar'}
                 </button>
               )}
+
+              <ShareStudyButton
+                variant="icon"
+                label="Compartilhar oração"
+                className="border border-slate-200 dark:border-slate-700 !w-11 !h-11"
+                input={{
+                  origin: 'oracao',
+                  kicker: currentPrayer.theme,
+                  title: currentPrayer.title,
+                  quote: currentPrayer.prayerText,
+                  reference: currentPrayer.reference,
+                  reflection: currentPrayer.practicalStep,
+                  reflectionLabel: 'Direção espiritual',
+                }}
+              />
 
               <button
                 type="button"

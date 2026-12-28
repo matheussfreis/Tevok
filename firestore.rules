@@ -320,7 +320,7 @@ service cloud.firestore {
           'dailyGoalConfig', 'featuredAchievementIds', 'specialRecognitionIds',
           'collectedFlashcardIds', 'savedFlashcardIds', 'quickStudyReconciliations',
           'christianFormationProgress', 'dailyActivityCounts', 'dailyTaskHistory', 'collectiblesData',
-          'achievementUnlockDates'
+          'achievementUnlockDates', 'learningEvents'
         ])
         && data.completedUnitIds is list && data.completedUnitIds.size() <= 500
         && data.readChapterIds is list && data.readChapterIds.size() <= 1500
@@ -336,7 +336,8 @@ service cloud.firestore {
         && (!('dailyActivityCounts' in data) || (data.dailyActivityCounts is map && data.dailyActivityCounts.size() <= 35))
         && (!('dailyTaskHistory' in data) || (data.dailyTaskHistory is list && data.dailyTaskHistory.size() <= 35))
         && (!('collectiblesData' in data) || (data.collectiblesData is map && data.collectiblesData.size() <= 10))
-        && (!('achievementUnlockDates' in data) || (data.achievementUnlockDates is map && data.achievementUnlockDates.size() <= 400)))
+        && (!('achievementUnlockDates' in data) || (data.achievementUnlockDates is map && data.achievementUnlockDates.size() <= 400))
+        && (!('learningEvents' in data) || (data.learningEvents is list && data.learningEvents.size() <= 120)))
       ||
       (bucketId == 'quizzes'
         && data.keys().hasOnly([

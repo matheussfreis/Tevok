@@ -117,6 +117,7 @@
         "dailyActivityCounts": { "type": "object" },
         "dailyTaskHistory": { "type": "array", "maxItems": 35, "items": { "type": "object" } },
         "collectiblesData": { "type": "object" },
+        "learningEvents": { "type": "array", "maxItems": 120, "items": { "type": "object" } },
         "revision": { "type": "integer" },
         "schemaVersion": { "type": "integer" },
         "updatedAt": { "type": "string", "format": "date-time" }

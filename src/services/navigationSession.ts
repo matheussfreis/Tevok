@@ -36,6 +36,12 @@ export interface PersistedNavigationState {
   bibleJumpVerse?: number;
   quizSubView: PersistedQuizSubView;
   quizCategoryPreset: string;
+  formationTopicId?: string;
+  formationStepIdx?: number;
+  formationJourneyId?: string;
+  schoolUnitPreset?: string;
+  schoolStepPreset?: number;
+  bookTargetId?: string;
   updatedAt: string;
 }
 
@@ -178,6 +184,30 @@ export function readNavigationSession(
       quizSubView,
       quizCategoryPreset:
         typeof parsed.quizCategoryPreset === 'string' ? parsed.quizCategoryPreset.slice(0, 80) : 'Todas',
+      formationTopicId:
+        typeof parsed.formationTopicId === 'string' && parsed.formationTopicId.length > 0
+          ? parsed.formationTopicId.slice(0, 80)
+          : undefined,
+      formationStepIdx:
+        typeof parsed.formationStepIdx === 'number' && Number.isFinite(parsed.formationStepIdx)
+          ? Math.max(0, Math.min(20, Math.floor(parsed.formationStepIdx)))
+          : undefined,
+      formationJourneyId:
+        typeof parsed.formationJourneyId === 'string' && parsed.formationJourneyId.length > 0
+          ? parsed.formationJourneyId.slice(0, 80)
+          : undefined,
+      schoolUnitPreset:
+        typeof parsed.schoolUnitPreset === 'string' && parsed.schoolUnitPreset.length > 0
+          ? parsed.schoolUnitPreset.slice(0, 80)
+          : undefined,
+      schoolStepPreset:
+        typeof parsed.schoolStepPreset === 'number' && Number.isFinite(parsed.schoolStepPreset)
+          ? Math.max(0, Math.min(20, Math.floor(parsed.schoolStepPreset)))
+          : undefined,
+      bookTargetId:
+        typeof parsed.bookTargetId === 'string' && parsed.bookTargetId.length > 0
+          ? parsed.bookTargetId.slice(0, 40)
+          : undefined,
       updatedAt: parsed.updatedAt!,
     };
   } catch {

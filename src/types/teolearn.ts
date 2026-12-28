@@ -648,25 +648,70 @@ export type LearningEventKind =
   | 'review_completed'
   | 'achievement_unlocked'
   | 'rank_up'
+  | 'activity_started'
+  | 'activity_resumed'
+  | 'activity_paused'
+  | 'collectible_unlocked'
+  | 'daily_task_completed'
   | 'milestone';
+
+export type LearningTimelineOrigin =
+  | 'escola_at'
+  | 'escola_nt'
+  | 'estudos_rapidos'
+  | 'estudo_essencial'
+  | 'trilha_historia'
+  | 'biblia'
+  | 'quiz'
+  | 'quizzes'
+  | 'revisao'
+  | 'conquista'
+  | 'rank'
+  | 'formacao_crista'
+  | 'jornadas'
+  | 'colecionaveis'
+  | 'flashcards'
+  | 'termos'
+  | 'personagens'
+  | 'livros'
+  | 'mundo'
+  | 'atlas'
+  | 'laboratorio'
+  | 'idiomas'
+  | 'teologia'
+  | 'dons'
+  | 'pregador'
+  | 'oratoria'
+  | 'proverbios'
+  | 'oracao'
+  | 'bibliomancy'
+  | 'tarefas_diarias'
+  | 'sistema';
+
+export type LearningEventStatus =
+  | 'iniciado'
+  | 'retomado'
+  | 'em_andamento'
+  | 'concluido'
+  | 'interrompido'
+  | 'recompensa'
+  | 'colecionavel';
 
 export interface LearningTimelineEvent {
   id: string;
   kind: LearningEventKind;
   title: string;
-  origin:
-    | 'escola_at'
-    | 'escola_nt'
-    | 'biblia'
-    | 'quiz'
-    | 'revisao'
-    | 'conquista'
-    | 'rank'
-    | 'formacao_crista'
-    | 'colecionaveis'
-    | 'sistema';
+  origin: LearningTimelineOrigin;
   refId: string;
   date: string;
   xp?: number;
+  status?: LearningEventStatus;
+  meta?: {
+    step?: number;
+    totalSteps?: number;
+    progressPercent?: number;
+    originLabel?: string;
+    journeyId?: string;
+  };
 }
 

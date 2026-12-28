@@ -18,6 +18,10 @@ import {
   Target,
   Zap,
 } from 'lucide-react';
+import {
+  FORMATION_TOPIC_BY_ID,
+  normalizeFormationProgress,
+} from '../data/christianFormationData';
 import { NT_CURRICULUM } from '../data/ntCurriculumData';
 import { normalizeCompletedUnitIds } from '../data/ntLessonMigration';
 import { PRAYERS_LIBRARY } from '../data/prayersData';
@@ -132,6 +136,26 @@ export const Dashboard: React.FC<DashboardProps> = ({
   );
 
   const essentialRec = useMemo(() => recommendEssentialStudy(state), [state]);
+  const activeFormationTopic = useMemo(() => {
+    const cf = normalizeFormationProgress(state.christianFormationProgress);
+    const done = new Set(cf.completedTopicIds);
+    let best: { topicId: string; title: string; step: number; total: number; updatedAtIso: string } | null = null;
+    for (const [tid, ts] of Object.entries(cf.topicStates ?? {})) {
+      if (done.has(tid) || (ts.status !== 'in_progress' && ts.status !== 'paused')) continue;
+      const t = FORMATION_TOPIC_BY_ID.get(tid);
+      if (!t) continue;
+      if (!best || ts.updatedAtIso > best.updatedAtIso) {
+        best = {
+          topicId: tid,
+          title: t.title,
+          step: ts.currentStep + 1,
+          total: ts.totalSteps,
+          updatedAtIso: ts.updatedAtIso,
+        };
+      }
+    }
+    return best;
+  }, [state.christianFormationProgress]);
   const psalmItem = dailyPlan.items.find((i) => i.kind === 'psalm');
   const psalmPrayedToday = (state.dailyPsalmPrayedDates ?? []).includes(todayStr);
 
@@ -375,6 +399,31 @@ export const Dashboard: React.FC<DashboardProps> = ({
           </div>
         )}
       </header>
+
+      {activeFormationTopic && (
+        <section
+          data-testid="dashboard-continue-formation"
+          className="bg-white dark:bg-[#111C30] border border-gold-300/70 dark:border-gold-500/35 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2.5"
+        >
+          <div className="min-w-0">
+            <div className="text-[11px] font-semibold text-gold-700 dark:text-gold-300">
+              Continue sua formação · Etapa {activeFormationTopic.step} de {activeFormationTopic.total}
+            </div>
+            <div className="font-editorial text-base font-semibold text-navy-900 dark:text-white truncate">
+              {activeFormationTopic.title}
+            </div>
+          </div>
+          <button
+            type="button"
+            data-testid="dashboard-resume-formation-btn"
+            onClick={() => onOpenModule('formacao_crista', activeFormationTopic.topicId)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 text-xs font-semibold cursor-pointer shrink-0 hover:opacity-95"
+          >
+            <span>Retomar estudo</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </section>
+      )}
 
       {/* NÍVEL 1: Estudo Essencial Agora (Adaptado aos Interesses e Continuidade Pedagógica) */}
       <section aria-label="Ação principal de estudo" className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">

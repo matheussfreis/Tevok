@@ -27,10 +27,16 @@ import {
   resolveRelatedCharacters,
 } from '../utils/bibleCrossRefs';
 import { isContentSavedInState, SaveContentInput } from '../utils/savedItems';
+import {
+  canonicalizeStudiedCharacterIds,
+  isCharacterStudied,
+  STANDARD_CHARACTER_XP,
+} from '../utils/characterProgress';
 import { ArrowCarousel } from './ArrowCarousel';
 import { InfoPopover } from './InfoPopover';
 import { KnowledgeNetworkPanel } from './KnowledgeNetworkPanel';
 import { RichBibleText } from './RichBibleText';
+import { ShareStudyButton } from './ShareStudyModal';
 
 type BioTab = 'visao' | 'genealogia' | 'lugares' | 'personalidade';
 
@@ -66,9 +72,9 @@ export const CharactersModule: React.FC<CharactersModuleProps> = ({
   const [bioTab, setBioTab] = useState<BioTab>('visao');
   const [carouselIdx, setCarouselIdx] = useState(0);
 
-  const studiedSet = useMemo(
-    () => new Set(state.studiedCharacterIds ?? []),
-    [state.studiedCharacterIds]
+  const studiedCount = useMemo(
+    () => canonicalizeStudiedCharacterIds(state.studiedCharacterIds).ids.length,
+    [state.studiedCharacterIds],
   );
 
   useEffect(() => {
@@ -105,7 +111,6 @@ export const CharactersModule: React.FC<CharactersModuleProps> = ({
     });
   }, [query, testamentFilter, groupFilter]);
 
-  const studiedCount = studiedSet.size;
   const openChapter = (cid: string) => {
     setSelected(null);
     onOpenBibleChapter(cid);
@@ -220,7 +225,7 @@ export const CharactersModule: React.FC<CharactersModuleProps> = ({
           title={groupFilter === 'Todas' ? 'Histórias que transformam' : groupFilter}
           subtitle={`${filtered.length} personagens`}
           renderItem={(ch) => {
-            const done = studiedSet.has(ch.id);
+            const done = isCharacterStudied(state, ch);
             return (
               <article className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-4">
                 <div className="bg-[#0C1829] text-white rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -249,7 +254,7 @@ export const CharactersModule: React.FC<CharactersModuleProps> = ({
                       Ver biografia completa
                     </button>
                     <span className="text-[11px] text-center text-slate-300">
-                      {done ? 'Já estudado' : `+${ch.xpReward} XP ao concluir`}
+                      {done ? 'Estudo concluído' : `+${STANDARD_CHARACTER_XP} XP ao concluir`}
                     </span>
                   </div>
                 </div>
@@ -374,6 +379,19 @@ export const CharactersModule: React.FC<CharactersModuleProps> = ({
                       </button>
                     );
                   })()}
+                  <ShareStudyButton
+                    variant="icon"
+                    label={`Compartilhar ${selected.name}`}
+                    input={{
+                      origin: 'personagens',
+                      kicker: `${selected.testament} · ${selected.category}`,
+                      title: selected.name,
+                      quote: selected.epithet,
+                      reference: selected.keyRefs,
+                      reflection: selected.mainLesson || selected.summary,
+                      reflectionLabel: 'Lição de sua história',
+                    }}
+                  />
                   <button
                     type="button"
                     onClick={() => setSelected(null)}
@@ -726,24 +744,34 @@ export const CharactersModule: React.FC<CharactersModuleProps> = ({
 
               {/* Sticky Footer */}
               <div className="shrink-0 grid sm:grid-cols-2 gap-2.5 px-5 sm:px-6 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111C30]">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const ch = selected;
-                    onMarkStudied(ch);
-                    setSelected(null);
-                  }}
-                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 text-xs font-semibold cursor-pointer"
-                >
-                  <CheckCircle2 className="w-4 h-4" />
-                  {studiedSet.has(selected.id)
-                    ? 'Já estudado'
-                    : `Concluir estudo (+${selected.xpReward} XP)`}
-                </button>
+                {(() => {
+                  const selectedDone = isCharacterStudied(state, selected);
+                  return (
+                    <button
+                      type="button"
+                      data-testid="character-complete-btn"
+                      disabled={selectedDone}
+                      onClick={() => {
+                        if (selectedDone) return;
+                        onMarkStudied(selected);
+                      }}
+                      className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-semibold transition-colors ${
+                        selectedDone
+                          ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 cursor-default'
+                          : 'bg-navy-900 hover:bg-navy-800 dark:bg-gold-400 dark:hover:bg-gold-300 text-white dark:text-navy-950 cursor-pointer'
+                      }`}
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                      {selectedDone
+                        ? 'Estudo concluído'
+                        : `Concluir estudo (+${STANDARD_CHARACTER_XP} XP)`}
+                    </button>
+                  );
+                })()}
                 <button
                   type="button"
                   onClick={() => openChapter(selected.chapterId)}
-                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer"
+                  className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer"
                 >
                   <BookOpen className="w-4 h-4" />
                   Ler capítulo base

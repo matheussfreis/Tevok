@@ -795,6 +795,9 @@ export const RichBibleText: React.FC<RichBibleTextProps> = ({
                       const normName = normalizeStudyItemId(person.name);
                       const isDone =
                         (navCtx.rewardedActionIds ?? []).includes(
+                          makeStudyActionKey('character', person.id),
+                        ) ||
+                        (navCtx.rewardedActionIds ?? []).includes(
                           makeStudyActionKey('character', normName),
                         ) ||
                         (navCtx.studiedCharacterIds ?? []).some(
@@ -804,7 +807,7 @@ export const RichBibleText: React.FC<RichBibleTextProps> = ({
                         <StudyVerificationBar
                           compact
                           category="character"
-                          itemId={normName}
+                          itemId={person.id}
                           title={person.name}
                           xpAmount={STUDY_XP_RULES.character.defaultXp}
                           isCompleted={isDone}
@@ -820,7 +823,7 @@ export const RichBibleText: React.FC<RichBibleTextProps> = ({
                           onConfirmStudy={() =>
                             navCtx.onCompleteStudyReward!({
                               category: 'character',
-                              itemId: normName,
+                              itemId: person.id,
                               title: `${person.name} estudado`,
                               subtitle: `${person.epithet} · ${person.testament}`,
                               verified: true,

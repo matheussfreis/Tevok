@@ -22,13 +22,18 @@ import {
   type CollectibleCategoryId,
   type CollectibleItem,
 } from '../data/collectiblesRegistry';
+import type { StudyReturnOrigin } from '../services/studyReturnContext';
 import type { ModuleId, TeolearnState } from '../types/teolearn';
 import { InfoPopover } from './InfoPopover';
 import { RichBibleText } from './RichBibleText';
+import { ShareStudyButton } from './ShareStudyModal';
 
 interface CollectiblesModuleProps {
   state: TeolearnState;
   initialCollectibleId?: string | null;
+  returnOrigin?: StudyReturnOrigin | null;
+  onReturnToStudyOrigin?: () => void;
+  onDismissReturnOrigin?: () => void;
   onBack: () => void;
   onToggleSaveCollectible: (collectibleId: string) => void;
   onMarkReviewed: (collectibleId: string) => void;
@@ -39,6 +44,9 @@ interface CollectiblesModuleProps {
 export const CollectiblesModule: React.FC<CollectiblesModuleProps> = ({
   state,
   initialCollectibleId,
+  returnOrigin,
+  onReturnToStudyOrigin,
+  onDismissReturnOrigin,
   onBack,
   onToggleSaveCollectible,
   onMarkReviewed,
@@ -140,6 +148,46 @@ export const CollectiblesModule: React.FC<CollectiblesModuleProps> = ({
         </div>
       </div>
 
+      {/* Contextual Return to Study Origin Banner */}
+      {returnOrigin && onReturnToStudyOrigin && (
+        <section
+          data-testid="collectibles-return-origin-card"
+          className="rounded-2xl bg-[#0C1829] text-white border border-[#DFB858]/40 px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="min-w-0 space-y-0.5">
+            <div className="text-[11px] font-semibold text-[#DFB858]">
+              Estudo anterior em aberto
+            </div>
+            <div className="text-xs sm:text-sm font-semibold text-white truncate">
+              {returnOrigin.sourceTitle}
+              {typeof returnOrigin.sourceStep === 'number'
+                ? ` · Etapa ${returnOrigin.sourceStep + 1}`
+                : ''}
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              data-testid="collectibles-return-origin-btn"
+              onClick={onReturnToStudyOrigin}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#DFB858] hover:bg-[#e6c46d] text-[#0C1829] text-xs font-semibold cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Retomar estudo de origem</span>
+            </button>
+            {onDismissReturnOrigin && (
+              <button
+                type="button"
+                onClick={onDismissReturnOrigin}
+                className="px-2.5 py-2 rounded-xl border border-white/15 text-[11px] text-slate-300 hover:text-white cursor-pointer"
+              >
+                Ocultar
+              </button>
+            )}
+          </div>
+        </section>
+      )}
+
       {/* Summary Banner (Navy & Gold) */}
       <section className="bg-[#0C1829] text-white border border-white/10 rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -218,6 +266,20 @@ export const CollectiblesModule: React.FC<CollectiblesModuleProps> = ({
                 />
                 {savedSet.has(selectedItem.id) ? 'Salvo' : 'Salvar'}
               </button>
+              <ShareStudyButton
+                variant="outline"
+                label="Compartilhar"
+                className="!min-h-[34px] !py-1.5 !px-2.5 !rounded-lg"
+                input={{
+                  origin: 'flashcards',
+                  kicker: `${selectedItem.subCategory} · ${selectedItem.sourceLabel}`,
+                  title: selectedItem.title,
+                  quote: selectedItem.front,
+                  reference: selectedItem.reference,
+                  reflection: selectedItem.back,
+                  reflectionLabel: 'Explicação',
+                }}
+              />
               <button
                 type="button"
                 onClick={() => setSelectedId(null)}

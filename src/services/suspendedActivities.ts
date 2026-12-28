@@ -11,7 +11,7 @@
 import { MainTab, ModuleId } from '../types/teolearn';
 import { SimpleStorageLike } from './navigationSession';
 
-export type SuspendedActivityKind = 'quiz' | 'bible' | 'study';
+export type SuspendedActivityKind = 'quiz' | 'bible' | 'study' | 'formation';
 export type SuspendedActivityStatus = 'suspended' | 'completed' | 'abandoned';
 
 export interface SuspendedActivity {
@@ -27,6 +27,11 @@ export interface SuspendedActivity {
   bibleJumpVerse?: number;
   schoolUnitPreset?: string;
   schoolStepPreset?: number;
+  formationTopicId?: string;
+  formationStepIdx?: number;
+  formationJourneyId?: string;
+  termTargetId?: string;
+  bookTargetId?: string;
   atlasPlaceId?: string | null;
   charId?: string | null;
   quizSubView?: 'hub' | 'play' | 'review' | 'daily' | 'truth' | 'flashcards';
@@ -77,7 +82,13 @@ export function readSuspendedActivities(
       }
       valid.push({
         id: rec.id,
-        kind: rec.kind === 'quiz' || rec.kind === 'bible' || rec.kind === 'study' ? rec.kind : 'study',
+        kind:
+          rec.kind === 'quiz' ||
+          rec.kind === 'bible' ||
+          rec.kind === 'study' ||
+          rec.kind === 'formation'
+            ? rec.kind
+            : 'study',
         status: 'suspended',
         title: typeof rec.title === 'string' && rec.title.trim() ? rec.title.slice(0, 60) : 'Atividade',
         subtitle: typeof rec.subtitle === 'string' ? rec.subtitle.slice(0, 80) : undefined,
@@ -97,6 +108,14 @@ export function readSuspendedActivities(
           typeof rec.schoolStepPreset === 'number' && Number.isFinite(rec.schoolStepPreset)
             ? rec.schoolStepPreset
             : undefined,
+        formationTopicId: typeof rec.formationTopicId === 'string' ? rec.formationTopicId : undefined,
+        formationStepIdx:
+          typeof rec.formationStepIdx === 'number' && Number.isFinite(rec.formationStepIdx)
+            ? rec.formationStepIdx
+            : undefined,
+        formationJourneyId: typeof rec.formationJourneyId === 'string' ? rec.formationJourneyId : undefined,
+        termTargetId: typeof rec.termTargetId === 'string' ? rec.termTargetId : undefined,
+        bookTargetId: typeof rec.bookTargetId === 'string' ? rec.bookTargetId : undefined,
         atlasPlaceId: typeof rec.atlasPlaceId === 'string' ? rec.atlasPlaceId : null,
         charId: typeof rec.charId === 'string' ? rec.charId : null,
         quizSubView: rec.quizSubView,

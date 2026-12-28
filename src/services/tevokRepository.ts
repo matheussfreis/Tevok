@@ -323,6 +323,9 @@ export function buildStudyBucketPayload(params: {
       if (state.achievementUnlockDates && Object.keys(state.achievementUnlockDates).length > 0) {
         payload.achievementUnlockDates = stripUndefined(state.achievementUnlockDates);
       }
+      if (state.learningEvents && state.learningEvents.length > 0) {
+        payload.learningEvents = (state.learningEvents ?? []).slice(0, 120);
+      }
       if (state.dailyQuestionDate) payload.dailyQuestionDate = state.dailyQuestionDate;
       if (state.dailyQuestionOutcome) payload.dailyQuestionOutcome = state.dailyQuestionOutcome;
       return stripUndefined(payload);
@@ -421,7 +424,8 @@ export function detectDirtyScopes(
     prev.dailyActivityCounts !== next.dailyActivityCounts ||
     prev.dailyTaskHistory !== next.dailyTaskHistory ||
     prev.collectiblesData !== next.collectiblesData ||
-    prev.achievementUnlockDates !== next.achievementUnlockDates
+    prev.achievementUnlockDates !== next.achievementUnlockDates ||
+    prev.learningEvents !== next.learningEvents
   ) {
     buckets.push('progress');
   }

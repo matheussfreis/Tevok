@@ -121,6 +121,20 @@ export interface FormationSelfReflectionRecord {
   personalCommitment: string;
 }
 
+export type FormationTopicStatus = 'not_started' | 'in_progress' | 'paused' | 'completed';
+
+export interface FormationTopicProgress {
+  status: FormationTopicStatus;
+  currentStep: number; // 0 .. FORMATION_TOTAL_STEPS - 1
+  lastCompletedStep: number; // -1 .. FORMATION_TOTAL_STEPS - 1
+  totalSteps: number; // 5
+  progressPercent: number; // 0 .. 100
+  journeyId?: string;
+  startedAtIso: string;
+  updatedAtIso: string;
+  completedAtIso?: string;
+}
+
 export interface ChristianFormationProgress {
   completedTopicIds: string[];
   startedJourneyIds: string[];
@@ -130,6 +144,7 @@ export interface ChristianFormationProgress {
   personalGoals: FormationPersonalGoal[];
   lastVisitedTopicId?: string;
   lastVisitedJourneyId?: string;
+  topicStates?: Record<string, FormationTopicProgress>;
 }
 
 export const FORMATION_STEP_LABELS = [

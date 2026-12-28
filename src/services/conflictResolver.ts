@@ -17,7 +17,10 @@
  */
 
 import { TeolearnState } from '../types/teolearn';
+import type { FormationTopicProgress } from '../data/christianFormationTypes';
+import { FORMATION_JOURNEYS, FORMATION_TOPIC_BY_ID } from '../data/christianFormationData';
 import { hydrateState } from '../engine/storage';
+import { canonicalizeStudiedCharacterIds } from '../utils/characterProgress';
 import { SyncOperationType } from './encryptedSyncQueue';
 
 function unionStrings(a: string[] | undefined, b: string[] | undefined, maxItems = 2000): string[] {
@@ -218,6 +221,68 @@ function mergeDailyActivityCounts(
   return out;
 }
 
+function mergeFormationTopicStates(
+  remoteStates: Record<string, FormationTopicProgress> | undefined,
+  localStates: Record<string, FormationTopicProgress> | undefined,
+  completedTopicsSet: Set<string>,
+): Record<string, FormationTopicProgress> {
+  const keys = new Set<string>([
+    ...Object.keys(remoteStates ?? {}),
+    ...Object.keys(localStates ?? {}),
+  ]);
+  const out: Record<string, FormationTopicProgress> = {};
+  for (const tid of keys) {
+    const r = remoteStates?.[tid];
+    const l = localStates?.[tid];
+    if (!r && !l) continue;
+    const isCompleted =
+      completedTopicsSet.has(tid) || r?.status === 'completed' || l?.status === 'completed';
+    if (r && !l) {
+      out[tid] = isCompleted ? { ...r, status: 'completed', progressPercent: 100 } : r;
+      continue;
+    }
+    if (l && !r) {
+      out[tid] = isCompleted ? { ...l, status: 'completed', progressPercent: 100 } : l;
+      continue;
+    }
+    if (r && l) {
+      const winner =
+        isCompleted
+          ? (l.completedAtIso || r.completedAtIso ? (l.status === 'completed' ? l : r) : l.updatedAtIso >= r.updatedAtIso ? l : r)
+          : l.updatedAtIso > r.updatedAtIso
+          ? l
+          : r.updatedAtIso > l.updatedAtIso
+          ? r
+          : l.currentStep >= r.currentStep
+          ? l
+          : r;
+      const earliestStart =
+        l.startedAtIso && r.startedAtIso
+          ? l.startedAtIso <= r.startedAtIso
+            ? l.startedAtIso
+            : r.startedAtIso
+          : l.startedAtIso ?? r.startedAtIso;
+      const totalSteps = Math.max(l.totalSteps || 5, r.totalSteps || 5);
+      const maxStepWhenDone = Math.max(0, totalSteps - 1);
+      const resolvedStep = isCompleted
+        ? maxStepWhenDone
+        : Math.max(winner.currentStep, l.updatedAtIso === r.updatedAtIso ? Math.max(l.currentStep, r.currentStep) : winner.currentStep);
+      out[tid] = {
+        ...winner,
+        totalSteps,
+        currentStep: resolvedStep,
+        status: isCompleted ? 'completed' : winner.status === 'completed' ? 'in_progress' : winner.status,
+        progressPercent: isCompleted
+          ? 100
+          : Math.round(((resolvedStep + 1) / Math.max(1, totalSteps)) * 100),
+        startedAtIso: earliestStart,
+        completedAtIso: isCompleted ? (l.completedAtIso ?? r.completedAtIso ?? winner.updatedAtIso) : undefined,
+      };
+    }
+  }
+  return out;
+}
+
 export interface ConflictMergeResult {
   mergedState: TeolearnState;
   hadConcurrentChanges: boolean;
@@ -248,10 +313,29 @@ export function mergeTeolearnStates(
     };
   }
 
-  // Compute additive XP delta safely (avoid double counting or losing XP from either device)
+  // Compute additive XP delta safely while deduplicating overlapping idempotent Formation/QuickStudy actions
+  const baseActions = new Set(base.rewardedActionIds ?? []);
+  const localActions = new Set(local.rewardedActionIds ?? []);
+  const remoteActions = new Set(remote.rewardedActionIds ?? []);
+  let overlappingActionXp = 0;
+  for (const key of localActions) {
+    if (baseActions.has(key) || !remoteActions.has(key)) continue;
+    if (key.startsWith('fc:topic:')) {
+      const tid = key.slice('fc:topic:'.length);
+      const topic = FORMATION_TOPIC_BY_ID.get(tid);
+      overlappingActionXp += topic ? Math.min(18, Math.max(8, topic.xpReward || 12)) : 12;
+    } else if (key.startsWith('fc:journey:')) {
+      const jid = key.slice('fc:journey:'.length);
+      const journey = FORMATION_JOURNEYS.find((j) => j.id === jid);
+      if (journey) overlappingActionXp += journey.completionXpBonus;
+    } else if (key.startsWith('quick_study:')) {
+      overlappingActionXp += 10;
+    }
+  }
   const localXpDelta = Math.max(0, local.xp - base.xp);
   const remoteXpDelta = Math.max(0, remote.xp - base.xp);
-  const mergedXp = Math.min(1_000_000, base.xp + localXpDelta + remoteXpDelta);
+  const rawMergedXp = base.xp + localXpDelta + remoteXpDelta - overlappingActionXp;
+  const mergedXp = Math.min(1_000_000, Math.max(local.xp, remote.xp, rawMergedXp));
   if (localXpDelta > 0 && remoteXpDelta > 0) {
     conflictDetails.push(`XP combinado (+${localXpDelta} local e +${remoteXpDelta} remoto)`);
   }
@@ -467,6 +551,18 @@ export function mergeTeolearnStates(
     remote.preferences as unknown as Record<string, unknown>,
   ) as unknown as TeolearnState['preferences'];
 
+  const mergedFormationCompletedTopics = unionStrings(
+    remote.christianFormationProgress?.completedTopicIds,
+    local.christianFormationProgress?.completedTopicIds,
+    100,
+  );
+  const mergedLearningEvents = mergeAppendOnly(
+    remote.learningEvents,
+    local.learningEvents,
+    (e) => e.id,
+    120,
+  ).sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
+
   const merged = hydrateState({
     ...remote,
     profile: mergedProfile,
@@ -492,7 +588,9 @@ export function mergeTeolearnStates(
     ),
     completedMissionIds: unionStrings(remote.completedMissionIds, local.completedMissionIds, 500),
     masteredTermIds: unionStrings(remote.masteredTermIds, local.masteredTermIds, 500),
-    studiedCharacterIds: unionStrings(remote.studiedCharacterIds, local.studiedCharacterIds, 500),
+    studiedCharacterIds: canonicalizeStudiedCharacterIds(
+      unionStrings(remote.studiedCharacterIds, local.studiedCharacterIds, 500),
+    ).ids,
     studiedBookIds: unionStrings(remote.studiedBookIds, local.studiedBookIds, 100),
     exploredPerspectiveIds: unionStrings(
       remote.exploredPerspectiveIds,
@@ -636,11 +734,7 @@ export function mergeTeolearnStates(
       20,
     ),
     christianFormationProgress: {
-      completedTopicIds: unionStrings(
-        remote.christianFormationProgress?.completedTopicIds,
-        local.christianFormationProgress?.completedTopicIds,
-        100,
-      ),
+      completedTopicIds: mergedFormationCompletedTopics,
       startedJourneyIds: unionStrings(
         remote.christianFormationProgress?.startedJourneyIds,
         local.christianFormationProgress?.startedJourneyIds,
@@ -672,6 +766,11 @@ export function mergeTeolearnStates(
         (g) => g.completedAtIso ?? g.createdAtIso,
         60,
       ),
+      topicStates: mergeFormationTopicStates(
+        remote.christianFormationProgress?.topicStates,
+        local.christianFormationProgress?.topicStates,
+        new Set(mergedFormationCompletedTopics),
+      ),
       lastVisitedTopicId:
         local.christianFormationProgress?.lastVisitedTopicId ??
         remote.christianFormationProgress?.lastVisitedTopicId,
@@ -679,6 +778,7 @@ export function mergeTeolearnStates(
         local.christianFormationProgress?.lastVisitedJourneyId ??
         remote.christianFormationProgress?.lastVisitedJourneyId,
     },
+    learningEvents: mergedLearningEvents,
     christianFormationDiary: mergeKeyedCollection(
       base.christianFormationDiary,
       local.christianFormationDiary,

@@ -1,10 +1,10 @@
 # DOSSIÊ TÉCNICO E FUNCIONAL — TEVOK
 
-**Versão oficial:** `0.4.9` (Alpha)  
-**Última atualização:** `27/12/2026`  
-**Esquema de cache PWA:** `v9`  
+**Versão oficial:** `0.5.0` (Alpha)  
+**Última atualização:** `28/12/2026`  
+**Esquema de cache PWA:** `v10`  
 **Identidade editorial e teológica:** Batista Pentecostal (com apresentação respeitosa e honesta de outras tradições cristãs)  
-**Aviso de escopo:** Este documento representa fielmente o código real do repositório em `27/12/2026`. Nenhum segredo ou valor confidencial está registrado aqui.
+**Aviso de escopo:** Este documento representa fielmente o código real do repositório em `28/12/2026`. Nenhum segredo ou valor confidencial está registrado aqui.
 
 ---
 
@@ -106,10 +106,10 @@ Cada módulo abaixo descreve identificação, funcionalidades reais, funcionamen
    - *Funcionalidades:* Panorama dos 66 livros em 4 abas (`Visão Geral`, `Cristo & Mensagem`, `Guia & Curiosidade`, `Temas & Personagens`), filtros AT/NT e pontes diretas para leitura na Bíblia e estudo nas Escolas AT/NT (sem duplicar o catálogo de estudos do AT).
    - *Estado:* Implementada e funcional.
 
-6. **Personagens Bíblicos** (`CharactersModule.tsx`, `src/data/charactersData.ts`)
-   - *Funcionalidades:* 120 personagens do AT/NT organizados por categorias com conexões cruzadas.
-   - *Integrações:* Estudos AT, Atlas, Termos e XP verificado.
-   - *Estado:* Implementada e funcional.
+6. **Personagens Bíblicos** (`CharactersModule.tsx`, `src/data/charactersData.ts`, `src/utils/characterProgress.ts`)
+   - *Funcionalidades:* 120 personagens do AT/NT padronizados com ID canônico (`ch-*`), conclusão idempotente uniforme (`+8 XP`), reparo automático de aliases legados (incluindo `ch-maria-mae` / Maria, mãe de Jesus), histórico unificado e compartilhamento visual Navy & Gold.
+   - *Integrações:* Estudos AT, Atlas, Termos, XP verificado e reconciliação automática.
+   - *Estado:* Implementada e funcional (padronizada na v0.5.0).
 
 7. **Glossário e Termos Teológicos** (`TermsModule.tsx`, `src/data/glossaryData.ts`)
    - *Funcionalidades:* 161 termos com originais hebraico/aramaico/grego, transliteração, contexto e relações doutrinárias.
@@ -136,9 +136,9 @@ Cada módulo abaixo descreve identificação, funcionalidades reais, funcionamen
     - *Funcionalidades:* Biblioteca com 600+ orações temáticas e registro diário do Salmo do Dia.
     - *Estado:* Implementada e funcional.
 
-13. **Provérbios (31 dias)** (`ProverbsModule.tsx`)
-    - *Funcionalidades:* Leitura diária sincronizada ao dia do mês com marcação de conclusão.
-    - *Estado:* Implementada e funcional.
+13. **Provérbios (31 dias)** (`ProverbsModule.tsx`, `proverbsPerspectives.ts`, `ShareStudyModal.tsx`)
+    - *Funcionalidades:* Leitura diária sincronizada ao dia do mês com destaque sutil de "Provérbio de Hoje", 93 perspectivas únicas (3 por capítulo apresentadas uma por vez), seletor limpo de capítulos 1–31, ergonomia Android (`>= 44px`), marcação de conclusão e compartilhamento visual Navy & Gold.
+    - *Estado:* Implementada e funcional (refinada na v0.5.0).
 
 14. **Quizzes e Tarefas Diárias** (`QuizModule.tsx`, `QuizResultModal.tsx`, `challengeEngine.ts`)
     - *Funcionalidades:* Quiz adaptativo, Verdadeiro/Mito e Flashcards baseados apenas no histórico real, preservando **"Não sei"** separadamente dos erros e com retomada de partida.
@@ -159,9 +159,9 @@ Cada módulo abaixo descreve identificação, funcionalidades reais, funcionamen
 18. **Pregação, Oratória, Idiomas Originais, Dons e Mundo Bíblico** (`PreacherModule.tsx`, `OratoryModule.tsx`, `LanguagesModule.tsx`, `GiftsModule.tsx`, `WorldModule.tsx`)
     - *Estado:* Implementadas e funcionais (`Mundo Bíblico` com 10 domínios culturais; `Dons` redesenhado em 3 etapas progressivas cobrindo 5 categorias × 37 fichas × 7 seções em 6 passos com ponte para `Afinidades` em Formação Cristã).
 
-19. **Formação Cristã (`formacao_crista`) & Afinidades de Serviço** (`ChristianFormationModule.tsx`, `christianFormationData.ts`, `giftsData.ts`)
-    - *Funcionalidades:* 10 jornadas progressivas livremente exploráveis e 6 categorias totalizando 49 temas biblicamente fundamentados em 5 etapas, diário evolutivo estritamente privado (`isOwner(uid)` apenas), metas pessoais, nova aba `Afinidades` migrada de Dons (com distinção doutrinária explícita preservando `giftAssessmentAnswers` e `ach-dons-*`), XP idempotente e 16 conquistas próprias.
-    - *Estado:* Implementada e funcional (atualizada na v0.4.8).
+19. **Formação Cristã (`formacao_crista`) & Afinidades de Serviço** (`ChristianFormationModule.tsx`, `christianFormationData.ts`, `studyReturnContext.ts`, `suspendedActivities.ts`, `giftsData.ts`)
+    - *Funcionalidades:* 10 jornadas progressivas livremente exploráveis e 6 categorias totalizando 49 temas biblicamente fundamentados em 5 etapas, persistência de etapa/status (`topicStates`), navegação multi-salto com retorno exato ao estudo de origem (`StudyReturnOrigin` + `SuspendedActivityDock`), seção `"Continue sua formação"`, diário evolutivo estritamente privado (`isOwner(uid)` apenas), metas pessoais, aba `Afinidades`, compartilhamento visual público (sem dados privados), XP idempotente e 16 conquistas próprias.
+    - *Estado:* Implementada e funcional (continuidade corrigida e consolidada na v0.5.0).
 
 20. **Colecionáveis (`colecionaveis`)** (`CollectiblesModule.tsx`, `collectiblesRegistry.ts`, `collectiblesMigration.ts`)
     - *Funcionalidades:* Hub central exclusivo dos 203 flashcards (161 do Glossário `col:term:*` + 42 dos Quizzes `col:quiz:*`) após remoção de gestão duplicada em `TermsModule.tsx` e `QuizModule.tsx`, com migração automática idempotente preservando campos legados, toast discreto ao desbloquear na leitura/quiz, revisão espaçada leve, conquistas dedicadas e categorias futuras preparadas.
@@ -179,8 +179,9 @@ Cada módulo abaixo descreve identificação, funcionalidades reais, funcionamen
     - *Funcionalidades:* Centro de comando responsivo (Desktop + Mobile) com **14 áreas** (`Visão Geral`, `Usuários`, `Analytics`, `Módulos`, `Conquistas e XP`, `Tarefas e Jornadas`, `Colecionáveis`, `Traduções`, `Conteúdos`, `Notificações`, `Diagnósticos`, `Logs e Auditoria`, `Configurações` e `Relatórios e Exportações`), RBAC em 6 papéis, Busca Global `Ctrl+K`, Modo Simulação (`dry-run`), intervenções idempotentes em usuários sem digitar UIDs, reparo guiado de integridade, reversão de ações com justificativa, Analytics `24h`/`7d`/`30d`/`90d`/`all` com gráficos, governança real de módulos/traduções e 15 relatórios exportáveis em **PDF, XLSX, CSV e JSON** mantendo isolamento estrito LGPD (zero diário privado/PII).
     - *Estado:* Implementada e funcional (v0.4.9).
 
-24. **Instalação PWA e Conectividade** (`usePWA.ts`, `pwaManager.ts`, `connectivityMonitor.ts`, `ConnectionFailureScreen.tsx`)
-    - *Estado:* Implementada e funcional (esquema `v9`).
+24. **Instalação PWA, Compartilhamento Visual e Conectividade** (`usePWA.ts`, `pwaManager.ts`, `ShareStudyModal.tsx`, `shareCardCanvas.ts`, `connectivityMonitor.ts`, `ConnectionFailureScreen.tsx`)
+    - *Funcionalidades:* PWA standalone conectado (esquema `v10`), monitoramento real de conectividade e novo sistema de compartilhamento visual Navy & Gold (PNG 1:1 / 4:5 com emblema Tevok + Web Share nativo + Download/Cópia, sem expor dados privados) integrado a 8 módulos.
+    - *Estado:* Implementada e funcional (esquema `v10`, v0.5.0).
 
 25. **App Check e Cloud Functions v2** (`src/services/firebase.ts`, `functions/`)
     - *Estado:* Implementada, mas parcialmente funcional (aguardando chave reCAPTCHA v3 no Console Firebase e plano Blaze para Cloud Functions remotas).

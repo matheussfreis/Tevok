@@ -33,23 +33,68 @@ export interface StructuredChangelogEntry {
  * Padrão obrigatório: MAJOR.MINOR.PATCH, onde cada posição assume valores de 0 a 9.
  * Incremento único por ciclo de atualização concluído.
  */
-export const PREVIOUS_APP_VERSION = '0.4.8';
-export const APP_VERSION = '0.4.9';
-export const APP_RELEASE_DATE = '27/12/2026';
+export const PREVIOUS_APP_VERSION = '0.4.9';
+export const APP_VERSION = '0.5.0';
+export const APP_RELEASE_DATE = '28/12/2026';
 export const APP_VERSION_COMPATIBILITY =
-  'Compatível retroativamente com perfis existentes: administradores legados (Custom Claim admin===true, /users.isAdmin===true ou /admins sem campo role) preservam integralmente papel Super Administrador; controles globais em /public_meta/app_config mantêm chaves legadas (disabledModules, translationsEnabled) sincronizadas aos novos estados granulares (moduleStates, translationMode, translationScopes, contentStatusOverrides); intervenções e reparos de integridade preservam dados e diário privado (isOwner-only) dos estudantes; regras Firestore atualizadas e implantadas.';
+  'Compatível retroativamente com todos os perfis existentes: preserva integralmente XP, datas ativas, conquistas, estudos concluídos e diário privado; reconcilia automaticamente personagens bíblicos com chaves legadas (ex.: Maria, mãe de Jesus) e estudos em andamento sem duplicar recompensas; mantém regras Firestore endurecidas e compatíveis com o novo campo topicStates e eventos unificados do histórico.';
 
 /**
  * Versão interna de esquema de cache do PWA (Workbox/Cache Storage).
  * Mantida separada de APP_VERSION para nunca confundir a versão oficial do aplicativo
  * com a versão interna do armazenamento de cache.
  */
-export const PWA_CACHE_SCHEMA_VERSION = 'v9';
+export const PWA_CACHE_SCHEMA_VERSION = 'v10';
 
 /**
  * Histórico estruturado recente (categorias padronizadas) para consulta no Painel Admin.
  */
 export const STRUCTURED_CHANGELOG_ENTRIES: readonly StructuredChangelogEntry[] = [
+  {
+    version: '0.5.0',
+    date: '28/12/2026',
+    category: 'Fixed',
+    module: 'Formação Cristã & Continuidade entre Módulos',
+    description:
+      'Preservação automática da etapa e do progresso real (topicStates) em Formação Cristã, navegação de ida e volta multi-salto com retorno exato ao estudo de origem (StudyReturnOrigin + SuspendedActivityDock), destaque "Continue sua formação", bloqueio de conclusão prematura sem completar etapas e validação de XP/conquistas sem duplicação.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.5.0',
+    date: '28/12/2026',
+    category: 'Fixed',
+    module: 'Personagens Bíblicos (120 Personagens & Maria, mãe de Jesus)',
+    description:
+      'Correção definitiva do botão "Concluir estudo" em Maria, mãe de Jesus (ch-maria-mae vs chave legada maria-mae-de-jesus) e padronização de todos os 120 personagens bíblicos (characterProgress.ts) com ID canônico, recompensa uniforme (+8 XP), idempotência estrita, reparo automático de aliases/recompensas órfãs e registro consistente no Histórico de Atividades.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.5.0',
+    date: '28/12/2026',
+    category: 'Improved',
+    module: 'Histórico Unificado de Atividades',
+    description:
+      'Unificação do Histórico de Atividades em todos os módulos do Tevok distinguindo claramente iniciado, em andamento, interrompido, retomado, concluído, colecionável e recompensa; garantia de que abrir outro módulo ou desbloquear um flashcard nunca conclui indevidamente o estudo de origem.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.5.0',
+    date: '28/12/2026',
+    category: 'Improved',
+    module: 'Provérbios do Dia (Apresentação & Ergonomia Mobile)',
+    description:
+      'Refinamento editorial de Provérbios preservando integralmente os 31 capítulos, 93 perspectivas e texto bíblico completo, com hierarquia progressiva (Capítulo → Título → Versículo → Perspectiva única por vez → Painéis), destaque sutil de "Provérbio de Hoje", seletor limpo de capítulos e áreas de toque confortáveis (>= 44px) no Android.',
+    impact: 'Médio',
+  },
+  {
+    version: '0.5.0',
+    date: '28/12/2026',
+    category: 'Added',
+    module: 'Compartilhamento Visual Navy & Gold (PNG + Web Share)',
+    description:
+      'Novo recurso discreto de compartilhamento visual (ShareStudyButton + ShareStudyModal + shareCardCanvas.ts) integrado a 8 módulos (Provérbios, Bibliomancia, Bíblia, Personagens, Colecionáveis, Termos, Formação Cristã e Orações), gerando cartões PNG Navy & Gold em alta resolução (1:1 e 4:5) com emblema oficial Tevok, Web Share nativo e fallback para baixar PNG ou copiar texto — sem nunca expor dados privados.',
+    impact: 'Alto',
+  },
   {
     version: '0.4.9',
     date: '27/12/2026',
@@ -461,6 +506,12 @@ export const STRUCTURED_CHANGELOG_ENTRIES: readonly StructuredChangelogEntry[] =
  * Histórico resumido das versões oficiais concluídas (mais recente primeiro).
  */
 export const OFFICIAL_RELEASE_HISTORY: readonly VersionReleaseMeta[] = [
+  {
+    version: '0.5.0',
+    date: '28/12/2026',
+    summary:
+      'Continuidade de Estudos, Padronização dos 120 Personagens, Histórico Unificado, Provérbios & Compartilhamento Visual (+0.0.1 rollover 0.4.9 → 0.5.0, esquema PWA v10): preservação automática de etapa e status em Formação Cristã (topicStates), retorno multi-salto ao estudo de origem mesmo após visitar Flashcards/Colecionáveis e outros módulos (StudyReturnOrigin + SuspendedActivityDock), destaque "Continue sua formação" e bloqueio de conclusão prematura sem completar etapas; correção definitiva de Maria, mãe de Jesus (ch-maria-mae) e padronização de todos os 120 Personagens Bíblicos com ID canônico, +8 XP uniforme, idempotência estrita e reconciliação de aliases legados/órfãos; Histórico Unificado de Atividades distinguindo iniciado, em andamento, interrompido, retomado, concluído, colecionável e recompensa; refinamento visual e ergonômico de Provérbios preservando os 31 capítulos e 93 perspectivas; e novo sistema de Compartilhamento Visual Navy & Gold (PNG 1:1 / 4:5 com emblema oficial Tevok + Web Share nativo + Download/Cópia, zero dados privados) integrado a 8 módulos.',
+  },
   {
     version: '0.4.9',
     date: '27/12/2026',

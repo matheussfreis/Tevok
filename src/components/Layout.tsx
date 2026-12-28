@@ -50,6 +50,8 @@ import {
   type PublicAppConfig,
 } from '../services/adminConfigService';
 
+import type { StudyReturnOrigin } from '../services/studyReturnContext';
+
 interface LayoutProps {
   state: TeolearnState;
   activeTab: MainTab;
@@ -62,6 +64,9 @@ interface LayoutProps {
   onManualSync?: () => void;
   backOriginLabel?: string | null;
   onGoBackOrigin?: () => void;
+  studyReturnOrigin?: StudyReturnOrigin | null;
+  onReturnToStudyOrigin?: () => void;
+  onDismissStudyReturnOrigin?: () => void;
   pendingRewardsCount?: number;
   onOpenPendingRewards?: () => void;
   onUpdateNotificationSettings?: (next: NotificationPreferences) => void;
@@ -124,6 +129,9 @@ export const Layout: React.FC<LayoutProps> = ({
   onManualSync,
   backOriginLabel,
   onGoBackOrigin,
+  studyReturnOrigin,
+  onReturnToStudyOrigin,
+  onDismissStudyReturnOrigin,
   pendingRewardsCount = 0,
   onOpenPendingRewards,
   onUpdateNotificationSettings,
@@ -555,19 +563,59 @@ export const Layout: React.FC<LayoutProps> = ({
         )}
 
         <main className={`flex-1 w-full mx-auto ${isConcentration ? 'max-w-3xl px-4 sm:px-8 py-8 pb-24 lg:pb-12' : `max-w-7xl ${densityPadding}`}`}>
-          {backOriginLabel && onGoBackOrigin && (
-            <div className="mb-4 flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-navy-900 text-white dark:bg-gold-400/15 dark:border dark:border-gold-400/35 text-xs">
-              <button
-                type="button"
-                onClick={onGoBackOrigin}
-                className="inline-flex items-center gap-2 font-semibold text-gold-300 hover:text-gold-200 cursor-pointer"
+          {studyReturnOrigin &&
+            onReturnToStudyOrigin &&
+            !(
+              activeTab === studyReturnOrigin.sourceTab &&
+              activeModule === studyReturnOrigin.sourceModule
+            ) &&
+            !(activeTab === 'aprender' && activeModule === 'colecionaveis') && (
+              <div
+                data-testid="study-return-banner"
+                className="mb-4 flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#0C1829] text-white border border-[#DFB858]/40 text-xs"
               >
-                <ArrowLeft className="w-4 h-4 shrink-0" />
-                <span>Voltar para {backOriginLabel}</span>
-              </button>
-              <span className="text-[11px] text-slate-300 hidden sm:inline">Retomar ponto anterior</span>
-            </div>
-          )}
+                <button
+                  type="button"
+                  data-testid="study-return-banner-btn"
+                  onClick={onReturnToStudyOrigin}
+                  className="inline-flex items-center gap-2 font-semibold text-[#DFB858] hover:text-[#f0cf77] cursor-pointer text-left"
+                >
+                  <ArrowLeft className="w-4 h-4 shrink-0" />
+                  <span>
+                    Retomar estudo de origem: {studyReturnOrigin.sourceTitle}
+                    {typeof studyReturnOrigin.sourceStep === 'number'
+                      ? ` (Etapa ${studyReturnOrigin.sourceStep + 1})`
+                      : ''}
+                  </span>
+                </button>
+                {onDismissStudyReturnOrigin && (
+                  <button
+                    type="button"
+                    onClick={onDismissStudyReturnOrigin}
+                    className="text-[11px] text-slate-300 hover:text-white cursor-pointer"
+                  >
+                    Ocultar
+                  </button>
+                )}
+              </div>
+            )}
+          {backOriginLabel &&
+            onGoBackOrigin &&
+            (!studyReturnOrigin ||
+              (activeTab === studyReturnOrigin.sourceTab &&
+                activeModule === studyReturnOrigin.sourceModule)) && (
+              <div className="mb-4 flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-navy-900 text-white dark:bg-gold-400/15 dark:border dark:border-gold-400/35 text-xs">
+                <button
+                  type="button"
+                  onClick={onGoBackOrigin}
+                  className="inline-flex items-center gap-2 font-semibold text-gold-300 hover:text-gold-200 cursor-pointer"
+                >
+                  <ArrowLeft className="w-4 h-4 shrink-0" />
+                  <span>Voltar para {backOriginLabel}</span>
+                </button>
+                <span className="text-[11px] text-slate-300 hidden sm:inline">Retomar ponto anterior</span>
+              </div>
+            )}
           {children}
           {!isConcentration && (
             <footer className="mt-10 pt-4 border-t border-slate-200/80 dark:border-white/10 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-slate-400 dark:text-slate-500">

@@ -13,6 +13,7 @@
 import { evaluateRankProgress } from '../engine/adaptiveEngine';
 import type { AtlasLocation } from '../data/atlasData';
 import type { RewardNotification, TeolearnState } from '../types/teolearn';
+import { resolveCanonicalCharacter } from './characterProgress';
 
 export type StudyXpCategory =
   | 'city'
@@ -391,10 +392,26 @@ export function isStudyItemAlreadyRewarded(
   if ((state.rewardedActionIds ?? []).includes(actionKey)) return true;
 
   switch (category) {
-    case 'character':
+    case 'character': {
+      const canonical = resolveCanonicalCharacter(rawItemId);
+      const canonicalId = canonical?.id ?? rawItemId;
+      const normName = canonical ? normalizeStudyItemId(canonical.name) : norm;
+      const canonicalKey = makeStudyActionKey('character', canonicalId);
+      const legacyNameKey = makeStudyActionKey('character', normName);
+      if (
+        (state.rewardedActionIds ?? []).includes(canonicalKey) ||
+        (state.rewardedActionIds ?? []).includes(legacyNameKey)
+      ) {
+        return true;
+      }
       return (state.studiedCharacterIds ?? []).some(
-        (id) => id === rawItemId || normalizeStudyItemId(id) === norm,
+        (id) =>
+          id === rawItemId ||
+          id === canonicalId ||
+          normalizeStudyItemId(id) === norm ||
+          normalizeStudyItemId(id) === normName,
       );
+    }
     case 'term':
       return (state.masteredTermIds ?? []).some(
         (t) => t === rawItemId || normalizeStudyItemId(t) === norm,
@@ -423,8 +440,11 @@ export function applyVerifiedStudyReward(
   prev: TeolearnState,
   request: StudyRewardRequest,
 ): StudyRewardResult {
-  const normId = normalizeStudyItemId(request.itemId);
-  const actionKey = makeStudyActionKey(request.category, request.itemId);
+  const resolvedCharacter =
+    request.category === 'character' ? resolveCanonicalCharacter(request.itemId) : null;
+  const effectiveItemId = resolvedCharacter ? resolvedCharacter.id : request.itemId;
+  const normId = normalizeStudyItemId(effectiveItemId);
+  const actionKey = makeStudyActionKey(request.category, effectiveItemId);
 
   if (!normId) {
     return {
@@ -448,7 +468,7 @@ export function applyVerifiedStudyReward(
     };
   }
 
-  if (isStudyItemAlreadyRewarded(prev, request.category, request.itemId)) {
+  if (isStudyItemAlreadyRewarded(prev, request.category, effectiveItemId)) {
     return {
       granted: false,
       reason: 'already_rewarded',
@@ -498,24 +518,24 @@ export function applyVerifiedStudyReward(
       ...nextState,
       atlasVisitedPlaceIds: appendUniqueLimited(
         prev.atlasVisitedPlaceIds,
-        request.itemId,
+        effectiveItemId,
         300,
       ),
     };
   } else if (request.category === 'character') {
     nextState = {
       ...nextState,
-      studiedCharacterIds: appendUniqueLimited(prev.studiedCharacterIds, request.itemId, 500),
+      studiedCharacterIds: appendUniqueLimited(prev.studiedCharacterIds, effectiveItemId, 500),
     };
   } else if (request.category === 'term') {
     nextState = {
       ...nextState,
-      masteredTermIds: appendUniqueLimited(prev.masteredTermIds, request.itemId, 500),
+      masteredTermIds: appendUniqueLimited(prev.masteredTermIds, effectiveItemId, 500),
     };
   } else if (request.category === 'book') {
     nextState = {
       ...nextState,
-      studiedBookIds: appendUniqueLimited(prev.studiedBookIds, request.itemId, 200),
+      studiedBookIds: appendUniqueLimited(prev.studiedBookIds, effectiveItemId, 200),
     };
   } else if (request.category === 'perspective') {
     nextState = {

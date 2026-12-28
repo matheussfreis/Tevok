@@ -11,10 +11,18 @@ import { BibleModule } from './components/BibleModule';
 import { BibleSchoolModule } from './components/BibleSchoolModule';
 import { OTBibleSchoolModule } from './components/OTBibleSchoolModule';
 import { BooksModule } from './components/BooksModule';
-import { ChristianFormationModule } from './components/ChristianFormationModule';
+import {
+  ActiveFormationStudyContext,
+  ChristianFormationModule,
+} from './components/ChristianFormationModule';
 import { CollectiblesModule } from './components/CollectiblesModule';
 import type { QuickStudyItem } from './data/quickStudies';
-import { reconcileQuickStudyRewards } from './utils/quickStudyReconciliation';
+import {
+  canCompleteProgressiveStepStudy,
+  makeFormationJourneyActionKey,
+  makeFormationTopicActionKey,
+  reconcileStudyProgressAndRewards,
+} from './utils/studyProgressReconciliation';
 import { normalizeCompletedUnitIds } from './data/ntLessonMigration';
 import { CharactersModule } from './components/CharactersModule';
 import { ConnectionFailureScreen } from './components/ConnectionFailureScreen';
@@ -85,6 +93,14 @@ import {
   suspendActivity,
   SuspendedActivity,
 } from './services/suspendedActivities';
+import {
+  clearAllAccountStudyReturnOrigins,
+  clearStudyReturnOrigin,
+  readStudyReturnOrigin,
+  recordStudyReturnHop,
+  setStudyReturnOrigin,
+  type StudyReturnOrigin,
+} from './services/studyReturnContext';
 import {
   clearStoredCookiePreferences,
   CookiePreferences,
@@ -177,9 +193,11 @@ import {
 } from './utils/glossaryFlashcards';
 import {
   FORMATION_JOURNEYS,
+  FORMATION_TOPIC_BY_ID,
   normalizeFormationProgress,
   type FormationTopic,
 } from './data/christianFormationData';
+import { FORMATION_TOTAL_STEPS } from './data/christianFormationTypes';
 import {
   COLLECTIBLES_BY_ID,
   getCollectibleIdForGlossaryTerm,
@@ -237,6 +255,10 @@ import {
   normalizeStudyItemId,
   type StudyRewardRequest,
 } from './utils/studyXp';
+import {
+  resolveCharacterCompletionTransition,
+  STANDARD_CHARACTER_XP,
+} from './utils/characterProgress';
 import {
   AnswerOutcome,
   AppPreferences,
@@ -314,12 +336,27 @@ function applyDailyModuleProgress(
   today: string,
   delta = 1,
 ): TeolearnState {
+  const prevEval = evaluateDailyGoalsProgress(stateToUpdate, today);
+  const wasCompleted = prevEval.items.some((i) => i.moduleId === taskId && i.completed);
   const nextCounts = recordDailyModuleActivity(stateToUpdate.dailyActivityCounts, today, taskId, delta);
   const withCounts: TeolearnState = { ...stateToUpdate, dailyActivityCounts: nextCounts };
   const evaluation = evaluateDailyGoalsProgress(withCounts, today);
+  const nowItem = evaluation.items.find((i) => i.moduleId === taskId);
+  const justCompleted = Boolean(nowItem && nowItem.completed && !wasCompleted);
+  const nextEvents = justCompleted && nowItem
+    ? appendLearningEvent(withCounts.learningEvents, {
+        id: `ev:daily_task:${today}:${taskId}`,
+        kind: 'daily_task_completed',
+        title: `Tarefa diária: ${nowItem.label}`,
+        origin: 'tarefas_diarias',
+        refId: `${today}:${taskId}`,
+        status: 'concluido',
+      })
+    : withCounts.learningEvents;
   return {
     ...withCounts,
     dailyTaskHistory: upsertDailyTaskHistory(withCounts.dailyTaskHistory, evaluation, today),
+    ...(nextEvents !== withCounts.learningEvents ? { learningEvents: nextEvents } : {}),
   };
 }
 
@@ -350,6 +387,10 @@ export default function App() {
   const [quickStudyTargetId, setQuickStudyTargetId] = useState<string | null>(null);
   const [studyTargetId, setStudyTargetId] = useState<string | null>(null);
   const [formationTopicTargetId, setFormationTopicTargetId] = useState<string | null>(null);
+  const [formationStepPreset, setFormationStepPreset] = useState<number | null>(null);
+  const [formationJourneyPreset, setFormationJourneyPreset] = useState<string | null>(null);
+  const activeFormationStudyRef = useRef<ActiveFormationStudyContext | null>(null);
+  const [studyReturnOrigin, setStudyReturnOriginState] = useState<StudyReturnOrigin | null>(null);
   const [collectibleTargetId, setCollectibleTargetId] = useState<string | null>(null);
   const [navStack, setNavStack] = useState<NavOrigin[]>([]);
   const [rewardToast, setRewardToast] = useState<RewardNotification | null>(null);
@@ -831,8 +872,8 @@ export default function App() {
 
       // Keep cloud baseline so local-only intro union doesn't trigger an immediate solo write on boot
       lastQueuedStateRef.current = effectiveWithIntros;
-      // Idempotent Quick Studies reward reconciliation (credits ONLY missing XP & achievements safely)
-      const qsReconcile = reconcileQuickStudyRewards(
+      // Idempotent study progress & reward reconciliation (Quick Studies + Formação Cristã + achievements)
+      const qsReconcile = reconcileStudyProgressAndRewards(
         effectiveWithIntros,
         readChapterTestaments,
       );
@@ -854,13 +895,18 @@ export default function App() {
       setState(finalHydratedState);
       if (qsReconcile.changed && (qsReconcile.xpGranted > 0 || qsReconcile.unlockedAchievementIds.length > 0)) {
         const lvl = evaluateRankProgress(finalHydratedState);
+        const totalActivitiesReconciled =
+          qsReconcile.creditedQuickStudyIds.length +
+          qsReconcile.creditedFormationTopicIds.length +
+          qsReconcile.creditedFormationJourneyIds.length +
+          qsReconcile.creditedCharacterIds.length;
         enqueueToastBatch([
           {
-            id: `qs-reconcile-${Date.now()}`,
+            id: `study-reconcile-${Date.now()}`,
             kind: 'mission',
-            title: 'Recompensas de Estudos Rápidos reconciliadas',
-            subtitle: `${qsReconcile.creditedStudyIds.length} estudo(s) rápido(s) + ${qsReconcile.unlockedAchievementIds.length} conquista(s) atualizados`,
-            praise: 'Seu progresso anterior foi verificado e o XP pendente foi creditado sem alterar suas datas.',
+            title: 'Progresso e recompensas reconciliados',
+            subtitle: `${totalActivitiesReconciled} estudo(s) + ${qsReconcile.unlockedAchievementIds.length} conquista(s) atualizados`,
+            praise: 'Seu progresso anterior foi verificado e o XP pendente foi creditado com integridade.',
             xpBonus: qsReconcile.xpGranted,
             prevXp: effectiveWithIntros.xp,
             newXp: finalHydratedState.xp,
@@ -902,9 +948,39 @@ export default function App() {
       const nextModule = shouldRestoreNav ? restoredNav.activeModule : 'hub';
       const nextQuizView = shouldRestoreNav ? restoredNav.quizSubView : 'hub';
       const nextQuizCategory = shouldRestoreNav ? restoredNav.quizCategoryPreset : 'Todas';
+      const nextFormationTopicId =
+        shouldRestoreNav && nextModule === 'formacao_crista'
+          ? (restoredNav.formationTopicId ?? null)
+          : null;
+      const nextFormationStep =
+        shouldRestoreNav && nextModule === 'formacao_crista' && typeof restoredNav.formationStepIdx === 'number'
+          ? restoredNav.formationStepIdx
+          : null;
+      const nextFormationJourney =
+        shouldRestoreNav && nextModule === 'formacao_crista'
+          ? (restoredNav.formationJourneyId ?? null)
+          : null;
+      const nextSchoolUnit =
+        shouldRestoreNav && (nextModule === 'escola' || nextModule === 'escola_nt')
+          ? restoredNav.schoolUnitPreset
+          : undefined;
+      const nextSchoolStep =
+        shouldRestoreNav && (nextModule === 'escola' || nextModule === 'escola_nt')
+          ? restoredNav.schoolStepPreset
+          : undefined;
+      const nextBookTarget =
+        shouldRestoreNav && (nextModule === 'escola_at' || nextModule === 'livros')
+          ? (restoredNav.bookTargetId ?? null)
+          : null;
 
       setActiveChapterId(nextChapterId);
       setBibleJumpVerse(nextJumpVerse);
+      setFormationTopicTargetId(nextFormationTopicId);
+      setFormationStepPreset(nextFormationStep);
+      setFormationJourneyPreset(nextFormationJourney);
+      setSchoolUnitPreset(nextSchoolUnit);
+      setSchoolStepPreset(nextSchoolStep);
+      setBookTargetId(nextBookTarget);
       setNavStack([]);
       setActiveTab(nextTab);
       setActiveModule(nextModule);
@@ -913,7 +989,9 @@ export default function App() {
       setCloudSyncError(null);
       setLastUsedProfileSlot(bundle.slot);
       setActiveProfileSlot(bundle.slot);
-      setSuspendedActivities(readSuspendedActivities(`${user.uid}:${bundle.slot}`));
+      const activeScope = `${user.uid}:${bundle.slot}`;
+      setSuspendedActivities(readSuspendedActivities(activeScope));
+      setStudyReturnOriginState(readStudyReturnOrigin(activeScope));
       writeNavigationSession({
         uid: user.uid,
         activeProfileSlot: bundle.slot,
@@ -924,6 +1002,12 @@ export default function App() {
         bibleJumpVerse: nextJumpVerse,
         quizSubView: nextQuizView,
         quizCategoryPreset: nextQuizCategory,
+        formationTopicId: nextFormationTopicId ?? undefined,
+        formationStepIdx: nextFormationStep ?? undefined,
+        formationJourneyId: nextFormationJourney ?? undefined,
+        schoolUnitPreset: nextSchoolUnit,
+        schoolStepPreset: nextSchoolStep,
+        bookTargetId: nextBookTarget ?? undefined,
       });
       await syncEngine.setActiveContext(user.uid, bundle.slot, bundle.revisions.profile);
 
@@ -1111,6 +1195,7 @@ export default function App() {
         await localAppDb.clearProfileData(firebaseUser.uid, slot).catch(() => {});
         clearActiveQuizSession(`${firebaseUser.uid}:${slot}`);
         clearProfileSuspendedActivities(`${firebaseUser.uid}:${slot}`);
+        clearStudyReturnOrigin(`${firebaseUser.uid}:${slot}`);
         clearProfileGuideFlags(`${firebaseUser.uid}:${slot}`);
         const refreshed = await listUserProfiles(firebaseUser.uid);
         setProfiles(refreshed);
@@ -1126,6 +1211,8 @@ export default function App() {
           setIntrosReadyScope(null);
           setOpenIntroId(null);
           setSuspendedActivities([]);
+          setStudyReturnOriginState(null);
+          activeFormationStudyRef.current = null;
           lastQueuedStateRef.current = null;
           setState(createInitialState());
           await syncEngine.setActiveContext(firebaseUser.uid, null);
@@ -1155,6 +1242,7 @@ export default function App() {
       clearNavigationSession(uid, false);
       clearAllAccountQuizSessions(uid);
       clearAllAccountSuspendedActivities(uid);
+      clearAllAccountStudyReturnOrigins(uid);
       clearAllAccountGuideFlags(uid);
       syncEngine.handleUserSignedOut(uid);
       setFirebaseUser(null);
@@ -1166,6 +1254,8 @@ export default function App() {
       setIntrosReadyScope(null);
       setOpenIntroId(null);
       setSuspendedActivities([]);
+      setStudyReturnOriginState(null);
+      activeFormationStudyRef.current = null;
       lastQueuedStateRef.current = null;
       setState(createInitialState());
     } catch (err: unknown) {
@@ -1184,6 +1274,8 @@ export default function App() {
     setActiveProfileSlot(null);
     setActiveProfileMeta(null);
     lastQueuedStateRef.current = null;
+    setStudyReturnOriginState(null);
+    activeFormationStudyRef.current = null;
     setNavStack([]);
     setActiveTab('inicio');
     setActiveModule('hub');
@@ -1214,6 +1306,8 @@ export default function App() {
     setLastUsedProfileSlot(null);
     setActiveProfileMeta(null);
     setSuspendedActivities([]);
+    setStudyReturnOriginState(null);
+    activeFormationStudyRef.current = null;
     lastQueuedStateRef.current = null;
     setProfiles([]);
     setNavStack([]);
@@ -1420,6 +1514,7 @@ export default function App() {
   // Persist navigation context whenever user navigates inside an active profile
   useEffect(() => {
     if (!firebaseUser || !activeProfileSlot) return;
+    const activeFormation = activeModule === 'formacao_crista' ? activeFormationStudyRef.current : null;
     writeNavigationSession({
       uid: firebaseUser.uid,
       activeProfileSlot,
@@ -1430,6 +1525,21 @@ export default function App() {
       bibleJumpVerse,
       quizSubView,
       quizCategoryPreset,
+      formationTopicId:
+        activeModule === 'formacao_crista'
+          ? (activeFormation?.topicId ?? formationTopicTargetId ?? undefined)
+          : undefined,
+      formationStepIdx:
+        activeModule === 'formacao_crista'
+          ? (activeFormation?.stepIdx ?? formationStepPreset ?? undefined)
+          : undefined,
+      formationJourneyId:
+        activeModule === 'formacao_crista'
+          ? (activeFormation?.journeyId ?? formationJourneyPreset ?? undefined)
+          : undefined,
+      schoolUnitPreset,
+      schoolStepPreset,
+      bookTargetId: bookTargetId ?? undefined,
     });
   }, [
     firebaseUser,
@@ -1440,6 +1550,12 @@ export default function App() {
     bibleJumpVerse,
     quizSubView,
     quizCategoryPreset,
+    formationTopicTargetId,
+    formationStepPreset,
+    formationJourneyPreset,
+    schoolUnitPreset,
+    schoolStepPreset,
+    bookTargetId,
   ]);
 
   useEffect(() => {
@@ -1735,7 +1851,7 @@ export default function App() {
           if (last && last.date === today) {
             nextHistory = [...prevHistory.slice(0, -1), { date: today, xp: finalXp, label }];
           } else {
-            nextHistory = [...prevHistory, { date: today, xp: finalXp, label }].slice(-14);
+            nextHistory = [...prevHistory, { date: today, xp: finalXp, label }].slice(-60);
           }
         }
 
@@ -1836,14 +1952,39 @@ export default function App() {
         }
 
         let nextAchievementUnlockDates = next.achievementUnlockDates;
+        let nextLearningEvents = next.learningEvents;
         if (newlyUnlocked.length > 0) {
           const updatedDates: Record<string, string> = { ...(next.achievementUnlockDates ?? {}) };
           for (const achId of newlyUnlocked) {
             if (!updatedDates[achId]) {
               updatedDates[achId] = today;
             }
+            const def = ALL_ACHIEVEMENTS.find((a) => a.id === achId);
+            if (def) {
+              nextLearningEvents = appendLearningEvent(nextLearningEvents, {
+                kind: 'achievement_unlocked',
+                title: `Conquista: ${def.title}`,
+                origin: 'conquista',
+                status: 'recompensa',
+                refId: def.id,
+                xp: def.xpReward,
+              });
+            }
           }
           nextAchievementUnlockDates = updatedDates;
+        }
+        if (
+          prev.profile.onboardingComplete &&
+          profile.algorithmRankTitle &&
+          profile.algorithmRankTitle !== prev.profile.algorithmRankTitle
+        ) {
+          nextLearningEvents = appendLearningEvent(nextLearningEvents, {
+            kind: 'rank_up',
+            title: `Novo rank: ${profile.algorithmRankTitle}`,
+            origin: 'rank',
+            status: 'recompensa',
+            refId: profile.algorithmRankTitle,
+          });
         }
 
         return {
@@ -1854,6 +1995,7 @@ export default function App() {
           rankHistory: nextRankHistory,
           unlockedAchievementIds,
           ...(nextAchievementUnlockDates ? { achievementUnlockDates: nextAchievementUnlockDates } : {}),
+          ...(nextLearningEvents !== next.learningEvents ? { learningEvents: nextLearningEvents } : {}),
           pendingRewards: nextPendingRewards,
         };
       });
@@ -1963,6 +2105,94 @@ export default function App() {
       if (!scopeKey) return;
       if (nextTab === activeTab && nextModule === activeModule) return;
 
+      let capturedOrigin: Omit<StudyReturnOrigin, 'hops' | 'createdAtIso' | 'updatedAtIso'> | null = null;
+
+      // Leaving Christian Formation while actively studying a topic -> preserve exact step & return origin
+      if (
+        activeTab === 'aprender' &&
+        activeModule === 'formacao_crista' &&
+        (nextTab !== 'aprender' || nextModule !== 'formacao_crista')
+      ) {
+        const activeFormation = activeFormationStudyRef.current;
+        if (activeFormation && activeFormation.topicId) {
+          const nextList = suspendActivity(scopeKey, {
+            id: `formation-${activeFormation.topicId}`,
+            kind: 'formation',
+            title: activeFormation.title,
+            subtitle: `Etapa ${activeFormation.stepIdx + 1} de ${FORMATION_TOTAL_STEPS} · Formação Cristã`,
+            returnLabel: `Voltar a ${activeFormation.title}`,
+            tab: 'aprender',
+            module: 'formacao_crista',
+            formationTopicId: activeFormation.topicId,
+            formationStepIdx: activeFormation.stepIdx,
+            formationJourneyId: activeFormation.journeyId,
+          });
+          setSuspendedActivities(nextList);
+
+          capturedOrigin = {
+            id: `ret:formation:${activeFormation.topicId}`,
+            sourceTab: 'aprender',
+            sourceModule: 'formacao_crista',
+            sourceContentId: activeFormation.topicId,
+            sourceTitle: activeFormation.title,
+            returnLabel: `Voltar para ${activeFormation.title}`,
+            sourceStep: activeFormation.stepIdx,
+            sourceJourneyId: activeFormation.journeyId,
+            enteredVia: nextModule === 'colecionaveis' ? 'flashcard' : 'tab_switch',
+          };
+
+          // Persist pause state into user's formation progress & timeline (NEVER mark as completed!)
+          mutateState((prev) => {
+            const cur = normalizeFormationProgress(prev.christianFormationProgress);
+            if (cur.completedTopicIds.includes(activeFormation.topicId)) return prev;
+            const prevTopicStates = cur.topicStates ?? {};
+            const prevEntry = prevTopicStates[activeFormation.topicId];
+            const nowIso = new Date().toISOString();
+            const safeStep = Math.max(0, Math.min(FORMATION_TOTAL_STEPS - 1, activeFormation.stepIdx));
+            const lastCompletedStep = Math.max(prevEntry?.lastCompletedStep ?? -1, safeStep - 1);
+            const progressPercent = Math.min(
+              95,
+              Math.max(10, Math.round(((Math.max(safeStep, lastCompletedStep + 1) + 1) / FORMATION_TOTAL_STEPS) * 90)),
+            );
+            const nextEvents = appendLearningEvent(prev.learningEvents, {
+              kind: 'activity_paused',
+              title: `Formação pausada: ${activeFormation.title}`,
+              origin: 'formacao_crista',
+              status: 'interrompido',
+              refId: activeFormation.topicId,
+              meta: {
+                step: safeStep + 1,
+                totalSteps: FORMATION_TOTAL_STEPS,
+                progressPercent,
+                journeyId: activeFormation.journeyId ?? prevEntry?.journeyId,
+              },
+            });
+            return {
+              ...prev,
+              christianFormationProgress: {
+                ...cur,
+                lastVisitedTopicId: activeFormation.topicId,
+                lastVisitedJourneyId: activeFormation.journeyId ?? cur.lastVisitedJourneyId,
+                topicStates: {
+                  ...prevTopicStates,
+                  [activeFormation.topicId]: {
+                    status: 'paused',
+                    currentStep: safeStep,
+                    lastCompletedStep,
+                    totalSteps: FORMATION_TOTAL_STEPS,
+                    progressPercent,
+                    journeyId: activeFormation.journeyId ?? prevEntry?.journeyId,
+                    startedAtIso: prevEntry?.startedAtIso ?? nowIso,
+                    updatedAtIso: nowIso,
+                  },
+                },
+              },
+              learningEvents: nextEvents,
+            };
+          }, true);
+        }
+      }
+
       // Leaving Bible reading -> flush pending reading progress & suspend exact chapter/verse
       if (activeTab === 'biblia' && nextTab !== 'biblia') {
         void flushCloudSync(latestStateRef.current);
@@ -2021,6 +2251,38 @@ export default function App() {
           charId: charTargetId,
         });
         setSuspendedActivities(nextList);
+        if (!capturedOrigin && !isAtlas) {
+          capturedOrigin = {
+            id: `ret:school:${activeModule}`,
+            sourceTab: 'aprender',
+            sourceModule: activeModule,
+            sourceContentId: isOTSchool ? (bookTargetId ?? undefined) : schoolUnitPreset,
+            sourceTitle: isOTSchool ? 'Escola Bíblica AT' : 'Escola Bíblica NT',
+            returnLabel: isOTSchool ? 'Voltar à Escola AT' : 'Voltar à Escola NT',
+            sourceStep: schoolStepPreset,
+            enteredVia: nextModule === 'colecionaveis' ? 'flashcard' : 'tab_switch',
+          };
+        }
+      }
+
+      // Manage persistent multi-hop study return origin
+      if (capturedOrigin) {
+        const saved = setStudyReturnOrigin(scopeKey, capturedOrigin);
+        setStudyReturnOriginState(saved);
+      } else {
+        const existingOrigin = readStudyReturnOrigin(scopeKey);
+        if (existingOrigin) {
+          if (
+            nextTab === existingOrigin.sourceTab &&
+            nextModule === existingOrigin.sourceModule
+          ) {
+            clearStudyReturnOrigin(scopeKey);
+            setStudyReturnOriginState(null);
+          } else {
+            const bumped = recordStudyReturnHop(scopeKey);
+            setStudyReturnOriginState(bumped);
+          }
+        }
       }
     },
     [
@@ -2031,20 +2293,132 @@ export default function App() {
       bibleJumpVerse,
       schoolUnitPreset,
       schoolStepPreset,
+      bookTargetId,
       atlasTargetPlaceId,
       charTargetId,
       flushCloudSync,
+      mutateState,
     ]
   );
+
+  const handleReturnToStudyOrigin = useCallback(() => {
+    const scopeKey = getActiveScopeKey();
+    const origin = studyReturnOrigin ?? (scopeKey ? readStudyReturnOrigin(scopeKey) : null);
+    if (!origin) return;
+    playSoundCue('tap', soundRef.current);
+    if (scopeKey) {
+      clearStudyReturnOrigin(scopeKey);
+      if (origin.sourceModule === 'formacao_crista' && origin.sourceContentId) {
+        setSuspendedActivities(
+          resolveSuspendedActivity(scopeKey, `formation-${origin.sourceContentId}`, 'resumed'),
+        );
+      }
+    }
+    setStudyReturnOriginState(null);
+    setNavStack([]);
+
+    if (origin.sourceModule === 'formacao_crista') {
+      setFormationTopicTargetId(origin.sourceContentId ?? null);
+      setFormationStepPreset(typeof origin.sourceStep === 'number' ? origin.sourceStep : null);
+      setFormationJourneyPreset(origin.sourceJourneyId ?? null);
+      setActiveTab('aprender');
+      setActiveModule('formacao_crista');
+      if (origin.sourceContentId) {
+        mutateState((prev) => ({
+          ...prev,
+          learningEvents: appendLearningEvent(prev.learningEvents, {
+            kind: 'activity_resumed',
+            title: `Estudo retomado: ${origin.sourceTitle}`,
+            origin: 'formacao_crista',
+            status: 'retomado',
+            refId: origin.sourceContentId!,
+            meta: {
+              step: typeof origin.sourceStep === 'number' ? origin.sourceStep + 1 : undefined,
+              totalSteps: FORMATION_TOTAL_STEPS,
+              journeyId: origin.sourceJourneyId,
+            },
+          }),
+        }), true);
+      }
+      return;
+    }
+
+    if (origin.sourceModule === 'escola' || origin.sourceModule === 'escola_nt') {
+      setSchoolUnitPreset(origin.sourceContentId);
+      setSchoolStepPreset(origin.sourceStep);
+      setActiveTab('aprender');
+      setActiveModule(origin.sourceModule);
+      return;
+    }
+
+    if (origin.sourceModule === 'escola_at') {
+      setBookTargetId(origin.sourceContentId ?? null);
+      setActiveTab('aprender');
+      setActiveModule('escola_at');
+      return;
+    }
+
+    if (origin.sourceTab === 'biblia' && origin.sourceChapterId) {
+      setActiveChapterId(origin.sourceChapterId);
+      setActiveTab('biblia');
+      return;
+    }
+
+    setActiveTab(origin.sourceTab);
+    setActiveModule(origin.sourceModule);
+  }, [getActiveScopeKey, studyReturnOrigin, mutateState]);
+
+  const handleDismissStudyReturnOrigin = useCallback(() => {
+    const scopeKey = getActiveScopeKey();
+    if (scopeKey) {
+      clearStudyReturnOrigin(scopeKey);
+    }
+    setStudyReturnOriginState(null);
+  }, [getActiveScopeKey]);
 
   const handleResumeSuspendedActivity = useCallback(
     (activity: SuspendedActivity) => {
       const scopeKey = getActiveScopeKey();
       if (scopeKey) {
         setSuspendedActivities(resolveSuspendedActivity(scopeKey, activity.id, 'resumed'));
+        const curOrigin = readStudyReturnOrigin(scopeKey);
+        if (
+          curOrigin &&
+          curOrigin.sourceModule === activity.module &&
+          (!activity.formationTopicId || curOrigin.sourceContentId === activity.formationTopicId)
+        ) {
+          clearStudyReturnOrigin(scopeKey);
+          setStudyReturnOriginState(null);
+        }
       }
       playSoundCue('tap', soundRef.current);
       setNavStack([]);
+
+      if (activity.kind === 'formation') {
+        setFormationTopicTargetId(activity.formationTopicId ?? null);
+        setFormationStepPreset(
+          typeof activity.formationStepIdx === 'number' ? activity.formationStepIdx : null,
+        );
+        setFormationJourneyPreset(activity.formationJourneyId ?? null);
+        setActiveTab('aprender');
+        setActiveModule('formacao_crista');
+        mutateState((prev) => ({
+          ...prev,
+          learningEvents: appendLearningEvent(prev.learningEvents, {
+            kind: 'activity_resumed',
+            title: `Estudo retomado: ${activity.title}`,
+            origin: 'formacao_crista',
+            status: 'retomado',
+            refId: activity.formationTopicId ?? activity.id,
+            meta: {
+              step: typeof activity.formationStepIdx === 'number' ? activity.formationStepIdx + 1 : undefined,
+              totalSteps: FORMATION_TOTAL_STEPS,
+              journeyId: activity.formationJourneyId,
+            },
+          }),
+        }), true);
+        return;
+      }
 
       if (activity.kind === 'quiz') {
         // Do NOT increment quizResetKey so QuizModule rehydrates cleanly from readActiveQuizSession
@@ -2075,7 +2449,7 @@ export default function App() {
       setActiveTab(activity.tab);
       setActiveModule(activity.module);
     },
-    [getActiveScopeKey]
+    [getActiveScopeKey, mutateState]
   );
 
   const handleDismissSuspendedActivity = useCallback(
@@ -2195,6 +2569,8 @@ export default function App() {
     }
     if (mod === 'formacao_crista') {
       setFormationTopicTargetId(targetId ?? null);
+      setFormationStepPreset(null);
+      setFormationJourneyPreset(null);
     }
     if (mod === 'colecionaveis') {
       setCollectibleTargetId(targetId ?? null);
@@ -2342,6 +2718,15 @@ export default function App() {
         });
       }
 
+      const nextEvents = appendLearningEvent(prev.learningEvents, {
+        kind: 'lesson_completed',
+        title: `Provérbios ${day} concluído`,
+        origin: 'proverbios',
+        status: 'concluido',
+        refId: `proverb-${day}`,
+        xp: xpGain > 0 ? xpGain : undefined,
+      });
+
       const baseNext: TeolearnState = {
         ...prev,
         xp: newXp,
@@ -2361,6 +2746,7 @@ export default function App() {
               [today]: nextDaily,
             }
           : prev.dailyReadingDone,
+        learningEvents: nextEvents,
       };
       trackAnalyticsEvent({ type: 'activity_complete', moduleId: 'proverbios', featureKey: 'proverb_day' });
       return applyDailyModuleProgress(baseNext, 'proverbios', today, 1);
@@ -2391,11 +2777,22 @@ export default function App() {
           progressPercent: lvl.progressPercent,
         });
       }
+      const nextEvents = already
+        ? prev.learningEvents
+        : appendLearningEvent(prev.learningEvents, {
+            kind: 'lesson_completed',
+            title: `Oração: ${prayer.title}`,
+            origin: 'oracao',
+            status: 'concluido',
+            refId: prayer.id,
+            xp: xpGain > 0 ? xpGain : undefined,
+          });
       const nextState: TeolearnState = {
         ...prev,
         ...bumpMinutes(prev, 3),
         xp: newXp,
         prayedPrayerIds: already ? current : [...current, prayer.id],
+        learningEvents: nextEvents,
       };
       trackAnalyticsEvent({ type: 'activity_complete', moduleId: 'oracao', featureKey: 'prayer' });
       return applyDailyModuleProgress(nextState, 'oracao', today, 1);
@@ -2430,6 +2827,15 @@ export default function App() {
         });
       }
 
+      const nextEvents = appendLearningEvent(prev.learningEvents, {
+        kind: 'lesson_completed',
+        title: `Oração do Salmo ${psalmNumber}`,
+        origin: 'oracao',
+        status: 'concluido',
+        refId: chapterId,
+        xp: sync.xpGain > 0 ? sync.xpGain : undefined,
+      });
+
       const nextState: TeolearnState = {
         ...prev,
         ...bumpMinutes(prev, 3),
@@ -2437,6 +2843,7 @@ export default function App() {
         dailyPsalmPrayedDates: sync.dailyPsalmPrayedDates,
         dailyAssignedChapters: sync.dailyAssignedChapters,
         dailyReadingDone: sync.dailyReadingDone,
+        learningEvents: nextEvents,
       };
       trackAnalyticsEvent({ type: 'activity_complete', moduleId: 'oracao', featureKey: 'daily_psalm' });
       return applyDailyModuleProgress(nextState, 'oracao', today, 1);
@@ -2521,6 +2928,7 @@ export default function App() {
 
   const handleOpenAtlasPlace = (placeId?: string) => {
     if (activeTab !== 'aprender' || activeModule !== 'atlas') {
+      maybeSuspendCurrentActivity('aprender', 'atlas');
       pushNavOrigin();
     }
     setAtlasTargetPlaceId(placeId ?? null);
@@ -2530,6 +2938,7 @@ export default function App() {
 
   const handleOpenCharacter = (charId: string) => {
     if (activeTab !== 'aprender' || activeModule !== 'personagens') {
+      maybeSuspendCurrentActivity('aprender', 'personagens');
       pushNavOrigin();
     }
     setCharTargetId(charId);
@@ -2539,6 +2948,7 @@ export default function App() {
 
   const handleOpenTerm = (termIdOrName: string) => {
     if (activeTab !== 'aprender' || activeModule !== 'termos') {
+      maybeSuspendCurrentActivity('aprender', 'termos');
       pushNavOrigin();
     }
     setTermTargetId(termIdOrName);
@@ -2548,6 +2958,7 @@ export default function App() {
 
   const handleOpenBookStudies = (bookId: string, studyId?: string) => {
     if (activeTab !== 'aprender' || activeModule !== 'livros') {
+      maybeSuspendCurrentActivity('aprender', 'livros');
       pushNavOrigin();
     }
     setBookTargetId(bookId);
@@ -2558,6 +2969,7 @@ export default function App() {
 
   const handleOpenOriginalLanguage = () => {
     if (activeTab !== 'aprender' || activeModule !== 'idiomas') {
+      maybeSuspendCurrentActivity('aprender', 'idiomas');
       pushNavOrigin();
     }
     setActiveTab('aprender');
@@ -2570,10 +2982,18 @@ export default function App() {
       const current = prev.atlasVisitedPlaceIds ?? [];
       if (current.includes(placeId)) return prev;
       trackAnalyticsEvent({ type: 'activity_complete', moduleId: 'atlas', featureKey: 'visit_place' });
+      const nextEvents = appendLearningEvent(prev.learningEvents, {
+        kind: 'lesson_completed',
+        title: `Atlas visitado: ${placeId}`,
+        origin: 'atlas',
+        status: 'concluido',
+        refId: placeId,
+      });
       return applyDailyModuleProgress(
         {
           ...prev,
           atlasVisitedPlaceIds: [...current, placeId],
+          learningEvents: nextEvents,
         },
         'mundo',
         today,
@@ -2611,7 +3031,7 @@ export default function App() {
       if (mappedTask) {
         nextWithStreak = applyDailyModuleProgress(nextWithStreak, mappedTask, today, 1);
       }
-      const catToAnalyticsMod: Record<StudyRewardRequest['category'], string> = {
+      const catToOrigin: Record<StudyRewardRequest['category'], 'atlas' | 'personagens' | 'termos' | 'mundo' | 'idiomas' | 'livros' | 'teologia' | 'laboratorio'> = {
         city: 'atlas',
         place_region: 'atlas',
         character: 'personagens',
@@ -2623,9 +3043,21 @@ export default function App() {
         perspective: 'teologia',
         bible_lab: 'laboratorio',
       };
+      const eventOrigin = catToOrigin[req.category] ?? 'livros';
+      nextWithStreak = {
+        ...nextWithStreak,
+        learningEvents: appendLearningEvent(nextWithStreak.learningEvents, {
+          kind: 'lesson_completed',
+          title: req.title,
+          origin: eventOrigin,
+          status: 'concluido',
+          refId: req.itemId,
+          xp: res.xpAwarded > 0 ? res.xpAwarded : undefined,
+        }),
+      };
       trackAnalyticsEvent({
         type: 'activity_complete',
-        moduleId: catToAnalyticsMod[req.category] ?? 'escola_at',
+        moduleId: eventOrigin,
         featureKey: req.category,
       });
       if (res.toastNotification) {
@@ -2668,6 +3100,16 @@ export default function App() {
         xp: newXp,
         oratoryDrillsCompleted: (prev.oratoryDrillsCompleted ?? 0) + (canClaim ? 1 : 0),
         rewardedActionIds: canClaim ? [...(prev.rewardedActionIds ?? []), actionKey] : prev.rewardedActionIds,
+        learningEvents: canClaim
+          ? appendLearningEvent(prev.learningEvents, {
+              kind: 'lesson_completed',
+              title: `Treino de Oratória: ${exerciseTitle}`,
+              origin: 'oratoria',
+              status: 'concluido',
+              refId: actionKey,
+              xp: xpGain,
+            })
+          : prev.learningEvents,
       };
     });
   };
@@ -2705,6 +3147,7 @@ export default function App() {
           progressPercent: lvl.progressPercent,
         });
       }
+      const quizOrigin = domain === 'pregacao' ? 'pregador' : domain;
       const nextState: TeolearnState = {
         ...prev,
         xp: newXp,
@@ -2715,10 +3158,21 @@ export default function App() {
           domain === 'oratoria' && canClaim ? (prev.oratoryQuizzesCompleted ?? 0) + 1 : prev.oratoryQuizzesCompleted,
         giftsQuizzesCompleted:
           domain === 'dons' && canClaim ? (prev.giftsQuizzesCompleted ?? 0) + 1 : prev.giftsQuizzesCompleted,
+        learningEvents:
+          correctCount > 0
+            ? appendLearningEvent(prev.learningEvents, {
+                kind: 'quiz_completed',
+                title: `${labelMap[domain]} (${correctCount}/${totalCount})`,
+                origin: quizOrigin,
+                status: 'concluido',
+                refId: actionKey,
+                xp: xpGain > 0 ? xpGain : undefined,
+              })
+            : prev.learningEvents,
       };
       trackAnalyticsEvent({
         type: 'activity_complete',
-        moduleId: domain === 'pregacao' ? 'pregador' : domain,
+        moduleId: quizOrigin,
         featureKey: 'domain_quiz',
       });
       if (domain === 'dons' && correctCount > 0) {
@@ -2772,6 +3226,14 @@ export default function App() {
         ...bumpMinutes(prev, 4),
         xp: newXp,
         completedMissionIds: [...done, missionId],
+        learningEvents: appendLearningEvent(prev.learningEvents, {
+          kind: 'lesson_completed',
+          title: mission?.title ?? 'Missão do NT concluída',
+          origin: 'escola_nt',
+          status: 'concluido',
+          refId: missionId,
+          xp: xpGain,
+        }),
       };
     });
   };
@@ -2798,6 +3260,14 @@ export default function App() {
         xp: newXp,
         completedMissionIds: nextDone,
         rewardedActionIds: nextRewarded,
+        learningEvents: appendLearningEvent(prev.learningEvents, {
+          kind: 'lesson_completed',
+          title: `Estudo rápido ${study.testament}: ${study.title}`,
+          origin: 'estudos_rapidos',
+          status: 'concluido',
+          refId: study.id,
+          xp: xpGain > 0 ? xpGain : undefined,
+        }),
       };
       const lvl = evaluateRankProgress(nextState);
       addReward({
@@ -2875,6 +3345,14 @@ export default function App() {
         masteredTermIds: [...current, term],
         rewardedActionIds: [...(prev.rewardedActionIds ?? []), actionKey],
         collectiblesData: reviewedCol.nextState,
+        learningEvents: appendLearningEvent(prev.learningEvents, {
+          kind: 'lesson_completed',
+          title: `Termo dominado: ${term}`,
+          origin: 'termos',
+          status: 'concluido',
+          refId: term,
+          xp: xpGain,
+        }),
       };
       trackAnalyticsEvent({ type: 'activity_complete', moduleId: 'termos', featureKey: 'master_term' });
       return applyDailyModuleProgress(nextState, 'termos', today, 1);
@@ -2899,11 +3377,21 @@ export default function App() {
         }, 40);
       }
       trackAnalyticsEvent({ type: 'feature_use', moduleId: 'colecionaveis', featureKey: 'unlock_term_card' });
+      const nextEvents = colRes.newlyUnlocked
+        ? appendLearningEvent(prev.learningEvents, {
+            kind: 'collectible_unlocked',
+            title: `Flashcard desbloqueado: ${entry.term}`,
+            origin: 'colecionaveis',
+            status: 'colecionavel',
+            refId: cid,
+          })
+        : prev.learningEvents;
       return applyDailyModuleProgress(
         {
           ...prev,
           collectedFlashcardIds: res.nextIds,
           collectiblesData: colRes.nextState,
+          learningEvents: nextEvents,
         },
         'colecionaveis',
         today,
@@ -2953,8 +3441,8 @@ export default function App() {
       if (!unlocked.newlyUnlocked && !afterReview.newlyReviewed && !reviewed) {
         return prev;
       }
+      const meta = COLLECTIBLES_BY_ID.get(cid);
       if (unlocked.newlyUnlocked) {
-        const meta = COLLECTIBLES_BY_ID.get(cid);
         setTimeout(() => {
           setCollectibleToast({
             id: cid,
@@ -2968,9 +3456,19 @@ export default function App() {
         moduleId: 'colecionaveis',
         featureKey: reviewed ? 'review_quiz_card' : 'unlock_quiz_card',
       });
+      const nextEvents = unlocked.newlyUnlocked
+        ? appendLearningEvent(prev.learningEvents, {
+            kind: 'collectible_unlocked',
+            title: `Flashcard desbloqueado: ${meta?.title ?? 'Cartão de estudo'}`,
+            origin: 'colecionaveis',
+            status: 'colecionavel',
+            refId: cid,
+          })
+        : prev.learningEvents;
       const nextState: TeolearnState = {
         ...prev,
         collectiblesData: afterReview.nextState,
+        learningEvents: nextEvents,
       };
       return unlocked.newlyUnlocked || afterReview.newlyReviewed
         ? applyDailyModuleProgress(nextState, 'colecionaveis', today, 1)
@@ -2994,9 +3492,20 @@ export default function App() {
     mutateState((prev) => {
       const res = markCollectibleReviewed(prev.collectiblesData, collectibleId);
       trackAnalyticsEvent({ type: 'activity_complete', moduleId: 'colecionaveis', featureKey: 'review_card' });
+      const meta = COLLECTIBLES_BY_ID.get(collectibleId);
+      const nextEvents = res.newlyReviewed
+        ? appendLearningEvent(prev.learningEvents, {
+            kind: 'review_completed',
+            title: `Flashcard revisado: ${meta?.title ?? collectibleId}`,
+            origin: 'colecionaveis',
+            status: 'concluido',
+            refId: collectibleId,
+          })
+        : prev.learningEvents;
       const nextState: TeolearnState = {
         ...prev,
         collectiblesData: res.nextState,
+        learningEvents: nextEvents,
       };
       // Zero duplicate XP; daily task advances when student genuinely reviews in Colecionáveis
       return applyDailyModuleProgress(nextState, 'colecionaveis', today, 1);
@@ -3013,23 +3522,149 @@ export default function App() {
         christianFormationProgress: {
           ...cur,
           startedJourneyIds: [...cur.startedJourneyIds, journeyId],
+          lastJourneyId: journeyId,
         },
       };
     }, true);
   }, [mutateState]);
 
+  const handleUpdateFormationTopicProgress = useCallback(
+    (
+      topic: FormationTopic,
+      payload: {
+        stepIdx: number;
+        journeyId?: string;
+        status: 'in_progress' | 'paused';
+      },
+    ) => {
+      const safeStep = Math.max(0, Math.min(FORMATION_TOTAL_STEPS - 1, Math.floor(payload.stepIdx)));
+      mutateState((prev) => {
+        const cur = normalizeFormationProgress(prev.christianFormationProgress);
+        if (cur.completedTopicIds.includes(topic.id)) return prev;
+        const prevTopicStates = cur.topicStates ?? {};
+        const prevEntry = prevTopicStates[topic.id];
+        const prevHighest = prevEntry ? Math.max(prevEntry.currentStep, prevEntry.lastCompletedStep + 1) : 0;
+        const lastCompletedStep = Math.max(prevEntry?.lastCompletedStep ?? -1, safeStep - 1);
+        const progressPercent = Math.min(
+          95,
+          Math.max(10, Math.round(((Math.max(safeStep, prevHighest) + 1) / FORMATION_TOTAL_STEPS) * 90)),
+        );
+        const nowIso = new Date().toISOString();
+        const isFirstStart = !prevEntry;
+        const stepChanged = !prevEntry || prevEntry.currentStep !== safeStep || prevEntry.status !== payload.status;
+        if (!stepChanged) return prev;
+
+        const nextStartedJourneys = new Set(cur.startedJourneyIds);
+        if (payload.journeyId) nextStartedJourneys.add(payload.journeyId);
+
+        let nextEvents = prev.learningEvents;
+        if (isFirstStart) {
+          nextEvents = appendLearningEvent(nextEvents, {
+            kind: 'activity_started',
+            title: `Formação iniciada: ${topic.title}`,
+            origin: 'formacao_crista',
+            status: 'iniciado',
+            refId: topic.id,
+            meta: {
+              step: safeStep + 1,
+              totalSteps: FORMATION_TOTAL_STEPS,
+              progressPercent,
+              journeyId: payload.journeyId,
+            },
+          });
+        } else if (payload.status === 'paused' && prevEntry.status !== 'paused') {
+          nextEvents = appendLearningEvent(nextEvents, {
+            kind: 'activity_paused',
+            title: `Formação pausada: ${topic.title}`,
+            origin: 'formacao_crista',
+            status: 'interrompido',
+            refId: topic.id,
+            meta: {
+              step: safeStep + 1,
+              totalSteps: FORMATION_TOTAL_STEPS,
+              progressPercent,
+              journeyId: payload.journeyId ?? prevEntry.journeyId,
+            },
+          });
+        } else if (safeStep > prevHighest) {
+          nextEvents = appendLearningEvent(nextEvents, {
+            id: `ev:fc_progress:${topic.id}:s${safeStep + 1}`,
+            kind: 'activity_started',
+            title: `Formação em andamento: ${topic.title} (Etapa ${safeStep + 1}/${FORMATION_TOTAL_STEPS})`,
+            origin: 'formacao_crista',
+            status: 'em_andamento',
+            refId: topic.id,
+            meta: {
+              step: safeStep + 1,
+              totalSteps: FORMATION_TOTAL_STEPS,
+              progressPercent,
+              journeyId: payload.journeyId ?? prevEntry.journeyId,
+            },
+          });
+        }
+
+        return {
+          ...prev,
+          christianFormationProgress: {
+            ...cur,
+            startedJourneyIds: Array.from(nextStartedJourneys),
+            lastVisitedTopicId: topic.id,
+            lastVisitedJourneyId: payload.journeyId ?? cur.lastVisitedJourneyId,
+            topicStates: {
+              ...prevTopicStates,
+              [topic.id]: {
+                status: payload.status,
+                currentStep: safeStep,
+                lastCompletedStep,
+                totalSteps: FORMATION_TOTAL_STEPS,
+                progressPercent,
+                journeyId: payload.journeyId ?? prevEntry?.journeyId,
+                startedAtIso: prevEntry?.startedAtIso ?? nowIso,
+                updatedAtIso: nowIso,
+              },
+            },
+          },
+          learningEvents: nextEvents,
+        };
+      }, true);
+    },
+    [mutateState],
+  );
+
   const handleCompleteFormationTopic = useCallback(
     (
       topic: FormationTopic,
       payload: {
+        stepIdx?: number;
         journeyId?: string;
         challengeCompleted: boolean;
         reflection?: FormationSelfReflectionRecord;
         diaryNote?: { title: string; content: string };
       },
     ) => {
+      // Strict completion guard: never allow premature completion before the final step
+      const stepCheck = canCompleteProgressiveStepStudy(
+        typeof payload.stepIdx === 'number' ? payload.stepIdx : FORMATION_TOTAL_STEPS - 1,
+        FORMATION_TOTAL_STEPS,
+      );
+      if (!stepCheck.allowed) {
+        return;
+      }
+
       const today = getTodayDateStr();
-      const topicActionKey = `fc:topic:${topic.id}`;
+      const topicActionKey = makeFormationTopicActionKey(topic.id);
+      const scopeKey = getActiveScopeKey();
+      if (scopeKey) {
+        setSuspendedActivities(
+          resolveSuspendedActivity(scopeKey, `formation-${topic.id}`, 'completed'),
+        );
+        const curOrigin = readStudyReturnOrigin(scopeKey);
+        if (curOrigin?.sourceContentId === topic.id) {
+          clearStudyReturnOrigin(scopeKey);
+          setStudyReturnOriginState(null);
+        }
+      }
+
       mutateState((prev, addReward) => {
         const curProgress = normalizeFormationProgress(prev.christianFormationProgress);
         const alreadyCompleted = curProgress.completedTopicIds.includes(topic.id);
@@ -3072,7 +3707,7 @@ export default function App() {
           const allDone = j.topicIds.every((tid) => completedSet.has(tid));
           if (allDone && !nextCompletedJourneys.includes(j.id)) {
             nextCompletedJourneys.push(j.id);
-            const jKey = `fc:journey:${j.id}`;
+            const jKey = makeFormationJourneyActionKey(j.id);
             if (canClaimActionXp(prev, jKey)) {
               journeyBonusXp += j.completionXpBonus;
               newlyRewardedActionIds.push(jKey);
@@ -3087,6 +3722,9 @@ export default function App() {
 
         const totalXpGain = topicXp + journeyBonusXp;
         const newXp = prev.xp + totalXpGain;
+        const nowIso = new Date().toISOString();
+        const prevTopicStates = curProgress.topicStates ?? {};
+        const prevEntry = prevTopicStates[topic.id];
         const nextFormationProgress = normalizeFormationProgress({
           ...curProgress,
           completedTopicIds: nextCompletedTopics,
@@ -3094,6 +3732,22 @@ export default function App() {
           completedJourneyIds: nextCompletedJourneys,
           completedChallengeIds: nextCompletedChallenges,
           selfReflections: nextReflections,
+          lastVisitedTopicId: topic.id,
+          lastVisitedJourneyId: payload.journeyId ?? curProgress.lastVisitedJourneyId,
+          topicStates: {
+            ...prevTopicStates,
+            [topic.id]: {
+              status: 'completed',
+              currentStep: FORMATION_TOTAL_STEPS - 1,
+              lastCompletedStep: FORMATION_TOTAL_STEPS - 1,
+              totalSteps: FORMATION_TOTAL_STEPS,
+              progressPercent: 100,
+              journeyId: payload.journeyId ?? prevEntry?.journeyId,
+              startedAtIso: prevEntry?.startedAtIso ?? nowIso,
+              updatedAtIso: nowIso,
+              completedAtIso: prevEntry?.completedAtIso ?? nowIso,
+            },
+          },
         });
 
         let nextDiary = prev.christianFormationDiary ?? [];
@@ -3105,7 +3759,7 @@ export default function App() {
             journeyId: payload.journeyId,
             title: payload.diaryNote.title.trim() || topic.title,
             content: payload.diaryNote.content.trim(),
-            createdAtIso: new Date().toISOString(),
+            createdAtIso: nowIso,
           };
           nextDiary = [entry, ...nextDiary].slice(0, 500);
         }
@@ -3116,8 +3770,15 @@ export default function App() {
             kind: 'lesson_completed',
             title: `Formação Cristã: ${topic.title}`,
             origin: 'formacao_crista',
+            status: 'concluido',
             refId: topic.id,
             xp: totalXpGain > 0 ? totalXpGain : undefined,
+            meta: {
+              step: FORMATION_TOTAL_STEPS,
+              totalSteps: FORMATION_TOTAL_STEPS,
+              progressPercent: 100,
+              journeyId: payload.journeyId ?? prevEntry?.journeyId,
+            },
           });
         }
 
@@ -3170,7 +3831,7 @@ export default function App() {
         return applyDailyModuleProgress(nextState, 'formacao_crista', today, 1);
       }, false);
     },
-    [mutateState],
+    [mutateState, getActiveScopeKey],
   );
 
   const handleToggleFormationChallenge = useCallback(
@@ -3300,42 +3961,55 @@ export default function App() {
 
   const handleMarkCharacterStudied = (character: BiblicalCharacter) => {
     mutateState((prev, addReward) => {
-      const current = prev.studiedCharacterIds ?? [];
-      const normName = normalizeStudyItemId(character.name);
-      const idKey = makeStudyActionKey('character', character.id);
-      const nameKey = makeStudyActionKey('character', normName);
-      if (
-        current.some((c) => c === character.id || normalizeStudyItemId(c) === normName) ||
-        (prev.rewardedActionIds ?? []).includes(idKey) ||
-        (prev.rewardedActionIds ?? []).includes(nameKey)
-      ) {
+      const transition = resolveCharacterCompletionTransition(prev, character);
+      if (!transition.changed) {
         return prev;
       }
-      const xpGain = 8;
+      const xpGain = transition.xpAwarded;
       const newXp = prev.xp + xpGain;
-      const lvl = evaluateRankProgress({ ...prev, xp: newXp });
-      addReward({
-        id: `char-${character.id}-${Date.now()}`,
-        kind: 'character',
-        title: `${character.name} estudado`,
-        subtitle: character.epithet,
-        praise: 'Muito bem! Você aprendeu lições valiosas com essa história bíblica.',
-        xpBonus: xpGain,
-        prevXp: prev.xp,
-        newXp,
-        rankTitle: lvl.fullTitle,
-        rankBadge: lvl.badgeLabel,
-        nextRankTitle: lvl.nextSubLevelLabel,
-        progressPercent: lvl.progressPercent,
-      });
-      trackAnalyticsEvent({ type: 'activity_complete', moduleId: 'personagens', featureKey: 'study_char' });
-      return {
+      const nextBase: TeolearnState = {
         ...prev,
-        ...bumpMinutes(prev, 3),
+        ...(transition.newlyCompleted ? bumpMinutes(prev, 3) : {}),
         xp: newXp,
-        studiedCharacterIds: [...current, character.id],
-        rewardedActionIds: [...(prev.rewardedActionIds ?? []), nameKey],
+        studiedCharacterIds: transition.nextStudiedCharacterIds,
+        rewardedActionIds: transition.nextRewardedActionIds,
+        learningEvents:
+          transition.newlyCompleted || xpGain > 0
+            ? appendLearningEvent(prev.learningEvents, {
+                kind: 'lesson_completed',
+                title: `Personagem estudado: ${character.name}`,
+                origin: 'personagens',
+                status: 'concluido',
+                refId: character.id,
+                xp: xpGain > 0 ? xpGain : undefined,
+              })
+            : prev.learningEvents,
       };
+      if (xpGain > 0) {
+        const lvl = evaluateRankProgress(nextBase);
+        addReward({
+          id: `char-${character.id}-${Date.now()}`,
+          kind: 'character',
+          title: `${character.name} estudado`,
+          subtitle: character.epithet,
+          praise: 'Muito bem! Você aprendeu lições valiosas com essa história bíblica.',
+          xpBonus: xpGain,
+          prevXp: prev.xp,
+          newXp,
+          rankTitle: lvl.fullTitle,
+          rankBadge: lvl.badgeLabel,
+          nextRankTitle: lvl.nextSubLevelLabel,
+          progressPercent: lvl.progressPercent,
+        });
+      } else {
+        playSoundCue('save', soundRef.current);
+      }
+      trackAnalyticsEvent({
+        type: 'activity_complete',
+        moduleId: 'personagens',
+        featureKey: `study_char_${STANDARD_CHARACTER_XP}`,
+      });
+      return nextBase;
     });
   };
 
@@ -3372,6 +4046,14 @@ export default function App() {
           xp: newXp,
           studiedBookIds: [...current, book.id],
           rewardedActionIds: [...(prev.rewardedActionIds ?? []), actionKey],
+          learningEvents: appendLearningEvent(prev.learningEvents, {
+            kind: 'lesson_completed',
+            title: `Livro estudado: ${book.name}`,
+            origin: 'livros',
+            status: 'concluido',
+            refId: book.id,
+            xp: xpGain,
+          }),
         },
         'livros',
         today,
@@ -3410,6 +4092,14 @@ export default function App() {
         xp: newXp,
         exploredPerspectiveIds: [...current, item.id],
         rewardedActionIds: [...(prev.rewardedActionIds ?? []), actionKey],
+        learningEvents: appendLearningEvent(prev.learningEvents, {
+          kind: 'lesson_completed',
+          title: `Teologia: ${item.title}`,
+          origin: 'teologia',
+          status: 'concluido',
+          refId: item.id,
+          xp: xpGain,
+        }),
       };
     });
   };
@@ -4032,6 +4722,7 @@ export default function App() {
   const visibleSuspendedActivities = suspendedActivities.filter((a) => {
     if (a.kind === 'bible' && activeTab === 'biblia') return false;
     if (a.kind === 'quiz' && activeTab === 'desafios') return false;
+    if (a.kind === 'formation' && activeTab === 'aprender' && activeModule === 'formacao_crista') return false;
     if (a.kind === 'study' && activeTab === 'aprender' && activeModule === a.module) return false;
     return true;
   });
@@ -4095,6 +4786,17 @@ export default function App() {
         onManualSync={() => void flushCloudSync(undefined, true)}
         backOriginLabel={originAlreadyInDock ? null : (latestOrigin?.label ?? null)}
         onGoBackOrigin={handleGoBackOrigin}
+        studyReturnOrigin={
+          studyReturnOrigin &&
+          !(
+            activeTab === studyReturnOrigin.sourceTab &&
+            activeModule === studyReturnOrigin.sourceModule
+          )
+            ? studyReturnOrigin
+            : null
+        }
+        onReturnToStudyOrigin={handleReturnToStudyOrigin}
+        onDismissStudyReturnOrigin={handleDismissStudyReturnOrigin}
         pendingRewardsCount={(state.pendingRewards ?? []).length}
         onOpenPendingRewards={handleOpenPendingRewards}
         onUpdateNotificationSettings={(notificationSettings: NotificationPreferences) =>
@@ -4368,6 +5070,7 @@ export default function App() {
 
               const xpGain = sync.xpGain;
               const newXp = prev.xp + xpGain;
+              const { book, chapter } = parseChapterId(chapterId);
               const nextState: TeolearnState = {
                 ...prev,
                 ...(xpGain > 0 ? bumpMinutes(prev, 5) : {}),
@@ -4377,10 +5080,17 @@ export default function App() {
                 dailyReadingDone: sync.dailyReadingDone,
                 proverbsCompletedDays: sync.proverbsCompletedDays,
                 proverbsCompletedDates: sync.proverbsCompletedDates,
+                learningEvents: appendLearningEvent(prev.learningEvents, {
+                  kind: 'milestone',
+                  title: `${book.name} ${chapter} lido`,
+                  origin: 'biblia',
+                  status: 'concluido',
+                  refId: chapterId,
+                  xp: xpGain > 0 ? xpGain : undefined,
+                }),
               };
 
               if (xpGain > 0) {
-                const { book, chapter } = parseChapterId(chapterId);
                 const lvl = evaluateRankProgress(nextState);
                 addReward({
                   id: `chap-${chapterId}-${Date.now()}`,
@@ -4520,6 +5230,13 @@ export default function App() {
                   ...prev,
                   ...bumpMinutes(prev, study.estimatedMin ?? 8),
                   completedUnitIds: [...prev.completedUnitIds, study.id],
+                  learningEvents: appendLearningEvent(prev.learningEvents, {
+                    kind: 'lesson_completed',
+                    title: `AT · ${study.bookName}: ${study.title}`,
+                    origin: 'escola_at',
+                    status: 'concluido',
+                    refId: study.id,
+                  }),
                 },
                 'escola_at',
                 today,
@@ -4602,6 +5319,14 @@ export default function App() {
                   xp: newXp,
                   completedUnitIds: [...prev.completedUnitIds, unitId],
                   reviews: unit ? scheduleUnitReview(prev.reviews, unit, nowIso) : prev.reviews,
+                  learningEvents: appendLearningEvent(prev.learningEvents, {
+                    kind: 'lesson_completed',
+                    title: unit?.title ?? 'Unidade da Escola Bíblica concluída',
+                    origin: 'escola_nt',
+                    status: 'concluido',
+                    refId: unitId,
+                    xp: xpGain,
+                  }),
                 },
                 'escola_nt',
                 today,
@@ -4671,6 +5396,16 @@ export default function App() {
                 rewardedActionIds: canClaim ? [...(prev.rewardedActionIds ?? []), actionKey] : prev.rewardedActionIds,
                 attempts: [nextAttempt, ...prev.attempts],
                 reviews: nextReviews,
+                learningEvents: !alreadyDone
+                  ? appendLearningEvent(prev.learningEvents, {
+                      kind: 'lesson_completed',
+                      title: `NT · ${lesson.bookName}: ${lesson.title}`,
+                      origin: 'escola_nt',
+                      status: 'concluido',
+                      refId: lesson.id,
+                      xp: xpGain > 0 ? xpGain : undefined,
+                    })
+                  : prev.learningEvents,
               };
               trackAnalyticsEvent({ type: 'activity_complete', moduleId: 'escola_nt', featureKey: 'nt_lesson' });
               return applyDailyModuleProgress(nextState, 'escola_nt', today, 1);
@@ -4994,6 +5729,14 @@ export default function App() {
                   xp: newXp,
                   savedDiscoveries: nextDiscoveries,
                   rewardedActionIds: canClaim ? [...(prev.rewardedActionIds ?? []), actionKey] : prev.rewardedActionIds,
+                  learningEvents: appendLearningEvent(prev.learningEvents, {
+                    kind: 'lesson_completed',
+                    title: `Laboratório: ${title}`,
+                    origin: 'laboratorio',
+                    status: 'concluido',
+                    refId: studyId,
+                    xp: xpGain > 0 ? xpGain : undefined,
+                  }),
                 },
                 'laboratorio',
                 today,
@@ -5174,12 +5917,21 @@ export default function App() {
           state={state}
           resumeScopeKey={`${firebaseUser?.uid ?? 'guest'}:${activeProfileSlot ?? 'default'}`}
           initialTopicId={formationTopicTargetId}
+          initialStepIdx={formationStepPreset}
+          initialJourneyId={formationJourneyPreset}
           onBack={() => {
+            activeFormationStudyRef.current = null;
             setFormationTopicTargetId(null);
+            setFormationStepPreset(null);
+            setFormationJourneyPreset(null);
             setActiveModule('hub');
           }}
           onOpenBibleChapter={handleOpenBibleChapter}
           onStartJourney={handleStartFormationJourney}
+          onUpdateTopicProgress={handleUpdateFormationTopicProgress}
+          onActiveStudyContextChange={(ctx) => {
+            activeFormationStudyRef.current = ctx;
+          }}
           onCompleteTopic={handleCompleteFormationTopic}
           onToggleChallenge={handleToggleFormationChallenge}
           onAddDiaryEntry={handleAddFormationDiaryEntry}
@@ -5214,6 +5966,13 @@ export default function App() {
         <CollectiblesModule
           state={state}
           initialCollectibleId={collectibleTargetId}
+          returnOrigin={
+            studyReturnOrigin && studyReturnOrigin.sourceModule !== 'colecionaveis'
+              ? studyReturnOrigin
+              : null
+          }
+          onReturnToStudyOrigin={handleReturnToStudyOrigin}
+          onDismissReturnOrigin={handleDismissStudyReturnOrigin}
           onBack={() => {
             setCollectibleTargetId(null);
             setActiveModule('hub');
@@ -5285,6 +6044,14 @@ export default function App() {
                 xp: newXp,
                 bibliomancyAppliedIds: [entryId, ...list],
                 rewardedActionIds: canClaim ? [...(prev.rewardedActionIds ?? []), actionKey] : prev.rewardedActionIds,
+                learningEvents: appendLearningEvent(prev.learningEvents, {
+                  kind: 'lesson_completed',
+                  title: `Bibliomancia aplicada: ${reference}`,
+                  origin: 'bibliomancy',
+                  status: 'concluido',
+                  refId: entryId,
+                  xp: xpGain > 0 ? xpGain : undefined,
+                }),
               };
             })
           }
@@ -5346,6 +6113,17 @@ export default function App() {
                 xp: newXp,
                 rewardedActionIds:
                   canClaim && slotKey ? [...(prev.rewardedActionIds ?? []), slotKey] : prev.rewardedActionIds,
+                learningEvents:
+                  correctCount > 0
+                    ? appendLearningEvent(prev.learningEvents, {
+                        kind: 'quiz_completed',
+                        title: `Fixação concluída (${correctCount}/${totalCount})`,
+                        origin: 'quizzes',
+                        status: 'concluido',
+                        refId: slotKey ?? `fix-${today}`,
+                        xp: xpGain > 0 ? xpGain : undefined,
+                      })
+                    : prev.learningEvents,
               };
             });
           }}

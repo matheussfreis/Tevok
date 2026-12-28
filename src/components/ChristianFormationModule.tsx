@@ -44,19 +44,40 @@ import {
   getLessonResumeStep,
   saveLessonResumeStep,
 } from '../utils/lessonResume';
+import { canCompleteProgressiveStepStudy } from '../utils/studyProgressReconciliation';
 import { GIFT_SELF_ASSESSMENT } from '../data/giftsData';
 import { RichBibleText } from './RichBibleText';
+import { ShareStudyButton } from './ShareStudyModal';
+
+export interface ActiveFormationStudyContext {
+  topicId: string;
+  title: string;
+  stepIdx: number;
+  journeyId?: string;
+}
 
 export interface ChristianFormationModuleProps {
   state: TeolearnState;
   resumeScopeKey?: string;
   initialTopicId?: string | null;
+  initialStepIdx?: number | null;
+  initialJourneyId?: string | null;
   onBack: () => void;
   onOpenBibleChapter?: (chapterId: string) => void;
   onStartJourney?: (journeyId: string) => void;
+  onUpdateTopicProgress?: (
+    topic: FormationTopic,
+    payload: {
+      stepIdx: number;
+      journeyId?: string;
+      status: 'in_progress' | 'paused';
+    },
+  ) => void;
+  onActiveStudyContextChange?: (ctx: ActiveFormationStudyContext | null) => void;
   onCompleteTopic: (
     topic: FormationTopic,
     payload: {
+      stepIdx: number;
       journeyId?: string;
       challengeCompleted: boolean;
       reflection?: FormationSelfReflectionRecord;
@@ -79,9 +100,13 @@ export const ChristianFormationModule: React.FC<ChristianFormationModuleProps> =
   state,
   resumeScopeKey,
   initialTopicId,
+  initialStepIdx,
+  initialJourneyId,
   onBack,
   onOpenBibleChapter,
   onStartJourney,
+  onUpdateTopicProgress,
+  onActiveStudyContextChange,
   onCompleteTopic,
   onToggleChallenge,
   onAddDiaryEntry,
@@ -103,6 +128,31 @@ export const ChristianFormationModule: React.FC<ChristianFormationModuleProps> =
     [progress.completedChallengeIds],
   );
 
+  const resolveSavedStepForTopic = (topicId: string, explicitStep?: number | null): number => {
+    if (typeof explicitStep === 'number' && Number.isFinite(explicitStep)) {
+      return Math.min(FORMATION_TOTAL_STEPS - 1, Math.max(0, Math.round(explicitStep)));
+    }
+    const cloudEntry = progress.topicStates?.[topicId];
+    const localStep = getLessonResumeStep(resumeScopeKey, `fc:${topicId}`);
+    if (doneTopicsSet.has(topicId) && cloudEntry?.status === 'completed') {
+      return Math.min(FORMATION_TOTAL_STEPS - 1, Math.max(0, localStep));
+    }
+    const cloudStep = cloudEntry ? cloudEntry.currentStep : 0;
+    return Math.min(FORMATION_TOTAL_STEPS - 1, Math.max(0, cloudStep, localStep));
+  };
+
+  const resolveJourneyForTopic = (
+    topicId: string,
+    explicitJourneyId?: string | null,
+  ): FormationJourney | null => {
+    const jid = explicitJourneyId ?? progress.topicStates?.[topicId]?.journeyId;
+    if (jid) {
+      const found = FORMATION_JOURNEYS.find((j) => j.id === jid);
+      if (found) return found;
+    }
+    return null;
+  };
+
   const [activeTab, setActiveTab] = useState<FormationTab>(() =>
     initialTopicId === 'tab:afinidades' ? 'afinidades' : 'jornadas',
   );
@@ -113,16 +163,32 @@ export const ChristianFormationModule: React.FC<ChristianFormationModuleProps> =
   // Journey expansion (clean progressive disclosure)
   const [expandedJourneyId, setExpandedJourneyId] = useState<string | null>(null);
 
-  // Active 5-step study player
+  // Active 5-step study player (hydrated without resetting saved step to 0)
   const [activeTopic, setActiveTopic] = useState<FormationTopic | null>(() => {
     if (initialTopicId && initialTopicId !== 'tab:afinidades') {
       return FORMATION_TOPIC_BY_ID.get(initialTopicId) ?? null;
     }
     return null;
   });
-  const [activeJourneyContext, setActiveJourneyContext] = useState<FormationJourney | null>(null);
-  const [stepIdx, setStepIdx] = useState<number>(0);
-  const [stepChallengeChecked, setStepChallengeChecked] = useState<boolean>(false);
+  const [activeJourneyContext, setActiveJourneyContext] = useState<FormationJourney | null>(() => {
+    if (initialTopicId && initialTopicId !== 'tab:afinidades') {
+      return resolveJourneyForTopic(initialTopicId, initialJourneyId);
+    }
+    return null;
+  });
+  const [stepIdx, setStepIdx] = useState<number>(() => {
+    if (initialTopicId && initialTopicId !== 'tab:afinidades') {
+      return resolveSavedStepForTopic(initialTopicId, initialStepIdx);
+    }
+    return 0;
+  });
+  const [stepChallengeChecked, setStepChallengeChecked] = useState<boolean>(() => {
+    if (initialTopicId && initialTopicId !== 'tab:afinidades') {
+      const matched = FORMATION_TOPIC_BY_ID.get(initialTopicId);
+      if (matched) return doneChallengesSet.has(matched.practicalExercise.challengeId);
+    }
+    return false;
+  });
   const [practiceStage, setPracticeStage] = useState<1 | 2 | 3>(2);
   const [personalCommitment, setPersonalCommitment] = useState<string>('');
   const [showCompletionCard, setShowCompletionCard] = useState<boolean>(false);
@@ -138,6 +204,28 @@ export const ChristianFormationModule: React.FC<ChristianFormationModuleProps> =
 
   const recommended = useMemo(() => getRecommendedFormationStep(progress), [progress]);
 
+  // All concurrently started/paused topics so starting a new one never hides others
+  const activeInProgressTopics = useMemo(() => {
+    const entries: Array<{
+      topic: FormationTopic;
+      progressEntry: NonNullable<typeof progress.topicStates>[string];
+      journey: FormationJourney | null;
+    }> = [];
+    for (const [tid, ts] of Object.entries(progress.topicStates ?? {})) {
+      if (doneTopicsSet.has(tid) || ts.status === 'completed') continue;
+      if (ts.status !== 'in_progress' && ts.status !== 'paused') continue;
+      const topic = FORMATION_TOPIC_BY_ID.get(tid);
+      if (!topic) continue;
+      const journey = ts.journeyId
+        ? FORMATION_JOURNEYS.find((j) => j.id === ts.journeyId) ?? null
+        : null;
+      entries.push({ topic, progressEntry: ts, journey });
+    }
+    return entries.sort((a, b) =>
+      b.progressEntry.updatedAtIso.localeCompare(a.progressEntry.updatedAtIso),
+    );
+  }, [progress.topicStates, doneTopicsSet]);
+
   const filteredTopics = useMemo(
     () =>
       filterFormationTopics({
@@ -149,11 +237,15 @@ export const ChristianFormationModule: React.FC<ChristianFormationModuleProps> =
     [selectedCategory, searchQuery, onlyPending, progress.completedTopicIds],
   );
 
-  const openTopicPlayer = (topic: FormationTopic, journey?: FormationJourney | null) => {
-    const resumed = getLessonResumeStep(resumeScopeKey, `fc:${topic.id}`);
-    const clampedStep = Math.min(FORMATION_TOTAL_STEPS - 1, Math.max(0, resumed));
+  const openTopicPlayer = (
+    topic: FormationTopic,
+    journey?: FormationJourney | null,
+    explicitStep?: number | null,
+  ) => {
+    const resolvedJourney = journey ?? resolveJourneyForTopic(topic.id, null);
+    const clampedStep = resolveSavedStepForTopic(topic.id, explicitStep);
     setActiveTopic(topic);
-    setActiveJourneyContext(journey ?? null);
+    setActiveJourneyContext(resolvedJourney);
     setStepIdx(clampedStep);
     setShowCompletionCard(false);
     setShowWarningSignals(false);
@@ -161,16 +253,33 @@ export const ChristianFormationModule: React.FC<ChristianFormationModuleProps> =
     const existingRef = progress.selfReflections.find((r) => r.topicId === topic.id);
     setPracticeStage(existingRef?.practiceStage ?? 2);
     setPersonalCommitment(existingRef?.personalCommitment ?? '');
-    if (journey) {
-      onStartJourney?.(journey.id);
+    if (resolvedJourney) {
+      onStartJourney?.(resolvedJourney.id);
     }
+    onUpdateTopicProgress?.(topic, {
+      stepIdx: clampedStep,
+      journeyId: resolvedJourney?.id,
+      status: 'in_progress',
+    });
+    onActiveStudyContextChange?.({
+      topicId: topic.id,
+      title: topic.title,
+      stepIdx: clampedStep,
+      journeyId: resolvedJourney?.id,
+    });
     onTrackAnalytics?.(clampedStep > 0 ? 'activity_return' : 'activity_start', topic.id);
   };
 
   useEffect(() => {
     if (!activeTopic || showCompletionCard) return;
     saveLessonResumeStep(resumeScopeKey, `fc:${activeTopic.id}`, stepIdx);
-  }, [activeTopic, stepIdx, resumeScopeKey, showCompletionCard]);
+    onActiveStudyContextChange?.({
+      topicId: activeTopic.id,
+      title: activeTopic.title,
+      stepIdx,
+      journeyId: activeJourneyContext?.id,
+    });
+  }, [activeTopic, stepIdx, resumeScopeKey, showCompletionCard, activeJourneyContext?.id, onActiveStudyContextChange]);
 
   useEffect(() => {
     if (!initialTopicId) return;
@@ -178,14 +287,35 @@ export const ChristianFormationModule: React.FC<ChristianFormationModuleProps> =
       setActiveTopic(null);
       setShowCompletionCard(false);
       setActiveTab('afinidades');
+      onActiveStudyContextChange?.(null);
       return;
     }
     const matched = FORMATION_TOPIC_BY_ID.get(initialTopicId);
     if (matched) {
+      const targetJourney = resolveJourneyForTopic(matched.id, initialJourneyId);
+      const targetStep = resolveSavedStepForTopic(matched.id, initialStepIdx);
       setActiveTopic(matched);
+      setActiveJourneyContext(targetJourney);
+      setStepIdx(targetStep);
       setShowCompletionCard(false);
+      setStepChallengeChecked(doneChallengesSet.has(matched.practicalExercise.challengeId));
+      const existingRef = progress.selfReflections.find((r) => r.topicId === matched.id);
+      setPracticeStage(existingRef?.practiceStage ?? 2);
+      setPersonalCommitment(existingRef?.personalCommitment ?? '');
+      onUpdateTopicProgress?.(matched, {
+        stepIdx: targetStep,
+        journeyId: targetJourney?.id,
+        status: 'in_progress',
+      });
+      onActiveStudyContextChange?.({
+        topicId: matched.id,
+        title: matched.title,
+        stepIdx: targetStep,
+        journeyId: targetJourney?.id,
+      });
     }
-  }, [initialTopicId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialTopicId, initialStepIdx, initialJourneyId]);
 
   const serviceAffinityTendencies = useMemo(
     () =>
@@ -198,11 +328,42 @@ export const ChristianFormationModule: React.FC<ChristianFormationModuleProps> =
     [state.giftAssessmentAnswers],
   );
 
+  const handleStepNavigation = (nextStep: number) => {
+    if (!activeTopic) return;
+    const clamped = Math.min(FORMATION_TOTAL_STEPS - 1, Math.max(0, nextStep));
+    setStepIdx(clamped);
+    saveLessonResumeStep(resumeScopeKey, `fc:${activeTopic.id}`, clamped);
+    onUpdateTopicProgress?.(activeTopic, {
+      stepIdx: clamped,
+      journeyId: activeJourneyContext?.id,
+      status: 'in_progress',
+    });
+  };
+
+  const handlePauseAndReturnToHub = () => {
+    if (activeTopic && !showCompletionCard) {
+      saveLessonResumeStep(resumeScopeKey, `fc:${activeTopic.id}`, stepIdx);
+      onUpdateTopicProgress?.(activeTopic, {
+        stepIdx,
+        journeyId: activeJourneyContext?.id,
+        status: 'paused',
+      });
+    }
+    setActiveTopic(null);
+    setShowCompletionCard(false);
+    onActiveStudyContextChange?.(null);
+  };
+
   const handleFinishTopic = () => {
     if (!activeTopic) return;
+    const check = canCompleteProgressiveStepStudy(stepIdx, FORMATION_TOTAL_STEPS);
+    if (!check.allowed) {
+      return;
+    }
     const today = getLocalDateKey();
     const trimmedCommitment = personalCommitment.trim().slice(0, 400);
     onCompleteTopic(activeTopic, {
+      stepIdx,
       journeyId: activeJourneyContext?.id,
       challengeCompleted: stepChallengeChecked,
       reflection: {
@@ -221,6 +382,7 @@ export const ChristianFormationModule: React.FC<ChristianFormationModuleProps> =
     });
     clearLessonResumeStep(resumeScopeKey, `fc:${activeTopic.id}`);
     setShowCompletionCard(true);
+    onActiveStudyContextChange?.(null);
     onTrackAnalytics?.('activity_complete', activeTopic.id);
   };
 
@@ -274,26 +436,38 @@ export const ChristianFormationModule: React.FC<ChristianFormationModuleProps> =
         <div className="flex items-center justify-between gap-3">
           <button
             type="button"
-            onClick={() => {
-              setActiveTopic(null);
-              setShowCompletionCard(false);
-            }}
+            onClick={handlePauseAndReturnToHub}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-gold-400 transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>Voltar à Formação</span>
           </button>
 
-          <div className="text-right min-w-0">
-            <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-              {categoryMeta?.title}
-              {activeJourneyContext ? ` · ${activeJourneyContext.title}` : ''}
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="text-right min-w-0">
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                {categoryMeta?.title}
+                {activeJourneyContext ? ` · ${activeJourneyContext.title}` : ''}
+              </div>
+              <div className="text-xs font-mono tabular-nums text-gold-700 dark:text-gold-300 font-semibold">
+                {showCompletionCard
+                  ? 'Concluído'
+                  : `Etapa ${stepIdx + 1} de ${FORMATION_TOTAL_STEPS}`}
+              </div>
             </div>
-            <div className="text-xs font-mono tabular-nums text-gold-700 dark:text-gold-300 font-semibold">
-              {showCompletionCard
-                ? 'Concluído'
-                : `Etapa ${stepIdx + 1} de ${FORMATION_TOTAL_STEPS}`}
-            </div>
+            <ShareStudyButton
+              variant="icon"
+              label={`Compartilhar estudo ${activeTopic.title}`}
+              input={{
+                origin: 'formacao_crista',
+                kicker: categoryMeta?.title || 'Formação Cristã',
+                title: activeTopic.title,
+                quote: activeTopic.shortSummary,
+                reference: activeTopic.biblicalFoundation.references[0]?.reference,
+                reflection: activeTopic.understand.dailyApplication,
+                reflectionLabel: 'Aplicação prática',
+              }}
+            />
           </div>
         </div>
 
@@ -362,6 +536,19 @@ export const ChristianFormationModule: React.FC<ChristianFormationModuleProps> =
               >
                 Voltar à Formação
               </button>
+              <ShareStudyButton
+                variant="outline"
+                label="Compartilhar estudo"
+                input={{
+                  origin: 'formacao_crista',
+                  kicker: categoryMeta?.title || 'Formação Cristã',
+                  title: activeTopic.title,
+                  quote: activeTopic.shortSummary,
+                  reference: activeTopic.biblicalFoundation.references[0]?.reference,
+                  reflection: activeTopic.understand.dailyApplication,
+                  reflectionLabel: 'Aplicação prática',
+                }}
+              />
               {nextInJourney && (
                 <button
                   type="button"
@@ -673,7 +860,7 @@ export const ChristianFormationModule: React.FC<ChristianFormationModuleProps> =
               <button
                 type="button"
                 disabled={stepIdx === 0}
-                onClick={() => setStepIdx((s) => Math.max(0, s - 1))}
+                onClick={() => handleStepNavigation(stepIdx - 1)}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
               >
                 <ChevronLeft className="w-4 h-4" />
@@ -684,7 +871,7 @@ export const ChristianFormationModule: React.FC<ChristianFormationModuleProps> =
                 <button
                   type="button"
                   data-testid="formation-next-step"
-                  onClick={() => setStepIdx((s) => Math.min(FORMATION_TOTAL_STEPS - 1, s + 1))}
+                  onClick={() => handleStepNavigation(stepIdx + 1)}
                   className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 text-xs font-semibold cursor-pointer hover:opacity-95"
                 >
                   <span>Próxima etapa</span>
@@ -765,6 +952,78 @@ export const ChristianFormationModule: React.FC<ChristianFormationModuleProps> =
         </div>
       </div>
 
+      {/* Active In-Progress / Paused Studies ("Continue sua formação") */}
+      {activeInProgressTopics.length > 0 && (
+        <section
+          data-testid="formation-continue-section"
+          className="bg-white dark:bg-[#111C30] border border-gold-300/70 dark:border-gold-500/35 rounded-2xl p-4 space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="space-y-0.5">
+              <h2 className="font-editorial text-base sm:text-lg font-semibold text-navy-900 dark:text-white">
+                Continue sua formação
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Retome de onde parou sem perder nenhuma etapa ou progresso.
+              </p>
+            </div>
+            <span className="font-mono text-[11px] font-semibold text-gold-700 dark:text-gold-300 tabular-nums">
+              {activeInProgressTopics.length} em andamento
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {activeInProgressTopics.map(({ topic, progressEntry, journey }) => {
+              const cat = FORMATION_CATEGORIES.find((c) => c.id === topic.categoryId);
+              return (
+                <div
+                  key={topic.id}
+                  data-testid={`formation-continue-card-${topic.id}`}
+                  className="rounded-xl bg-slate-50 dark:bg-[#0C1829] border border-slate-200 dark:border-slate-800 p-3.5 flex flex-col justify-between gap-3"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="font-semibold text-gold-700 dark:text-gold-300 truncate">
+                        {cat?.shortTitle ?? 'Formação'}
+                        {journey ? ` · ${journey.title}` : ''}
+                      </span>
+                      <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
+                        Etapa {progressEntry.currentStep + 1} de {progressEntry.totalSteps}
+                      </span>
+                    </div>
+                    <h3 className="font-editorial text-base font-semibold text-navy-900 dark:text-white leading-snug">
+                      {topic.title}
+                    </h3>
+                    <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                      <div
+                        className="h-full bg-gold-500 dark:bg-gold-400 transition-all"
+                        style={{ width: `${progressEntry.progressPercent}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                      {progressEntry.progressPercent}% ·{' '}
+                      {progressEntry.status === 'paused' ? 'Pausado' : 'Em andamento'}
+                    </span>
+                    <button
+                      type="button"
+                      data-testid={`formation-resume-${topic.id}`}
+                      onClick={() => openTopicPlayer(topic, journey, progressEntry.currentStep)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 text-xs font-semibold cursor-pointer hover:opacity-95"
+                    >
+                      <span>Retomar estudo</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* Single Recommended Next Step Banner */}
       <section className="bg-[#0C1829] text-white border border-white/10 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1 min-w-0">
@@ -784,7 +1043,12 @@ export const ChristianFormationModule: React.FC<ChristianFormationModuleProps> =
           onClick={() => openTopicPlayer(recommended.topic, recommended.journey)}
           className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#DFB858] hover:bg-[#e6c46d] text-[#0C1829] text-xs font-semibold cursor-pointer shrink-0 whitespace-nowrap"
         >
-          <span>Estudar agora</span>
+          <span>
+            {progress.topicStates?.[recommended.topic.id]?.status === 'in_progress' ||
+            progress.topicStates?.[recommended.topic.id]?.status === 'paused'
+              ? 'Continuar estudo'
+              : 'Estudar agora'}
+          </span>
           <ArrowRight className="w-4 h-4" />
         </button>
       </section>
@@ -1014,20 +1278,27 @@ export const ChristianFormationModule: React.FC<ChristianFormationModuleProps> =
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {filteredTopics.map((topic) => {
                 const done = doneTopicsSet.has(topic.id);
+                const topicState = progress.topicStates?.[topic.id];
+                const isInProgress = !done && (topicState?.status === 'in_progress' || topicState?.status === 'paused');
                 const cat = FORMATION_CATEGORIES.find((c) => c.id === topic.categoryId);
                 return (
                   <button
                     key={topic.id}
                     type="button"
+                    data-testid={`formation-topic-card-${topic.id}`}
                     onClick={() => openTopicPlayer(topic, null)}
                     className="text-left p-4 rounded-2xl bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 hover:border-gold-400 transition-colors cursor-pointer flex flex-col justify-between gap-3"
                   >
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
                         <span>{cat?.shortTitle} · {topic.estimatedMin} min</span>
-                        {done && (
+                        {done ? (
                           <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                        )}
+                        ) : isInProgress && topicState ? (
+                          <span className="font-mono text-[10px] font-semibold text-gold-700 dark:text-gold-300 shrink-0">
+                            Etapa {topicState.currentStep + 1}/{topicState.totalSteps}
+                          </span>
+                        ) : null}
                       </div>
                       <h3 className="font-editorial text-base font-semibold text-navy-900 dark:text-white">
                         {topic.title}
@@ -1038,7 +1309,9 @@ export const ChristianFormationModule: React.FC<ChristianFormationModuleProps> =
                     </div>
                     <div className="text-[11px] text-gold-700 dark:text-gold-300 font-medium flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
                       <span className="truncate">
-                        {topic.biblicalFoundation.references[0]?.reference}
+                        {isInProgress
+                          ? 'Continuar de onde parou'
+                          : topic.biblicalFoundation.references[0]?.reference}
                       </span>
                       <ChevronRight className="w-3.5 h-3.5 shrink-0" />
                     </div>

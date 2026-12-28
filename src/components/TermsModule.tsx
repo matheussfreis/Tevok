@@ -27,6 +27,7 @@ import { ArrowCarousel } from './ArrowCarousel';
 import { InfoPopover } from './InfoPopover';
 import { KnowledgeNetworkPanel } from './KnowledgeNetworkPanel';
 import { RichBibleText } from './RichBibleText';
+import { ShareStudyButton } from './ShareStudyModal';
 
 interface TermsModuleProps {
   state: TeolearnState;
@@ -557,6 +558,19 @@ export const TermsModule: React.FC<TermsModuleProps> = ({
                       </button>
                     );
                   })()}
+                  <ShareStudyButton
+                    variant="icon"
+                    label={`Compartilhar ${selected.term}`}
+                    input={{
+                      origin: 'termos',
+                      kicker: selected.origin ? `${classifyTerm(selected)} · ${selected.origin}` : classifyTerm(selected),
+                      title: selected.term,
+                      quote: selected.shortDef,
+                      reference: selected.biblicalExample,
+                      reflection: selected.theologicalImportance || selected.detail,
+                      reflectionLabel: 'Compreensão bíblica',
+                    }}
+                  />
                   <button
                     type="button"
                     onClick={() => setSelected(null)}

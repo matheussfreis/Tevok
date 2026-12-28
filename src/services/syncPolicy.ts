@@ -145,6 +145,22 @@ export function classifyStateChange(
   if (prev.specialRecognitionIds !== next.specialRecognitionIds) immediateReasons.push('special_recognitions');
   if (prev.quickStudyReconciliations !== next.quickStudyReconciliations) immediateReasons.push('qs_reconciliation');
   if (prev.savedFlashcardIds !== next.savedFlashcardIds) immediateReasons.push('saved_flashcards');
+  if (prev.christianFormationDiary !== next.christianFormationDiary) immediateReasons.push('formation_diary');
+  if (prev.christianFormationProgress !== next.christianFormationProgress) {
+    const pPrev = prev.christianFormationProgress;
+    const pNext = next.christianFormationProgress;
+    const completionOrGoalsChanged =
+      JSON.stringify(pPrev?.completedTopicIds ?? []) !== JSON.stringify(pNext?.completedTopicIds ?? []) ||
+      JSON.stringify(pPrev?.completedJourneyIds ?? []) !== JSON.stringify(pNext?.completedJourneyIds ?? []) ||
+      JSON.stringify(pPrev?.completedChallengeIds ?? []) !== JSON.stringify(pNext?.completedChallengeIds ?? []) ||
+      JSON.stringify(pPrev?.selfReflections ?? []) !== JSON.stringify(pNext?.selfReflections ?? []) ||
+      JSON.stringify(pPrev?.personalGoals ?? []) !== JSON.stringify(pNext?.personalGoals ?? []);
+    if (completionOrGoalsChanged) {
+      immediateReasons.push('formation_completion_or_goals');
+    } else {
+      batchedReasons.push('formation_progress_step');
+    }
+  }
 
   // Preference changes:
   // - defaultTranslation: batched (useful across devices, no need for immediate write)
@@ -181,6 +197,11 @@ export function classifyStateChange(
   if (prev.rewardedActionIds !== next.rewardedActionIds) batchedReasons.push('rewarded_actions');
   if (prev.interestedATGroups !== next.interestedATGroups) batchedReasons.push('at_interest');
   if (prev.collectedFlashcardIds !== next.collectedFlashcardIds) batchedReasons.push('collected_flashcards');
+  if (prev.collectiblesData !== next.collectiblesData) batchedReasons.push('collectibles_data');
+  if (prev.dailyActivityCounts !== next.dailyActivityCounts) batchedReasons.push('daily_activity_counts');
+  if (prev.dailyTaskHistory !== next.dailyTaskHistory) batchedReasons.push('daily_task_history');
+  if (prev.achievementUnlockDates !== next.achievementUnlockDates) batchedReasons.push('achievement_dates');
+  if (prev.learningEvents !== next.learningEvents) batchedReasons.push('learning_events');
 
   // === TIER C: BACKGROUND (non-urgent telemetry / read flags) ===
   if (prev.readNotificationIds !== next.readNotificationIds) backgroundReasons.push('notifications_read');

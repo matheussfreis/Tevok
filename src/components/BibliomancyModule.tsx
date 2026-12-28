@@ -25,6 +25,7 @@ import { playSoundCue } from '../engine/soundEffects';
 import { TranslationId } from '../types/teolearn';
 import { RichBibleText } from './RichBibleText';
 import { InfoPopover } from './InfoPopover';
+import { ShareStudyButton } from './ShareStudyModal';
 
 interface BibliomancyModuleProps {
   translation: TranslationId;
@@ -475,6 +476,20 @@ export const BibliomancyModule: React.FC<BibliomancyModuleProps> = ({
             >
               <CheckCircle2 className="w-4 h-4" />
             </button>
+
+            <ShareStudyButton
+              variant="icon"
+              label="Compartilhar palavra"
+              className="border border-slate-200 dark:border-slate-700"
+              input={{
+                origin: 'bibliomancia',
+                kicker: currentEntry.theme,
+                quote: currentEntry.verseText,
+                reference: currentEntry.reference,
+                reflection: currentEntry.reflection,
+                reflectionLabel: 'Reflexão pastoral',
+              }}
+            />
 
             {onStartSermonFromPassage && (
               <button

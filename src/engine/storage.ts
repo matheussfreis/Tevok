@@ -391,5 +391,20 @@ export function hydrateState(parsed: Partial<TeolearnState>): TeolearnState {
           .slice(-30)
       : [],
     collectiblesData: normalizeCollectiblesState(parsed.collectiblesData),
+    learningEvents: Array.isArray(parsed.learningEvents)
+      ? parsed.learningEvents
+          .filter(
+            (ev): ev is NonNullable<TeolearnState['learningEvents']>[number] =>
+              Boolean(ev) &&
+              typeof ev === 'object' &&
+              typeof ev.id === 'string' &&
+              typeof ev.kind === 'string' &&
+              typeof ev.title === 'string' &&
+              typeof ev.origin === 'string' &&
+              typeof ev.refId === 'string' &&
+              typeof ev.date === 'string',
+          )
+          .slice(0, 120)
+      : [],
   };
 }

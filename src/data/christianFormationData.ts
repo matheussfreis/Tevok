@@ -1,9 +1,12 @@
 import {
+  FORMATION_TOTAL_STEPS,
   type ChristianFormationProgress,
   type FormationCategoryId,
   type FormationCategoryMeta,
   type FormationJourney,
   type FormationTopic,
+  type FormationTopicProgress,
+  type FormationTopicStatus,
 } from './christianFormationTypes';
 export type {
   ChristianFormationProgress,
@@ -14,6 +17,8 @@ export type {
   FormationPersonalGoal,
   FormationSelfReflectionRecord,
   FormationTopic,
+  FormationTopicProgress,
+  FormationTopicStatus,
 } from './christianFormationTypes';
 import { FORMATION_TOPICS_PART_A } from './christianFormationDataA';
 import { FORMATION_TOPICS_PART_B } from './christianFormationDataB';
@@ -217,6 +222,7 @@ export function createEmptyChristianFormationProgress(): ChristianFormationProgr
     completedChallengeIds: [],
     selfReflections: [],
     personalGoals: [],
+    topicStates: {},
   };
 }
 
@@ -287,6 +293,86 @@ export function normalizeFormationProgress(
         .slice(-30)
     : [];
 
+  const rawTopicStates =
+    input?.topicStates && typeof input.topicStates === 'object' && !Array.isArray(input.topicStates)
+      ? input.topicStates
+      : {};
+  const topicStates: Record<string, FormationTopicProgress> = {};
+  const nowFallback = new Date().toISOString();
+
+  for (const [tid, raw] of Object.entries(rawTopicStates)) {
+    if (!validTopicIds.has(tid) || !raw || typeof raw !== 'object') continue;
+    if (Object.keys(topicStates).length >= 120) break;
+    const totalSteps = FORMATION_TOTAL_STEPS;
+    const currentStep =
+      typeof raw.currentStep === 'number' && Number.isFinite(raw.currentStep)
+        ? Math.max(0, Math.min(totalSteps - 1, Math.round(raw.currentStep)))
+        : 0;
+    const lastCompletedStep =
+      typeof raw.lastCompletedStep === 'number' && Number.isFinite(raw.lastCompletedStep)
+        ? Math.max(-1, Math.min(totalSteps - 1, Math.round(raw.lastCompletedStep)))
+        : currentStep - 1;
+    const isCompleted = completedTopicSet.has(tid);
+    const status: FormationTopicStatus = isCompleted
+      ? 'completed'
+      : raw.status === 'paused' || raw.status === 'in_progress'
+        ? raw.status
+        : 'in_progress';
+    const progressPercent = isCompleted
+      ? 100
+      : Math.max(
+          10,
+          Math.min(
+            95,
+            typeof raw.progressPercent === 'number' && Number.isFinite(raw.progressPercent)
+              ? Math.round(raw.progressPercent)
+              : Math.round(((currentStep + 1) / totalSteps) * 100),
+          ),
+        );
+    const journeyId =
+      typeof raw.journeyId === 'string' && validJourneyIds.has(raw.journeyId)
+        ? raw.journeyId
+        : undefined;
+    const startedAtIso =
+      typeof raw.startedAtIso === 'string' && raw.startedAtIso ? raw.startedAtIso.slice(0, 40) : nowFallback;
+    const updatedAtIso =
+      typeof raw.updatedAtIso === 'string' && raw.updatedAtIso ? raw.updatedAtIso.slice(0, 40) : startedAtIso;
+    const entry: FormationTopicProgress = {
+      status,
+      currentStep: isCompleted ? totalSteps - 1 : currentStep,
+      lastCompletedStep: isCompleted ? totalSteps - 1 : lastCompletedStep,
+      totalSteps,
+      progressPercent,
+      startedAtIso,
+      updatedAtIso,
+      ...(journeyId ? { journeyId } : {}),
+      ...(isCompleted
+        ? {
+            completedAtIso:
+              typeof raw.completedAtIso === 'string' && raw.completedAtIso
+                ? raw.completedAtIso.slice(0, 40)
+                : updatedAtIso,
+          }
+        : {}),
+    };
+    topicStates[tid] = entry;
+  }
+
+  for (const tid of completedTopicIds) {
+    if (!topicStates[tid] && Object.keys(topicStates).length < 120) {
+      topicStates[tid] = {
+        status: 'completed',
+        currentStep: FORMATION_TOTAL_STEPS - 1,
+        lastCompletedStep: FORMATION_TOTAL_STEPS - 1,
+        totalSteps: FORMATION_TOTAL_STEPS,
+        progressPercent: 100,
+        startedAtIso: nowFallback,
+        updatedAtIso: nowFallback,
+        completedAtIso: nowFallback,
+      };
+    }
+  }
+
   return {
     completedTopicIds,
     startedJourneyIds: Array.from(startedJourneySet),
@@ -294,6 +380,7 @@ export function normalizeFormationProgress(
     completedChallengeIds: dedupStrings(input?.completedChallengeIds, validChallengeIds, 150),
     selfReflections,
     personalGoals,
+    topicStates,
     lastVisitedTopicId:
       typeof input?.lastVisitedTopicId === 'string' && validTopicIds.has(input.lastVisitedTopicId)
         ? input.lastVisitedTopicId
