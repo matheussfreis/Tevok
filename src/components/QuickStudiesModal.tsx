@@ -28,6 +28,7 @@ import {
 } from '../utils/lessonResume';
 import type { SaveContentInput } from '../utils/savedItems';
 import { RichBibleText } from './RichBibleText';
+import { ShareStudyButton } from './ShareStudyModal';
 
 interface QuickStudiesModalProps {
   testament: QuickStudyTestament;
@@ -216,6 +217,23 @@ export const QuickStudiesModal: React.FC<QuickStudiesModalProps> = ({
                   <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-current' : ''}`} />
                 </button>
               )}
+              <ShareStudyButton
+                variant="icon"
+                label="Compartilhar estudo rápido"
+                className="!w-9 !h-9 bg-white/10 hover:bg-white/15 text-amber-200 hover:text-amber-100"
+                input={{
+                  origin: 'estudos',
+                  moduleLabel: 'Estudos Rápidos',
+                  kicker: `${testamentLabel} · ${active.category}`,
+                  title: active.title,
+                  quote: fiveSteps.intro.summary,
+                  reference: active.keyRef,
+                  reflection: fiveSteps.reflection.synthesis,
+                  reflectionLabel: 'Resumo do estudo',
+                  extraText: fiveSteps.reflection.practicalApplication,
+                  extraLabel: 'Aplicação prática',
+                }}
+              />
               <button
                 type="button"
                 onClick={onClose}
@@ -358,6 +376,22 @@ export const QuickStudiesModal: React.FC<QuickStudiesModalProps> = ({
                 >
                   Rever etapas
                 </button>
+                <ShareStudyButton
+                  variant="outline"
+                  label="Compartilhar"
+                  input={{
+                    origin: 'estudos',
+                    moduleLabel: 'Estudos Rápidos',
+                    kicker: `${testamentLabel} · ${active.category}`,
+                    title: active.title,
+                    quote: fiveSteps.intro.summary,
+                    reference: active.keyRef,
+                    reflection: fiveSteps.reflection.synthesis,
+                    reflectionLabel: 'Resumo do estudo',
+                    extraText: fiveSteps.reflection.practicalApplication,
+                    extraLabel: 'Aplicação prática',
+                  }}
+                />
                 <button
                   type="button"
                   onClick={onClose}

@@ -390,6 +390,8 @@ export const CharactersModule: React.FC<CharactersModuleProps> = ({
                       reference: selected.keyRefs,
                       reflection: selected.mainLesson || selected.summary,
                       reflectionLabel: 'Lição de sua história',
+                      extraText: selected.mainLesson ? selected.summary : undefined,
+                      extraLabel: 'Resumo biográfico',
                     }}
                   />
                   <button

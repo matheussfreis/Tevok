@@ -215,17 +215,37 @@
     },
     "AdminDocument": {
       "title": "AdminDocument",
-      "description": "Dados internos e histórico de relatórios exportados restritos a administradores.",
+      "description": "Dados internos restritos a Super Admins com esquema limitado.",
       "type": "object",
       "properties": {
-        "kind": { "type": "string" },
-        "summary": { "type": "string" },
+        "kind": { "type": "string", "maxLength": 40 },
+        "summary": { "type": "string", "maxLength": 500 },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
         "updatedAt": { "type": "string", "format": "date-time" }
-      }
+      },
+      "required": ["kind", "summary", "updatedByUid", "updatedAt"]
+    },
+    "AdminReport": {
+      "title": "AdminReport",
+      "description": "Histórico imutável (append-only) de exportações de relatórios administrativos.",
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "enum": ["export_history"] },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "reportType": { "type": "string", "maxLength": 60 },
+        "format": { "type": "string", "enum": ["pdf", "xlsx", "csv", "json"] },
+        "period": { "type": "string", "maxLength": 24 },
+        "recordCount": { "type": "integer" },
+        "detailLevel": { "type": "string", "maxLength": 24 },
+        "summary": { "type": "string", "maxLength": 300 },
+        "createdAtIso": { "type": "string", "format": "date-time", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["kind", "actorUid", "reportType", "format", "period", "recordCount", "detailLevel", "summary", "createdAtIso", "updatedAt"]
     },
     "PublicMeta": {
       "title": "PublicMeta",
-      "description": "Configuração pública global da plataforma (manutenção, estados de módulos, controle independente de traduções, categorias de notificações e overrides editoriais).",
+      "description": "Configuração pública global estritamente limitada ao documento /public_meta/app_config.",
       "type": "object",
       "properties": {
         "maintenanceMode": { "type": "boolean" },
@@ -335,8 +355,8 @@
       "description": "Dados internos restritos a administradores verificados."
     },
     "/admin_reports/{docId}": {
-      "schema": { "$ref": "#/entities/AdminDocument" },
-      "description": "Relatórios administrativos e histórico de exportações."
+      "schema": { "$ref": "#/entities/AdminReport" },
+      "description": "Histórico imutável (append-only) de exportações de relatórios administrativos."
     },
     "/admin_logs/{docId}": {
       "schema": { "$ref": "#/entities/AdminAuditLog" },

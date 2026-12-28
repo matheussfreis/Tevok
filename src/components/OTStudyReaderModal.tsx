@@ -32,6 +32,7 @@ import {
 } from '../utils/lessonResume';
 import { shuffleQuestionOptions } from '../utils/quizShuffle';
 import { RichBibleText } from './RichBibleText';
+import { ShareStudyButton } from './ShareStudyModal';
 import {
   CollapsibleDepthDrawer,
   LessonPlayerShell,
@@ -258,6 +259,23 @@ export const OTStudyReaderModal: React.FC<OTStudyReaderModalProps> = ({
       footer={
         currentStep === 'done' ? (
           <div className="w-full flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+            <ShareStudyButton
+              variant="outline"
+              label="Compartilhar estudo"
+              className="min-h-[48px] !rounded-2xl justify-center"
+              input={{
+                origin: 'estudos',
+                moduleLabel: 'Escola do Antigo Testamento',
+                kicker: `${study.bookName} · ${study.group}`,
+                title: study.title,
+                quote: verseText || study.description,
+                reference: study.keyRef,
+                reflection: study.theologicalExplanation || study.description,
+                reflectionLabel: 'Síntese teológica',
+                extraText: study.practicalApplication,
+                extraLabel: 'Aplicação prática',
+              }}
+            />
             <button
               type="button"
               onClick={() => {
@@ -322,9 +340,28 @@ export const OTStudyReaderModal: React.FC<OTStudyReaderModalProps> = ({
           <span className="font-semibold text-navy-900 dark:text-slate-200 truncate">
             {study.bookName} · {study.orderInBook}/{bookStudies.length} · {STEP_LABELS[currentStep]}
           </span>
-          <span className="font-medium text-gold-700 dark:text-gold-300 shrink-0 inline-flex items-center gap-1">
-            <Clock className="w-3 h-3" /> {study.estimatedMin} min
-          </span>
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="font-medium text-gold-700 dark:text-gold-300 inline-flex items-center gap-1">
+              <Clock className="w-3 h-3" /> {study.estimatedMin} min
+            </span>
+            <ShareStudyButton
+              variant="icon"
+              label={`Compartilhar ${study.title}`}
+              className="!w-8 !h-8"
+              input={{
+                origin: 'estudos',
+                moduleLabel: 'Escola do Antigo Testamento',
+                kicker: `${study.bookName} · ${study.group}`,
+                title: study.title,
+                quote: verseText || study.description,
+                reference: study.keyRef,
+                reflection: study.theologicalExplanation || study.description,
+                reflectionLabel: 'Síntese teológica',
+                extraText: study.practicalApplication,
+                extraLabel: 'Aplicação prática',
+              }}
+            />
+          </div>
         </div>
       )}
 

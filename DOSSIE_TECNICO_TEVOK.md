@@ -1,8 +1,8 @@
 # DOSSIÊ TÉCNICO E FUNCIONAL — TEVOK
 
-**Versão oficial:** `0.5.0` (Alpha)  
+**Versão oficial:** `0.5.1` (Alpha)  
 **Última atualização:** `28/12/2026`  
-**Esquema de cache PWA:** `v10`  
+**Esquema de cache PWA:** `v11`  
 **Identidade editorial e teológica:** Batista Pentecostal (com apresentação respeitosa e honesta de outras tradições cristãs)  
 **Aviso de escopo:** Este documento representa fielmente o código real do repositório em `28/12/2026`. Nenhum segredo ou valor confidencial está registrado aqui.
 
@@ -65,11 +65,12 @@
 - `/admin_interventions/{uid}`: Intervenções auditadas por usuário (conquista manual, ajuste de XP, suspensão/reativação e histórico), restritas a administradores e leitura própria do usuário.
 - `/admin_error_logs/{errorId}`: Ocorrências técnicas sanitizadas (tokens/e-mails redigidos) com triagem administrativa (`open` | `analyzing` | `resolved`).
 - `/user_recognitions/{uid}`: Conquistas especiais de comunidade/desenvolvimento auditadas por administradores.
-- `/public_meta/app_config`: Configuração global única (manutenção, banner, bloqueio de traduções e escopos, `moduleStates`, `contentStatusOverrides`, `platformSettings`, diagnósticos).
+- `/public_meta/app_config`: Configuração global única (documento estritamente travado para `app_config`, sem `list`/`delete`: manutenção, banner, bloqueio de traduções e escopos, `moduleStates`, `contentStatusOverrides`, `platformSettings`, diagnósticos).
 - `/analytics_user_daily/{YYYY-MM-DD}_{uid}`: Resumo diário compacto de analytics por módulo (zero PII, sem diário privado; listagem restrita a `isAdmin()` com `limit <= 200`).
-- `/admin_logs/{docId}`: Logs administrativos append-only com snapshots reversíveis e justificativa (leitura/criação apenas para `isAdmin()`).
-- `/admin_data/{docId}` e `/admin_reports/{docId}`: Reservadas exclusivamente a administradores (incluindo histórico de exportações).
-- `/leaderboard_entries/{entryId}`: Ranking público Top 100 sem PII com validação anti-fraude de XP.
+- `/admin_logs/{docId}`: Logs administrativos append-only com snapshots reversíveis e justificativa (leitura/criação apenas para `isAdmin()`, ID validado).
+- `/admin_reports/{docId}`: Histórico append-only de relatórios exportados com schema validado (`limit <= 50`, sem `update`).
+- `/admin_data/{docId}`: Dados administrativos internos restritos a Super Admin com schema validado (`limit <= 20`).
+- `/leaderboard_entries/{entryId}`: Ranking público Top 100 sem PII com exigência de e-mail verificado e validação anti-fraude de XP em leitura única.
 - `/test/connection`: Sonda leve de conectividade para usuários autenticados.
 
 ---
@@ -179,9 +180,9 @@ Cada módulo abaixo descreve identificação, funcionalidades reais, funcionamen
     - *Funcionalidades:* Centro de comando responsivo (Desktop + Mobile) com **14 áreas** (`Visão Geral`, `Usuários`, `Analytics`, `Módulos`, `Conquistas e XP`, `Tarefas e Jornadas`, `Colecionáveis`, `Traduções`, `Conteúdos`, `Notificações`, `Diagnósticos`, `Logs e Auditoria`, `Configurações` e `Relatórios e Exportações`), RBAC em 6 papéis, Busca Global `Ctrl+K`, Modo Simulação (`dry-run`), intervenções idempotentes em usuários sem digitar UIDs, reparo guiado de integridade, reversão de ações com justificativa, Analytics `24h`/`7d`/`30d`/`90d`/`all` com gráficos, governança real de módulos/traduções e 15 relatórios exportáveis em **PDF, XLSX, CSV e JSON** mantendo isolamento estrito LGPD (zero diário privado/PII).
     - *Estado:* Implementada e funcional (v0.4.9).
 
-24. **Instalação PWA, Compartilhamento Visual e Conectividade** (`usePWA.ts`, `pwaManager.ts`, `ShareStudyModal.tsx`, `shareCardCanvas.ts`, `connectivityMonitor.ts`, `ConnectionFailureScreen.tsx`)
-    - *Funcionalidades:* PWA standalone conectado (esquema `v10`), monitoramento real de conectividade e novo sistema de compartilhamento visual Navy & Gold (PNG 1:1 / 4:5 com emblema Tevok + Web Share nativo + Download/Cópia, sem expor dados privados) integrado a 8 módulos.
-    - *Estado:* Implementada e funcional (esquema `v10`, v0.5.0).
+24. **Instalação PWA, Editor Inteligente de Compartilhamento e Conectividade** (`usePWA.ts`, `pwaManager.ts`, `ShareStudyModal.tsx`, `shareCardCanvas.ts`, `shareCardModel.ts`, `connectivityMonitor.ts`, `ConnectionFailureScreen.tsx`)
+    - *Funcionalidades:* PWA standalone conectado (esquema `v11`), monitoramento real de conectividade e Editor Inteligente de Compartilhamento 100% local (sem IA nem APIs externas) em 3 etapas progressivas com 3 formatos (`1:1`, `9:16`, `4:5`), 4 modelos oficiais Tevok (`Clássico Navy & Gold`, `Minimalista`, `Destaque Versículo`, `Contemplativo`), personalização contextual apenas com campos reais, edição não destrutiva, separação Imagem vs Texto limpo e descrição opcional desmarcada por padrão — integrado a 13 módulos sem expor dados privados.
+    - *Estado:* Implementada e funcional (esquema `v11`, v0.5.1).
 
 25. **App Check e Cloud Functions v2** (`src/services/firebase.ts`, `functions/`)
     - *Estado:* Implementada, mas parcialmente funcional (aguardando chave reCAPTCHA v3 no Console Firebase e plano Blaze para Cloud Functions remotas).

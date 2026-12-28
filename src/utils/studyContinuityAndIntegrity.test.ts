@@ -361,7 +361,7 @@ test('Visual Sharing payload formats cleanly, adapts aspect ratio, and never exp
 
   assert.equal(shortCard.moduleLabel, 'Provérbios do Dia');
   assert.equal(shortCard.aspect, 'square');
-  assert.match(shortCard.fileName, /^tevok-proverbios-proverbios-3-5\.png$/);
+  assert.match(shortCard.fileName, /^tevok-proverbios-square-proverbios-3-5\.png$/);
   assert.ok(shortCard.shareText.includes('Provérbios 3:5'));
   assert.ok(shortCard.shareText.includes('Tevok'));
 

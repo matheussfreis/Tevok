@@ -488,6 +488,8 @@ export const BibliomancyModule: React.FC<BibliomancyModuleProps> = ({
                 reference: currentEntry.reference,
                 reflection: currentEntry.reflection,
                 reflectionLabel: 'Reflexão pastoral',
+                extraText: currentEntry.practicalGuidance,
+                extraLabel: 'Aplicação prática',
               }}
             />
 

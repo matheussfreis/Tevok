@@ -46,6 +46,7 @@ import {
   resolveRelatedTerms,
 } from '../utils/bibleCrossRefs';
 import { makeStudyActionKey, STUDY_XP_RULES, type StudyRewardRequest } from '../utils/studyXp';
+import { ShareStudyButton } from './ShareStudyModal';
 import { TeolearnState, TranslationId } from '../types/teolearn';
 import { InfoPopover } from './InfoPopover';
 import { RichBibleText } from './RichBibleText';
@@ -595,6 +596,19 @@ export const BibleLabModule: React.FC<BibleLabModuleProps> = ({
                     Ler capítulo
                   </button>
                 )}
+                <ShareStudyButton
+                  variant="dark"
+                  className="min-h-[40px]"
+                  input={{
+                    origin: 'laboratorio',
+                    kicker: `${study.testament} · ${study.categoryLabel}`,
+                    title: study.title,
+                    quote: study.focalVerse,
+                    reference: study.reference,
+                    reflection: study.summary,
+                    reflectionLabel: 'Síntese do laboratório',
+                  }}
+                />
                 <button
                   type="button"
                   onClick={() => onStartSermon(study.reference, study.title)}

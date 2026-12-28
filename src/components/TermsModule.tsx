@@ -568,7 +568,9 @@ export const TermsModule: React.FC<TermsModuleProps> = ({
                       quote: selected.shortDef,
                       reference: selected.biblicalExample,
                       reflection: selected.theologicalImportance || selected.detail,
-                      reflectionLabel: 'Compreensão bíblica',
+                      reflectionLabel: 'Aplicação bíblica',
+                      extraText: selected.theologicalImportance ? selected.detail : undefined,
+                      extraLabel: 'Detalhamento',
                     }}
                   />
                   <button

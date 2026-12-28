@@ -410,6 +410,10 @@ export const ProverbsModule: React.FC<ProverbsModuleProps> = ({
               reference: activePerspective.focusVerseRef,
               reflection: activePerspective.reflection,
               reflectionLabel: 'Reflexão de sabedoria',
+              prayer: activePerspective.prayer,
+              prayerLabel: 'Oração do dia',
+              extraText: activePerspective.practicalStep,
+              extraLabel: 'Passo prático',
             }}
           />
 

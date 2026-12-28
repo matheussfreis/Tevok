@@ -33,23 +33,50 @@ export interface StructuredChangelogEntry {
  * Padrão obrigatório: MAJOR.MINOR.PATCH, onde cada posição assume valores de 0 a 9.
  * Incremento único por ciclo de atualização concluído.
  */
-export const PREVIOUS_APP_VERSION = '0.4.9';
-export const APP_VERSION = '0.5.0';
+export const PREVIOUS_APP_VERSION = '0.5.0';
+export const APP_VERSION = '0.5.1';
 export const APP_RELEASE_DATE = '28/12/2026';
 export const APP_VERSION_COMPATIBILITY =
-  'Compatível retroativamente com todos os perfis existentes: preserva integralmente XP, datas ativas, conquistas, estudos concluídos e diário privado; reconcilia automaticamente personagens bíblicos com chaves legadas (ex.: Maria, mãe de Jesus) e estudos em andamento sem duplicar recompensas; mantém regras Firestore endurecidas e compatíveis com o novo campo topicStates e eventos unificados do histórico.';
+  'Compatível retroativamente com todos os perfis existentes: preserva integralmente XP, datas ativas, conquistas, estudos concluídos e diário privado; introduz o Editor Inteligente de Compartilhamento 100% local (sem APIs externas ou IA) e endurece as regras do Cloud Firestore preservando compatibilidade total com todos os fluxos de leitura e escrita do aplicativo.';
 
 /**
  * Versão interna de esquema de cache do PWA (Workbox/Cache Storage).
  * Mantida separada de APP_VERSION para nunca confundir a versão oficial do aplicativo
  * com a versão interna do armazenamento de cache.
  */
-export const PWA_CACHE_SCHEMA_VERSION = 'v10';
+export const PWA_CACHE_SCHEMA_VERSION = 'v11';
 
 /**
  * Histórico estruturado recente (categorias padronizadas) para consulta no Painel Admin.
  */
 export const STRUCTURED_CHANGELOG_ENTRIES: readonly StructuredChangelogEntry[] = [
+  {
+    version: '0.5.1',
+    date: '28/12/2026',
+    category: 'Added',
+    module: 'Editor Inteligente de Compartilhamento (3 Formatos × 4 Modelos)',
+    description:
+      'Evolução do compartilhamento para um Editor Inteligente 100% local (zero IA e zero APIs externas) em 3 etapas progressivas (Conteúdo, Formato & Modelo, Compartilhar) otimizado para Android/mobile: 3 formatos reais (Quadrado 1:1 1080×1080, Stories 9:16 1080×1920 e Feed 4:5 1080×1350), 4 modelos oficiais Tevok (Clássico Navy & Gold, Minimalista, Destaque Versículo e Contemplativo), pré-ajustes contextuais, edição não destrutiva com "Restaurar original", tipografia adaptativa anti-cortes e integração em 13 módulos usando apenas campos reais — sem expor diário privado, XP, rank, e-mail ou UID.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.5.1',
+    date: '28/12/2026',
+    category: 'Improved',
+    module: 'Compartilhamento (Imagem vs Texto & Descrição Opcional)',
+    description:
+      'Separação explícita entre compartilhamento como Imagem pronta (PNG) e Texto copiável limpo sem marcações; opção "Incluir descrição junto com a imagem" desmarcada por padrão (enviando somente { files } no Web Share nativo quando desmarcada), fallback honesto copiando a legenda quando o sistema/app não suportar arquivo+texto juntos e aviso claro sobre limites de WhatsApp Status e Instagram Stories.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.5.1',
+    date: '28/12/2026',
+    category: 'Security',
+    module: 'Auditoria & Endurecimento das Regras Cloud Firestore',
+    description:
+      'Revisão completa, endurecimento, validação ESLint (0 erros/avisos) e implantação de firestore.rules: validação estrita de IDs de documento (isValidId), remoção de permissões genéricas em /admin_reports (append-only validado) e /admin_data (restrito a Super Admin com schema), travamento de /public_meta estritamente para app_config, validação de tipos e limites de tamanho em todos os campos de progress/quizzes/library/ministry, verificação de e-mail e redução de leituras redundantes no ranking (/leaderboard_entries) e manutenção do isolamento isOwner(uid) para /private e diário privado.',
+    impact: 'Alto',
+  },
   {
     version: '0.5.0',
     date: '28/12/2026',
@@ -506,6 +533,12 @@ export const STRUCTURED_CHANGELOG_ENTRIES: readonly StructuredChangelogEntry[] =
  * Histórico resumido das versões oficiais concluídas (mais recente primeiro).
  */
 export const OFFICIAL_RELEASE_HISTORY: readonly VersionReleaseMeta[] = [
+  {
+    version: '0.5.1',
+    date: '28/12/2026',
+    summary:
+      'Editor Inteligente de Compartilhamento & Auditoria/Endurecimento de Regras Firestore (+0.0.1, esquema PWA v11): novo estúdio nativo 100% local (sem IA nem APIs externas) organizado em 3 etapas progressivas otimizadas para Android/mobile com 3 formatos exatos (1:1 1080×1080, Stories 9:16 1080×1920 e Feed 4:5 1080×1350), 4 modelos oficiais Tevok (Clássico Navy & Gold, Minimalista, Destaque Versículo e Contemplativo) com emblema oficial, tipografia adaptativa anti-cortes, personalização contextual apenas com campos reais do módulo, edição não destrutiva com "Restaurar original", integração em 13 módulos sem expor dados privados, separação Imagem vs Texto limpo e opção "Incluir descrição junto com a imagem" desmarcada por padrão; além de auditoria completa, endurecimento, validação ESLint (0 erros/avisos) e implantação das regras do Cloud Firestore (validação de IDs, schema estrito em /admin_reports, /admin_data e /public_meta/app_config, limites em todos os campos dos 4 buckets de estudo e ranking otimizado com e-mail verificado).',
+  },
   {
     version: '0.5.0',
     date: '28/12/2026',

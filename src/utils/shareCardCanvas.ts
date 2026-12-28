@@ -1,23 +1,30 @@
 /**
- * Tevok — High-Resolution Navy & Gold Visual Share Card Renderer
+ * Tevok — Local High-Resolution Visual Card Renderer & Native Share Orchestrator
  *
- * Renders a crisp 1080×1080 (square) or 1080×1350 (portrait) PNG directly via Canvas 2D
- * using the official Tevok geometric keystone "T" emblem (`/public/icon.svg` coordinates),
- * with zero external network/CORS dependencies so it works reliably offline, on Android PWA,
- * iOS Safari, and desktop browsers.
+ * 100% local Canvas 2D renderer (zero external APIs / zero AI / zero remote assets)
+ * supporting:
+ * - 3 official formats: Quadrado 1:1 (1080×1080), Stories 9:16 (1080×1920), Feed 4:5 (1080×1350)
+ * - 4 official Tevok visual templates: Clássico Navy & Gold, Minimalista,
+ *   Destaque Versículo, Contemplativo
+ * - Official Tevok geometric keystone "T" emblem (`/public/icon.svg` coordinates)
+ * - Adaptive typography & zero-clipping layout verification
+ * - Strict respect for `includeDescription` (unchecked by default -> image-only payload!)
+ * - Honest platform capability detection & fallback without faking unsupported intents
  */
 
-import type { NormalizedShareCardPayload } from './shareCardModel';
+import {
+  composeShareCard,
+  computeCardTypographyPlan,
+  createShareStudioDraft,
+  getShareTemplateDef,
+  type ComposedShareCard,
+  type NormalizedShareCardPayload,
+  type ShareFormatId,
+  type ShareTemplateId,
+} from './shareCardModel';
 
-const NAVY_TOP = '#12243E';
-const NAVY_MID = '#0C1829';
-const NAVY_BOT = '#07101E';
-const GOLD_BRIGHT = '#F7E5AE';
-const GOLD_MID = '#DFB858';
-const GOLD_DEEP = '#B9841E';
-const INK_PRIMARY = '#F6F4EF';
-const INK_SECONDARY = '#D3DBE8';
-const INK_MUTED = '#95A5BD';
+const SERIF_FONT = 'Georgia, "Palatino Linotype", "Times New Roman", serif';
+const SANS_FONT = '"Plus Jakarta Sans", "Segoe UI", system-ui, -apple-system, sans-serif';
 
 function drawRoundedRect(
   ctx: CanvasRenderingContext2D,
@@ -39,15 +46,21 @@ function drawRoundedRect(
 
 /**
  * Draws the official Tevok geometric keystone "T" emblem from `/public/icon.svg`
- * centered at `(x, y)` with side length `size`.
+ * at `(x, y)` with side length `size`.
  */
-function drawTevokEmblem(ctx: CanvasRenderingContext2D, x: number, y: number, size: number) {
+function drawTevokEmblem(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  variant: 'dark' | 'light' = 'dark',
+) {
   ctx.save();
   ctx.translate(x, y);
   const scale = size / 512;
   ctx.scale(scale, scale);
 
-  // Badge background
+  // Badge background — official deep Navy keeps the emblem crisp on both dark & light templates
   const bgGrad = ctx.createLinearGradient(0, 0, 512, 512);
   bgGrad.addColorStop(0, '#132540');
   bgGrad.addColorStop(0.55, '#0B1628');
@@ -56,20 +69,18 @@ function drawTevokEmblem(ctx: CanvasRenderingContext2D, x: number, y: number, si
   ctx.fillStyle = bgGrad;
   ctx.fill();
 
-  // Subtle double gold border
   const frameGrad = ctx.createLinearGradient(0, 0, 512, 512);
-  frameGrad.addColorStop(0, 'rgba(247,229,174,0.42)');
-  frameGrad.addColorStop(1, 'rgba(185,132,30,0.18)');
+  frameGrad.addColorStop(0, variant === 'light' ? 'rgba(185,132,30,0.62)' : 'rgba(247,229,174,0.45)');
+  frameGrad.addColorStop(1, 'rgba(185,132,30,0.22)');
   drawRoundedRect(ctx, 18, 18, 476, 476, 102);
   ctx.strokeStyle = frameGrad;
   ctx.lineWidth = 6;
   ctx.stroke();
 
-  // Gold metallic gradient for keystone T
   const goldGrad = ctx.createLinearGradient(0, 120, 0, 400);
-  goldGrad.addColorStop(0, GOLD_BRIGHT);
-  goldGrad.addColorStop(0.5, GOLD_MID);
-  goldGrad.addColorStop(1, GOLD_DEEP);
+  goldGrad.addColorStop(0, '#F7E5AE');
+  goldGrad.addColorStop(0.5, '#DFB858');
+  goldGrad.addColorStop(1, '#B9841E');
   ctx.fillStyle = goldGrad;
 
   const drawPoly = (pts: [number, number][]) => {
@@ -113,52 +124,13 @@ function drawTevokEmblem(ctx: CanvasRenderingContext2D, x: number, y: number, si
   ctx.restore();
 }
 
-function wrapLines(
+function clampSingleLine(
   ctx: CanvasRenderingContext2D,
   text: string,
   maxWidth: number,
-  maxLines: number,
-): string[] {
-  if (!text) return [];
-  const words = text.split(/\s+/).filter(Boolean);
-  const lines: string[] = [];
-  let current = '';
-
-  for (const word of words) {
-    const candidate = current ? `${current} ${word}` : word;
-    if (ctx.measureText(candidate).width <= maxWidth) {
-      current = candidate;
-    } else {
-      if (current) {
-        lines.push(current);
-        if (lines.length === maxLines) {
-          lines[maxLines - 1] = truncateWithEllipsis(ctx, lines[maxLines - 1], maxWidth);
-          return lines;
-        }
-      }
-      current = word;
-    }
-  }
-  if (current) {
-    if (lines.length < maxLines) {
-      lines.push(current);
-    } else if (lines.length > 0) {
-      lines[lines.length - 1] = truncateWithEllipsis(ctx, lines[lines.length - 1], maxWidth);
-    }
-  }
-  return lines;
-}
-
-function truncateWithEllipsis(
-  ctx: CanvasRenderingContext2D,
-  line: string,
-  maxWidth: number,
-  forceEllipsis = true,
 ): string {
-  const clean = line.replace(/[,;:\-–—]+$/, '').trim();
-  if (!forceEllipsis && ctx.measureText(clean).width <= maxWidth) {
-    return clean;
-  }
+  const clean = text.trim();
+  if (ctx.measureText(clean).width <= maxWidth) return clean;
   let candidate = `${clean}…`;
   while (ctx.measureText(candidate).width > maxWidth && candidate.length > 4) {
     candidate = `${candidate.slice(0, -2).trim()}…`;
@@ -166,20 +138,75 @@ function truncateWithEllipsis(
   return candidate;
 }
 
+function isComposedCard(
+  input: ComposedShareCard | NormalizedShareCardPayload,
+): input is ComposedShareCard {
+  return 'templateId' in input && 'width' in input && 'height' in input;
+}
+
 export interface RenderShareCardOptions {
   aspectOverride?: 'square' | 'portrait';
+  formatOverride?: ShareFormatId;
+  templateOverride?: ShareTemplateId;
+}
+
+function toComposedCard(
+  payload: ComposedShareCard | NormalizedShareCardPayload,
+  options?: RenderShareCardOptions,
+): ComposedShareCard {
+  if (isComposedCard(payload)) {
+    const format = options?.formatOverride ?? payload.format;
+    const templateId = options?.templateOverride ?? payload.templateId;
+    if (format === payload.format && templateId === payload.templateId) {
+      return payload;
+    }
+    const width = 1080;
+    const height = format === 'stories' ? 1920 : format === 'feed' ? 1350 : 1080;
+    return { ...payload, format, templateId, width, height };
+  }
+
+  const format: ShareFormatId =
+    options?.formatOverride ??
+    (options?.aspectOverride === 'portrait'
+      ? 'feed'
+      : options?.aspectOverride === 'square'
+        ? 'square'
+        : payload.suggestedFormat);
+  const draft = createShareStudioDraft(
+    {
+      origin: payload.origin,
+      moduleLabel: payload.moduleLabel,
+      kicker: payload.kicker,
+      title: payload.title,
+      quote: payload.quote,
+      reference: payload.reference,
+      reflection: payload.reflection,
+      reflectionLabel: payload.reflectionLabel,
+      prayer: payload.prayer,
+      prayerLabel: payload.prayerLabel,
+      extraText: payload.extra,
+      extraLabel: payload.extraLabel,
+    },
+    {
+      preferredFormat: format,
+      preferredTemplate: options?.templateOverride ?? 'navy_gold',
+    },
+  );
+  return composeShareCard(draft);
 }
 
 /**
- * Renders the visual Navy & Gold study card onto a high-res offscreen `<canvas>`.
+ * Renders any composed Tevok Share Studio card onto a crisp high-res Canvas 2D.
  */
 export function renderShareCardCanvas(
-  payload: NormalizedShareCardPayload,
+  payload: ComposedShareCard | NormalizedShareCardPayload,
   options?: RenderShareCardOptions,
 ): HTMLCanvasElement {
-  const aspect = options?.aspectOverride ?? payload.aspect;
-  const width = 1080;
-  const height = aspect === 'portrait' ? 1350 : 1080;
+  const card = toComposedCard(payload, options);
+  const template = getShareTemplateDef(card.templateId);
+  const pal = template.palette;
+  const { width, height } = card;
+  const isStories = card.format === 'stories';
 
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -187,219 +214,264 @@ export function renderShareCardCanvas(
   const ctx = canvas.getContext('2d');
   if (!ctx) return canvas;
 
-  // 1. Deep Navy atmospheric canvas background
-  const bgGrad = ctx.createLinearGradient(0, 0, width, height);
-  bgGrad.addColorStop(0, NAVY_TOP);
-  bgGrad.addColorStop(0.52, NAVY_MID);
-  bgGrad.addColorStop(1, NAVY_BOT);
+  // 1. Background Atmosphere per Template
+  const bgGrad = ctx.createLinearGradient(0, 0, width * 0.85, height);
+  bgGrad.addColorStop(0, pal.bgTop);
+  bgGrad.addColorStop(0.52, pal.bgMid);
+  bgGrad.addColorStop(1, pal.bgBottom);
   ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, width, height);
 
-  // Subtle warm gold ambient light at top-right & bottom-left
-  const topGlow = ctx.createRadialGradient(width * 0.85, height * 0.1, 10, width * 0.85, height * 0.1, 460);
-  topGlow.addColorStop(0, 'rgba(223, 184, 88, 0.14)');
-  topGlow.addColorStop(1, 'rgba(223, 184, 88, 0)');
+  // Subtle ambient radial highlights
+  const topGlow = ctx.createRadialGradient(
+    width * (card.templateId === 'contemplative' ? 0.5 : 0.84),
+    height * (card.templateId === 'contemplative' ? 0.22 : 0.10),
+    12,
+    width * (card.templateId === 'contemplative' ? 0.5 : 0.84),
+    height * (card.templateId === 'contemplative' ? 0.22 : 0.10),
+    isStories ? 640 : 480,
+  );
+  topGlow.addColorStop(0, pal.glowPrimary);
+  topGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
   ctx.fillStyle = topGlow;
   ctx.fillRect(0, 0, width, height);
 
-  const botGlow = ctx.createRadialGradient(width * 0.16, height * 0.88, 10, width * 0.16, height * 0.88, 420);
-  botGlow.addColorStop(0, 'rgba(223, 184, 88, 0.08)');
-  botGlow.addColorStop(1, 'rgba(223, 184, 88, 0)');
+  const botGlow = ctx.createRadialGradient(
+    width * 0.18,
+    height * 0.88,
+    12,
+    width * 0.18,
+    height * 0.88,
+    isStories ? 540 : 420,
+  );
+  botGlow.addColorStop(0, pal.glowSecondary);
+  botGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
   ctx.fillStyle = botGlow;
   ctx.fillRect(0, 0, width, height);
 
-  // Editorial gold outer hairline border
-  const margin = 46;
-  const borderGrad = ctx.createLinearGradient(margin, margin, width - margin, height - margin);
-  borderGrad.addColorStop(0, 'rgba(247, 229, 174, 0.42)');
-  borderGrad.addColorStop(0.5, 'rgba(223, 184, 88, 0.18)');
-  borderGrad.addColorStop(1, 'rgba(247, 229, 174, 0.34)');
+  // Decorative architectural framing tailored by template
+  const margin = isStories ? 48 : 44;
   drawRoundedRect(ctx, margin, margin, width - margin * 2, height - margin * 2, 34);
-  ctx.strokeStyle = borderGrad;
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = pal.outerBorder;
+  ctx.lineWidth = card.templateId === 'minimalist' ? 1.5 : 2;
   ctx.stroke();
 
-  // Inner subtle architectural frame
-  drawRoundedRect(ctx, margin + 12, margin + 12, width - (margin + 12) * 2, height - (margin + 12) * 2, 26);
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-
-  const padX = 104;
-  const contentWidth = width - padX * 2;
-  const headerY = 98;
-
-  // 2. Top Brand & Module Header
-  drawTevokEmblem(ctx, padX, headerY, 64);
-
-  ctx.textBaseline = 'top';
-  ctx.fillStyle = GOLD_MID;
-  ctx.font = '700 22px "Inter", "Segoe UI", system-ui, sans-serif';
-  ctx.fillText(payload.moduleLabel.toUpperCase(), padX + 84, headerY + 6);
-
-  if (payload.kicker) {
-    ctx.fillStyle = INK_MUTED;
-    ctx.font = '500 22px "Inter", "Segoe UI", system-ui, sans-serif';
-    const kickerText = truncateWithEllipsis(ctx, payload.kicker, contentWidth - 110, false);
-    ctx.fillText(kickerText, padX + 84, headerY + 36);
-  } else {
-    ctx.fillStyle = INK_MUTED;
-    ctx.font = '500 20px "Inter", "Segoe UI", system-ui, sans-serif';
-    ctx.fillText('Formação Bíblica & Teológica', padX + 84, headerY + 36);
+  if (card.templateId !== 'minimalist') {
+    drawRoundedRect(
+      ctx,
+      margin + 12,
+      margin + 12,
+      width - (margin + 12) * 2,
+      height - (margin + 12) * 2,
+      26,
+    );
+    ctx.strokeStyle = pal.innerBorder;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
   }
 
-  // Thin gold divider under header
-  const dividerY = headerY + 88;
+  // Contemplative template subtle corner brackets
+  if (card.templateId === 'contemplative') {
+    const cInset = margin + 26;
+    const cLen = 30;
+    ctx.strokeStyle = pal.accent;
+    ctx.globalAlpha = 0.42;
+    ctx.lineWidth = 2;
+    const corners: Array<[number, number, number, number]> = [
+      [cInset, cInset, 1, 1],
+      [width - cInset, cInset, -1, 1],
+      [cInset, height - cInset, 1, -1],
+      [width - cInset, height - cInset, -1, -1],
+    ];
+    for (const [cx, cy, dx, dy] of corners) {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy + dy * cLen);
+      ctx.lineTo(cx, cy);
+      ctx.lineTo(cx + dx * cLen, cy);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // 2. Measure with Real Canvas Font Metrics via Adaptive Planner
+  const canvasMeasure = (text: string, fontSize: number, bold = false, serif = false): number => {
+    ctx.font = `${bold ? 700 : 400} ${fontSize}px ${serif ? SERIF_FONT : SANS_FONT}`;
+    return ctx.measureText(text).width;
+  };
+  const plan = computeCardTypographyPlan(card, canvasMeasure);
+
+  const { padX, contentWidth } = plan;
+  const headerY = isStories ? 124 : 92;
+
+  // 3. Header with Official Discrete Tevok Emblem + Module Label
+  drawTevokEmblem(ctx, padX, headerY, 64, pal.isLight ? 'light' : 'dark');
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = pal.accent;
+  ctx.font = `700 22px ${SANS_FONT}`;
+  ctx.fillText(
+    clampSingleLine(ctx, card.moduleLabel.toUpperCase(), contentWidth - 90),
+    padX + 84,
+    headerY + 6,
+  );
+
+  ctx.fillStyle = pal.inkMuted;
+  ctx.font = `500 21px ${SANS_FONT}`;
+  const subHeader = card.kicker || 'Formação Bíblica & Teológica';
+  ctx.fillText(clampSingleLine(ctx, subHeader, contentWidth - 90), padX + 84, headerY + 36);
+
+  // Subtle header hairline divider
+  const dividerY = headerY + 90;
   const divGrad = ctx.createLinearGradient(padX, dividerY, padX + contentWidth, dividerY);
-  divGrad.addColorStop(0, 'rgba(223, 184, 88, 0.55)');
-  divGrad.addColorStop(0.5, 'rgba(223, 184, 88, 0.16)');
-  divGrad.addColorStop(1, 'rgba(223, 184, 88, 0.04)');
+  divGrad.addColorStop(0, pal.divider);
+  divGrad.addColorStop(0.55, pal.footerRule);
+  divGrad.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = divGrad;
   ctx.fillRect(padX, dividerY, contentWidth, 2);
 
-  // 3. Measure Main Body Block for Balanced Vertical Rhythm
-  const footerReserved = 132;
-  const availableTop = dividerY + 46;
-  const availableBottom = height - footerReserved;
-  const availableHeight = availableBottom - availableTop;
-
-  const serifFont = 'Georgia, "Times New Roman", "Palatino Linotype", serif';
-  const sansFont = '"Inter", "Segoe UI", system-ui, -apple-system, sans-serif';
-
-  // Choose quote font size dynamically based on length
-  const quoteLen = payload.quote.length;
-  const quoteFontSize =
-    quoteLen === 0
-      ? 0
-      : quoteLen <= 90
-        ? 44
-        : quoteLen <= 155
-          ? 38
-          : quoteLen <= 215
-            ? 33
-            : 29;
-  const quoteLineHeight = Math.round(quoteFontSize * 1.42);
-
-  // Title lines
-  let titleLines: string[] = [];
-  const titleFontSize = payload.quote ? 34 : 44;
-  const titleLineHeight = Math.round(titleFontSize * 1.28);
-  if (payload.title) {
-    ctx.font = `700 ${titleFontSize}px ${serifFont}`;
-    titleLines = wrapLines(ctx, payload.title, contentWidth, 2);
+  // Verse Focus Watermark Quote Ornament
+  if (template.showWatermarkQuote && plan.quoteLines.length > 0) {
+    ctx.save();
+    ctx.fillStyle = pal.accent;
+    ctx.globalAlpha = 0.08;
+    ctx.font = `700 ${isStories ? 280 : 220}px ${SERIF_FONT}`;
+    ctx.textAlign = 'center';
+    ctx.fillText('“', width / 2, Math.max(dividerY + 12, plan.startY - 96));
+    ctx.restore();
   }
 
-  // Quote lines
-  let quoteLines: string[] = [];
-  if (payload.quote) {
-    ctx.font = `italic 500 ${quoteFontSize}px ${serifFont}`;
-    quoteLines = wrapLines(ctx, `“${payload.quote}”`, contentWidth - 28, aspect === 'portrait' ? 7 : 5);
-  }
+  // 4. Render Adaptive Body Blocks (strictly within [availableTop, availableBottom])
+  let cursorY = plan.startY;
+  const centered = template.quoteCentered;
+  const blockGap = Math.max(16, Math.round(24 * plan.scale));
 
-  // Reflection box lines
-  let reflectionLines: string[] = [];
-  const reflFontSize = aspect === 'portrait' ? 25 : 23;
-  const reflLineHeight = Math.round(reflFontSize * 1.5);
-  if (payload.reflection) {
-    ctx.font = `400 ${reflFontSize}px ${sansFont}`;
-    reflectionLines = wrapLines(ctx, payload.reflection, contentWidth - 64, aspect === 'portrait' ? 6 : 4);
-  }
-
-  // Compute total height to vertically center smoothly
-  let totalHeight = 0;
-  if (titleLines.length) totalHeight += titleLines.length * titleLineHeight + 22;
-  if (quoteLines.length) totalHeight += quoteLines.length * quoteLineHeight + 22;
-  if (payload.reference) totalHeight += 36 + (reflectionLines.length ? 36 : 0);
-  const reflBoxHeight =
-    reflectionLines.length > 0 ? 54 + reflectionLines.length * reflLineHeight + 28 : 0;
-  if (reflBoxHeight) totalHeight += reflBoxHeight;
-
-  let cursorY = availableTop + Math.max(0, Math.floor((availableHeight - totalHeight) * 0.42));
-
-  // Render Title
-  if (titleLines.length > 0) {
-    ctx.fillStyle = GOLD_BRIGHT;
-    ctx.font = `700 ${titleFontSize}px ${serifFont}`;
-    for (const line of titleLines) {
-      ctx.fillText(line, padX, cursorY);
-      cursorY += titleLineHeight;
+  // Title
+  if (plan.titleLines.length > 0) {
+    ctx.fillStyle = pal.isLight ? pal.inkPrimary : pal.accentBright;
+    ctx.font = `700 ${plan.titleFontSize}px ${SERIF_FONT}`;
+    ctx.textAlign = centered ? 'center' : 'left';
+    const titleX = centered ? width / 2 : padX;
+    for (const line of plan.titleLines) {
+      ctx.fillText(line, titleX, cursorY);
+      cursorY += plan.titleLineHeight;
     }
-    cursorY += 22;
+    cursorY += blockGap;
   }
 
-  // Render Quote with left gold bar accent
-  if (quoteLines.length > 0) {
-    const quoteBlockHeight = quoteLines.length * quoteLineHeight;
-    const barGrad = ctx.createLinearGradient(padX, cursorY, padX, cursorY + quoteBlockHeight);
-    barGrad.addColorStop(0, GOLD_BRIGHT);
-    barGrad.addColorStop(1, GOLD_DEEP);
-    drawRoundedRect(ctx, padX, cursorY + 4, 6, Math.max(24, quoteBlockHeight - 10), 3);
-    ctx.fillStyle = barGrad;
-    ctx.fill();
+  // Primary Quote / Verse
+  if (plan.quoteLines.length > 0) {
+    const quoteBlockHeight = plan.quoteLines.length * plan.quoteLineHeight;
 
-    ctx.fillStyle = INK_PRIMARY;
-    ctx.font = `italic 500 ${quoteFontSize}px ${serifFont}`;
-    for (const line of quoteLines) {
-      ctx.fillText(line, padX + 28, cursorY);
-      cursorY += quoteLineHeight;
+    if (centered) {
+      // Top ornamental gold hairline rule
+      ctx.fillStyle = pal.accent;
+      ctx.globalAlpha = 0.55;
+      ctx.fillRect(width / 2 - 44, cursorY - 14, 88, 3);
+      ctx.globalAlpha = 1;
+
+      ctx.fillStyle = pal.inkPrimary;
+      ctx.font = `${card.quoteIsScripture ? 'italic ' : ''}500 ${plan.quoteFontSize}px ${SERIF_FONT}`;
+      ctx.textAlign = 'center';
+      for (const line of plan.quoteLines) {
+        ctx.fillText(line, width / 2, cursorY);
+        cursorY += plan.quoteLineHeight;
+      }
+      ctx.textAlign = 'left';
+    } else {
+      // Refined left gold vertical accent bar
+      const barGrad = ctx.createLinearGradient(padX, cursorY, padX, cursorY + quoteBlockHeight);
+      barGrad.addColorStop(0, pal.accentBright);
+      barGrad.addColorStop(1, pal.accentDeep);
+      drawRoundedRect(ctx, padX, cursorY + 4, 6, Math.max(24, quoteBlockHeight - 10), 3);
+      ctx.fillStyle = barGrad;
+      ctx.fill();
+
+      ctx.fillStyle = pal.inkPrimary;
+      ctx.font = `${card.quoteIsScripture ? 'italic ' : ''}500 ${plan.quoteFontSize}px ${SERIF_FONT}`;
+      ctx.textAlign = 'left';
+      for (const line of plan.quoteLines) {
+        ctx.fillText(line, padX + 28, cursorY);
+        cursorY += plan.quoteLineHeight;
+      }
     }
-    cursorY += 20;
+    cursorY += card.reference ? Math.round(18 * plan.scale) : blockGap;
   }
 
-  // Render Reference
-  if (payload.reference) {
-    ctx.fillStyle = GOLD_MID;
-    ctx.font = `700 24px ${sansFont}`;
-    ctx.fillText(`— ${payload.reference}`, padX + (quoteLines.length > 0 ? 28 : 0), cursorY);
-    cursorY += 36 + (reflectionLines.length > 0 ? 34 : 0);
+  // Biblical Reference
+  if (card.reference) {
+    ctx.fillStyle = pal.accent;
+    ctx.font = `700 ${plan.referenceFontSize}px ${SANS_FONT}`;
+    if (centered) {
+      ctx.textAlign = 'center';
+      ctx.fillText(`— ${card.reference}`, width / 2, cursorY);
+      ctx.textAlign = 'left';
+    } else {
+      const refX = padX + (plan.quoteLines.length > 0 ? 28 : 0);
+      ctx.fillText(`— ${card.reference}`, refX, cursorY);
+    }
+    cursorY += plan.referenceFontSize + (plan.sections.length > 0 ? Math.round(28 * plan.scale) : 8);
   }
 
-  // Render Reflection Card
-  if (reflectionLines.length > 0) {
-    drawRoundedRect(ctx, padX, cursorY, contentWidth, reflBoxHeight, 22);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.045)';
+  // Secondary Sections (Reflection, Prayer, Extra / Practical Step / Context)
+  for (let i = 0; i < plan.sections.length; i += 1) {
+    const sec = plan.sections[i];
+    // Safety clamp: never overlap footer even in extreme inputs
+    if (cursorY + sec.boxHeight > plan.availableBottom + 8) break;
+
+    drawRoundedRect(ctx, padX, cursorY, contentWidth, sec.boxHeight, 22);
+    ctx.fillStyle = pal.cardFill;
     ctx.fill();
-    ctx.strokeStyle = 'rgba(223, 184, 88, 0.22)';
+    ctx.strokeStyle = pal.cardStroke;
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    ctx.fillStyle = GOLD_MID;
-    ctx.font = `700 18px ${sansFont}`;
-    ctx.fillText(payload.reflectionLabel.toUpperCase(), padX + 32, cursorY + 24);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = pal.accent;
+    ctx.font = `700 ${plan.sectionLabelFontSize}px ${SANS_FONT}`;
+    ctx.fillText(sec.label.toUpperCase(), padX + plan.sectionPadX, cursorY + plan.sectionPadY);
 
-    ctx.fillStyle = INK_SECONDARY;
-    ctx.font = `400 ${reflFontSize}px ${sansFont}`;
-    let rY = cursorY + 56;
-    for (const line of reflectionLines) {
-      ctx.fillText(line, padX + 32, rY);
-      rY += reflLineHeight;
+    ctx.fillStyle = pal.inkSecondary;
+    ctx.font = `${sec.italic ? 'italic 400' : '400'} ${plan.sectionFontSize}px ${
+      sec.italic ? SERIF_FONT : SANS_FONT
+    }`;
+
+    let lineY = cursorY + plan.sectionPadY + plan.sectionLabelFontSize + Math.round(12 * plan.scale);
+    for (const line of sec.lines) {
+      ctx.fillText(line, padX + plan.sectionPadX, lineY);
+      lineY += plan.sectionLineHeight;
     }
+
+    cursorY += sec.boxHeight + plan.sectionGap;
   }
 
-  // 4. Footer Branding (clean & understated)
-  const footerLineY = height - 118;
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+  // 5. Discrete Official Tevok Footer Branding
+  const footerLineY = height - (isStories ? 142 : 114);
+  ctx.fillStyle = pal.footerRule;
   ctx.fillRect(padX, footerLineY, contentWidth, 1.5);
 
-  ctx.fillStyle = GOLD_BRIGHT;
-  ctx.font = `700 23px ${serifFont}`;
+  ctx.textAlign = 'left';
+  ctx.fillStyle = pal.isLight ? pal.inkPrimary : pal.accentBright;
+  ctx.font = `700 23px ${SERIF_FONT}`;
   ctx.fillText('Tevok', padX, footerLineY + 24);
 
-  ctx.fillStyle = INK_MUTED;
-  ctx.font = `500 19px ${sansFont}`;
-  ctx.fillText('Formação Bíblica & Teológica', padX + 82, footerLineY + 28);
+  ctx.fillStyle = pal.inkMuted;
+  ctx.font = `500 19px ${SANS_FONT}`;
+  ctx.fillText('Formação Bíblica', padX + 82, footerLineY + 28);
 
   ctx.textAlign = 'right';
-  ctx.fillStyle = 'rgba(223, 184, 88, 0.65)';
-  ctx.font = `600 18px ${sansFont}`;
-  ctx.fillText('TEVOK APP', padX + contentWidth, footerLineY + 28);
+  ctx.fillStyle = pal.accent;
+  ctx.globalAlpha = 0.78;
+  ctx.font = `600 17px ${SANS_FONT}`;
+  ctx.fillText('TEVOK APP', padX + contentWidth, footerLineY + 29);
+  ctx.globalAlpha = 1;
   ctx.textAlign = 'left';
 
   return canvas;
 }
 
 export function renderShareCardDataUrl(
-  payload: NormalizedShareCardPayload,
+  payload: ComposedShareCard | NormalizedShareCardPayload,
   options?: RenderShareCardOptions,
 ): string {
   const canvas = renderShareCardCanvas(payload, options);
@@ -407,7 +479,7 @@ export function renderShareCardDataUrl(
 }
 
 export async function renderShareCardBlob(
-  payload: NormalizedShareCardPayload,
+  payload: ComposedShareCard | NormalizedShareCardPayload,
   options?: RenderShareCardOptions,
 ): Promise<Blob | null> {
   const canvas = renderShareCardCanvas(payload, options);
@@ -416,29 +488,63 @@ export async function renderShareCardBlob(
   });
 }
 
-export type SmartShareResult =
-  | { status: 'shared_image' }
-  | { status: 'shared_text' }
-  | { status: 'downloaded_image' }
-  | { status: 'cancelled' }
-  | { status: 'copied_text' };
+export type SmartShareStatus =
+  | 'shared_image_only'
+  | 'shared_image_with_description'
+  | 'shared_image_description_copied'
+  | 'shared_text'
+  | 'downloaded_image'
+  | 'downloaded_image_description_copied'
+  | 'copied_text'
+  | 'cancelled';
 
-export function canUseNativeShare(): boolean {
-  return typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+export interface SmartShareResult {
+  status: SmartShareStatus;
+  /** True when user asked for image + description, and the description was also copied as fallback */
+  descriptionCopied?: boolean;
 }
 
-export async function copyShareCardText(payload: NormalizedShareCardPayload): Promise<boolean> {
+export interface SharePlatformCapabilities {
+  nativeShare: boolean;
+  nativeFileShare: boolean;
+  clipboard: boolean;
+}
+
+export function detectShareCapabilities(): SharePlatformCapabilities {
+  const nativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+  let nativeFileShare = false;
+  if (nativeShare && typeof navigator.canShare === 'function' && typeof File !== 'undefined') {
+    try {
+      const probe = new File([new Uint8Array([137, 80, 78, 71])], 'tevok-probe.png', {
+        type: 'image/png',
+      });
+      nativeFileShare = navigator.canShare({ files: [probe] });
+    } catch {
+      nativeFileShare = false;
+    }
+  }
+  const clipboard =
+    typeof navigator !== 'undefined' && typeof navigator.clipboard?.writeText === 'function';
+  return { nativeShare, nativeFileShare, clipboard };
+}
+
+export function canUseNativeShare(): boolean {
+  return detectShareCapabilities().nativeShare;
+}
+
+export async function copyPlainText(text: string): Promise<boolean> {
   try {
     if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(payload.shareText);
+      await navigator.clipboard.writeText(text);
       return true;
     }
   } catch {
     // Fallback below
   }
   try {
+    if (typeof document === 'undefined') return false;
     const textarea = document.createElement('textarea');
-    textarea.value = payload.shareText;
+    textarea.value = text;
     textarea.style.position = 'fixed';
     textarea.style.opacity = '0';
     document.body.appendChild(textarea);
@@ -451,8 +557,15 @@ export async function copyShareCardText(payload: NormalizedShareCardPayload): Pr
   }
 }
 
+export async function copyShareCardText(
+  payload: ComposedShareCard | NormalizedShareCardPayload,
+): Promise<boolean> {
+  const text = isComposedCard(payload) ? payload.copyableText : payload.shareText;
+  return copyPlainText(text);
+}
+
 export async function downloadShareCardPng(
-  payload: NormalizedShareCardPayload,
+  payload: ComposedShareCard | NormalizedShareCardPayload,
   options?: RenderShareCardOptions,
 ): Promise<boolean> {
   try {
@@ -476,41 +589,33 @@ export async function downloadShareCardPng(
 }
 
 /**
- * Triggers native sharing with PNG image file when supported (Android / iOS / modern desktop),
- * gracefully falling back to native text share or PNG download.
+ * Pure helper building the exact Web Share API payload according to `includeDescription`.
+ * - When `includeDescription === false` (default): sends ONLY `{ files: [file] }` (NO caption/text!).
+ * - When `includeDescription === true`: includes `text: card.companionDescription`.
  */
-export async function triggerSmartShare(
-  payload: NormalizedShareCardPayload,
-  options?: RenderShareCardOptions,
-): Promise<SmartShareResult> {
-  const blob = await renderShareCardBlob(payload, options);
+export function buildNativeImageShareData(
+  file: File,
+  card: Pick<ComposedShareCard, 'includeDescription' | 'companionDescription' | 'moduleLabel'>,
+): ShareData {
+  if (!card.includeDescription) {
+    return { files: [file] };
+  }
+  return {
+    files: [file],
+    title: `${card.moduleLabel} — Tevok`,
+    text: card.companionDescription,
+  };
+}
 
+/**
+ * Shares ONLY the clean plain text via native share menu or clipboard fallback.
+ */
+export async function triggerTextOnlyShare(card: ComposedShareCard): Promise<SmartShareResult> {
   if (canUseNativeShare()) {
-    if (blob && typeof File !== 'undefined') {
-      const file = new File([blob], payload.fileName, { type: 'image/png' });
-      const canShareFiles =
-        typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] });
-      if (canShareFiles) {
-        try {
-          await navigator.share({
-            files: [file],
-            title: `${payload.moduleLabel} — Tevok`,
-            text: payload.shareText,
-          });
-          return { status: 'shared_image' };
-        } catch (err) {
-          if (err instanceof Error && err.name === 'AbortError') {
-            return { status: 'cancelled' };
-          }
-          // Fall through to text share
-        }
-      }
-    }
-
     try {
       await navigator.share({
-        title: `${payload.moduleLabel} — Tevok`,
-        text: payload.shareText,
+        title: `${card.moduleLabel} — Tevok`,
+        text: card.copyableText,
       });
       return { status: 'shared_text' };
     } catch (err) {
@@ -519,9 +624,72 @@ export async function triggerSmartShare(
       }
     }
   }
+  await copyPlainText(card.copyableText);
+  return { status: 'copied_text' };
+}
 
-  const downloaded = await downloadShareCardPng(payload, options);
-  if (downloaded) return { status: 'downloaded_image' };
-  await copyShareCardText(payload);
+/**
+ * Triggers smart native image sharing respecting `card.includeDescription`:
+ * - If `includeDescription` is `false` (default): shares ONLY the PNG file (zero extra text).
+ * - If `includeDescription` is `true`: tries image + companion text; if the OS/browser rejects
+ *   combined file+text or falls back to download, automatically copies the description to the
+ *   clipboard and reports honestly so the user can paste it where desired.
+ */
+export async function triggerSmartShare(
+  payload: ComposedShareCard | NormalizedShareCardPayload,
+  options?: RenderShareCardOptions,
+): Promise<SmartShareResult> {
+  const card = toComposedCard(payload, options);
+  const blob = await renderShareCardBlob(card, options);
+
+  if (canUseNativeShare() && blob && typeof File !== 'undefined') {
+    const file = new File([blob], card.fileName, { type: 'image/png' });
+    const canShareFiles =
+      typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] });
+
+    if (canShareFiles) {
+      const shareData = buildNativeImageShareData(file, card);
+      try {
+        await navigator.share(shareData);
+        return {
+          status: card.includeDescription ? 'shared_image_with_description' : 'shared_image_only',
+        };
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') {
+          return { status: 'cancelled' };
+        }
+        // If image + text failed on this OS/browser, retry image-only and copy description as honest fallback
+        if (card.includeDescription) {
+          try {
+            const copied = await copyPlainText(card.companionDescription);
+            await navigator.share({ files: [file] });
+            return {
+              status: 'shared_image_description_copied',
+              descriptionCopied: copied,
+            };
+          } catch (retryErr) {
+            if (retryErr instanceof Error && retryErr.name === 'AbortError') {
+              return { status: 'cancelled' };
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // Fallback when native file sharing is unavailable (e.g., desktop browsers)
+  const downloaded = await downloadShareCardPng(card, options);
+  if (downloaded) {
+    if (card.includeDescription) {
+      const copied = await copyPlainText(card.companionDescription);
+      return {
+        status: 'downloaded_image_description_copied',
+        descriptionCopied: copied,
+      };
+    }
+    return { status: 'downloaded_image' };
+  }
+
+  await copyPlainText(card.copyableText);
   return { status: 'copied_text' };
 }

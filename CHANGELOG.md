@@ -1,9 +1,25 @@
 # Tevok — CHANGELOG
 
-Versão atual: 0.5.0
+Versão atual: 0.5.1
 
 Registro oficial, permanente e cronológico das alterações concluídas no Tevok.
 Padrão de versionamento: `MAJOR.MINOR.PATCH` (dígitos de `0` a `9` em cada posição, incremento único por ciclo concluído).
+
+---
+
+## [0.5.1] — 28/12/2026
+
+### Added
+- **Editor Inteligente de Compartilhamento 100% Local (3 Formatos × 4 Modelos)** (`src/utils/shareCardModel.ts`, `src/utils/shareCardCanvas.ts`, `src/components/ShareStudyModal.tsx`): novo estúdio nativo em 3 etapas progressivas (`1. Conteúdo`, `2. Formato & Modelo`, `3. Compartilhar`) sem APIs externas ou IA, otimizado para Android/mobile (`>= 44px` de toque) e desktop em 2 colunas, com **3 formatos oficiais** (`Quadrado 1:1 1080×1080`, `Stories 9:16 1080×1920` e `Feed 4:5 1080×1350`), **4 modelos visuais Tevok** (`Clássico Navy & Gold`, `Minimalista`, `Destaque Versículo` e `Contemplativo`) com emblema oficial, tipografia adaptativa anti-cortes, pré-ajustes contextuais, edição não destrutiva de texto com `"Restaurar original"` e cobertura expandida para **13 módulos** (`Bíblia`, `Provérbios`, `Bibliomancia`, `Personagens`, `Termos`, `Colecionáveis`, `Formação Cristã`, `Orações`, `Estudos Rápidos`, `Escola AT`, `Escola NT`, `Perspectivas Teológicas` e `Laboratório Bíblico`) exibindo apenas campos reais e preservando privacidade estrita (zero diário privado, XP, rank, e-mail ou UID). — *Módulo: Compartilhamento Inteligente · Impacto: Alto*
+
+### Improved
+- **Separação Imagem vs Texto Limpo & Opção de Descrição Desmarcada por Padrão** (`src/components/ShareStudyModal.tsx`, `src/utils/shareCardCanvas.ts`, `src/utils/shareCardModel.ts`): alternância clara entre `Imagem pronta (PNG)` e `Texto copiável` limpo (sem marcações ruidosas); caixa `"Incluir descrição junto com a imagem"` iniciando **desmarcada por padrão** (enviando somente `{ files: [pngFile] }` no Web Share nativo), fallback honesto copiando a legenda quando o sistema/app não aceitar arquivo+texto simultaneamente e orientação transparente sobre limitações de WhatsApp Status e Instagram Stories. — *Módulo: Compartilhamento Inteligente · Impacto: Alto*
+
+### Security
+- **Auditoria Completa, Endurecimento & Implantação das Regras Cloud Firestore** (`firestore.rules`, `firebase-blueprint.json`, `firestore.rules.test.ts`): validação estrita de identificadores (`isValidId`) em documentos individuais; substituição de permissões amplas em `/admin_reports` (agora append-only com schema validado e `limit <= 50`) e `/admin_data` (restrito a Super Admin com schema validado e `limit <= 20`); travamento de `/public_meta/{docId}` exclusivamente para `app_config` (sem `list`/`delete`); validação tipada e limites de tamanho em todos os campos dos buckets `progress`, `quizzes`, `library` e `ministry`; exigência de `isVerifiedEmail()` e leitura única otimizada em `/leaderboard_entries`; e preservação do isolamento `isOwner(uid)` para `/private/*` e `christianFormationDiary`. Validadas via `@firebase/eslint-plugin-security-rules` (0 erros/avisos) e implantadas ao vivo no Firebase. — *Módulo: Segurança / Firestore Rules · Impacto: Alto*
+
+### Technical
+- **Testes automatizados, Dossiê & Versionamento `0.5.1`** (`src/utils/shareStudio.test.ts`, `firestore.rules.test.ts`, `src/config/versioning.ts`, `package.json`, `DOSSIE_TECNICO_TEVOK.md`, `src/config/technicalDossierData.ts`): nova suíte unitária cobrindo os 3 formatos, 4 modelos, campos reais, edição/restauração, checkbox desmarcado por padrão, payload imagem-only vs imagem+legenda, texto limpo e layout adaptativo sem estouro; versão oficial elevada de `0.5.0` para `0.5.1` (esquema PWA `v11`). — *Módulo: Qualidade / Versionamento · Impacto: Alto*
 
 ---
 

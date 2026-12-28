@@ -21,6 +21,7 @@ import { shuffleQuestionOptions } from '../utils/quizShuffle';
 import { getCrossTestamentConnections } from '../utils/schoolProgress';
 import { AnswerOutcome, TranslationId } from '../types/teolearn';
 import { RichBibleText } from './RichBibleText';
+import { ShareStudyButton } from './ShareStudyModal';
 import {
   CollapsibleDepthDrawer,
   LessonPlayerShell,
@@ -234,6 +235,23 @@ export const StepLessonPlayer: React.FC<StepLessonPlayerProps> = ({
       footer={
         currentStep === 'done' ? (
           <div className="w-full flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+            <ShareStudyButton
+              variant="outline"
+              label="Compartilhar estudo"
+              className="min-h-[48px] !rounded-2xl justify-center"
+              input={{
+                origin: 'estudos',
+                moduleLabel: 'Escola do Novo Testamento',
+                kicker: `${lesson.bookName} · ${lesson.group}`,
+                title: lesson.title,
+                quote: verseText || lesson.coreIdea,
+                reference: lesson.keyRef,
+                reflection: lesson.whyItMatters,
+                reflectionLabel: 'Resumo do estudo',
+                extraText: lesson.application,
+                extraLabel: 'Aplicação prática',
+              }}
+            />
             <button
               type="button"
               onClick={() => {
@@ -299,9 +317,28 @@ export const StepLessonPlayer: React.FC<StepLessonPlayerProps> = ({
           <span className="font-semibold text-navy-900 dark:text-slate-200 truncate">
             {lesson.bookName} · {lesson.keyRef}
           </span>
-          <span className="font-medium text-gold-700 dark:text-gold-300 shrink-0">
-            {mode === 'micro' ? 'Micro' : 'Completa'}
-          </span>
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="font-medium text-gold-700 dark:text-gold-300">
+              {mode === 'micro' ? 'Micro' : 'Completa'}
+            </span>
+            <ShareStudyButton
+              variant="icon"
+              label={`Compartilhar ${lesson.title}`}
+              className="!w-8 !h-8"
+              input={{
+                origin: 'estudos',
+                moduleLabel: 'Escola do Novo Testamento',
+                kicker: `${lesson.bookName} · ${lesson.group}`,
+                title: lesson.title,
+                quote: verseText || lesson.coreIdea,
+                reference: lesson.keyRef,
+                reflection: lesson.whyItMatters,
+                reflectionLabel: 'Resumo do estudo',
+                extraText: lesson.application,
+                extraLabel: 'Aplicação prática',
+              }}
+            />
+          </div>
         </div>
       )}
 

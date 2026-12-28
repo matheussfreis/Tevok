@@ -33,6 +33,7 @@ import { TranslationId } from '../types/teolearn';
 import { makeStudyActionKey, STUDY_XP_RULES, type StudyRewardRequest } from '../utils/studyXp';
 import { ArrowCarousel } from './ArrowCarousel';
 import { InfoPopover } from './InfoPopover';
+import { ShareStudyButton } from './ShareStudyModal';
 import { RichBibleText } from './RichBibleText';
 
 interface TheologyModuleProps {
@@ -360,6 +361,20 @@ export const TheologyModule: React.FC<TheologyModuleProps> = ({
                               Ler capítulo
                             </button>
                           )}
+                          <ShareStudyButton
+                            variant="icon"
+                            label={`Compartilhar ${passage.title}`}
+                            className="!w-8 !h-8"
+                            input={{
+                              origin: 'teologia',
+                              kicker: `${passage.testament ?? 'NT'} · ${passage.theme || passage.bookGroup}`,
+                              title: passage.title,
+                              quote: passage.centralTruth,
+                              reference: passage.reference,
+                              reflection: passage.scene,
+                              reflectionLabel: 'Contexto da cena',
+                            }}
+                          />
                         </div>
                       </div>
 

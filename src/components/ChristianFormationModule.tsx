@@ -466,6 +466,8 @@ export const ChristianFormationModule: React.FC<ChristianFormationModuleProps> =
                 reference: activeTopic.biblicalFoundation.references[0]?.reference,
                 reflection: activeTopic.understand.dailyApplication,
                 reflectionLabel: 'Aplicação prática',
+                extraText: activeTopic.biblicalFoundation.anchorTextNote,
+                extraLabel: 'Fundamento bíblico',
               }}
             />
           </div>
@@ -547,6 +549,8 @@ export const ChristianFormationModule: React.FC<ChristianFormationModuleProps> =
                   reference: activeTopic.biblicalFoundation.references[0]?.reference,
                   reflection: activeTopic.understand.dailyApplication,
                   reflectionLabel: 'Aplicação prática',
+                  extraText: activeTopic.biblicalFoundation.anchorTextNote,
+                  extraLabel: 'Fundamento bíblico',
                 }}
               />
               {nextInJourney && (
