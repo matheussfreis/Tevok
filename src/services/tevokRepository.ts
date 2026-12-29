@@ -354,8 +354,8 @@ export function buildStudyBucketPayload(params: {
         bookmarks: (state.bookmarks ?? []).slice(0, 500),
         journal: (state.journal ?? []).slice(0, 1000),
         savedDiscoveries: (state.savedDiscoveries ?? []).slice(0, 500),
-        bibliomancySavedIds: (state.bibliomancySavedIds ?? []).slice(0, 300),
-        bibliomancyAppliedIds: (state.bibliomancyAppliedIds ?? []).slice(0, 300),
+        bibliomancySavedIds: (state.bibliomancySavedIds ?? []).slice(0, 400),
+        bibliomancyAppliedIds: (state.bibliomancyAppliedIds ?? []).slice(0, 400),
         savedItems: sanitizeSavedItemsList(state.savedItems),
         christianFormationDiary: (state.christianFormationDiary ?? []).slice(0, 500),
       });

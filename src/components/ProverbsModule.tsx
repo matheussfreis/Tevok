@@ -158,7 +158,7 @@ export const ProverbsModule: React.FC<ProverbsModuleProps> = ({
               </h1>
               <InfoPopover
                 title={`Dia ${todayProverb.day} → Provérbios ${todayProverb.day}`}
-                body="Leitura diária organizada pelos 31 capítulos de Provérbios, com 3 perspectivas complementares por capítulo (Sabedoria Prática, Coração e Caráter, Teologia e Cristo)."
+                body="Leitura diária organizada pelos 31 capítulos de Provérbios, com 3 perspectivas distintas por capítulo: Espiritual e Teológica, Humana e Comportamental, e Prática e Aplicação Pessoal."
                 align="left"
               />
             </div>
@@ -296,7 +296,7 @@ export const ProverbsModule: React.FC<ProverbsModuleProps> = ({
             {activePerspective.title}
           </h2>
           <p className="text-xs sm:text-sm text-slate-300">
-            {entry.theme}
+            Provérbios {entry.chapter} · {activePerspective.lensLabel} · ~{entry.estimatedMinutes} min de leitura
           </p>
         </div>
 
@@ -350,6 +350,9 @@ export const ProverbsModule: React.FC<ProverbsModuleProps> = ({
               );
             })}
           </div>
+          <p className="text-[11px] leading-relaxed text-slate-300/90">
+            {PROVERB_LENS_META[activePerspective.lens].description}
+          </p>
         </div>
 
         {/* Ações principais e secundárias — alvos >= 44px */}
@@ -454,11 +457,27 @@ export const ProverbsModule: React.FC<ProverbsModuleProps> = ({
       {panel === 'reflexao' && (
         <div className="space-y-4">
           <section className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-7 space-y-5">
-            <div className="space-y-2.5">
+            <div className="space-y-3">
               <div className="text-[11px] font-bold uppercase tracking-wider text-gold-700 dark:text-gold-300 flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5" />
                 {activePerspective.lensLabel}
               </div>
+
+              {activePerspective.contextNote && (
+                <div className="rounded-xl bg-slate-50 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/10 px-4 py-3 text-xs sm:text-[13px] leading-relaxed text-slate-600 dark:text-slate-300">
+                  <span className="font-bold text-navy-900 dark:text-gold-300 uppercase tracking-wider text-[10px] mr-1.5">
+                    No texto do capítulo:
+                  </span>
+                  <RichBibleText
+                    text={activePerspective.contextNote}
+                    translation={translation}
+                    enableGlossary={glossaryPopovers}
+                    enableScripture={scripturePopovers}
+                    onOpenBibleChapter={onOpenBibleChapter}
+                  />
+                </div>
+              )}
+
               <p className="text-[15px] sm:text-base leading-[1.78] text-slate-700 dark:text-slate-200">
                 <RichBibleText
                   text={activePerspective.reflection}
@@ -470,20 +489,37 @@ export const ProverbsModule: React.FC<ProverbsModuleProps> = ({
               </p>
             </div>
 
-            <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-navy-800 dark:text-gold-300">
-                À luz de Jesus Cristo
-              </div>
-              <p className="text-sm sm:text-[15px] leading-[1.72] text-slate-700 dark:text-slate-200">
+            {activePerspective.crossRef && (
+              <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                <span className="font-bold uppercase tracking-wider text-[10px] text-navy-800 dark:text-gold-300">
+                  Referência bíblica complementar:
+                </span>
                 <RichBibleText
-                  text={entry.christLens}
+                  text={activePerspective.crossRef}
                   translation={translation}
-                  enableGlossary={glossaryPopovers}
+                  enableGlossary={false}
                   enableScripture={scripturePopovers}
                   onOpenBibleChapter={onOpenBibleChapter}
                 />
-              </p>
-            </div>
+              </div>
+            )}
+
+            {activePerspective.lens !== 'cristo' && (
+              <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-navy-800 dark:text-gold-300">
+                  Conexão com o Evangelho
+                </div>
+                <p className="text-sm sm:text-[15px] leading-[1.72] text-slate-700 dark:text-slate-200">
+                  <RichBibleText
+                    text={entry.christLens}
+                    translation={translation}
+                    enableGlossary={glossaryPopovers}
+                    enableScripture={scripturePopovers}
+                    onOpenBibleChapter={onOpenBibleChapter}
+                  />
+                </p>
+              </div>
+            )}
           </section>
 
           <section className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-3.5">

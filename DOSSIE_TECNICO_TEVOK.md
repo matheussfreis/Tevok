@@ -1,10 +1,10 @@
 # DOSSIÊ TÉCNICO E FUNCIONAL — TEVOK
 
-**Versão oficial:** `0.5.1` (Alpha)  
-**Última atualização:** `28/12/2026`  
-**Esquema de cache PWA:** `v11`  
+**Versão oficial:** `0.5.2` (Alpha)  
+**Última atualização:** `29/12/2026`  
+**Esquema de cache PWA:** `v12`  
 **Identidade editorial e teológica:** Batista Pentecostal (com apresentação respeitosa e honesta de outras tradições cristãs)  
-**Aviso de escopo:** Este documento representa fielmente o código real do repositório em `28/12/2026`. Nenhum segredo ou valor confidencial está registrado aqui.
+**Aviso de escopo:** Este documento representa fielmente o código real do repositório em `29/12/2026`. Nenhum segredo ou valor confidencial está registrado aqui.
 
 ---
 
@@ -35,7 +35,7 @@
 - `src/App.tsx`: Orquestrador principal de navegação, sessão, estado do perfil, sincronização, registro de atividades diárias, modais e configurações globais.
 - `src/components/`: Componentes React (módulos de estudo, `ChristianFormationModule.tsx` incluindo aba `Afinidades`, `CollectiblesModule.tsx`, `GiftsModule.tsx` em 3 etapas progressivas, `NotificationsCenter.tsx`, `AchievementsModule.tsx` com modal individual, autenticação, perfis, modais legais, rede contextual e Central Administrativa em `AdminPanelModule.tsx` + `src/components/admin/` cobrindo 14 áreas integradas).
 - `src/config/`: Fontes únicas de metadados (`versioning.ts`, `appMeta.ts`, `adminModules.ts`, `technicalDossierData.ts`, `xpRewardMatrix.ts`).
-- `src/data/`: Catálogos bíblicos (39 livros AT em `otStudies/` com 298 estudos, 27 livros NT com 170 estudos orgânicos + `ntLessonMigration.ts`, 100 Estudos Rápidos em 5 etapas, Formação Cristã em `christianFormationData*.ts` com 10 jornadas e 49 temas em 6 categorias, `collectiblesRegistry.ts` centralizando 203 flashcards, 120 personagens, 161 termos, Atlas 118/28 com precisão explícita Confirmada/Tradicional/Hipotética, 42 Perspectivas comparativas, 102 estudos únicos do Laboratório, Mundo Bíblico com 12 dossiês culturais em 10 domínios epistêmicos, Dons estruturado em 5 categorias × 37 fichas × 7 seções, Provérbios com 93 perspectivas únicas, 10 trilhas estruturadas adaptáveis por interesse, 340 conquistas incluindo 10 verificadas de comunidade e 16 de Formação Cristã, orações e 3.155 questões em quizzes).
+- `src/data/`: Catálogos bíblicos (39 livros AT em `otStudies/` com 298 estudos, 27 livros NT com 170 estudos orgânicos + `ntLessonMigration.ts`, 100 Estudos Rápidos em 5 etapas, Formação Cristã em `christianFormationData*.ts` com 10 jornadas e 49 temas em 6 categorias, `collectiblesRegistry.ts` centralizando 203 flashcards, 120 personagens, 161 termos, Atlas 118/28 com precisão explícita Confirmada/Tradicional/Hipotética, 42 Perspectivas comparativas, 102 estudos únicos do Laboratório, Mundo Bíblico com 12 dossiês culturais em 10 domínios epistêmicos, Dons estruturado em 5 categorias × 37 fichas × 7 seções, Provérbios com 93 perspectivas aprofundadas sem sobreposição de versículos, Bibliomancia com exatamente 400 versículos distintos em todos os 66 livros e 20 temas com contexto histórico-literário, 10 trilhas estruturadas adaptáveis por interesse, 340 conquistas incluindo 10 verificadas de comunidade e 16 de Formação Cristã, orações e 3.155 questões em quizzes).
 - `src/engine/`: Motores puros (biblioteca bíblica, retenção adaptativa, desafios, `dailyGoals.ts` iniciando com 3 metas essenciais e expansível para 14 módulos configuráveis com interesses `focusInterests` e política `module_only`, `notificationPrefs.ts` e `notificationsEngine.ts`, 20 modalidades de quiz, parser bíblico, sons, storage sanitizado).
 - `src/services/`: Firebase, repositório Firestore, `adminAccess.ts` (RBAC em 6 papéis), `adminConfigService.ts`, `adminManagementService.ts`, `communityRecognitionService.ts`, `analyticsService.ts`, `runtimeLogger.ts`, fila criptografada, conectividade, consentimento de cookies e ranking.
 - `src/utils/`: Referências cruzadas, integridade administrativa (`adminIntegrity.ts` e `adminIntegrityRepair.ts`), exportações 4 formatos (`adminExports.ts` e `xlsxGenerator.ts`), reconciliação idempotente (`quickStudyReconciliation.ts`), migração segura para colecionáveis (`collectiblesMigration.ts`), agregação de analytics (`analyticsAggregation.ts`), flashcards colecionáveis (`glossaryFlashcards.ts`), recomendações das escolas (`schoolRecommendations.ts`), XP verificado, embaralhamento de quiz, geração de PDF, PWA, salvos e retomada de etapa (`lessonResume.ts`).
@@ -129,17 +129,17 @@ Cada módulo abaixo descreve identificação, funcionalidades reais, funcionamen
     - *Funcionalidades:* 30 temas comparativos entre tradições cristãs lado a lado, destacando claramente a referência editorial Batista Pentecostal, consenso, divergências, representantes históricos e links cruzados.
     - *Estado:* Implementada e funcional.
 
-11. **Bibliomancias (Palavra Guiada)** (`BibliomancyModule.tsx`)
-    - *Funcionalidades:* Sorteio devocional contextualizado com ações salvar/aplicar.
-    - *Estado:* Implementada e funcional.
+11. **Bibliomancia (Leitura Reflexiva — 400 Versículos)** (`BibliomancyModule.tsx`, `bibliomancyData.ts`, `bibliomancyContextBase.ts`, `bibliomancyExpansionOT.ts`, `bibliomancyExpansionNT.ts`)
+    - *Funcionalidades:* Catálogo unificado com exatamente `400` versículos distintos (`204` AT + `196` NT) cobrindo todos os `66` livros da Bíblia e `20` temas (sem duplicidades), cada um com `Contexto da passagem`, reflexão bíblica fiel ao contexto, conexão com Cristo, aplicação prática, exibição na tradução bíblica ativa do usuário, sorteio não repetitivo com aba `"Recentes"`, enquadramento estritamente reflexivo (sem adivinhação) e ações salvar/aplicar/compartilhar (limite Firestore elevado para `400`).
+    - *Estado:* Implementada e funcional (expandida na v0.5.2).
 
 12. **Salmo do Dia e Orações** (`PrayersModule.tsx`)
     - *Funcionalidades:* Biblioteca com 600+ orações temáticas e registro diário do Salmo do Dia.
     - *Estado:* Implementada e funcional.
 
-13. **Provérbios (31 dias)** (`ProverbsModule.tsx`, `proverbsPerspectives.ts`, `ShareStudyModal.tsx`)
-    - *Funcionalidades:* Leitura diária sincronizada ao dia do mês com destaque sutil de "Provérbio de Hoje", 93 perspectivas únicas (3 por capítulo apresentadas uma por vez), seletor limpo de capítulos 1–31, ergonomia Android (`>= 44px`), marcação de conclusão e compartilhamento visual Navy & Gold.
-    - *Estado:* Implementada e funcional (refinada na v0.5.0).
+13. **Provérbios (31 dias × 3 Perspectivas Distintas)** (`ProverbsModule.tsx`, `proverbsData.ts`, `proverbsPerspectivesPartA.ts`, `proverbsPerspectivesPartB.ts`, `proverbsPerspectives.ts`, `ShareStudyModal.tsx`)
+    - *Funcionalidades:* Leitura diária sincronizada ao dia do mês com destaque sutil de "Provérbio de Hoje", `93` perspectivas únicas e aprofundadas (`3` lentes genuinamente distintas por capítulo: `Espiritual e Teológica`, `Humana e Comportamental` e `Prática e Aplicação Pessoal`), `0` sobreposições de versículos no mesmo capítulo, nota de contexto no capítulo (`contextNote`), referência bíblica complementar clicável (`crossRef`), leitura integral, seletor limpo de capítulos 1–31, ergonomia Android (`>= 44px`), marcação de conclusão e compartilhamento visual.
+    - *Estado:* Implementada e funcional (aprofundada na v0.5.2).
 
 14. **Quizzes e Tarefas Diárias** (`QuizModule.tsx`, `QuizResultModal.tsx`, `challengeEngine.ts`)
     - *Funcionalidades:* Quiz adaptativo, Verdadeiro/Mito e Flashcards baseados apenas no histórico real, preservando **"Não sei"** separadamente dos erros e com retomada de partida.
@@ -181,8 +181,8 @@ Cada módulo abaixo descreve identificação, funcionalidades reais, funcionamen
     - *Estado:* Implementada e funcional (v0.4.9).
 
 24. **Instalação PWA, Editor Inteligente de Compartilhamento e Conectividade** (`usePWA.ts`, `pwaManager.ts`, `ShareStudyModal.tsx`, `shareCardCanvas.ts`, `shareCardModel.ts`, `connectivityMonitor.ts`, `ConnectionFailureScreen.tsx`)
-    - *Funcionalidades:* PWA standalone conectado (esquema `v11`), monitoramento real de conectividade e Editor Inteligente de Compartilhamento 100% local (sem IA nem APIs externas) em 3 etapas progressivas com 3 formatos (`1:1`, `9:16`, `4:5`), 4 modelos oficiais Tevok (`Clássico Navy & Gold`, `Minimalista`, `Destaque Versículo`, `Contemplativo`), personalização contextual apenas com campos reais, edição não destrutiva, separação Imagem vs Texto limpo e descrição opcional desmarcada por padrão — integrado a 13 módulos sem expor dados privados.
-    - *Estado:* Implementada e funcional (esquema `v11`, v0.5.1).
+    - *Funcionalidades:* PWA standalone conectado (esquema `v12`), monitoramento real de conectividade e Editor Inteligente de Compartilhamento 100% local (sem IA nem APIs externas) em 3 etapas progressivas com 3 formatos (`1:1`, `9:16`, `4:5`), 4 modelos oficiais Tevok (`Clássico Navy & Gold`, `Minimalista`, `Destaque Versículo`, `Contemplativo`), personalização contextual apenas com campos reais, edição não destrutiva, separação Imagem vs Texto limpo e descrição opcional desmarcada por padrão — integrado a 13 módulos sem expor dados privados.
+    - *Estado:* Implementada e funcional (esquema `v12`, v0.5.2).
 
 25. **App Check e Cloud Functions v2** (`src/services/firebase.ts`, `functions/`)
     - *Estado:* Implementada, mas parcialmente funcional (aguardando chave reCAPTCHA v3 no Console Firebase e plano Blaze para Cloud Functions remotas).

@@ -1,9 +1,22 @@
 # Tevok — CHANGELOG
 
-Versão atual: 0.5.1
+Versão atual: 0.5.2
 
 Registro oficial, permanente e cronológico das alterações concluídas no Tevok.
 Padrão de versionamento: `MAJOR.MINOR.PATCH` (dígitos de `0` a `9` em cada posição, incremento único por ciclo concluído).
+
+---
+
+## [0.5.2] — 29/12/2026
+
+### Improved
+- **Provérbios — 93 Perspectivas Realmente Distintas (31 Capítulos × 3 Lentes)** (`src/data/proverbsData.ts`, `src/data/proverbsPerspectivesPartA.ts`, `src/data/proverbsPerspectivesPartB.ts`, `src/data/proverbsPerspectives.ts`, `src/components/ProverbsModule.tsx`): todos os `31` capítulos foram revisados e aprofundados em `3` abordagens genuinamente distintas e complementares (`Espiritual e Teológica`, `Humana e Comportamental` e `Prática e Aplicação Pessoal`), eliminando textos genéricos e zerando todas as sobreposições de versículos em foco dentro do mesmo capítulo (`0/31` repetições; `24` capítulos corrigidos), com `93` títulos únicos, nota de contexto no capítulo (`contextNote`) e referência bíblica complementar clicável (`crossRef`), preservando IDs (`pro-{dia}-{lente}`), leitura completa do capítulo, XP, salvos e compartilhamento. — *Módulo: Provérbios do Dia · Impacto: Alto*
+
+### Added
+- **Bibliomancia — Expansão para Exatamente 400 Versículos Distintos (66 Livros × 20 Temas)** (`src/data/bibliomancyData.ts`, `src/data/bibliomancyContextBase.ts`, `src/data/bibliomancyExpansionOT.ts`, `src/data/bibliomancyExpansionNT.ts`, `src/components/BibliomancyModule.tsx`): ampliação do catálogo unificado (`BIBLIOMANCY_LIBRARY`) de `242` para exatamente **`400` versículos distintos** (`+158` novos: `65` do AT + `93` do NT; total equilibrado de `204` AT + `196` NT) cobrindo **todos os `66` livros da Bíblia** (`39` AT + `27` NT) e **`20` temas**, com `0` duplicidades de ID/referência/texto, preservação integral dos IDs anteriores (`bib-1` a `bib-242`), **Contexto da passagem** para todos os `400` registros, correção de passagens frequentemente citadas fora de contexto, exibição fiel na tradução bíblica ativa do usuário (`resolveBibliomancyTranslationText`), seleção não repetitiva (`drawNextBibliomancyEntry`) com aba `"Recentes"` e linguagem estritamente reflexiva (sem caráter divinatório). — *Módulo: Bibliomancia · Impacto: Alto*
+
+### Security & Technical
+- **Firestore Rules (Limite 400), Integridade Administrativa, Testes & Versionamento `0.5.2`** (`firestore.rules`, `src/engine/storage.ts`, `src/services/tevokRepository.ts`, `src/utils/adminIntegrity.ts`, `src/data/proverbsAndBibliomancy.test.ts`, `package.json`, `src/config/versioning.ts`, `DOSSIE_TECNICO_TEVOK.md`, `src/config/technicalDossierData.ts`): limites de `bibliomancySavedIds` e `bibliomancyAppliedIds` elevados de `300` para `400`, validados com ESLint (`0` erros/avisos) e implantados ao vivo no Firebase; auditoria de integridade ampliada para verificar os `400` registros únicos; nova suíte unitária validando todas as `93` perspectivas sem sobreposição e os `400` versículos em `66` livros; versão oficial atualizada de `0.5.1` para `0.5.2` (esquema PWA `v12`). — *Módulo: Segurança / Qualidade / Versionamento · Impacto: Médio*
 
 ---
 

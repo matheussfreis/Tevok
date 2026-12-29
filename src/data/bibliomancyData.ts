@@ -1,39 +1,89 @@
+import { FULL_BIBLE_BOOKS, type RawBibleData } from '../engine/bibleLibrary';
+import { parseBibleReference } from '../engine/scriptureParser';
+import { BIBLIOMANCY_EXPANSION_OT } from './bibliomancyExpansionOT';
+import { BIBLIOMANCY_EXPANSION_NT } from './bibliomancyExpansionNT';
+import {
+  LEGACY_REFERENCE_OVERRIDES,
+  resolveLegacyContext,
+  resolveLegacyTheme,
+} from './bibliomancyContextBase';
+
+export const BIBLIOMANCY_THEMES = [
+  'Todos',
+  'Sabedoria e discernimento',
+  'Fé e confiança em Deus',
+  'Oração',
+  'Amor e perdão',
+  'Esperança',
+  'Coragem',
+  'Perseverança',
+  'Arrependimento',
+  'Obediência',
+  'Justiça',
+  'Humildade',
+  'Santidade',
+  'Relacionamentos',
+  'Sofrimento e consolo',
+  'Propósito e vocação',
+  'Serviço cristão',
+  'Maturidade espiritual',
+  'Promessas e fidelidade de Deus',
+  'Vida de Jesus e seus ensinamentos',
+  'Ensinamentos apostólicos',
+] as const;
+
+export type BibliomancyTheme = (typeof BIBLIOMANCY_THEMES)[number];
+export type ActiveBibliomancyTheme = Exclude<BibliomancyTheme, 'Todos'>;
+
 export interface BibliomancyEntry {
   id: string;
   reference: string;
   verseText: string;
-  theme: string;
+  theme: ActiveBibliomancyTheme;
+  context: string;
   reflection: string;
   christLens: string;
   practicalGuidance: string;
+  bookId: string;
+  testament: 'AT' | 'NT';
 }
 
-export const BIBLIOMANCY_THEMES = [
-  'Todos',
-  'Sabedoria e Direção',
-  'Coragem e Paz',
-  'Refúgio e Consolo',
-  'Esperança e Propósito',
-  'Força e Superação',
-  'Fé e Confiança',
-  'Amor e Comunhão',
-  'Perdão e Graça',
-  'Provisão e Cuidado',
-  'Alegria e Louvor',
-] as const;
-
-export type BibliomancyTheme = (typeof BIBLIOMANCY_THEMES)[number];
-
-type RawTuple = [
+type RawLegacyTuple = [
   ref: string,
   verse: string,
-  theme: Exclude<BibliomancyTheme, 'Todos'>,
+  legacyTheme: string,
   refl: string,
   christ: string,
   prac: string,
 ];
 
-const BIBLIOMANCY_TUPLES: RawTuple[] = [
+export type BibliomancyExpansionTuple = [
+  ref: string,
+  verse: string,
+  theme: ActiveBibliomancyTheme,
+  context: string,
+  refl: string,
+  christ: string,
+  prac: string,
+];
+
+const OT_BOOK_IDS = new Set([
+  'gen', 'exo', 'lev', 'num', 'deu', 'jos', 'jdg', 'rut', '1sa', '2sa',
+  '1ki', '2ki', '1ch', '2ch', 'ezr', 'neh', 'est', 'job', 'psa', 'pro',
+  'ecc', 'sng', 'isa', 'jer', 'lam', 'ezk', 'dan', 'hos', 'jol', 'amo',
+  'oba', 'jon', 'mic', 'nam', 'hab', 'zep', 'hag', 'zec', 'mal',
+]);
+
+function resolveBookMeta(reference: string): { bookId: string; testament: 'AT' | 'NT' } {
+  const parsed = parseBibleReference(reference);
+  const bookId = parsed?.bookId ?? 'psa';
+  return {
+    bookId,
+    testament: OT_BOOK_IDS.has(bookId) ? 'AT' : 'NT',
+  };
+}
+
+const BIBLIOMANCY_TUPLES: RawLegacyTuple[] = [
   // Sabedoria e Direção (24)
   ['Provérbios 3:5–6', 'Confia no Senhor de todo o teu coração e não te estribes no teu próprio entendimento. Reconhece-o em todos os teus caminhos, e ele endireitará as tuas veredas.', 'Sabedoria e Direção', 'Quando falta clareza, a ansiedade tenta assumir o controle. Entregar a direção a Deus é descansar em Sua sabedoria soberana.', 'Cristo é a Sabedoria de Deus encarnada que guiou Seus passos perfeitamente até a cruz.', 'Entregue hoje uma decisão pendente em oração antes de agir.'],
   ['Salmos 119:105', 'Lâmpada para os meus pés é a tua palavra e luz para o meu caminho.', 'Sabedoria e Direção', 'A Escritura não acende o horizonte inteiro de uma vez, mas ilumina com precisão o próximo passo.', 'Jesus é a Palavra viva e a Luz do mundo que conduz à vida eterna.', 'Leia ao menos um trecho bíblico hoje buscando luz para uma escolha real.'],
@@ -299,27 +349,143 @@ const BIBLIOMANCY_TUPLES: RawTuple[] = [
   ['Apocalipse 21:5', 'E o que estava assentado sobre o trono disse: Eis que faço novas todas as coisas.', 'Esperança e Propósito', 'A última palavra da história pertence à renovação completa de Deus.', 'Em Cristo a nova criação já começou em nosso interior.', 'Receba hoje um recomeço com humildade e esperança viva.'],
 ];
 
-export const BIBLIOMANCY_LIBRARY: BibliomancyEntry[] = BIBLIOMANCY_TUPLES.map(
-  ([reference, verseText, theme, reflection, christLens, practicalGuidance], i) => ({
-    id: `bib-${i + 1}`,
-    reference,
-    verseText,
-    theme,
-    reflection,
-    christLens,
-    practicalGuidance,
-  }),
+const LEGACY_ENTRIES: BibliomancyEntry[] = BIBLIOMANCY_TUPLES.map(
+  ([reference, verseText, legacyTheme, reflection, christLens, practicalGuidance], i) => {
+    const override = LEGACY_REFERENCE_OVERRIDES[reference];
+    const meta = resolveBookMeta(reference);
+    return {
+      id: `bib-${i + 1}`,
+      reference,
+      verseText,
+      theme: resolveLegacyTheme(reference, legacyTheme),
+      context: resolveLegacyContext(reference),
+      reflection: override?.reflection ?? reflection,
+      christLens,
+      practicalGuidance: override?.practicalGuidance ?? practicalGuidance,
+      ...meta,
+    };
+  },
 );
+
+const EXPANSION_TUPLES: BibliomancyExpansionTuple[] = [
+  ...BIBLIOMANCY_EXPANSION_OT,
+  ...BIBLIOMANCY_EXPANSION_NT,
+];
+
+const EXPANSION_ENTRIES: BibliomancyEntry[] = EXPANSION_TUPLES.map(
+  ([reference, verseText, theme, context, reflection, christLens, practicalGuidance], i) => {
+    const meta = resolveBookMeta(reference);
+    return {
+      id: `bib-${LEGACY_ENTRIES.length + i + 1}`,
+      reference,
+      verseText,
+      theme,
+      context,
+      reflection,
+      christLens,
+      practicalGuidance,
+      ...meta,
+    };
+  },
+);
+
+export const BIBLIOMANCY_LIBRARY: BibliomancyEntry[] = [
+  ...LEGACY_ENTRIES,
+  ...EXPANSION_ENTRIES,
+];
 
 export function getBibliomancyByTheme(theme: string): BibliomancyEntry[] {
   if (!theme || theme === 'Todos') return BIBLIOMANCY_LIBRARY;
   return BIBLIOMANCY_LIBRARY.filter((b) => b.theme === theme);
 }
 
-export function getRandomBibliomancy(excludeId?: string, theme = 'Todos'): BibliomancyEntry {
+export interface DrawBibliomancyOptions {
+  recentIds?: string[];
+  theme?: string;
+  randomFn?: () => number;
+}
+
+/**
+ * Seleciona um versículo evitando repetições recentes no ciclo de leitura.
+ * Só reinicia o ciclo quando todas as passagens disponíveis no tema já foram exploradas,
+ * e ainda evita repetir imediatamente o último registro exibido.
+ */
+export function drawNextBibliomancyEntry(options: DrawBibliomancyOptions = {}): {
+  entry: BibliomancyEntry;
+  cycleReset: boolean;
+} {
+  const { recentIds = [], theme = 'Todos', randomFn = Math.random } = options;
   const basePool = getBibliomancyByTheme(theme);
   const pool = basePool.length > 0 ? basePool : BIBLIOMANCY_LIBRARY;
-  const filtered = excludeId && pool.length > 1 ? pool.filter((b) => b.id !== excludeId) : pool;
-  const idx = Math.floor(Math.random() * filtered.length);
-  return filtered[idx];
+  const recentSet = new Set(recentIds);
+  const unseen = pool.filter((b) => !recentSet.has(b.id));
+
+  let candidates: BibliomancyEntry[];
+  let cycleReset = false;
+
+  if (unseen.length > 0) {
+    candidates = unseen;
+  } else {
+    cycleReset = true;
+    const lastId = recentIds[0];
+    const withoutLast = lastId && pool.length > 1 ? pool.filter((b) => b.id !== lastId) : pool;
+    candidates = withoutLast.length > 0 ? withoutLast : pool;
+  }
+
+  const rawRand = randomFn();
+  const safeRand = Number.isFinite(rawRand) ? Math.min(0.999999, Math.max(0, rawRand)) : 0;
+  const idx = Math.floor(safeRand * candidates.length);
+  return {
+    entry: candidates[idx] ?? pool[0],
+    cycleReset,
+  };
+}
+
+export function getRandomBibliomancy(excludeId?: string, theme = 'Todos'): BibliomancyEntry {
+  return drawNextBibliomancyEntry({
+    recentIds: excludeId ? [excludeId] : [],
+    theme,
+  }).entry;
+}
+
+/**
+ * Resolve o texto exato da passagem na tradução ativa do aplicativo (incluindo intervalos
+ * como "Provérbios 3:5–6"), preservando `fallbackText` caso os dados ainda estejam carregando.
+ */
+export function resolveBibliomancyTranslationText(
+  reference: string,
+  bibleData: RawBibleData | null,
+  fallbackText: string,
+): string {
+  if (!bibleData) return fallbackText;
+  const parsed = parseBibleReference(reference);
+  if (!parsed) return fallbackText;
+
+  const bookMeta = FULL_BIBLE_BOOKS.find((b) => b.id === parsed.bookId);
+  if (!bookMeta) return fallbackText;
+
+  const bookData = bibleData[bookMeta.index];
+  const chapterVerses = bookData?.chapters?.[parsed.chapter - 1];
+  if (!chapterVerses || chapterVerses.length === 0) return fallbackText;
+
+  const verseNumbers: number[] = [];
+  if (parsed.verseList && parsed.verseList.length > 0) {
+    verseNumbers.push(...parsed.verseList);
+  } else {
+    const startVerse = parsed.verseStart ?? 1;
+    const endVerse = Math.max(startVerse, parsed.verseEnd ?? startVerse);
+    for (let v = startVerse; v <= endVerse; v++) {
+      verseNumbers.push(v);
+    }
+  }
+
+  const parts: string[] = [];
+  for (const v of verseNumbers) {
+    const verseStr = chapterVerses[v - 1];
+    if (typeof verseStr === 'string' && verseStr.trim().length > 0) {
+      parts.push(verseStr.trim());
+    }
+  }
+
+  return parts.length > 0 ? parts.join(' ') : fallbackText;
 }

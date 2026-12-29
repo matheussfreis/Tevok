@@ -13,13 +13,17 @@ import {
   X,
   ChevronDown,
   ChevronUp,
+  History,
+  ScrollText,
 } from 'lucide-react';
 import {
   BIBLIOMANCY_LIBRARY,
   BIBLIOMANCY_THEMES,
   BibliomancyEntry,
-  getRandomBibliomancy,
+  drawNextBibliomancyEntry,
+  resolveBibliomancyTranslationText,
 } from '../data/bibliomancyData';
+import { ALL_TRANSLATIONS, loadBibleTranslation, type RawBibleData } from '../engine/bibleLibrary';
 import { parseBibleReference } from '../engine/scriptureParser';
 import { playSoundCue } from '../engine/soundEffects';
 import { TranslationId } from '../types/teolearn';
@@ -40,6 +44,28 @@ interface BibliomancyModuleProps {
   onBack?: () => void;
 }
 
+const SESSION_HISTORY_KEY = 'tevok_bibliomancy_recent_v1';
+const MAX_RECENT_HISTORY = 120;
+
+function readSessionHistory(): string[] {
+  try {
+    const raw = sessionStorage.getItem(SESSION_HISTORY_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeSessionHistory(ids: string[]): void {
+  try {
+    sessionStorage.setItem(SESSION_HISTORY_KEY, JSON.stringify(ids.slice(0, MAX_RECENT_HISTORY)));
+  } catch {
+    // Ignore storage quota / privacy mode restrictions
+  }
+}
+
 export const BibliomancyModule: React.FC<BibliomancyModuleProps> = ({
   translation,
   initialEntryId,
@@ -53,20 +79,54 @@ export const BibliomancyModule: React.FC<BibliomancyModuleProps> = ({
   onBack,
 }) => {
   const [selectedTheme, setSelectedTheme] = useState<string>('Todos');
+  const [bibleData, setBibleData] = useState<RawBibleData | null>(null);
+  const [recentIds, setRecentIds] = useState<string[]>(() => readSessionHistory());
   const [currentEntry, setCurrentEntry] = useState<BibliomancyEntry>(() => {
     if (initialEntryId) {
       const found = BIBLIOMANCY_LIBRARY.find((e) => e.id === initialEntryId);
       if (found) return found;
     }
-    return getRandomBibliomancy();
+    const existingRecent = readSessionHistory();
+    const { entry } = drawNextBibliomancyEntry({ recentIds: existingRecent });
+    return entry;
   });
   const [animating, setAnimating] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
   const [showSavedDrawer, setShowSavedDrawer] = useState(false);
-  const [savedTab, setSavedTab] = useState<'salvos' | 'aplicados'>('salvos');
+  const [savedTab, setSavedTab] = useState<'salvos' | 'aplicados' | 'recentes'>('salvos');
   const [showGuidance, setShowGuidance] = useState(false);
   const [localSavedIds, setLocalSavedIds] = useState<string[]>([]);
   const [localAppliedIds, setLocalAppliedIds] = useState<string[]>([]);
+
+  const transMeta = ALL_TRANSLATIONS.find((t) => t.id === translation) ?? ALL_TRANSLATIONS[0];
+
+  // Record current entry in recent history so it doesn't repeat in sequence
+  useEffect(() => {
+    setRecentIds((prev) => {
+      if (prev[0] === currentEntry.id) return prev;
+      const next = [currentEntry.id, ...prev.filter((id) => id !== currentEntry.id)].slice(
+        0,
+        MAX_RECENT_HISTORY,
+      );
+      writeSessionHistory(next);
+      return next;
+    });
+  }, [currentEntry.id]);
+
+  // Load user's active Bible translation to render exact scripture text
+  useEffect(() => {
+    let active = true;
+    loadBibleTranslation(translation)
+      .then((data) => {
+        if (active) setBibleData(data);
+      })
+      .catch(() => {
+        // Fallback to curated entry.verseText silently
+      });
+    return () => {
+      active = false;
+    };
+  }, [translation]);
 
   useEffect(() => {
     if (!initialEntryId) return;
@@ -84,6 +144,16 @@ export const BibliomancyModule: React.FC<BibliomancyModuleProps> = ({
   const isSaved = savedIds.includes(currentEntry.id);
   const isApplied = appliedIds.includes(currentEntry.id);
 
+  const displayedVerseText = useMemo(
+    () =>
+      resolveBibliomancyTranslationText(
+        currentEntry.reference,
+        bibleData,
+        currentEntry.verseText,
+      ),
+    [currentEntry.reference, currentEntry.verseText, bibleData],
+  );
+
   const savedEntries = useMemo(
     () => BIBLIOMANCY_LIBRARY.filter((b) => savedIds.includes(b.id)),
     [savedIds],
@@ -92,13 +162,27 @@ export const BibliomancyModule: React.FC<BibliomancyModuleProps> = ({
     () => BIBLIOMANCY_LIBRARY.filter((b) => appliedIds.includes(b.id)),
     [appliedIds],
   );
+  const recentEntries = useMemo(() => {
+    const byId = new Map(BIBLIOMANCY_LIBRARY.map((b) => [b.id, b]));
+    return recentIds
+      .map((id) => byId.get(id))
+      .filter((item): item is BibliomancyEntry => Boolean(item));
+  }, [recentIds]);
 
   const handleDraw = (themeOverride?: string) => {
     const activeTheme = themeOverride ?? selectedTheme;
     playSoundCue('draw', soundEffects);
     setAnimating(true);
     setTimeout(() => {
-      const next = getRandomBibliomancy(currentEntry.id, activeTheme);
+      const { entry: next, cycleReset } = drawNextBibliomancyEntry({
+        recentIds: [currentEntry.id, ...recentIds],
+        theme: activeTheme,
+      });
+      if (cycleReset) {
+        const fresh = [next.id];
+        setRecentIds(fresh);
+        writeSessionHistory(fresh);
+      }
       setCurrentEntry(next);
       setShowGuidance(false);
       setAnimating(false);
@@ -148,7 +232,12 @@ export const BibliomancyModule: React.FC<BibliomancyModuleProps> = ({
     onStartSermonFromPassage(currentEntry.reference, currentEntry.theme);
   };
 
-  const drawerList = savedTab === 'salvos' ? savedEntries : appliedEntries;
+  const drawerList =
+    savedTab === 'salvos'
+      ? savedEntries
+      : savedTab === 'aplicados'
+      ? appliedEntries
+      : recentEntries;
 
   return (
     <div className="space-y-4 max-w-2xl mx-auto animate-teolearn-fade">
@@ -170,8 +259,8 @@ export const BibliomancyModule: React.FC<BibliomancyModuleProps> = ({
               Bibliomancia
             </h1>
             <InfoPopover
-              title="Bibliomancia e Direção"
-              body={`Sorteie um dos ${BIBLIOMANCY_LIBRARY.length} textos bíblicos com reflexão pastoral, lente cristocêntrica e passo prático. Use os ícones para filtrar tema, salvar respostas, marcar como aplicada ou gerar um sermão.`}
+              title="Leitura e Reflexão Bíblica"
+              body={`Explore ${BIBLIOMANCY_LIBRARY.length} passagens distintas de todos os 66 livros da Bíblia com contexto original, reflexão fiel e aplicação prática. Este recurso promove descoberta e meditação nas Escrituras — nunca adivinhação ou previsão do futuro.`}
               align="left"
               translation={translation}
               onOpenBibleChapter={onOpenBibleChapter}
@@ -182,6 +271,7 @@ export const BibliomancyModule: React.FC<BibliomancyModuleProps> = ({
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
+            data-testid="bibliomancy-filter-btn"
             onClick={() => {
               setShowFilters((v) => !v);
               setShowSavedDrawer(false);
@@ -199,14 +289,43 @@ export const BibliomancyModule: React.FC<BibliomancyModuleProps> = ({
 
           <button
             type="button"
+            data-testid="bibliomancy-history-btn"
             onClick={() => {
-              setShowSavedDrawer((v) => !v);
-              setShowFilters(false);
+              if (showSavedDrawer && savedTab === 'recentes') {
+                setShowSavedDrawer(false);
+              } else {
+                setSavedTab('recentes');
+                setShowSavedDrawer(true);
+                setShowFilters(false);
+              }
+            }}
+            aria-label="Histórico recente"
+            title="Passagens recentes"
+            className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-colors cursor-pointer ${
+              showSavedDrawer && savedTab === 'recentes'
+                ? 'border-gold-400 bg-gold-50 dark:bg-gold-500/15 text-gold-700 dark:text-gold-300'
+                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#132036] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10'
+            }`}
+          >
+            <History className="w-4 h-4" />
+          </button>
+
+          <button
+            type="button"
+            data-testid="bibliomancy-saved-btn"
+            onClick={() => {
+              if (showSavedDrawer && savedTab !== 'recentes') {
+                setShowSavedDrawer(false);
+              } else {
+                setSavedTab('salvos');
+                setShowSavedDrawer(true);
+                setShowFilters(false);
+              }
             }}
             aria-label="Salvos e aplicados"
             title="Salvos e aplicados"
             className={`relative w-9 h-9 rounded-xl border flex items-center justify-center transition-colors cursor-pointer ${
-              showSavedDrawer
+              showSavedDrawer && savedTab !== 'recentes'
                 ? 'border-gold-400 bg-gold-50 dark:bg-gold-500/15 text-gold-700 dark:text-gold-300'
                 : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#132036] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10'
             }`}
@@ -223,7 +342,10 @@ export const BibliomancyModule: React.FC<BibliomancyModuleProps> = ({
 
       {/* Collapsible Theme Filter */}
       {showFilters && (
-        <div className="bg-white dark:bg-[#132036] border border-slate-200 dark:border-slate-700 rounded-2xl p-3 shadow-sm animate-pop-in">
+        <div
+          data-testid="bibliomancy-filter-panel"
+          className="bg-white dark:bg-[#132036] border border-slate-200 dark:border-slate-700 rounded-2xl p-3 shadow-sm animate-pop-in"
+        >
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
               Filtrar por tema ({selectedTheme})
@@ -237,7 +359,7 @@ export const BibliomancyModule: React.FC<BibliomancyModuleProps> = ({
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-64 overflow-y-auto pr-1">
             {BIBLIOMANCY_THEMES.map((th) => (
               <button
                 key={th}
@@ -256,11 +378,14 @@ export const BibliomancyModule: React.FC<BibliomancyModuleProps> = ({
         </div>
       )}
 
-      {/* Collapsible Saved / Applied Drawer */}
+      {/* Collapsible Saved / Applied / Recent Drawer */}
       {showSavedDrawer && (
-        <div className="bg-white dark:bg-[#132036] border border-slate-200 dark:border-slate-700 rounded-2xl p-4 shadow-sm space-y-3 animate-pop-in">
+        <div
+          data-testid="bibliomancy-drawer"
+          className="bg-white dark:bg-[#132036] border border-slate-200 dark:border-slate-700 rounded-2xl p-4 shadow-sm space-y-3 animate-pop-in"
+        >
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 flex-wrap">
               <button
                 type="button"
                 onClick={() => setSavedTab('salvos')}
@@ -283,12 +408,23 @@ export const BibliomancyModule: React.FC<BibliomancyModuleProps> = ({
               >
                 Aplicados ({appliedEntries.length})
               </button>
+              <button
+                type="button"
+                onClick={() => setSavedTab('recentes')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer transition-colors ${
+                  savedTab === 'recentes'
+                    ? 'bg-gold-500 text-navy-950'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                Recentes ({recentEntries.length})
+              </button>
             </div>
             <button
               type="button"
               onClick={() => setShowSavedDrawer(false)}
-              aria-label="Fechar salvos"
-              className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
+              aria-label="Fechar painel"
+              className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
@@ -297,8 +433,10 @@ export const BibliomancyModule: React.FC<BibliomancyModuleProps> = ({
           {drawerList.length === 0 ? (
             <p className="text-xs text-slate-500 text-center py-4">
               {savedTab === 'salvos'
-                ? 'Nenhuma resposta salva ainda. Toque no marcador abaixo do texto.'
-                : 'Nenhuma palavra marcada como aplicada ainda.'}
+                ? 'Nenhuma passagem salva ainda. Toque no marcador abaixo do texto.'
+                : savedTab === 'aplicados'
+                ? 'Nenhuma passagem marcada como aplicada ainda.'
+                : 'As passagens exploradas nesta sessão aparecerão aqui para você revisitar.'}
             </p>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-60 overflow-y-auto pr-1">
@@ -313,8 +451,11 @@ export const BibliomancyModule: React.FC<BibliomancyModuleProps> = ({
                   }}
                   className="text-left p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-gold-400 transition-colors cursor-pointer bg-slate-50/70 dark:bg-[#0F1B2E]"
                 >
-                  <div className="text-xs font-semibold text-navy-900 dark:text-gold-300">
-                    {item.reference}
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-navy-900 dark:text-gold-300">
+                      {item.reference}
+                    </span>
+                    <span className="text-[10px] font-mono text-slate-400">{item.testament}</span>
                   </div>
                   <div className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2 mt-0.5 italic">
                     “{item.verseText}”
@@ -329,6 +470,7 @@ export const BibliomancyModule: React.FC<BibliomancyModuleProps> = ({
       {/* Primary Focus Card — Scripture Front and Center */}
       <article
         key={currentEntry.id}
+        data-testid="bibliomancy-card"
         className={`bg-white dark:bg-[#132036] border border-slate-200 dark:border-slate-700 rounded-3xl p-6 sm:p-8 shadow-lg transition-all duration-300 ${
           animating
             ? 'opacity-0 scale-95 translate-y-2'
@@ -336,10 +478,18 @@ export const BibliomancyModule: React.FC<BibliomancyModuleProps> = ({
         }`}
       >
         <div className="flex items-center justify-between gap-2 mb-5">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-gold-700 dark:text-gold-300 truncate">
-            {currentEntry.theme}
-          </span>
-          <span className="font-editorial text-base sm:text-lg font-bold text-navy-900 dark:text-gold-300 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-gold-700 dark:text-gold-300 truncate">
+              {currentEntry.theme}
+            </span>
+            <span className="text-[10px] font-mono uppercase text-slate-400 shrink-0">
+              · {currentEntry.testament}
+            </span>
+          </div>
+          <span
+            data-testid="bibliomancy-reference"
+            className="font-editorial text-base sm:text-lg font-bold text-navy-900 dark:text-gold-300 shrink-0"
+          >
             <RichBibleText
               text={currentEntry.reference}
               translation={translation}
@@ -353,11 +503,11 @@ export const BibliomancyModule: React.FC<BibliomancyModuleProps> = ({
         </div>
 
         {/* Highlighted Verse */}
-        <blockquote className="py-5 sm:py-7 px-4 sm:px-6 rounded-2xl bg-slate-50 dark:bg-[#0F1B2E] border border-slate-200/80 dark:border-slate-800 text-center">
+        <blockquote className="py-5 sm:py-7 px-4 sm:px-6 rounded-2xl bg-slate-50 dark:bg-[#0F1B2E] border border-slate-200/80 dark:border-slate-800 text-center space-y-2.5">
           <p className="font-editorial text-xl sm:text-2xl leading-relaxed text-slate-900 dark:text-slate-100 italic">
             “
             <RichBibleText
-              text={currentEntry.verseText}
+              text={displayedVerseText}
               translation={translation}
               onOpenBibleChapter={onOpenBibleChapter}
               enableScripture
@@ -367,26 +517,52 @@ export const BibliomancyModule: React.FC<BibliomancyModuleProps> = ({
             />
             ”
           </p>
+          <footer className="text-[11px] font-mono uppercase tracking-wider text-slate-400 dark:text-slate-500">
+            {currentEntry.reference} · {transMeta.short}
+          </footer>
         </blockquote>
 
-        {/* Reflection toggle (friction to keep verse front & center) */}
+        {/* Reflection toggle (keeps verse front & center) */}
         <button
           type="button"
+          data-testid="bibliomancy-toggle-guidance"
           onClick={() => setShowGuidance((v) => !v)}
           className="w-full mt-4 flex items-center justify-between px-4 py-2.5 rounded-2xl bg-slate-100/80 dark:bg-slate-800/60 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors cursor-pointer text-xs font-semibold text-slate-700 dark:text-slate-200"
         >
           <span className="flex items-center gap-2">
             <BookOpen className="w-4 h-4 text-gold-600 dark:text-gold-300" />
-            {showGuidance ? 'Ocultar reflexão e direção' : 'Ver reflexão, lente de Cristo e prática'}
+            {showGuidance
+              ? 'Ocultar contexto, reflexão e aplicação'
+              : 'Ver contexto da passagem, reflexão e aplicação'}
           </span>
           {showGuidance ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
         </button>
 
         {showGuidance && (
-          <div className="space-y-3 mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 animate-teolearn-fade">
+          <div
+            data-testid="bibliomancy-guidance-panel"
+            className="space-y-3 mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 animate-teolearn-fade"
+          >
             <div className="space-y-1">
+              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-navy-800 dark:text-gold-200 flex items-center gap-1.5">
+                <ScrollText className="w-3.5 h-3.5" /> Contexto da Passagem
+              </h3>
+              <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+                <RichBibleText
+                  text={currentEntry.context}
+                  translation={translation}
+                  onOpenBibleChapter={onOpenBibleChapter}
+                  enableScripture
+                  enableGlossary
+                  enableEntities
+                  enableOriginalWords
+                />
+              </p>
+            </div>
+
+            <div className="space-y-1 pt-2.5 border-t border-slate-100 dark:border-slate-800">
               <h3 className="text-[11px] font-semibold uppercase tracking-wider text-gold-700 dark:text-gold-300 flex items-center gap-1.5">
-                <BookOpen className="w-3.5 h-3.5" /> Reflexão Pastoral
+                <BookOpen className="w-3.5 h-3.5" /> Reflexão Bíblica
               </h3>
               <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
                 <RichBibleText
@@ -403,7 +579,7 @@ export const BibliomancyModule: React.FC<BibliomancyModuleProps> = ({
 
             <div className="space-y-1 pt-2.5 border-t border-slate-100 dark:border-slate-800">
               <h3 className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
-                <Heart className="w-3.5 h-3.5" /> Lente de Cristo
+                <Heart className="w-3.5 h-3.5" /> Conexão com Cristo
               </h3>
               <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
                 <RichBibleText
@@ -420,7 +596,7 @@ export const BibliomancyModule: React.FC<BibliomancyModuleProps> = ({
 
             <div className="space-y-1 pt-2.5 border-t border-slate-100 dark:border-slate-800">
               <h3 className="text-[11px] font-semibold uppercase tracking-wider text-sky-700 dark:text-sky-300 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5" /> Passo Prático Hoje
+                <Sparkles className="w-3.5 h-3.5" /> Aplicação Pessoal
               </h3>
               <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
                 <RichBibleText
@@ -441,19 +617,20 @@ export const BibliomancyModule: React.FC<BibliomancyModuleProps> = ({
         <div className="mt-6 pt-5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 flex-wrap">
           <button
             type="button"
+            data-testid="bibliomancy-draw-btn"
             onClick={() => handleDraw()}
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 font-semibold text-xs hover:opacity-95 transition-opacity cursor-pointer shadow-md"
           >
             <RefreshCw className={`w-4 h-4 ${animating ? 'animate-spin' : ''}`} />
-            Sortear outra
+            Outra passagem
           </button>
 
           <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={handleToggleSave}
-              aria-label={isSaved ? 'Remover dos salvos' : 'Salvar resposta'}
-              title={isSaved ? 'Salvo' : 'Salvar resposta'}
+              aria-label={isSaved ? 'Remover dos salvos' : 'Salvar passagem'}
+              title={isSaved ? 'Salvo' : 'Salvar passagem'}
               className={`w-10 h-10 rounded-xl border flex items-center justify-center transition-colors cursor-pointer ${
                 isSaved
                   ? 'border-gold-400 bg-gold-100 dark:bg-gold-500/20 text-gold-700 dark:text-gold-300'
@@ -479,17 +656,17 @@ export const BibliomancyModule: React.FC<BibliomancyModuleProps> = ({
 
             <ShareStudyButton
               variant="icon"
-              label="Compartilhar palavra"
+              label="Compartilhar passagem"
               className="border border-slate-200 dark:border-slate-700"
               input={{
                 origin: 'bibliomancia',
                 kicker: currentEntry.theme,
-                quote: currentEntry.verseText,
-                reference: currentEntry.reference,
+                quote: displayedVerseText,
+                reference: `${currentEntry.reference} (${transMeta.short})`,
                 reflection: currentEntry.reflection,
-                reflectionLabel: 'Reflexão pastoral',
+                reflectionLabel: 'Reflexão bíblica',
                 extraText: currentEntry.practicalGuidance,
-                extraLabel: 'Aplicação prática',
+                extraLabel: 'Aplicação pessoal',
               }}
             />
 

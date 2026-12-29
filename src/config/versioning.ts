@@ -33,23 +33,50 @@ export interface StructuredChangelogEntry {
  * Padrão obrigatório: MAJOR.MINOR.PATCH, onde cada posição assume valores de 0 a 9.
  * Incremento único por ciclo de atualização concluído.
  */
-export const PREVIOUS_APP_VERSION = '0.5.0';
-export const APP_VERSION = '0.5.1';
-export const APP_RELEASE_DATE = '28/12/2026';
+export const PREVIOUS_APP_VERSION = '0.5.1';
+export const APP_VERSION = '0.5.2';
+export const APP_RELEASE_DATE = '29/12/2026';
 export const APP_VERSION_COMPATIBILITY =
-  'Compatível retroativamente com todos os perfis existentes: preserva integralmente XP, datas ativas, conquistas, estudos concluídos e diário privado; introduz o Editor Inteligente de Compartilhamento 100% local (sem APIs externas ou IA) e endurece as regras do Cloud Firestore preservando compatibilidade total com todos os fluxos de leitura e escrita do aplicativo.';
+  'Compatível retroativamente com todos os perfis existentes: preserva integralmente XP, datas ativas, conquistas, estudos concluídos, favoritos e IDs de Provérbios (pro-1..31) e Bibliomancia (bib-1..242); aprofunda todas as 93 perspectivas de Provérbios em 3 lentes realmente distintas sem sobreposição de versículos, expande a Bibliomancia para exatamente 400 versículos distintos cobrindo todos os 66 livros da Bíblia e 20 temas com contexto histórico-literário e tradução ativa, e eleva os limites de salvos/aplicados no Cloud Firestore para 400.';
 
 /**
  * Versão interna de esquema de cache do PWA (Workbox/Cache Storage).
  * Mantida separada de APP_VERSION para nunca confundir a versão oficial do aplicativo
  * com a versão interna do armazenamento de cache.
  */
-export const PWA_CACHE_SCHEMA_VERSION = 'v11';
+export const PWA_CACHE_SCHEMA_VERSION = 'v12';
 
 /**
  * Histórico estruturado recente (categorias padronizadas) para consulta no Painel Admin.
  */
 export const STRUCTURED_CHANGELOG_ENTRIES: readonly StructuredChangelogEntry[] = [
+  {
+    version: '0.5.2',
+    date: '29/12/2026',
+    category: 'Improved',
+    module: 'Provérbios do Dia (93 Perspectivas Realmente Distintas)',
+    description:
+      'Revisão e aprofundamento editorial completo de todos os 31 capítulos × 3 perspectivas (93 no total) com ângulos complementares e sem sobreposição de versículos em nenhum capítulo (0/31 repetições; 24 capítulos corrigidos): Espiritual e Teológica (Deus, sabedoria, caráter e princípios de fé), Humana e Comportamental (caráter, decisões, emoções, relacionamentos e contrastes) e Prática e Aplicação Pessoal (hábitos concretos e exercícios diários). Adicionadas notas de contexto do capítulo (contextNote) e referências bíblicas complementares clicáveis (crossRef), preservando todos os IDs, leitura completa, XP, salvos e compartilhamento.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.5.2',
+    date: '29/12/2026',
+    category: 'Added',
+    module: 'Bibliomancia — Expansão para Exatamente 400 Versículos (66 Livros)',
+    description:
+      'Expansão do catálogo unificado BIBLIOMANCY_LIBRARY de 242 para exatamente 400 versículos distintos (+158 novos: 65 AT + 93 NT; total 204 AT + 196 NT) preservando 100% os IDs existentes (bib-1..bib-242), cobrindo todos os 66 livros da Bíblia e 20 temas, com zero duplicidades, Contexto da passagem para todos os 400 registros, correção de reflexões frequentemente citadas fora de contexto, exibição na tradução bíblica ativa do usuário, sorteio não repetitivo com aba "Recentes" e enquadramento estritamente reflexivo (sem caráter divinatório).',
+    impact: 'Alto',
+  },
+  {
+    version: '0.5.2',
+    date: '29/12/2026',
+    category: 'Security',
+    module: 'Firestore Rules & Integridade Administrativa (Limite 400)',
+    description:
+      'Elevação do teto de bibliomancySavedIds e bibliomancyAppliedIds de 300 para 400 em firestore.rules, tevokRepository.ts e storage.ts, com validação ESLint (0 erros/avisos), implantação ao vivo no Firebase e nova verificação automatizada na auditoria de integridade administrativa (adminIntegrity.ts) garantindo exatamente 400 versículos únicos e 0 sobreposições.',
+    impact: 'Médio',
+  },
   {
     version: '0.5.1',
     date: '28/12/2026',
@@ -533,6 +560,12 @@ export const STRUCTURED_CHANGELOG_ENTRIES: readonly StructuredChangelogEntry[] =
  * Histórico resumido das versões oficiais concluídas (mais recente primeiro).
  */
 export const OFFICIAL_RELEASE_HISTORY: readonly VersionReleaseMeta[] = [
+  {
+    version: '0.5.2',
+    date: '29/12/2026',
+    summary:
+      'Aprofundamento Editorial de Provérbios (93 Perspectivas Distintas) & Expansão da Bibliomancia para Exatamente 400 Versículos (+0.0.1, esquema PWA v12): reescrita aprofundada de todos os 31 capítulos de Provérbios em 3 perspectivas genuinamente complementares (Espiritual e Teológica, Humana e Comportamental e Prática e Aplicação Pessoal) com 0 sobreposições de versículos em todos os 31 capítulos (24 capítulos antes sobrepostos corrigidos), 93 títulos únicos, notas de contexto no capítulo e referências bíblicas complementares clicáveis preservando IDs, XP e salvos; expansão do catálogo único da Bibliomancia de 242 para exatamente 400 versículos distintos (+158: 65 AT + 93 NT; 204 AT + 196 NT) cobrindo todos os 66 livros da Bíblia e 20 temas sem duplicidades, com Contexto da passagem em todos os 400 registros, correção de passagens citadas fora de contexto, exibição fiel na tradução bíblica ativa, sorteio não repetitivo com aba "Recentes", enquadramento estritamente reflexivo (sem adivinhação) e elevação do limite Firestore de bibliomancySavedIds/bibliomancyAppliedIds para 400 validada e implantada.',
+  },
   {
     version: '0.5.1',
     date: '28/12/2026',

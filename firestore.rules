@@ -404,8 +404,8 @@ service cloud.firestore {
         && data.bookmarks is list && data.bookmarks.size() <= 500
         && data.journal is list && data.journal.size() <= 1000
         && (!('savedDiscoveries' in data) || (data.savedDiscoveries is list && data.savedDiscoveries.size() <= 500))
-        && (!('bibliomancySavedIds' in data) || (data.bibliomancySavedIds is list && data.bibliomancySavedIds.size() <= 300))
-        && (!('bibliomancyAppliedIds' in data) || (data.bibliomancyAppliedIds is list && data.bibliomancyAppliedIds.size() <= 300))
+        && (!('bibliomancySavedIds' in data) || (data.bibliomancySavedIds is list && data.bibliomancySavedIds.size() <= 400))
+        && (!('bibliomancyAppliedIds' in data) || (data.bibliomancyAppliedIds is list && data.bibliomancyAppliedIds.size() <= 400))
         && (!('savedItems' in data) || (data.savedItems is list && data.savedItems.size() <= 500))
         && (!('christianFormationDiary' in data) || (data.christianFormationDiary is list && data.christianFormationDiary.size() <= 500)))
       ||

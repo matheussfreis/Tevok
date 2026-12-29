@@ -15,6 +15,7 @@ import { GLOSSARY_TERMS } from '../data/glossaryData';
 import { NT_CURRICULUM } from '../data/ntCurriculumData';
 import { LEGACY_NT_LESSON_ID_MAP } from '../data/ntLessonMigration';
 import { ALL_OT_STUDIES, OT_TOTAL_STUDIES } from '../data/otStudies';
+import { BIBLIOMANCY_LIBRARY } from '../data/bibliomancyData';
 import { ALL_PROVERBS_PERSPECTIVES } from '../data/proverbsPerspectives';
 import {
   ALL_QUICK_STUDIES,
@@ -83,6 +84,7 @@ export interface AdminIntegrityReport {
     giftsCategories: number;
     giftsStructuredItems: number;
     proverbsPerspectives: number;
+    bibliomancyVerses: number;
     achievements: number;
     firestoreAchievementCap: number;
     firestoreUnitsCap: number;
@@ -188,6 +190,15 @@ export function buildAdminIntegrityReport(
     ['Mundo Bíblico (Cultura)', findDuplicateIds(WORLD_EXPANSION_V046.map((w) => w.id))],
     ['Dons Estruturados', findDuplicateIds(STRUCTURED_GIFTS_LIBRARY.map((g) => g.id))],
     ['Provérbios (Perspectivas)', findDuplicateIds(ALL_PROVERBS_PERSPECTIVES.map((p) => p.id))],
+    ['Bibliomancia (IDs)', findDuplicateIds(BIBLIOMANCY_LIBRARY.map((b) => b.id))],
+    [
+      'Bibliomancia (Referências)',
+      findDuplicateIds(
+        BIBLIOMANCY_LIBRARY.map((b) =>
+          b.reference.trim().toLowerCase().replace(/[–—]/g, '-').replace(/\s+/g, ' '),
+        ),
+      ),
+    ],
     ['Conquistas', findDuplicateIds(ALL_ACHIEVEMENTS.map((a) => a.id))],
     ['Formação Cristã (Temas)', findDuplicateIds(ALL_FORMATION_TOPICS.map((t) => t.id))],
     ['Formação Cristã (Jornadas)', findDuplicateIds(FORMATION_JOURNEYS.map((j) => j.id))],
@@ -335,6 +346,13 @@ export function buildAdminIntegrityReport(
       severity: 'warn',
       area: 'Provérbios do Dia',
       message: `Esperadas 93 perspectivas (31 × 3); encontradas ${ALL_PROVERBS_PERSPECTIVES.length}.`,
+    });
+  }
+  if (BIBLIOMANCY_LIBRARY.length !== 400) {
+    issues.push({
+      severity: 'warn',
+      area: 'Bibliomancia',
+      message: `Esperados 400 versículos distintos; encontrados ${BIBLIOMANCY_LIBRARY.length}.`,
     });
   }
 
@@ -508,6 +526,7 @@ export function buildAdminIntegrityReport(
     giftsCategories: GIFT_CATEGORIES_META.length,
     giftsStructuredItems: STRUCTURED_GIFTS_LIBRARY.length,
     proverbsPerspectives: ALL_PROVERBS_PERSPECTIVES.length,
+    bibliomancyVerses: BIBLIOMANCY_LIBRARY.length,
     achievements: ALL_ACHIEVEMENTS.length,
     firestoreAchievementCap: FIRESTORE_ACHIEVEMENT_CAP,
     firestoreUnitsCap: FIRESTORE_COMPLETED_UNITS_CAP,

@@ -323,8 +323,8 @@ export function hydrateState(parsed: Partial<TeolearnState>): TeolearnState {
     dailyPsalmPrayedDates: safeStringArray(parsed.dailyPsalmPrayedDates, 400),
     learnedIdkQuestionIds: safeStringArray(parsed.learnedIdkQuestionIds, 1000),
     pendingRewards: [],
-    bibliomancySavedIds: safeStringArray(parsed.bibliomancySavedIds, 300),
-    bibliomancyAppliedIds: safeStringArray(parsed.bibliomancyAppliedIds, 300),
+    bibliomancySavedIds: safeStringArray(parsed.bibliomancySavedIds, 400),
+    bibliomancyAppliedIds: safeStringArray(parsed.bibliomancyAppliedIds, 400),
     savedItems: sanitizeSavedItemsList(parsed.savedItems),
     rewardedQuestionAt:
       parsed.rewardedQuestionAt &&
