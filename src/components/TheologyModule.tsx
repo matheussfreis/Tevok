@@ -203,7 +203,7 @@ export const TheologyModule: React.FC<TheologyModuleProps> = ({
           {/* Compact Filter Bar */}
           <div className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-4 space-y-3">
             <div className="flex flex-wrap items-center gap-2">
-              <div className="relative flex-1 min-w-[200px]">
+              <div className="relative flex-1 min-w-0 w-full sm:w-auto sm:min-w-[200px]">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
@@ -482,7 +482,7 @@ export const TheologyModule: React.FC<TheologyModuleProps> = ({
         <div className="space-y-4">
           <div className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-4 space-y-3">
             <div className="flex flex-wrap items-center gap-2">
-              <div className="relative flex-1 min-w-[200px]">
+              <div className="relative flex-1 min-w-0 w-full sm:w-auto sm:min-w-[200px]">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="search"

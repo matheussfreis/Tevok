@@ -4,22 +4,29 @@ import {
   ArrowRight,
   Award,
   BarChart3,
+  BookOpen,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Clock,
+  Compass,
   EyeOff,
   Flame,
+  HelpCircle,
   History,
   Info,
   Lock,
+  Play,
+  RotateCcw,
+  RotateCw,
+  SlidersHorizontal,
   Sparkles,
   Target,
   Trophy,
+  X,
 } from 'lucide-react';
 import { ALL_ACHIEVEMENTS } from '../data/achievementsData';
 import {
-  buildAdaptiveRecommendations,
   COMPETENCY_LABELS,
   computeCompetencyScores,
   EIGHT_RANKS,
@@ -29,6 +36,13 @@ import {
   SPACED_INTERVAL_DAYS,
   summarizeOutcomes,
 } from '../engine/adaptiveEngine';
+import {
+  buildAdaptiveReviewPlan,
+  type AdaptiveReviewItem,
+  type InlineReviewCard,
+  type ReviewDomain,
+  type ReviewStatusBucket,
+} from '../engine/adaptiveReviewEngine';
 import { evaluateStudentProgression } from '../data/learningProgression';
 import { getAdaptedLearningTrails } from '../data/learningTrailsV040';
 import { LearningTimelinePanel } from './LearningTimelinePanel';
@@ -45,11 +59,24 @@ import {
   toggleRankDisclosureSection,
   type RankDisclosureKey,
 } from '../utils/rankOverview';
-import { CompetencyKey, TeolearnState } from '../types/teolearn';
+import type { StudyRewardRequest } from '../utils/studyXp';
+import {
+  AnswerOutcome,
+  CompetencyKey,
+  MainTab,
+  ModuleId,
+  QuizAttempt,
+  QuizQuestion,
+  TeolearnState,
+} from '../types/teolearn';
 import { ArrowCarousel } from './ArrowCarousel';
 import { InfoPopover } from './InfoPopover';
 import { LeaderboardSection } from './LeaderboardSection';
 import { RankingMedalBadge } from './RankingMedalBadge';
+
+export interface AdaptiveNavigationTarget extends RankGateNavigationTarget {
+  targetId?: string;
+}
 
 interface AdaptiveModuleProps {
   mode: 'trilha' | 'gamificacao';
@@ -58,8 +85,14 @@ interface AdaptiveModuleProps {
   profileSlot?: string | null;
   onBack: () => void;
   onOpenConquistas?: () => void;
-  onNavigateTarget?: (target: RankGateNavigationTarget) => void;
+  onNavigateTarget?: (target: AdaptiveNavigationTarget) => void;
   onBestPositionDiscovered?: (position: number, medalId: string) => void;
+  onRecordAttempt?: (
+    attemptInput: Omit<QuizAttempt, 'id' | 'timestamp'>,
+    question: QuizQuestion,
+  ) => void;
+  onCompleteStudyReward?: (req: Omit<StudyRewardRequest, 'dateKey'>) => void;
+  onMarkCollectibleReviewed?: (collectibleId: string) => void;
 }
 
 export const AdaptiveModule: React.FC<AdaptiveModuleProps> = ({
@@ -71,6 +104,9 @@ export const AdaptiveModule: React.FC<AdaptiveModuleProps> = ({
   onOpenConquistas,
   onNavigateTarget,
   onBestPositionDiscovered,
+  onRecordAttempt,
+  onCompleteStudyReward,
+  onMarkCollectibleReviewed,
 }) => {
   const scores = computeCompetencyScores(
     state.attempts,
@@ -86,6 +122,21 @@ export const AdaptiveModule: React.FC<AdaptiveModuleProps> = ({
   const [leaderboardResult, setLeaderboardResult] = useState<LeaderboardLoadResult | null>(null);
   const [disclosures, setDisclosures] = useState(createInitialRankDisclosureState);
 
+  // Adaptive Review Center local state
+  const [reviewBucket, setReviewBucket] = useState<ReviewStatusBucket>('recomendados');
+  const [domainFilter, setDomainFilter] = useState<ReviewDomain | 'all'>('all');
+  const [showDomainFilters, setShowDomainFilters] = useState(false);
+  const [showInsightsPanel, setShowInsightsPanel] = useState(false);
+  const [showTrailsPanel, setShowTrailsPanel] = useState(false);
+  const [showTimelinePanel, setShowTimelinePanel] = useState(false);
+
+  // Inline Review Session state
+  const [sessionDeck, setSessionDeck] = useState<InlineReviewCard[] | null>(null);
+  const [sessionIdx, setSessionIdx] = useState(0);
+  const [sessionFlipped, setSessionFlipped] = useState(false);
+  const [sessionAnswer, setSessionAnswer] = useState<number | 'idk' | null>(null);
+  const [sessionStats, setSessionStats] = useState({ remembered: 0, reinforce: 0, finished: false });
+
   const summary = useMemo(
     () => buildRankOverviewSummary(state, leaderboardResult),
     [state, leaderboardResult],
@@ -93,8 +144,95 @@ export const AdaptiveModule: React.FC<AdaptiveModuleProps> = ({
   const medalGuide = useMemo(() => buildRankingMedalsGuide(), []);
   const progression = useMemo(() => evaluateStudentProgression(state), [state]);
   const domainMastery = useMemo(() => evaluateDomainMastery(state), [state]);
-  const adaptiveRecs = useMemo(() => buildAdaptiveRecommendations(state), [state]);
   const structuredTrails = useMemo(() => getAdaptedLearningTrails(state), [state]);
+  const reviewPlan = useMemo(() => buildAdaptiveReviewPlan(state), [state]);
+
+  const activeBucketItems = useMemo(() => {
+    const base = reviewPlan.byStatus[reviewBucket];
+    if (domainFilter === 'all') return base;
+    return base.filter((i) => i.domain === domainFilter);
+  }, [reviewPlan, reviewBucket, domainFilter]);
+
+  const availableDomains = useMemo(() => {
+    const map = new Map<ReviewDomain, { label: string; count: number }>();
+    for (const item of reviewPlan.items) {
+      const prev = map.get(item.domain);
+      map.set(item.domain, { label: item.domainLabel, count: (prev?.count ?? 0) + 1 });
+    }
+    return Array.from(map.entries());
+  }, [reviewPlan.items]);
+
+  const startInlineSession = (cards: InlineReviewCard[]) => {
+    if (cards.length === 0) return;
+    setSessionDeck(cards);
+    setSessionIdx(0);
+    setSessionFlipped(false);
+    setSessionAnswer(null);
+    setSessionStats({ remembered: 0, reinforce: 0, finished: false });
+  };
+
+  const launchItemReview = (item: AdaptiveReviewItem) => {
+    if (item.inlineQuizQuestionId || item.inlineFlashcard) {
+      const match = reviewPlan.quickSessionDeck.find((c) => c.id === `deck-${item.id}`);
+      if (match) {
+        startInlineSession([match]);
+        return;
+      }
+      if (item.inlineFlashcard) {
+        startInlineSession([
+          {
+            id: `single-${item.id}`,
+            kind: 'flashcard',
+            domainLabel: item.domainLabel,
+            priority: item.priority,
+            reason: item.reason,
+            title: item.title,
+            front: item.inlineFlashcard.front,
+            back: item.inlineFlashcard.back,
+            reference: item.inlineFlashcard.reference,
+            sourceModuleId: item.moduleId,
+            sourceTargetId: item.targetId,
+            collectibleId: item.inlineFlashcard.collectibleId,
+          },
+        ]);
+        return;
+      }
+    }
+    if (onNavigateTarget) {
+      onNavigateTarget({
+        moduleId: item.moduleId,
+        tab: item.tab,
+        targetId: item.targetId,
+        actionLabel: `Revisar ${item.title}`,
+      });
+    }
+  };
+
+  const advanceSession = (wasRemembered: boolean) => {
+    if (!sessionDeck) return;
+    const nextStats = {
+      remembered: sessionStats.remembered + (wasRemembered ? 1 : 0),
+      reinforce: sessionStats.reinforce + (wasRemembered ? 0 : 1),
+      finished: sessionIdx + 1 >= sessionDeck.length,
+    };
+    setSessionStats(nextStats);
+    if (nextStats.finished) {
+      const todayKey = new Date().toISOString().slice(0, 10);
+      if (onCompleteStudyReward && nextStats.remembered > 0) {
+        onCompleteStudyReward({
+          category: 'adaptive_review',
+          itemId: `session-${todayKey}`,
+          title: 'Sessão de Revisão Adaptativa concluída!',
+          subtitle: `${nextStats.remembered}/${sessionDeck.length} consolidados hoje`,
+          verified: true,
+        });
+      }
+    } else {
+      setSessionIdx((i) => i + 1);
+      setSessionFlipped(false);
+      setSessionAnswer(null);
+    }
+  };
 
   const toggleDisclosure = (key: RankDisclosureKey) => {
     setDisclosures((prev) => toggleRankDisclosureSection(prev, key));
@@ -108,6 +246,11 @@ export const AdaptiveModule: React.FC<AdaptiveModuleProps> = ({
 
   const metGatesCount = level.nextRankGates.filter((g) => g.met).length;
 
+  const openModuleDirect = (moduleId?: ModuleId, tab?: MainTab, targetId?: string, label = 'Abrir') => {
+    if (!onNavigateTarget) return;
+    onNavigateTarget({ moduleId, tab, targetId, actionLabel: label });
+  };
+
   return (
     <div className="max-w-4xl mx-auto space-y-5">
       <div className="flex items-center justify-between gap-2">
@@ -116,287 +259,769 @@ export const AdaptiveModule: React.FC<AdaptiveModuleProps> = ({
             type="button"
             onClick={onBack}
             aria-label="Voltar"
-            className="w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#132036] flex items-center justify-center hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer shrink-0"
+            className="w-10 h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#132036] text-slate-700 dark:text-slate-200 flex items-center justify-center hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer shrink-0"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
-          <h1 className="font-editorial text-xl sm:text-2xl font-semibold truncate">
-            {mode === 'trilha' ? 'Trilha Adaptativa' : 'Ranking e Progressão'}
+          <h1 className="font-editorial text-xl sm:text-2xl font-semibold text-navy-950 dark:text-white truncate">
+            {mode === 'trilha' ? 'Revisão Adaptativa' : 'Ranking e Progressão'}
           </h1>
           <InfoPopover
-            title={mode === 'trilha' ? 'Indicadores locais' : 'Sistema de Ranking e 8 Patentes'}
+            title={mode === 'trilha' ? 'Central de Revisão Adaptativa' : 'Sistema de Ranking e 8 Patentes'}
             body={
               mode === 'trilha'
-                ? 'Cinco indicadores educacionais calculados localmente a partir do seu histórico real — nunca avaliam vida espiritual.'
+                ? 'Organiza revisões somente a partir do que você realmente já estudou, errou ou marcou como “Não sei”. Conteúdos inéditos aparecem separados em Sugestões de aprendizado.'
                 : 'O Top 100 compara sua experiência total (XP). Já os 8 Ranks educacionais combinam XP e metas práticas reais.'
             }
             align="left"
           />
         </div>
-        <span className="text-xs font-mono font-semibold tabular-nums text-gold-700 dark:text-gold-300 shrink-0 whitespace-nowrap">
-          {level.badgeLabel}
-        </span>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {mode === 'trilha' && reviewPlan.items.length > 0 && (
+            <button
+              type="button"
+              data-testid="review-filter-toggle"
+              onClick={() => setShowDomainFilters((v) => !v)}
+              aria-label="Filtrar revisões por módulo"
+              title="Filtrar por módulo"
+              className={`w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer transition-colors ${
+                showDomainFilters || domainFilter !== 'all'
+                  ? 'border-gold-400 bg-gold-50 dark:bg-gold-500/15 text-gold-700 dark:text-gold-300'
+                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#132036] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10'
+              }`}
+            >
+              <SlidersHorizontal className="w-4 h-4" />
+            </button>
+          )}
+          <span className="text-xs font-mono font-semibold tabular-nums text-gold-700 dark:text-gold-300 shrink-0 whitespace-nowrap">
+            {level.badgeLabel}
+          </span>
+        </div>
       </div>
 
       {mode === 'trilha' ? (
-        <>
-          <section className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {keys.map((k) => {
-              const info = COMPETENCY_LABELS[k];
-              const sc = scores[k];
-              return (
-                <div
-                  key={k}
-                  className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3"
-                >
-                  <div className="flex items-center justify-between">
-                    <h2 className="font-editorial text-lg font-semibold">{info.label}</h2>
-                    <span className="font-mono text-base font-semibold tabular-nums text-navy-900 dark:text-gold-300">
-                      {sc.score}%
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">{info.question}</p>
-                  <div className="h-2 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-gold-500 transition-transform duration-300 origin-left"
-                      style={{ transform: `scaleX(${sc.score / 100})` }}
-                    />
-                  </div>
-                  <div className="text-xs text-slate-600 dark:text-slate-400 tabular-nums">
-                    Acertos: {sc.correct} · Erros: {sc.wrong} · Não sei: {sc.idk}
-                  </div>
+        <div className="space-y-5" data-testid="adaptive-review-center">
+          {/* Primary Focus: Adaptive Review Command Banner */}
+          <section className="rounded-2xl bg-[#0D192B] border border-white/10 text-white p-5 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="space-y-1 max-w-xl">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-[#E6C56E]">
+                  Central baseada no seu histórico real
                 </div>
-              );
-            })}
-          </section>
-
-          <section className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4">
-            <h2 className="font-editorial text-xl font-semibold">Ciclo de revisão espaçada</h2>
-            <p className="text-sm text-slate-600 dark:text-slate-400">
-              Intervalos sugeridos pelo motor local:{' '}
-              {SPACED_INTERVAL_DAYS.map((d) => `dia ${d}`).join(', ')}. O domínio só é confirmado
-              após acertos consecutivos em revisão.
-            </p>
-            <div className="grid grid-cols-3 gap-4 border-t border-slate-200 dark:border-slate-800 pt-4 text-sm">
-              <div>
-                <div className="font-mono text-2xl font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
-                  {outcomes.correct}
-                </div>
-                <div className="text-xs text-slate-500">Total de acertos</div>
-              </div>
-              <div>
-                <div className="font-mono text-2xl font-semibold tabular-nums text-rose-700 dark:text-rose-400">
-                  {outcomes.wrong}
-                </div>
-                <div className="text-xs text-slate-500">Erros registrados</div>
-              </div>
-              <div>
-                <div className="font-mono text-2xl font-semibold tabular-nums text-gold-700 dark:text-gold-300">
-                  {outcomes.idk}
-                </div>
-                <div className="text-xs text-slate-500">Declarações “Não sei”</div>
-              </div>
-            </div>
-          </section>
-
-          {/* 8-Stage Verifiable Competency Progression */}
-          <section className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="font-editorial text-lg font-semibold text-navy-900 dark:text-white">
-                  Etapas de Formação (Etapa {progression.currentStage} de 8)
+                <h2 className="font-editorial text-xl sm:text-2xl font-semibold text-white">
+                  {reviewPlan.summary.recomendadosCount > 0
+                    ? `${reviewPlan.summary.recomendadosCount} item(ns) prioritário(s) para revisar hoje`
+                    : reviewPlan.summary.hasRealHistory
+                    ? 'Suas revisões urgentes estão em dia'
+                    : 'Seu centro de revisão começa assim que você estudar'}
                 </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {progression.whereStartedLabel} · {progression.completedStagesCount}/8 etapas concluídas com critérios verificáveis.
+                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                  {reviewPlan.summary.hasRealHistory
+                    ? 'Priorizamos erros, respostas “Não sei”, ciclos espaçados e conteúdos estudados recentemente para fortalecer sua retenção.'
+                    : 'Nenhum conteúdo inédito é tratado como revisão. Comece por uma sugestão de aprendizado abaixo e seus ciclos adaptativos aparecerão automaticamente aqui.'}
                 </p>
               </div>
-              <span className="font-mono text-xs px-2.5 py-1 rounded-lg bg-gold-500/15 text-gold-700 dark:text-gold-300 font-semibold">
-                {progression.completedStagesCount}/8
-              </span>
-            </div>
-            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-              {progression.stages.map((st) => {
-                const isCurrent = st.stage === progression.currentStage && !st.completed;
-                return (
-                  <div
-                    key={st.code}
-                    className={`p-3 rounded-xl border text-xs space-y-1.5 ${
-                      st.completed
-                        ? 'border-emerald-500/40 bg-emerald-50/50 dark:bg-emerald-950/20'
-                        : isCurrent
-                        ? 'border-gold-400 bg-gold-50/40 dark:bg-gold-500/10'
-                        : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-navy-950/40'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[10px] font-semibold text-gold-700 dark:text-gold-300">
-                        {st.code}
-                      </span>
-                      <span className="font-mono text-[10px] tabular-nums text-slate-500">
-                        {st.progressPercent}%
-                      </span>
-                    </div>
-                    <div className="font-semibold text-navy-900 dark:text-white leading-snug">
-                      {st.title}
-                    </div>
-                    <div className="h-1 bg-slate-200 dark:bg-white/10 rounded-full overflow-hidden">
-                      <div
-                        className={`h-full rounded-full ${st.completed ? 'bg-emerald-500' : 'bg-gold-400'}`}
-                        style={{ width: `${Math.max(4, st.progressPercent)}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
 
-          {/* 6-Domain Mastery + Contextual Recommendations */}
-          <section className="grid lg:grid-cols-2 gap-4">
-            <div className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-3">
-              <h2 className="font-editorial text-lg font-semibold text-navy-900 dark:text-white">
-                Domínio por Dimensão Pedagógica
-              </h2>
-              <div className="space-y-2.5">
-                {domainMastery.map((d) => (
-                  <div key={d.key} className="space-y-1">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-medium text-navy-900 dark:text-slate-100">{d.label}</span>
-                      <span className="font-mono text-[11px] tabular-nums text-slate-500">
-                        {d.score}% · {d.evidenceLabel}
-                      </span>
-                    </div>
-                    <div className="h-1.5 bg-slate-100 dark:bg-white/10 rounded-full overflow-hidden">
-                      <div
-                        className={`h-full rounded-full ${
-                          d.status === 'solido'
-                            ? 'bg-emerald-500'
-                            : d.status === 'em_evolucao'
-                            ? 'bg-gold-400'
-                            : 'bg-sky-400'
-                        }`}
-                        style={{ width: `${Math.max(3, d.score)}%` }}
-                      />
-                    </div>
-                  </div>
-                ))}
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {reviewPlan.quickSessionDeck.length > 0 && !sessionDeck && (
+                  <button
+                    type="button"
+                    data-testid="start-adaptive-review-btn"
+                    onClick={() => startInlineSession(reviewPlan.quickSessionDeck)}
+                    className="inline-flex items-center gap-2 px-4 min-h-[44px] rounded-xl bg-[#C89E3C] text-[#0B1628] text-xs sm:text-sm font-semibold hover:brightness-105 cursor-pointer shadow-sm"
+                  >
+                    <Play className="w-4 h-4 fill-current" />
+                    Iniciar revisão ({reviewPlan.quickSessionDeck.length})
+                  </button>
+                )}
+                {reviewPlan.summary.idkPendingCount + reviewPlan.summary.wrongPendingCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => openModuleDirect('quizzes', 'desafios', 'review', 'Revisão de Quizzes')}
+                    className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-semibold cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 text-[#E6C56E]" />
+                    Revisão completa de Quizzes
+                  </button>
+                )}
               </div>
             </div>
 
-            <div className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-3">
-              <h2 className="font-editorial text-lg font-semibold text-navy-900 dark:text-white">
-                Recomendações Adaptativas
-              </h2>
-              <div className="space-y-2">
-                {adaptiveRecs.map((rec) => (
-                  <div
-                    key={rec.id}
-                    className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-navy-950/50 space-y-1"
-                  >
-                    <div className="text-xs font-semibold text-navy-900 dark:text-gold-200">
-                      {rec.title}
-                    </div>
-                    <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
-                      {rec.reason}
-                    </p>
-                  </div>
-                ))}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2 border-t border-white/10">
+              <div className="rounded-xl bg-white/[0.04] border border-white/10 p-3">
+                <div className="text-[11px] text-slate-400">Recomendados</div>
+                <div className="font-mono text-xl font-bold tabular-nums text-[#E6C56E]">
+                  {reviewPlan.summary.recomendadosCount}
+                </div>
+              </div>
+              <div className="rounded-xl bg-white/[0.04] border border-white/10 p-3">
+                <div className="text-[11px] text-slate-400">Pendentes</div>
+                <div className="font-mono text-xl font-bold tabular-nums text-white">
+                  {reviewPlan.summary.pendentesCount}
+                </div>
+              </div>
+              <div className="rounded-xl bg-white/[0.04] border border-white/10 p-3">
+                <div className="text-[11px] text-slate-400">Revisados</div>
+                <div className="font-mono text-xl font-bold tabular-nums text-emerald-400">
+                  {reviewPlan.summary.revisadosCount}
+                </div>
+              </div>
+              <div className="rounded-xl bg-white/[0.04] border border-white/10 p-3">
+                <div className="text-[11px] text-slate-400">Erros / “Não sei”</div>
+                <div className="font-mono text-xl font-bold tabular-nums text-amber-300">
+                  {reviewPlan.summary.wrongPendingCount + reviewPlan.summary.idkPendingCount}
+                </div>
               </div>
             </div>
           </section>
 
-          {/* 10 Structured Learning Trails (v0.4.0) */}
-          <section
-            data-testid="learning-trails-v040"
-            className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="font-editorial text-lg font-semibold text-navy-900 dark:text-white">
-                  10 Trilhas de Formação Estruturada
-                </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Percursos progressivos integrados aos seus registros reais de estudo e revisão.
-                </p>
-              </div>
-              <span className="font-mono text-xs px-2.5 py-1 rounded-lg bg-gold-500/15 text-gold-700 dark:text-gold-300 font-semibold tabular-nums">
-                {structuredTrails.filter((t) => t.progress.percent >= 100).length}/{structuredTrails.length} concluídas
-              </span>
-            </div>
-            <div className="grid sm:grid-cols-2 gap-3">
-              {structuredTrails.map((trail) => {
-                const { percent, completed, target } = trail.progress;
-                const isDone = percent >= 100;
-                const isInProgress = completed > 0 && !isDone;
-                return (
-                <div
-                  key={trail.id}
-                  className={`p-4 rounded-xl border space-y-2.5 ${
-                    isDone
-                      ? 'border-emerald-500/40 bg-emerald-50/40 dark:bg-emerald-950/20'
-                      : isInProgress
-                      ? 'border-gold-400/70 bg-gold-50/30 dark:bg-gold-500/10'
-                      : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-navy-950/40'
-                  }`}
+          {/* Inline Interactive Review Session */}
+          {sessionDeck && (
+            <section
+              data-testid="inline-review-session"
+              className="bg-white dark:bg-[#111C30] border-2 border-gold-400/70 rounded-2xl p-5 space-y-4 shadow-sm"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-gold-700 dark:text-gold-300">
+                    Sessão de Revisão Adaptativa
+                  </div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                    {sessionStats.finished
+                      ? `Sessão encerrada · ${sessionStats.remembered}/${sessionDeck.length} consolidados`
+                      : `Item ${sessionIdx + 1} de ${sessionDeck.length} · ${sessionDeck[sessionIdx]?.domainLabel}`}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSessionDeck(null)}
+                  aria-label="Fechar sessão de revisão"
+                  className="w-9 h-9 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono font-semibold text-gold-700 dark:text-gold-300">
-                        <span>{trail.level} · {trail.steps.length} etapas</span>
-                        {trail.matchedByInterest && (
-                          <span className="font-sans px-1.5 py-0.5 rounded bg-gold-500/15 text-gold-800 dark:text-gold-200 text-[10px]">
-                            Alinhada ao seu interesse
-                          </span>
-                        )}
-                      </div>
-                      <h3 className="font-editorial text-sm font-semibold text-navy-900 dark:text-white leading-snug">
-                        {trail.title}
-                      </h3>
-                    </div>
-                    <span className="font-mono text-xs font-semibold tabular-nums text-navy-900 dark:text-gold-300 shrink-0">
-                      {percent}%
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
-                    {trail.interestNote ?? trail.objective}
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {sessionStats.finished ? (
+                <div className="rounded-xl bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900/60 p-5 text-center space-y-3">
+                  <CheckCircle2 className="w-8 h-8 text-emerald-600 dark:text-emerald-400 mx-auto" />
+                  <h3 className="font-editorial text-lg font-semibold text-navy-950 dark:text-white">
+                    Revisão concluída!
+                  </h3>
+                  <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300">
+                    Você consolidou <strong>{sessionStats.remembered}</strong> de{' '}
+                    <strong>{sessionDeck.length}</strong> itens
+                    {sessionStats.reinforce > 0
+                      ? ` e marcou ${sessionStats.reinforce} para novo reforço em breve.`
+                      : ' com excelente retenção.'}
                   </p>
-                  <div className="h-1.5 bg-slate-200 dark:bg-white/10 rounded-full overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all ${
-                        isDone ? 'bg-emerald-500' : 'bg-gold-500'
-                      }`}
-                      style={{ width: `${Math.max(4, percent)}%` }}
-                    />
-                  </div>
-                  <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px]">
-                    <span className="text-slate-500 dark:text-slate-400 tabular-nums line-clamp-1">
-                      {completed}/{target} · {trail.deepeningPath}
-                    </span>
-                    {onNavigateTarget && trail.steps[0] && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onNavigateTarget({
-                            moduleId: trail.steps[0].targetModule,
-                            actionLabel: trail.steps[0].label,
-                          })
-                        }
-                        className="shrink-0 inline-flex items-center gap-1 font-semibold text-gold-700 dark:text-gold-300 hover:underline cursor-pointer"
-                      >
-                        Abrir
-                        <ArrowRight className="w-3 h-3" />
-                      </button>
+                  <button
+                    type="button"
+                    onClick={() => setSessionDeck(null)}
+                    className="inline-flex items-center gap-1.5 px-4 min-h-[42px] rounded-xl bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 text-xs font-semibold cursor-pointer"
+                  >
+                    Voltar para a Central de Revisão
+                  </button>
+                </div>
+              ) : (() => {
+                const card = sessionDeck[sessionIdx];
+                if (!card) return null;
+                if (card.kind === 'quiz' && card.question) {
+                  const q = card.question;
+                  const answered = sessionAnswer !== null;
+                  const isCorrect = sessionAnswer === q.correctIndex;
+                  return (
+                    <div className="space-y-3">
+                      <div className="text-xs text-slate-500 dark:text-slate-400">
+                        Motivo: {card.reason}
+                      </div>
+                      <h3 className="font-editorial text-base sm:text-lg font-semibold text-navy-950 dark:text-white leading-snug">
+                        {q.prompt}
+                      </h3>
+                      <div className="space-y-2">
+                        {q.options.map((opt, idx) => {
+                          const selected = sessionAnswer === idx;
+                          const rightOpt = idx === q.correctIndex;
+                          let cls =
+                            'border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-[#0D1626] hover:border-gold-400';
+                          if (answered) {
+                            if (rightOpt) {
+                              cls =
+                                'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-900 dark:text-emerald-200';
+                            } else if (selected) {
+                              cls =
+                                'border-rose-500 bg-rose-50 dark:bg-rose-950/30 text-rose-900 dark:text-rose-200';
+                            }
+                          }
+                          return (
+                            <button
+                              key={idx}
+                              type="button"
+                              disabled={answered}
+                              onClick={() => {
+                                setSessionAnswer(idx);
+                                const outcome: AnswerOutcome =
+                                  idx === q.correctIndex ? 'correct' : 'wrong';
+                                onRecordAttempt?.(
+                                  {
+                                    questionId: q.id,
+                                    category: q.category,
+                                    competency: q.competency,
+                                    outcome,
+                                    selectedIndex: idx,
+                                    source: 'review',
+                                  },
+                                  q,
+                                );
+                              }}
+                              className={`w-full text-left px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm font-medium transition-colors cursor-pointer disabled:cursor-default ${cls}`}
+                            >
+                              {opt}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {!answered ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSessionAnswer('idk');
+                            onRecordAttempt?.(
+                              {
+                                questionId: q.id,
+                                category: q.category,
+                                competency: q.competency,
+                                outcome: 'idk',
+                                selectedIndex: null,
+                                source: 'review',
+                              },
+                              q,
+                            );
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:border-gold-400 cursor-pointer"
+                        >
+                          <HelpCircle className="w-3.5 h-3.5" />
+                          Ainda não sei — quero revisar a explicação
+                        </button>
+                      ) : (
+                        <div className="rounded-xl bg-slate-50 dark:bg-[#0D1626] border border-slate-200 dark:border-slate-800 p-3.5 space-y-2.5">
+                          <div className="text-xs font-semibold text-navy-900 dark:text-gold-300">
+                            {isCorrect
+                              ? 'Resposta confirmada!'
+                              : sessionAnswer === 'idk'
+                              ? 'Honestidade registrada — veja a explicação:'
+                              : 'Veja o fundamento bíblico:'}
+                          </div>
+                          <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+                            {q.explanation}
+                          </p>
+                          <div className="flex items-center justify-between gap-2 pt-1">
+                            <span className="text-[11px] font-mono text-slate-500">
+                              {q.reference}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => advanceSession(isCorrect)}
+                              className="inline-flex items-center gap-1.5 px-4 min-h-[40px] rounded-xl bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 text-xs font-semibold cursor-pointer"
+                            >
+                              {sessionIdx + 1 >= sessionDeck.length ? 'Finalizar revisão' : 'Próximo item'}
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                }
+
+                // Flashcard inline review
+                return (
+                  <div className="space-y-3">
+                    <div className="text-xs text-slate-500 dark:text-slate-400">
+                      Motivo: {card.reason}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSessionFlipped((f) => !f)}
+                      className="w-full min-h-[170px] rounded-2xl bg-gradient-to-br from-navy-950 to-navy-900 text-white p-5 flex flex-col items-center justify-center text-center gap-2.5 cursor-pointer border border-white/10 hover:border-gold-400/60"
+                    >
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-gold-300">
+                        {sessionFlipped ? 'Resposta · Toque para voltar' : 'Pergunta de retenção · Toque para revelar'}
+                      </span>
+                      <p className="font-editorial text-lg font-semibold leading-snug max-w-xl">
+                        {sessionFlipped ? card.back : card.front}
+                      </p>
+                      {sessionFlipped && card.reference && (
+                        <span className="text-xs font-mono text-gold-200">{card.reference}</span>
+                      )}
+                      {!sessionFlipped && (
+                        <span className="inline-flex items-center gap-1 text-xs text-gold-300">
+                          <RotateCw className="w-3.5 h-3.5" />
+                          Revelar explicação
+                        </span>
+                      )}
+                    </button>
+
+                    {sessionFlipped && (
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => advanceSession(false)}
+                          className="px-3.5 min-h-[40px] rounded-xl border border-amber-400/60 bg-amber-50 dark:bg-amber-950/20 text-amber-800 dark:text-amber-200 text-xs font-semibold cursor-pointer"
+                        >
+                          Preciso reforçar depois
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (card.collectibleId) {
+                              onMarkCollectibleReviewed?.(card.collectibleId);
+                            }
+                            advanceSession(true);
+                          }}
+                          className="inline-flex items-center gap-1.5 px-4 min-h-[40px] rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          Lembrei bem · Próximo
+                        </button>
+                      </div>
                     )}
                   </div>
-                </div>
                 );
-              })}
+              })()}
+            </section>
+          )}
+
+          {/* Collapsible Domain Filters */}
+          {showDomainFilters && availableDomains.length > 0 && (
+            <section
+              data-testid="review-domain-filters"
+              className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 space-y-2 animate-pop-in"
+            >
+              <div className="flex items-center justify-between text-xs font-semibold text-slate-600 dark:text-slate-300">
+                <span>Filtrar fila de revisão por módulo</span>
+                {domainFilter !== 'all' && (
+                  <button
+                    type="button"
+                    onClick={() => setDomainFilter('all')}
+                    className="text-gold-700 dark:text-gold-300 hover:underline cursor-pointer"
+                  >
+                    Mostrar todos
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setDomainFilter('all')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer ${
+                    domainFilter === 'all'
+                      ? 'bg-navy-900 text-white dark:bg-gold-400 dark:text-navy-950'
+                      : 'bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  Todos ({reviewPlan.items.length})
+                </button>
+                {availableDomains.map(([dom, meta]) => (
+                  <button
+                    key={dom}
+                    type="button"
+                    onClick={() => setDomainFilter(dom)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer ${
+                      domainFilter === dom
+                        ? 'bg-navy-900 text-white dark:bg-gold-400 dark:text-navy-950'
+                        : 'bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    {meta.label} ({meta.count})
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* Review Queue Tabs: Recomendados | Pendentes | Revisados */}
+          <section className="space-y-3" data-testid="review-queue-section">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex items-center gap-1 bg-slate-200/70 dark:bg-white/10 rounded-xl p-1">
+                {(
+                  [
+                    {
+                      id: 'recomendados',
+                      label: 'Recomendados',
+                      count: reviewPlan.summary.recomendadosCount,
+                    },
+                    {
+                      id: 'pendentes',
+                      label: 'Pendentes',
+                      count: reviewPlan.summary.pendentesCount,
+                    },
+                    {
+                      id: 'revisados',
+                      label: 'Revisados',
+                      count: reviewPlan.summary.revisadosCount,
+                    },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    data-testid={`review-tab-${tab.id}`}
+                    onClick={() => setReviewBucket(tab.id)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+                      reviewBucket === tab.id
+                        ? 'bg-white dark:bg-navy-900 text-navy-950 dark:text-gold-300 shadow-sm'
+                        : 'text-slate-600 dark:text-slate-300 hover:text-navy-900 dark:hover:text-white'
+                    }`}
+                  >
+                    {tab.label} ({tab.count})
+                  </button>
+                ))}
+              </div>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                Ciclo espaçado: {SPACED_INTERVAL_DAYS.map((d) => `${d}d`).join(' · ')}
+              </span>
             </div>
+
+            {activeBucketItems.length === 0 ? (
+              <div className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 text-center space-y-2">
+                <p className="text-sm font-semibold text-navy-950 dark:text-white">
+                  {reviewBucket === 'recomendados'
+                    ? 'Nenhuma revisão urgente pendente nesta visão.'
+                    : reviewBucket === 'pendentes'
+                    ? 'Nenhum item pendente de reforço neste filtro.'
+                    : 'Seus itens revisados aparecerão aqui conforme você consolida o aprendizado.'}
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+                  {reviewPlan.summary.hasRealHistory
+                    ? 'Alterne entre as abas acima ou limpe o filtro de módulo para ver outros conteúdos já estudados.'
+                    : 'Estude um capítulo, responda um quiz ou explore a Formação Cristã abaixo — o sistema nunca cria revisões artificiais de conteúdos não estudados.'}
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {activeBucketItems.slice(0, 20).map((item) => (
+                  <article
+                    key={item.id}
+                    data-testid={`review-item-${item.priority}`}
+                    className={`rounded-2xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-[#111C30] ${
+                      item.priority === 'alta'
+                        ? 'border-amber-400/70 dark:border-amber-500/40'
+                        : 'border-slate-200 dark:border-slate-800'
+                    }`}
+                  >
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                        <span
+                          className={`font-semibold ${
+                            item.priority === 'alta'
+                              ? 'text-amber-700 dark:text-amber-300'
+                              : item.priority === 'media'
+                              ? 'text-gold-700 dark:text-gold-300'
+                              : 'text-emerald-700 dark:text-emerald-400'
+                          }`}
+                        >
+                          {item.priority === 'alta'
+                            ? 'Alta prioridade'
+                            : item.priority === 'media'
+                            ? 'Reforço recomendado'
+                            : 'Manutenção'}
+                        </span>
+                        <span className="text-slate-400">·</span>
+                        <span className="font-medium text-slate-600 dark:text-slate-300">
+                          {item.domainLabel}
+                        </span>
+                        {typeof item.daysSinceContact === 'number' && (
+                          <>
+                            <span className="text-slate-400">·</span>
+                            <span className="font-mono text-slate-500 dark:text-slate-400">
+                              {item.daysSinceContact === 0
+                                ? 'hoje'
+                                : `há ${item.daysSinceContact}d`}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                      <h3 className="font-editorial text-base font-semibold text-navy-950 dark:text-white leading-snug line-clamp-2">
+                        {item.title}
+                      </h3>
+                      <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                        {item.reason}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => launchItemReview(item)}
+                        className="inline-flex items-center gap-1.5 px-3.5 min-h-[40px] rounded-xl bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 text-xs font-semibold hover:opacity-95 cursor-pointer"
+                      >
+                        <RotateCw className="w-3.5 h-3.5" />
+                        Revisar
+                      </button>
+                      {item.moduleId && (item.inlineQuizQuestionId || item.inlineFlashcard) && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openModuleDirect(item.moduleId, item.tab, item.targetId, item.title)
+                          }
+                          aria-label={`Abrir ${item.domainLabel}`}
+                          title={`Abrir no módulo ${item.domainLabel}`}
+                          className="w-10 h-10 rounded-xl border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:border-gold-400 cursor-pointer"
+                        >
+                          <BookOpen className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
           </section>
 
-          {/* Bounded Unified Learning Timeline */}
-          <LearningTimelinePanel state={state} />
-        </>
+          {/* Clearly Separated "Sugestões de aprendizado" (strictly UNSTUDIED content) */}
+          {reviewPlan.learningSuggestions.length > 0 && (
+            <section
+              data-testid="learning-suggestions-section"
+              className="bg-slate-50/80 dark:bg-white/[0.02] border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 space-y-3"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Compass className="w-4 h-4 text-gold-600 dark:text-gold-300 shrink-0" />
+                  <div>
+                    <h2 className="font-editorial text-base sm:text-lg font-semibold text-navy-950 dark:text-white">
+                      Sugestões de aprendizado
+                    </h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Conteúdos novos ainda não estudados — separados da sua fila de revisão.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-2.5">
+                {reviewPlan.learningSuggestions.map((sug) => (
+                  <button
+                    key={sug.id}
+                    type="button"
+                    onClick={() =>
+                      openModuleDirect(sug.moduleId, sug.tab, sug.targetId, sug.title)
+                    }
+                    className="text-left rounded-xl bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 hover:border-gold-400 p-3.5 space-y-1.5 transition-colors cursor-pointer group"
+                  >
+                    <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-gold-700 dark:text-gold-300">
+                      <span>{sug.domainLabel} · Novo estudo</span>
+                      <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                    </div>
+                    <div className="text-sm font-semibold text-navy-950 dark:text-white leading-snug">
+                      {sug.title}
+                    </div>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                      {sug.reason}
+                    </p>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* Collapsible Secondary Panels (Competencies, Trails, Timeline) */}
+          <section className="space-y-2.5" aria-label="Painéis complementares de análise">
+            <div className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+              <button
+                type="button"
+                aria-expanded={showInsightsPanel}
+                onClick={() => setShowInsightsPanel((v) => !v)}
+                className="w-full min-h-[48px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-50 dark:hover:bg-white/[0.03] cursor-pointer"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <BarChart3 className="w-4 h-4 text-gold-600 dark:text-gold-400 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-navy-950 dark:text-white">
+                      Competências e Domínio por Dimensão
+                    </div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                      {outcomes.correct} acertos · {outcomes.wrong} erros · {outcomes.idk} “Não sei” · Etapa {progression.currentStage}/8
+                    </div>
+                  </div>
+                </div>
+                {showInsightsPanel ? (
+                  <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+                )}
+              </button>
+              {showInsightsPanel && (
+                <div className="px-4 pb-4 pt-2 border-t border-slate-100 dark:border-slate-800 space-y-4">
+                  <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                    {keys.map((k) => {
+                      const info = COMPETENCY_LABELS[k];
+                      const sc = scores[k];
+                      return (
+                        <div
+                          key={k}
+                          className="rounded-xl bg-slate-50 dark:bg-[#0D1626] border border-slate-200 dark:border-slate-800 p-3 space-y-1.5"
+                        >
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="font-semibold text-navy-950 dark:text-white">
+                              {info.label}
+                            </span>
+                            <span className="font-mono font-semibold tabular-nums text-gold-700 dark:text-gold-300">
+                              {sc.score}%
+                            </span>
+                          </div>
+                          <div className="h-1.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+                            <div
+                              className="h-full bg-gold-500"
+                              style={{ width: `${Math.max(3, sc.score)}%` }}
+                            />
+                          </div>
+                          <div className="text-[11px] text-slate-500 tabular-nums">
+                            {sc.correct} acertos · {sc.wrong} erros · {sc.idk} “Não sei”
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="grid sm:grid-cols-2 gap-2.5">
+                    {domainMastery.map((d) => (
+                      <div key={d.key} className="space-y-1">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-medium text-navy-900 dark:text-slate-100">
+                            {d.label}
+                          </span>
+                          <span className="font-mono text-[11px] tabular-nums text-slate-500">
+                            {d.score}% · {d.evidenceLabel}
+                          </span>
+                        </div>
+                        <div className="h-1.5 bg-slate-100 dark:bg-white/10 rounded-full overflow-hidden">
+                          <div
+                            className={`h-full rounded-full ${
+                              d.status === 'solido'
+                                ? 'bg-emerald-500'
+                                : d.status === 'em_evolucao'
+                                ? 'bg-gold-400'
+                                : 'bg-sky-400'
+                            }`}
+                            style={{ width: `${Math.max(3, d.score)}%` }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+              <button
+                type="button"
+                aria-expanded={showTrailsPanel}
+                onClick={() => setShowTrailsPanel((v) => !v)}
+                className="w-full min-h-[48px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-50 dark:hover:bg-white/[0.03] cursor-pointer"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Target className="w-4 h-4 text-gold-600 dark:text-gold-400 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-navy-950 dark:text-white">
+                      Trilhas Complementares de Formação
+                    </div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                      {structuredTrails.filter((t) => t.progress.percent >= 100).length}/
+                      {structuredTrails.length} percursos estruturados concluídos
+                    </div>
+                  </div>
+                </div>
+                {showTrailsPanel ? (
+                  <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+                )}
+              </button>
+              {showTrailsPanel && (
+                <div className="px-4 pb-4 pt-2 border-t border-slate-100 dark:border-slate-800 grid sm:grid-cols-2 gap-2.5">
+                  {structuredTrails.map((trail) => {
+                    const { percent, completed, target } = trail.progress;
+                    return (
+                      <div
+                        key={trail.id}
+                        className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0D1626] space-y-2"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="text-[11px] font-mono text-gold-700 dark:text-gold-300">
+                              {trail.level} · {completed}/{target}
+                            </div>
+                            <div className="text-xs font-semibold text-navy-950 dark:text-white leading-snug">
+                              {trail.title}
+                            </div>
+                          </div>
+                          <span className="font-mono text-xs font-semibold tabular-nums text-navy-900 dark:text-gold-300">
+                            {percent}%
+                          </span>
+                        </div>
+                        <div className="h-1.5 bg-slate-200 dark:bg-white/10 rounded-full overflow-hidden">
+                          <div
+                            className={`h-full rounded-full ${percent >= 100 ? 'bg-emerald-500' : 'bg-gold-500'}`}
+                            style={{ width: `${Math.max(4, percent)}%` }}
+                          />
+                        </div>
+                        {onNavigateTarget && trail.steps[0] && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openModuleDirect(
+                                trail.steps[0].targetModule,
+                                undefined,
+                                undefined,
+                                trail.steps[0].label,
+                              )
+                            }
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-gold-700 dark:text-gold-300 hover:underline cursor-pointer"
+                          >
+                            Abrir percurso <ArrowRight className="w-3 h-3" />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+              <button
+                type="button"
+                aria-expanded={showTimelinePanel}
+                onClick={() => setShowTimelinePanel((v) => !v)}
+                className="w-full min-h-[48px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-50 dark:hover:bg-white/[0.03] cursor-pointer"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <History className="w-4 h-4 text-gold-600 dark:text-gold-400 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-navy-950 dark:text-white">
+                      Histórico recente de estudos
+                    </div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                      Linha do tempo unificada de atividades concluídas e pausadas
+                    </div>
+                  </div>
+                </div>
+                {showTimelinePanel ? (
+                  <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+                )}
+              </button>
+              {showTimelinePanel && (
+                <div className="px-4 pb-4 pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <LearningTimelinePanel state={state} />
+                </div>
+              )}
+            </div>
+          </section>
+        </div>
       ) : (
         <>
           {/* PRIORIDADE 1 + 2 + 3: Posição atual, XP & Progresso e Medalhas/Conquistas em destaque */}

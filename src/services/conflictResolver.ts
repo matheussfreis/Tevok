@@ -19,6 +19,7 @@
 import { TeolearnState } from '../types/teolearn';
 import type { FormationTopicProgress } from '../data/christianFormationTypes';
 import { FORMATION_JOURNEYS, FORMATION_TOPIC_BY_ID } from '../data/christianFormationData';
+import { mergeGiftsProgressStates } from '../data/giftsThemesData';
 import { hydrateState } from '../engine/storage';
 import { canonicalizeStudiedCharacterIds } from '../utils/characterProgress';
 import { SyncOperationType } from './encryptedSyncQueue';
@@ -330,6 +331,10 @@ export function mergeTeolearnStates(
       if (journey) overlappingActionXp += journey.completionXpBonus;
     } else if (key.startsWith('quick_study:')) {
       overlappingActionXp += 10;
+    } else if (key.startsWith('study:gift_study:')) {
+      overlappingActionXp += 12;
+    } else if (key.startsWith('study:gift_theme:')) {
+      overlappingActionXp += 20;
     }
   }
   const localXpDelta = Math.max(0, local.xp - base.xp);
@@ -832,6 +837,7 @@ export function mergeTeolearnStates(
         local.collectiblesData?.lastMigratedLegacyCount ?? 0,
       ),
     },
+    giftsProgress: mergeGiftsProgressStates(remote.giftsProgress, local.giftsProgress),
   });
 
   return {

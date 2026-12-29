@@ -39,7 +39,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   return (
     <div
       data-testid="auth-screen"
-      className="h-[100dvh] w-full bg-[#0C1829] text-white flex flex-col justify-between items-center px-5 py-6 sm:py-9 relative overflow-hidden"
+      className="min-h-[100dvh] w-full bg-[#0C1829] text-white flex flex-col justify-between items-center px-4 sm:px-5 py-5 sm:py-9 gap-4 relative overflow-y-auto overflow-x-clip"
     >
       {/* Subtle Navy & Gold radial focus */}
       <div
@@ -48,10 +48,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       />
 
       {/* Top spacer for balanced vertical rhythm */}
-      <div className="shrink-0 h-2 sm:h-4" aria-hidden="true" />
+      <div className="shrink-0 h-1 sm:h-4" aria-hidden="true" />
 
       {/* Centered compact welcoming stack */}
-      <main className="relative z-10 w-full max-w-sm flex flex-col items-center text-center gap-6 sm:gap-7">
+      <main className="relative z-10 w-full max-w-sm flex flex-col items-center text-center gap-5 sm:gap-7">
         {/* Logo & Brand Name */}
         <div className="flex flex-col items-center gap-3">
           <div className="w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-2xl border border-amber-400/40 bg-[#12233B] overflow-hidden shadow-2xl shadow-amber-950/30">
@@ -129,7 +129,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       </main>
 
       {/* Discreet legal & cookie links */}
-      <footer className="relative z-10 shrink-0 w-full max-w-sm flex items-center justify-center gap-3 text-[11px] text-slate-400 pt-2">
+      <footer className="relative z-10 shrink-0 w-full max-w-sm flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-[11px] text-slate-400 pt-2 pb-safe">
         <button
           type="button"
           data-testid="auth-legal-termos"

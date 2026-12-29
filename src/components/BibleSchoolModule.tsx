@@ -34,6 +34,8 @@ import {
 import { recommendNextNTStudy } from '../utils/schoolRecommendations';
 import { matchesSearchQuery } from '../utils/textSearch';
 import { InfoPopover } from './InfoPopover';
+import { ShareStudyButton } from './ShareStudyModal';
+import { buildProgressShareInput } from '../utils/shareBuilders';
 import { QuickStudiesModal } from './QuickStudiesModal';
 import { StepLessonPlayer } from './StepLessonPlayer';
 
@@ -248,6 +250,32 @@ export const BibleSchoolModule: React.FC<BibleSchoolModuleProps> = ({
           <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
             {ntStats.completedLessons}/{ntStats.totalLessons} · {ntStats.completionPercent}%
           </span>
+          <ShareStudyButton
+            input={buildProgressShareInput({
+              origin: 'estudos',
+              moduleLabel: 'Escola Bíblica — NT',
+              kicker: 'Novo Testamento · 27 livros',
+              title: 'Progresso na Escola Bíblica (NT)',
+              summary: 'Jornada sistemática pelos 27 livros do Novo Testamento com lições passo a passo no Tevok.',
+              completedCount: ntStats.completedLessons,
+              totalCount: ntStats.totalLessons,
+              unitLabel: 'estudos concluídos',
+              highlightNote: `${ntStats.completedBooks} de ${ntStats.totalBooks} livros concluídos no currículo do Novo Testamento.`,
+              badgeIcon: 'graduation',
+              extraMetrics: [
+                {
+                  id: 'books',
+                  label: 'Livros NT',
+                  value: `${ntStats.completedBooks}/${ntStats.totalBooks}`,
+                  defaultEnabled: true,
+                },
+              ],
+            })}
+            variant="icon"
+            label="Compartilhar progresso na Escola NT"
+            testId="nt-school-share-progress-btn"
+            className="!w-9 !h-9 border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#132036]"
+          />
           <button
             type="button"
             onClick={onOpenSettings}

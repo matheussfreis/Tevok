@@ -1553,7 +1553,7 @@ export const BibleModule: React.FC<BibleModuleProps> = ({
                     <h3 className="font-editorial text-lg font-semibold">Capítulos de {book.name}</h3>
                     <span className="font-mono text-xs text-slate-500 tabular-nums">{book.chaptersCount}</span>
                   </div>
-                  <div className="grid grid-cols-6 gap-1.5 max-h-60 overflow-y-auto pr-1">
+                  <div className="grid grid-cols-4 min-[380px]:grid-cols-5 sm:grid-cols-6 gap-1.5 max-h-60 overflow-y-auto pr-1">
                     {Array.from({ length: book.chaptersCount }, (_, i) => i + 1).map((c) => {
                       const cId = `${book.id}-${c}`;
                       const active = c === chapter;
@@ -2363,7 +2363,7 @@ export const BibleModule: React.FC<BibleModuleProps> = ({
                           value={bookmarkLabel}
                           onChange={(e) => setBookmarkLabel(e.target.value)}
                           placeholder="Etiqueta (ex.: Promessa, Revisar)"
-                          className="flex-1 min-w-[160px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#111C30] text-xs"
+                          className="flex-1 min-w-0 w-full sm:w-auto sm:min-w-[160px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#111C30] text-xs"
                         />
                         {vBookmark && onDeleteBookmark ? (
                           <button
@@ -2470,7 +2470,7 @@ export const BibleModule: React.FC<BibleModuleProps> = ({
               aria-modal="true"
               aria-label={`Ir para versículo em ${book.name} ${chapter}`}
               onClick={(e) => e.stopPropagation()}
-              className="w-full sm:max-w-md max-h-[80vh] bg-white dark:bg-[#0F1B2E] text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-t-2xl sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden animate-teolearn-modal"
+              className="w-full sm:max-w-md max-h-[84dvh] bg-white dark:bg-[#0F1B2E] text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-t-2xl sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden animate-teolearn-modal"
             >
               <header className="shrink-0 flex items-center justify-between gap-3 px-5 py-3.5 border-b border-slate-200 dark:border-slate-800">
                 <div>
@@ -2492,7 +2492,7 @@ export const BibleModule: React.FC<BibleModuleProps> = ({
               </header>
 
               <div className="flex-1 overflow-y-auto p-4">
-                <div className="grid grid-cols-6 sm:grid-cols-7 gap-2">
+                <div className="grid grid-cols-5 min-[380px]:grid-cols-6 sm:grid-cols-7 gap-2">
                   {verses.map((_, i) => {
                     const vNum = i + 1;
                     const isCurrent =

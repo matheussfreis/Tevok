@@ -329,12 +329,70 @@ export function filterCollectibles(
     if (!q) return true;
     return (
       item.title.toLowerCase().includes(q) ||
-      item.front.toLowerCase().includes(q) ||
-      item.back.toLowerCase().includes(q) ||
       item.subCategory.toLowerCase().includes(q) ||
-      (item.reference ?? '').toLowerCase().includes(q)
+      (item.reference ?? '').toLowerCase().includes(q) ||
+      (unlocked &&
+        (item.front.toLowerCase().includes(q) || item.back.toLowerCase().includes(q)))
     );
   });
+}
+
+export interface CollectibleNavigationTarget {
+  readonly canStudyContent: boolean;
+  readonly actionLabel: string;
+  readonly unlockHint: string;
+  readonly moduleId: ModuleId;
+  readonly targetId?: string;
+}
+
+export function getCollectibleUnlockHint(item: CollectibleItem): string {
+  if (item.categoryId === 'flashcard_termo') {
+    return `Desbloqueie este cartão ao encontrar "${item.title}" durante a leitura da Bíblia, estudos das Escolas Bíblicas ou ao dominar o termo no módulo Termos.`;
+  }
+  return `Desbloqueie este cartão de fixação respondendo questões da categoria "${item.subCategory}" na aba Desafios (Quizzes).`;
+}
+
+export function resolveCollectibleNavigation(
+  item: CollectibleItem,
+  isUnlocked: boolean,
+): CollectibleNavigationTarget {
+  const unlockHint = getCollectibleUnlockHint(item);
+  if (isUnlocked) {
+    if (item.categoryId === 'flashcard_termo') {
+      return {
+        canStudyContent: true,
+        actionLabel: 'Estudar sobre isso',
+        unlockHint,
+        moduleId: 'termos',
+        targetId: item.sourceId,
+      };
+    }
+    return {
+      canStudyContent: true,
+      actionLabel: 'Estudar sobre isso',
+      unlockHint,
+      moduleId: 'quizzes',
+      targetId: `category:${item.subCategory}`,
+    };
+  }
+
+  // Locked collectible: NEVER treat as unlocked or open secret answer — guide user to where it can be discovered
+  if (item.categoryId === 'flashcard_termo') {
+    return {
+      canStudyContent: false,
+      actionLabel: 'Explorar em Termos',
+      unlockHint,
+      moduleId: 'termos',
+      targetId: undefined,
+    };
+  }
+  return {
+    canStudyContent: false,
+    actionLabel: 'Praticar em Desafios',
+    unlockHint,
+    moduleId: 'quizzes',
+    targetId: `category:${item.subCategory}`,
+  };
 }
 
 export interface CollectiblesStats {

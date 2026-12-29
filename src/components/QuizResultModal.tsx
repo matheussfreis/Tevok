@@ -14,6 +14,8 @@ import {
 } from 'lucide-react';
 import { AnswerOutcome, QuizQuestion, TranslationId } from '../types/teolearn';
 import { RichBibleText } from './RichBibleText';
+import { ShareStudyButton } from './ShareStudyModal';
+import { buildQuizResultShareInput } from '../utils/shareBuilders';
 
 export interface QuizSessionItem {
   question: QuizQuestion;
@@ -111,9 +113,9 @@ export const QuizResultModal: React.FC<QuizResultModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="fixed z-50 inset-x-3 bottom-4 sm:inset-auto sm:left-1/2 sm:top-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 sm:w-full sm:max-w-lg rounded-2xl bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-700 shadow-2xl max-h-[86vh] flex flex-col overflow-hidden"
+        className="fixed z-50 inset-x-3 bottom-3 sm:inset-auto sm:left-1/2 sm:top-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 sm:w-full sm:max-w-lg rounded-2xl bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-700 shadow-2xl max-h-[88dvh] flex flex-col overflow-hidden pb-safe"
       >
-        <div className="shrink-0 px-5 pt-4 pb-3 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between gap-3">
+        <div className="shrink-0 px-4 sm:px-5 pt-4 pb-3 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between gap-2.5">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-[#0C1829] dark:bg-gold-400/20 text-gold-300 flex items-center justify-center shrink-0">
               <Award className="w-5 h-5" />
@@ -127,33 +129,49 @@ export const QuizResultModal: React.FC<QuizResultModalProps> = ({
               </h3>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fechar resultado"
-            className="shrink-0 p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <ShareStudyButton
+              input={buildQuizResultShareInput({
+                title,
+                correct,
+                total,
+                idk,
+                xpEarned,
+                verdict,
+              })}
+              variant="icon"
+              label="Compartilhar resultado do desafio"
+              testId="quiz-result-share-btn"
+              className="!w-10 !h-10 border border-slate-200 dark:border-slate-700"
+            />
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Fechar resultado"
+              className="shrink-0 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-3.5">
           {/* Honest 3-way split */}
-          <div className="grid grid-cols-3 gap-2.5">
-            <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800/70 p-3 text-center">
+          <div className="grid grid-cols-3 gap-2">
+            <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800/70 p-2 sm:p-3 text-center">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 mx-auto mb-1" />
-              <div className="text-xl font-semibold tabular-nums text-emerald-800 dark:text-emerald-300">{correct}</div>
-              <div className="text-[11px] text-emerald-700 dark:text-emerald-400">Corretas</div>
+              <div className="text-lg sm:text-xl font-semibold tabular-nums text-emerald-800 dark:text-emerald-300">{correct}</div>
+              <div className="text-[10px] sm:text-[11px] text-emerald-700 dark:text-emerald-400">Corretas</div>
             </div>
-            <div className="rounded-xl bg-rose-50 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-800/70 p-3 text-center">
+            <div className="rounded-xl bg-rose-50 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-800/70 p-2 sm:p-3 text-center">
               <XCircle className="w-4 h-4 text-rose-600 mx-auto mb-1" />
-              <div className="text-xl font-semibold tabular-nums text-rose-800 dark:text-rose-300">{wrong}</div>
-              <div className="text-[11px] text-rose-700 dark:text-rose-400">Erradas</div>
+              <div className="text-lg sm:text-xl font-semibold tabular-nums text-rose-800 dark:text-rose-300">{wrong}</div>
+              <div className="text-[10px] sm:text-[11px] text-rose-700 dark:text-rose-400">Erradas</div>
             </div>
-            <div className="rounded-xl bg-gold-50 dark:bg-gold-500/15 border border-gold-200 dark:border-gold-500/30 p-3 text-center">
+            <div className="rounded-xl bg-gold-50 dark:bg-gold-500/15 border border-gold-200 dark:border-gold-500/30 p-2 sm:p-3 text-center">
               <HelpCircle className="w-4 h-4 text-gold-600 mx-auto mb-1" />
-              <div className="text-xl font-semibold tabular-nums text-gold-800 dark:text-gold-200">{idk}</div>
-              <div className="text-[11px] text-gold-700 dark:text-gold-300">Não sei</div>
+              <div className="text-lg sm:text-xl font-semibold tabular-nums text-gold-800 dark:text-gold-200">{idk}</div>
+              <div className="text-[10px] sm:text-[11px] text-gold-700 dark:text-gold-300">Não sei</div>
             </div>
           </div>
 

@@ -167,13 +167,13 @@ export const Layout: React.FC<LayoutProps> = ({
   const pendingWeakCount = state.reviews.filter((r) => !r.mastered && r.itemType === 'question').length;
   const densityPadding =
     state.preferences.density === 'compacta'
-      ? 'px-3 sm:px-5 lg:px-7 py-4 pb-24 lg:py-5 lg:pb-10'
+      ? 'px-3 sm:px-5 lg:px-7 py-4 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] lg:py-5 lg:pb-10'
       : state.preferences.density === 'ampla'
-      ? 'px-4 sm:px-8 lg:px-12 py-8 pb-28 lg:py-10 lg:pb-14'
-      : 'px-4 sm:px-6 lg:px-10 py-6 pb-24 lg:py-8 lg:pb-12';
+      ? 'px-3.5 sm:px-8 lg:px-12 py-6 sm:py-8 pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))] lg:py-10 lg:pb-14'
+      : 'px-3 sm:px-6 lg:px-10 py-5 sm:py-6 pb-[calc(5.75rem+env(safe-area-inset-bottom,0px))] lg:py-8 lg:pb-12';
 
   return (
-    <div className="min-h-screen flex bg-[#F7F8FA] text-[#111827] dark:bg-[#0B1220] dark:text-[#EEF2F6]">
+    <div className="min-h-[100dvh] flex overflow-x-clip bg-[#F7F8FA] text-[#111827] dark:bg-[#0B1220] dark:text-[#EEF2F6]">
       {/* Desktop Sidebar */}
       {!isConcentration && (
         <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 lg:left-0 bg-[#0C1829] text-slate-100 border-r border-white/10 z-30">
@@ -382,25 +382,27 @@ export const Layout: React.FC<LayoutProps> = ({
       {/* Main Content Area */}
       <div className={`flex-1 flex flex-col min-w-0 ${!isConcentration ? 'lg:pl-64' : ''}`}>
         {/* Mobile Compact Top Header (48px) */}
-        <header className="lg:hidden sticky top-0 z-20 h-12 px-3 flex items-center justify-between bg-white/95 dark:bg-[#0C1829]/95 backdrop-blur-md border-b border-slate-200 dark:border-white/10">
-          <div className="flex items-center gap-1.5 min-w-0">
+        <header className="tevok-mobile-topbar lg:hidden sticky top-0 z-20 h-12 px-2.5 sm:px-3 flex items-center justify-between gap-1.5 bg-white/95 dark:bg-[#0C1829]/95 backdrop-blur-md border-b border-slate-200 dark:border-white/10">
+          <div className="flex items-center gap-1.5 min-w-0 shrink">
             <button
               type="button"
               onClick={() => onNavigateTab('inicio')}
-              className="inline-flex items-center font-editorial text-lg font-semibold text-navy-900 dark:text-white tracking-tight whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center font-editorial text-base min-[360px]:text-lg font-semibold text-navy-900 dark:text-white tracking-tight whitespace-nowrap shrink-0 cursor-pointer min-h-[40px]"
               aria-label="Ir para a tela inicial do Tevok"
             >
               <span>{APP_NAME}</span>
             </button>
             {syncSnapshot && (
-              <SyncStatusIndicator
-                syncSnapshot={syncSnapshot}
-                connectivityState={connectivityState}
-                onManualSync={onManualSync}
-              />
+              <div className="min-w-0 overflow-hidden">
+                <SyncStatusIndicator
+                  syncSnapshot={syncSnapshot}
+                  connectivityState={connectivityState}
+                  onManualSync={onManualSync}
+                />
+              </div>
             )}
           </div>
-          <div className="flex items-center gap-0.5">
+          <div className="flex items-center gap-0.5 shrink-0">
             {pwa && (
               <PWAInstallButton
                 snapshot={pwa.snapshot}
@@ -413,10 +415,10 @@ export const Layout: React.FC<LayoutProps> = ({
               <button
                 type="button"
                 onClick={onOpenPendingRewards}
-                className="min-h-[38px] px-2 flex items-center gap-1 rounded-lg text-xs font-semibold bg-gold-50 dark:bg-gold-500/15 text-gold-700 dark:text-gold-300 cursor-pointer"
+                className="min-h-[38px] px-1.5 sm:px-2 flex items-center gap-1 rounded-lg text-xs font-semibold bg-gold-50 dark:bg-gold-500/15 text-gold-700 dark:text-gold-300 cursor-pointer"
                 aria-label={`Ver recompensas pendentes (${pendingRewardsCount})`}
               >
-                <Gift className="w-4 h-4" />
+                <Gift className="w-4 h-4 shrink-0" />
                 <span className="font-mono tabular-nums">{pendingRewardsCount}</span>
               </button>
             )}
@@ -424,10 +426,10 @@ export const Layout: React.FC<LayoutProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenModule('revisao')}
-                className="min-h-[38px] px-2 flex items-center gap-1 rounded-lg text-xs font-medium text-gold-700 dark:text-gold-300"
+                className="min-h-[38px] px-1.5 sm:px-2 flex items-center gap-1 rounded-lg text-xs font-medium text-gold-700 dark:text-gold-300"
                 aria-label={`Abrir Pontos Fracos (${pendingWeakCount})`}
               >
-                <Target className="w-4 h-4" />
+                <Target className="w-4 h-4 shrink-0" />
                 <span className="font-mono tabular-nums">{pendingWeakCount}</span>
               </button>
             )}
@@ -444,7 +446,7 @@ export const Layout: React.FC<LayoutProps> = ({
               <button
                 type="button"
                 onClick={onToggleConcentration}
-                className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10"
+                className="min-h-[38px] min-w-[36px] sm:min-w-[38px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10"
                 aria-label={isConcentration ? 'Sair do modo concentração' : 'Ativar modo concentração'}
               >
                 {isConcentration ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
@@ -453,7 +455,7 @@ export const Layout: React.FC<LayoutProps> = ({
             <button
               type="button"
               onClick={() => onOpenModule('configuracoes')}
-              className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10"
+              className="min-h-[38px] min-w-[36px] sm:min-w-[38px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10"
               aria-label="Abrir Configurações"
             >
               <Settings className="w-4 h-4" />
@@ -461,7 +463,7 @@ export const Layout: React.FC<LayoutProps> = ({
             <button
               type="button"
               onClick={onToggleTheme}
-              className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10"
+              className="min-h-[38px] min-w-[36px] sm:min-w-[38px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10"
               aria-label={state.preferences.theme === 'dark' ? 'Ativar modo claro' : 'Ativar modo escuro'}
             >
               {state.preferences.theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
@@ -644,10 +646,10 @@ export const Layout: React.FC<LayoutProps> = ({
           )}
         </main>
 
-        {/* Mobile Bottom Tab Bar (64px) */}
+        {/* Mobile Bottom Tab Bar (64px + safe area) */}
         {!isConcentration && (
           <nav
-            className="lg:hidden fixed bottom-0 inset-x-0 z-30 h-16 bg-white/95 dark:bg-[#0C1829]/95 backdrop-blur-md border-t border-slate-200 dark:border-white/10 grid grid-cols-5"
+            className="tevok-mobile-bottomnav lg:hidden fixed bottom-0 inset-x-0 z-30 min-h-[60px] pb-safe bg-white/95 dark:bg-[#0C1829]/95 backdrop-blur-md border-t border-slate-200 dark:border-white/10 grid grid-cols-5"
             aria-label="Barra de navegação inferior"
           >
             {MAIN_TABS.map((tab) => {
@@ -658,14 +660,16 @@ export const Layout: React.FC<LayoutProps> = ({
                   key={tab.id}
                   type="button"
                   onClick={() => onNavigateTab(tab.id)}
-                  className={`flex flex-col items-center justify-center min-h-[44px] transition-colors ${
+                  className={`flex flex-col items-center justify-center min-h-[48px] min-w-0 px-0.5 py-1.5 transition-colors ${
                     isActive
                       ? 'text-navy-900 dark:text-gold-300 font-semibold'
                       : 'text-slate-500 dark:text-slate-400'
                   }`}
                 >
-                  <Icon className="w-5 h-5" />
-                  <span className="text-[11px] leading-tight mt-0.5">{tab.label}</span>
+                  <Icon className="w-5 h-5 shrink-0" />
+                  <span className="text-[10px] min-[360px]:text-[11px] leading-tight mt-0.5 truncate max-w-full">
+                    {tab.label}
+                  </span>
                 </button>
               );
             })}
@@ -678,7 +682,7 @@ export const Layout: React.FC<LayoutProps> = ({
             type="button"
             onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
             aria-label="Voltar ao topo da página"
-            className="fixed bottom-20 lg:bottom-6 right-4 lg:right-6 z-30 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/90 dark:bg-[#111C30]/90 backdrop-blur-md border border-slate-200/90 dark:border-slate-700/80 text-slate-600 dark:text-slate-300 hover:text-navy-900 dark:hover:text-gold-300 hover:border-gold-400/70 shadow-md text-[11px] font-medium transition-all animate-teolearn-fade cursor-pointer"
+            className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] lg:bottom-6 right-3 sm:right-4 lg:right-6 z-30 inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-white/90 dark:bg-[#111C30]/90 backdrop-blur-md border border-slate-200/90 dark:border-slate-700/80 text-slate-600 dark:text-slate-300 hover:text-navy-900 dark:hover:text-gold-300 hover:border-gold-400/70 shadow-md text-[11px] font-medium transition-all animate-teolearn-fade cursor-pointer min-h-[38px]"
           >
             <ArrowUp className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Topo</span>

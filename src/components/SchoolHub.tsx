@@ -217,7 +217,7 @@ export const SchoolHub: React.FC<SchoolHubProps> = ({
       )}
 
       {/* Compact Icon Grid — avoids long scrolling */}
-      <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2.5">
+      <div className="grid grid-cols-2 min-[380px]:grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2.5">
         {visibleModules.map((m) => {
           const Icon = m.icon;
           const isFav = favorites.includes(m.id);

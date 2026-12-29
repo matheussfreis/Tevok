@@ -1,25 +1,36 @@
 /**
  * Tevok — Local High-Resolution Visual Card Renderer & Native Share Orchestrator
  *
- * 100% local Canvas 2D renderer (zero external APIs / zero AI / zero remote assets)
+ * 100% local Canvas 2D renderer (zero external APIs / zero AI / zero remote generation)
  * supporting:
  * - 3 official formats: Quadrado 1:1 (1080×1080), Stories 9:16 (1080×1920), Feed 4:5 (1080×1350)
  * - 4 official Tevok visual templates: Clássico Navy & Gold, Minimalista,
  *   Destaque Versículo, Contemplativo
+ * - 5 bespoke visual card layouts:
+ *     1. `biblical`    — versículos, provérbios, devocionais, estudos, flashcards, termos, dons
+ *     2. `achievement` — conquista desbloqueada individual ou vitrine selecionada (2–6 conquistas)
+ *     3. `profile`     — cartão de identidade e progresso no Tevok (estritamente sem dados privados)
+ *     4. `ranking`     — posição, medalha, XP e evolução no ranking
+ *     5. `progress`    — jornadas, cursos, quizzes e marcos importantes de aprendizagem
  * - Official Tevok geometric keystone "T" emblem (`/public/icon.svg` coordinates)
- * - Adaptive typography & zero-clipping layout verification
+ * - Centralized public host footer from `src/config/publicUrls.ts` (zero hardcoded URLs)
  * - Strict respect for `includeDescription` (unchecked by default -> image-only payload!)
  * - Honest platform capability detection & fallback without faking unsupported intents
  */
 
+import { getPublicShareHostLabel } from '../config/publicUrls';
 import {
   composeShareCard,
   computeCardTypographyPlan,
   createShareStudioDraft,
   getShareTemplateDef,
+  wrapTextPure,
   type ComposedShareCard,
   type NormalizedShareCardPayload,
+  type ShareBadgeIconKind,
   type ShareFormatId,
+  type ShareMetricItem,
+  type ShareTemplateDefinition,
   type ShareTemplateId,
 } from './shareCardModel';
 
@@ -34,7 +45,7 @@ function drawRoundedRect(
   h: number,
   r: number,
 ) {
-  const radius = Math.min(r, w / 2, h / 2);
+  const radius = Math.max(0, Math.min(r, w / 2, h / 2));
   ctx.beginPath();
   ctx.moveTo(x + radius, y);
   ctx.arcTo(x + w, y, x + w, y + h, radius);
@@ -60,7 +71,6 @@ function drawTevokEmblem(
   const scale = size / 512;
   ctx.scale(scale, scale);
 
-  // Badge background — official deep Navy keeps the emblem crisp on both dark & light templates
   const bgGrad = ctx.createLinearGradient(0, 0, 512, 512);
   bgGrad.addColorStop(0, '#132540');
   bgGrad.addColorStop(0.55, '#0B1628');
@@ -70,7 +80,10 @@ function drawTevokEmblem(
   ctx.fill();
 
   const frameGrad = ctx.createLinearGradient(0, 0, 512, 512);
-  frameGrad.addColorStop(0, variant === 'light' ? 'rgba(185,132,30,0.62)' : 'rgba(247,229,174,0.45)');
+  frameGrad.addColorStop(
+    0,
+    variant === 'light' ? 'rgba(185,132,30,0.62)' : 'rgba(247,229,174,0.45)',
+  );
   frameGrad.addColorStop(1, 'rgba(185,132,30,0.22)');
   drawRoundedRect(ctx, 18, 18, 476, 476, 102);
   ctx.strokeStyle = frameGrad;
@@ -93,14 +106,12 @@ function drawTevokEmblem(
     ctx.fill();
   };
 
-  // Crown beam
   drawPoly([
     [104, 128],
     [408, 128],
     [380, 194],
     [132, 194],
   ]);
-  // Left pillar
   drawPoly([
     [176, 216],
     [244, 216],
@@ -110,7 +121,6 @@ function drawTevokEmblem(
     [244, 394],
     [176, 356],
   ]);
-  // Right pillar
   drawPoly([
     [336, 216],
     [268, 216],
@@ -120,6 +130,196 @@ function drawTevokEmblem(
     [268, 394],
     [336, 356],
   ]);
+
+  ctx.restore();
+}
+
+/**
+ * Draws crisp vector geometric emblems locally on Canvas 2D (zero emoji rendering drift).
+ */
+function drawShareBadgeIcon(
+  ctx: CanvasRenderingContext2D,
+  kind: ShareBadgeIconKind,
+  cx: number,
+  cy: number,
+  size: number,
+  color: string,
+) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  const s = size / 48;
+  ctx.scale(s, s);
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = 3.2;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  switch (kind) {
+    case 'trophy': {
+      // Cup
+      ctx.beginPath();
+      ctx.moveTo(-13, -15);
+      ctx.lineTo(13, -15);
+      ctx.lineTo(10, 0);
+      ctx.quadraticCurveTo(0, 10, -10, 0);
+      ctx.closePath();
+      ctx.stroke();
+      // Handles
+      ctx.beginPath();
+      ctx.moveTo(-13, -11);
+      ctx.quadraticCurveTo(-21, -11, -20, -3);
+      ctx.quadraticCurveTo(-19, 3, -11, 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(13, -11);
+      ctx.quadraticCurveTo(21, -11, 20, -3);
+      ctx.quadraticCurveTo(19, 3, 11, 2);
+      ctx.stroke();
+      // Stem + base
+      ctx.beginPath();
+      ctx.moveTo(0, 6);
+      ctx.lineTo(0, 15);
+      ctx.moveTo(-10, 15);
+      ctx.lineTo(10, 15);
+      ctx.stroke();
+      break;
+    }
+    case 'crown': {
+      ctx.beginPath();
+      ctx.moveTo(-16, 12);
+      ctx.lineTo(-19, -8);
+      ctx.lineTo(-7, 1);
+      ctx.lineTo(0, -13);
+      ctx.lineTo(7, 1);
+      ctx.lineTo(19, -8);
+      ctx.lineTo(16, 12);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-15, 17);
+      ctx.lineTo(15, 17);
+      ctx.stroke();
+      break;
+    }
+    case 'award': {
+      ctx.beginPath();
+      ctx.arc(0, -5, 12, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-7, 6);
+      ctx.lineTo(-10, 19);
+      ctx.lineTo(0, 14);
+      ctx.lineTo(10, 19);
+      ctx.lineTo(7, 6);
+      ctx.stroke();
+      break;
+    }
+    case 'flame': {
+      ctx.beginPath();
+      ctx.moveTo(0, -18);
+      ctx.bezierCurveTo(14, -6, 16, 10, 0, 18);
+      ctx.bezierCurveTo(-16, 10, -14, -6, 0, -18);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, -4);
+      ctx.bezierCurveTo(6, 2, 6, 10, 0, 14);
+      ctx.bezierCurveTo(-6, 10, -6, 2, 0, -4);
+      ctx.stroke();
+      break;
+    }
+    case 'book': {
+      ctx.beginPath();
+      ctx.moveTo(0, -11);
+      ctx.quadraticCurveTo(-9, -15, -18, -11);
+      ctx.lineTo(-18, 12);
+      ctx.quadraticCurveTo(-9, 8, 0, 13);
+      ctx.quadraticCurveTo(9, 8, 18, 12);
+      ctx.lineTo(18, -11);
+      ctx.quadraticCurveTo(9, -15, 0, -11);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, -11);
+      ctx.lineTo(0, 13);
+      ctx.stroke();
+      break;
+    }
+    case 'graduation': {
+      ctx.beginPath();
+      ctx.moveTo(0, -14);
+      ctx.lineTo(20, -4);
+      ctx.lineTo(0, 6);
+      ctx.lineTo(-20, -4);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-12, 1);
+      ctx.lineTo(-12, 11);
+      ctx.quadraticCurveTo(0, 17, 12, 11);
+      ctx.lineTo(12, 1);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(19, -3);
+      ctx.lineTo(19, 10);
+      ctx.stroke();
+      break;
+    }
+    case 'target': {
+      ctx.beginPath();
+      ctx.arc(0, 0, 17, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, 10, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+    case 'shield': {
+      ctx.beginPath();
+      ctx.moveTo(0, -18);
+      ctx.lineTo(15, -11);
+      ctx.lineTo(15, 1);
+      ctx.quadraticCurveTo(15, 13, 0, 19);
+      ctx.quadraticCurveTo(-15, 13, -15, 1);
+      ctx.lineTo(-15, -11);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-6, 1);
+      ctx.lineTo(-1, 6);
+      ctx.lineTo(7, -4);
+      ctx.stroke();
+      break;
+    }
+    case 'sparkles': {
+      ctx.beginPath();
+      ctx.moveTo(0, -18);
+      ctx.quadraticCurveTo(2, -2, 18, 0);
+      ctx.quadraticCurveTo(2, 2, 0, 18);
+      ctx.quadraticCurveTo(-2, 2, -18, 0);
+      ctx.quadraticCurveTo(-2, -2, 0, -18);
+      ctx.closePath();
+      ctx.stroke();
+      break;
+    }
+    case 'star':
+    default: {
+      ctx.beginPath();
+      for (let i = 0; i < 10; i += 1) {
+        const angle = (Math.PI / 5) * i - Math.PI / 2;
+        const r = i % 2 === 0 ? 17 : 7.5;
+        const px = Math.cos(angle) * r;
+        const py = Math.sin(angle) * r;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.stroke();
+      break;
+    }
+  }
 
   ctx.restore();
 }
@@ -138,6 +338,176 @@ function clampSingleLine(
   return candidate;
 }
 
+function drawPillTag(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  cx: number,
+  y: number,
+  maxWidth: number,
+  pal: ShareTemplateDefinition['palette'],
+  options?: { fontSize?: number; padX?: number; height?: number; emphasized?: boolean },
+): number {
+  const fontSize = options?.fontSize ?? 20;
+  const padX = options?.padX ?? 24;
+  const height = options?.height ?? 44;
+  ctx.font = `700 ${fontSize}px ${SANS_FONT}`;
+  const label = clampSingleLine(ctx, text, maxWidth - padX * 2);
+  const w = Math.min(maxWidth, Math.ceil(ctx.measureText(label).width) + padX * 2);
+  const x = Math.round(cx - w / 2);
+
+  drawRoundedRect(ctx, x, y, w, height, height / 2);
+  ctx.fillStyle = options?.emphasized
+    ? pal.isLight
+      ? 'rgba(185,132,30,0.14)'
+      : 'rgba(223,184,88,0.18)'
+    : pal.cardFill;
+  ctx.fill();
+  ctx.strokeStyle = options?.emphasized ? pal.accent : pal.cardStroke;
+  ctx.lineWidth = options?.emphasized ? 1.8 : 1.4;
+  ctx.stroke();
+
+  ctx.fillStyle = options?.emphasized ? (pal.isLight ? pal.accentDeep : pal.accentBright) : pal.inkSecondary;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, cx, y + height / 2 + 1);
+  ctx.textBaseline = 'top';
+  ctx.textAlign = 'left';
+  return height;
+}
+
+function drawMetricTiles(
+  ctx: CanvasRenderingContext2D,
+  metrics: ShareMetricItem[],
+  padX: number,
+  startY: number,
+  contentWidth: number,
+  availableBottom: number,
+  pal: ShareTemplateDefinition['palette'],
+  compact: boolean,
+): number {
+  const enabled = metrics.filter((m) => m.enabled).slice(0, 6);
+  if (enabled.length === 0) return startY;
+
+  const cols =
+    enabled.length === 1
+      ? 1
+      : enabled.length === 2 || enabled.length === 4
+        ? 2
+        : enabled.length === 3
+          ? 3
+          : 3;
+  const gap = compact ? 14 : 18;
+  const tileH = compact ? 92 : 108;
+  const rows = Math.ceil(enabled.length / cols);
+  const neededH = rows * tileH + (rows - 1) * gap;
+  if (startY + neededH > availableBottom) {
+    // Fit single row if vertical room is tight
+    const singleRow = enabled.slice(0, cols);
+    if (startY + tileH > availableBottom) return startY;
+    const tileW = (contentWidth - gap * (singleRow.length - 1)) / singleRow.length;
+    singleRow.forEach((m, idx) => {
+      const tx = padX + idx * (tileW + gap);
+      drawRoundedRect(ctx, tx, startY, tileW, tileH, 20);
+      ctx.fillStyle = pal.cardFill;
+      ctx.fill();
+      ctx.strokeStyle = pal.cardStroke;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = pal.isLight ? pal.inkPrimary : pal.accentBright;
+      ctx.font = `700 ${compact ? 26 : 30}px ${SANS_FONT}`;
+      ctx.fillText(clampSingleLine(ctx, m.value, tileW - 24), tx + tileW / 2, startY + 20);
+
+      ctx.fillStyle = pal.inkMuted;
+      ctx.font = `600 ${compact ? 16 : 17}px ${SANS_FONT}`;
+      ctx.fillText(
+        clampSingleLine(ctx, m.label.toUpperCase(), tileW - 24),
+        tx + tileW / 2,
+        startY + (compact ? 56 : 64),
+      );
+    });
+    ctx.textAlign = 'left';
+    return startY + tileH;
+  }
+
+  for (let r = 0; r < rows; r += 1) {
+    const rowItems = enabled.slice(r * cols, r * cols + cols);
+    const tileW = (contentWidth - gap * (rowItems.length - 1)) / rowItems.length;
+    const ty = startY + r * (tileH + gap);
+
+    rowItems.forEach((m, c) => {
+      const tx = padX + c * (tileW + gap);
+      drawRoundedRect(ctx, tx, ty, tileW, tileH, 20);
+      ctx.fillStyle = pal.cardFill;
+      ctx.fill();
+      ctx.strokeStyle = pal.cardStroke;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = pal.isLight ? pal.inkPrimary : pal.accentBright;
+      ctx.font = `700 ${compact ? 27 : 31}px ${SANS_FONT}`;
+      ctx.fillText(clampSingleLine(ctx, m.value, tileW - 24), tx + tileW / 2, ty + (compact ? 18 : 22));
+
+      ctx.fillStyle = pal.inkMuted;
+      ctx.font = `600 ${compact ? 16 : 17}px ${SANS_FONT}`;
+      ctx.fillText(
+        clampSingleLine(ctx, m.label.toUpperCase(), tileW - 24),
+        tx + tileW / 2,
+        ty + (compact ? 56 : 66),
+      );
+    });
+  }
+  ctx.textAlign = 'left';
+  return startY + neededH;
+}
+
+function drawNoteBox(
+  ctx: CanvasRenderingContext2D,
+  label: string,
+  text: string,
+  padX: number,
+  y: number,
+  contentWidth: number,
+  availableBottom: number,
+  pal: ShareTemplateDefinition['palette'],
+  italic = false,
+): number {
+  if (!text.trim()) return y;
+  const maxLines = availableBottom - y > 220 ? 4 : 2;
+  const fontSize = 22;
+  const lineH = 31;
+  const padBoxX = 28;
+  const padBoxY = 20;
+  ctx.font = `${italic ? 'italic ' : ''}400 ${fontSize}px ${italic ? SERIF_FONT : SANS_FONT}`;
+  const lines = wrapTextPure(text, contentWidth - padBoxX * 2, maxLines, (s) => ctx.measureText(s).width);
+  if (lines.length === 0) return y;
+  const boxH = padBoxY * 2 + 28 + lines.length * lineH;
+  if (y + boxH > availableBottom) return y;
+
+  drawRoundedRect(ctx, padX, y, contentWidth, boxH, 22);
+  ctx.fillStyle = pal.cardFill;
+  ctx.fill();
+  ctx.strokeStyle = pal.cardStroke;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = pal.accent;
+  ctx.font = `700 16px ${SANS_FONT}`;
+  ctx.fillText(label.toUpperCase(), padX + padBoxX, y + padBoxY);
+
+  ctx.fillStyle = pal.inkSecondary;
+  ctx.font = `${italic ? 'italic ' : ''}400 ${fontSize}px ${italic ? SERIF_FONT : SANS_FONT}`;
+  let ly = y + padBoxY + 28;
+  for (const line of lines) {
+    ctx.fillText(line, padX + padBoxX, ly);
+    ly += lineH;
+  }
+  return y + boxH;
+}
+
 function isComposedCard(
   input: ComposedShareCard | NormalizedShareCardPayload,
 ): input is ComposedShareCard {
@@ -148,6 +518,8 @@ export interface RenderShareCardOptions {
   aspectOverride?: 'square' | 'portrait';
   formatOverride?: ShareFormatId;
   templateOverride?: ShareTemplateId;
+  /** Optional preloaded HTMLImageElement for safe profile photo rendering */
+  preloadedAvatarImage?: HTMLImageElement | null;
 }
 
 function toComposedCard(
@@ -175,6 +547,7 @@ function toComposedCard(
   const draft = createShareStudioDraft(
     {
       origin: payload.origin,
+      visualKind: payload.visualKind,
       moduleLabel: payload.moduleLabel,
       kicker: payload.kicker,
       title: payload.title,
@@ -193,6 +566,732 @@ function toComposedCard(
     },
   );
   return composeShareCard(draft);
+}
+
+/**
+ * Safely attempts to load a remote profile avatar image with CORS anonymity
+ * and a strict timeout. Never throws; falls back cleanly to avatar symbol.
+ */
+export async function loadSafeAvatarImage(url: string | null | undefined): Promise<HTMLImageElement | null> {
+  if (!url || typeof Image === 'undefined') return null;
+  const trimmed = url.trim();
+  if (!/^https?:\/\//i.test(trimmed)) return null;
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    const timer = window.setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        resolve(null);
+      }
+    }, 2400);
+    img.onload = () => {
+      if (!settled) {
+        settled = true;
+        window.clearTimeout(timer);
+        resolve(img.naturalWidth > 0 ? img : null);
+      }
+    };
+    img.onerror = () => {
+      if (!settled) {
+        settled = true;
+        window.clearTimeout(timer);
+        resolve(null);
+      }
+    };
+    img.src = trimmed;
+  });
+}
+
+function renderAchievementBody(
+  ctx: CanvasRenderingContext2D,
+  card: ComposedShareCard,
+  pal: ShareTemplateDefinition['palette'],
+  padX: number,
+  contentWidth: number,
+  availableTop: number,
+  availableBottom: number,
+) {
+  const { width } = card;
+  const isStories = card.format === 'stories';
+  const isSquare = card.format === 'square';
+  const vd = card.visualData;
+  const isCollection = vd.items.length >= 2;
+  const centerX = width / 2;
+
+  if (isCollection) {
+    // Multi-achievement selected showcase (2..6 unlocked badges)
+    const items = vd.items.slice(0, 6);
+    let y = availableTop + (isStories ? 28 : 4);
+
+    // Compact top gold crest + pill
+    const crestR = isStories ? 50 : 40;
+    const crestY = y + crestR;
+    const halo = ctx.createRadialGradient(centerX, crestY, 6, centerX, crestY, crestR + 28);
+    halo.addColorStop(0, pal.glowPrimary);
+    halo.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(centerX, crestY, crestR + 28, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(centerX, crestY, crestR, 0, Math.PI * 2);
+    ctx.fillStyle = pal.cardFill;
+    ctx.fill();
+    ctx.strokeStyle = pal.accent;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    drawShareBadgeIcon(ctx, vd.badgeIcon || 'trophy', centerX, crestY, crestR * 1.05, pal.isLight ? pal.accentDeep : pal.accentBright);
+    y = crestY + crestR + (isStories ? 28 : 18);
+
+    if (card.title) {
+      ctx.font = `700 ${isStories ? 42 : 34}px ${SERIF_FONT}`;
+      const titleLines = wrapTextPure(card.title, contentWidth, 2, (s) => ctx.measureText(s).width);
+      ctx.fillStyle = pal.isLight ? pal.inkPrimary : pal.accentBright;
+      ctx.textAlign = 'center';
+      for (const line of titleLines) {
+        ctx.fillText(line, centerX, y);
+        y += isStories ? 52 : 42;
+      }
+      ctx.textAlign = 'left';
+      y += 8;
+    }
+
+    if (card.quote) {
+      ctx.font = `400 ${isStories ? 24 : 21}px ${SANS_FONT}`;
+      const subLines = wrapTextPure(card.quote, contentWidth - 40, 2, (s) => ctx.measureText(s).width);
+      ctx.fillStyle = pal.inkSecondary;
+      ctx.textAlign = 'center';
+      for (const line of subLines) {
+        ctx.fillText(line, centerX, y);
+        y += isStories ? 32 : 28;
+      }
+      ctx.textAlign = 'left';
+      y += isStories ? 28 : 18;
+    }
+
+    // Selected unlocked badges grid / stack
+    const useTwoCols = !isStories && items.length >= 4;
+    const cols = useTwoCols ? 2 : 1;
+    const gap = useTwoCols ? 16 : isStories ? 18 : 12;
+    const rows = Math.ceil(items.length / cols);
+    const metricsReserve = vd.metrics.some((m) => m.enabled) ? (isSquare ? 104 : 126) : 0;
+    const maxListH = Math.max(220, availableBottom - y - metricsReserve);
+    const rowH = Math.min(isStories ? 114 : useTwoCols ? 108 : 92, Math.floor((maxListH - gap * (rows - 1)) / rows));
+    const colW = (contentWidth - gap * (cols - 1)) / cols;
+
+    items.forEach((item, idx) => {
+      const r = Math.floor(idx / cols);
+      const c = idx % cols;
+      const bx = padX + c * (colW + gap);
+      const by = y + r * (rowH + gap);
+      if (by + rowH > availableBottom) return;
+
+      drawRoundedRect(ctx, bx, by, colW, rowH, 20);
+      ctx.fillStyle = pal.cardFill;
+      ctx.fill();
+      ctx.strokeStyle = pal.cardStroke;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      // Gold badge dot on left
+      const iconBox = Math.min(52, rowH - 28);
+      const ix = bx + 20 + iconBox / 2;
+      const iy = by + rowH / 2;
+      ctx.beginPath();
+      ctx.arc(ix, iy, iconBox / 2, 0, Math.PI * 2);
+      ctx.fillStyle = pal.isLight ? 'rgba(185,132,30,0.14)' : 'rgba(223,184,88,0.16)';
+      ctx.fill();
+      ctx.strokeStyle = pal.accent;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      drawShareBadgeIcon(ctx, 'award', ix, iy, iconBox * 0.56, pal.isLight ? pal.accentDeep : pal.accentBright);
+
+      const textX = bx + 34 + iconBox;
+      const textMaxW = colW - (textX - bx) - 20;
+      ctx.textAlign = 'left';
+      ctx.fillStyle = pal.inkPrimary;
+      ctx.font = `700 ${useTwoCols ? 22 : isStories ? 25 : 23}px ${SANS_FONT}`;
+      const titleY = item.subtitle ? by + rowH / 2 - 24 : by + rowH / 2 - 12;
+      ctx.fillText(clampSingleLine(ctx, item.title, textMaxW), textX, titleY);
+
+      if (item.subtitle) {
+        ctx.fillStyle = pal.accent;
+        ctx.font = `600 ${useTwoCols ? 16 : 18}px ${SANS_FONT}`;
+        ctx.fillText(clampSingleLine(ctx, item.subtitle, textMaxW), textX, titleY + (useTwoCols ? 28 : 30));
+      }
+    });
+
+    y += rows * rowH + (rows - 1) * gap + 22;
+    if (vd.metrics.some((m) => m.enabled) && y + 92 <= availableBottom) {
+      drawMetricTiles(ctx, vd.metrics, padX, y, contentWidth, availableBottom, pal, true);
+    }
+    return;
+  }
+
+  // Single Unlocked Achievement Hero Card
+  const availableH = availableBottom - availableTop;
+  const medallionR = isStories ? 86 : isSquare ? 68 : 76;
+  const hasReflection = Boolean(card.reflection);
+  const enabledMetrics = vd.metrics.filter((m) => m.enabled);
+
+  // Estimate total height to vertically balance cleanly
+  let estH = medallionR * 2 + 28 + 44 + 26 + 96 + (card.quote ? 112 : 0) + (card.reference ? 40 : 0);
+  if (enabledMetrics.length > 0) estH += 112;
+  if (hasReflection) estH += 130;
+  let y = availableTop + Math.max(8, Math.floor((availableH - estH) * 0.36));
+
+  // Radiant golden medallion
+  const medY = y + medallionR;
+  const aura = ctx.createRadialGradient(centerX, medY, 12, centerX, medY, medallionR + 68);
+  aura.addColorStop(0, pal.glowPrimary);
+  aura.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = aura;
+  ctx.beginPath();
+  ctx.arc(centerX, medY, medallionR + 68, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Outer dashed/subtle ring
+  ctx.beginPath();
+  ctx.arc(centerX, medY, medallionR + 12, 0, Math.PI * 2);
+  ctx.strokeStyle = pal.outerBorder;
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+
+  // Main medallion circle
+  const medGrad = ctx.createLinearGradient(centerX - medallionR, medY - medallionR, centerX + medallionR, medY + medallionR);
+  medGrad.addColorStop(0, pal.isLight ? '#F8F2E4' : '#182C4A');
+  medGrad.addColorStop(1, pal.isLight ? '#ECE0C6' : '#0A1424');
+  ctx.beginPath();
+  ctx.arc(centerX, medY, medallionR, 0, Math.PI * 2);
+  ctx.fillStyle = medGrad;
+  ctx.fill();
+  ctx.strokeStyle = pal.accent;
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  drawShareBadgeIcon(
+    ctx,
+    vd.badgeIcon || 'trophy',
+    centerX,
+    medY,
+    medallionR * 1.04,
+    pal.isLight ? pal.accentDeep : pal.accentBright,
+  );
+  y = medY + medallionR + (isStories ? 38 : 26);
+
+  // Rarity / Unlocked tag pill
+  const pillLabel = vd.rarity || vd.badgeLabel || 'Conquista Desbloqueada';
+  y += drawPillTag(ctx, pillLabel.toUpperCase(), centerX, y, contentWidth - 80, pal, {
+    fontSize: 18,
+    height: 40,
+    emphasized: true,
+  });
+  y += isStories ? 34 : 22;
+
+  // Achievement Title
+  if (card.title) {
+    const titleSize = isStories ? 50 : isSquare ? 40 : 44;
+    ctx.font = `700 ${titleSize}px ${SERIF_FONT}`;
+    const titleLines = wrapTextPure(card.title, contentWidth - 24, 2, (s) => ctx.measureText(s).width);
+    ctx.fillStyle = pal.isLight ? pal.inkPrimary : pal.accentBright;
+    ctx.textAlign = 'center';
+    for (const line of titleLines) {
+      ctx.fillText(line, centerX, y);
+      y += Math.round(titleSize * 1.24);
+    }
+    ctx.textAlign = 'left';
+    y += 14;
+  }
+
+  // Ornamental gold hairline
+  ctx.fillStyle = pal.accent;
+  ctx.globalAlpha = 0.6;
+  ctx.fillRect(centerX - 48, y, 96, 3);
+  ctx.globalAlpha = 1;
+  y += 22;
+
+  // Description / Quote
+  if (card.quote) {
+    const quoteSize = isStories ? 30 : 25;
+    ctx.font = `400 ${quoteSize}px ${SANS_FONT}`;
+    const quoteLines = wrapTextPure(card.quote, contentWidth - 56, isStories ? 4 : 3, (s) =>
+      ctx.measureText(s).width,
+    );
+    ctx.fillStyle = pal.inkSecondary;
+    ctx.textAlign = 'center';
+    for (const line of quoteLines) {
+      ctx.fillText(line, centerX, y);
+      y += Math.round(quoteSize * 1.4);
+    }
+    ctx.textAlign = 'left';
+    y += 16;
+  }
+
+  // Reference / unlock date line
+  const refLine = card.reference || vd.dateLabel;
+  if (refLine) {
+    ctx.fillStyle = pal.accent;
+    ctx.font = `600 20px ${SANS_FONT}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(clampSingleLine(ctx, refLine, contentWidth - 40), centerX, y);
+    ctx.textAlign = 'left';
+    y += 38;
+  }
+
+  // Metrics
+  if (enabledMetrics.length > 0) {
+    y += 6;
+    y = drawMetricTiles(ctx, vd.metrics, padX, y, contentWidth, availableBottom, pal, isSquare);
+    y += 20;
+  }
+
+  // Optional reflection
+  if (card.reflection && y + 100 <= availableBottom) {
+    drawNoteBox(ctx, card.reflectionLabel, card.reflection, padX, y, contentWidth, availableBottom, pal);
+  }
+}
+
+function renderProfileBody(
+  ctx: CanvasRenderingContext2D,
+  card: ComposedShareCard,
+  pal: ShareTemplateDefinition['palette'],
+  padX: number,
+  contentWidth: number,
+  availableTop: number,
+  availableBottom: number,
+  avatarImg: HTMLImageElement | null,
+) {
+  const { width } = card;
+  const isStories = card.format === 'stories';
+  const isSquare = card.format === 'square';
+  const vd = card.visualData;
+  const centerX = width / 2;
+
+  const avatarR = isStories ? 84 : isSquare ? 64 : 74;
+  const availableH = availableBottom - availableTop;
+  let y = availableTop + (isStories ? Math.min(84, Math.floor(availableH * 0.06)) : 10);
+
+  // Avatar Medallion (safe photo or dignified avatar symbol / monogram)
+  const avY = y + avatarR;
+  const aura = ctx.createRadialGradient(centerX, avY, 10, centerX, avY, avatarR + 54);
+  aura.addColorStop(0, pal.glowPrimary);
+  aura.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = aura;
+  ctx.beginPath();
+  ctx.arc(centerX, avY, avatarR + 54, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Outer gold frame ring
+  ctx.beginPath();
+  ctx.arc(centerX, avY, avatarR + 8, 0, Math.PI * 2);
+  ctx.strokeStyle = pal.outerBorder;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  if (avatarImg) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(centerX, avY, avatarR, 0, Math.PI * 2);
+    ctx.clip();
+    const scale = Math.max((avatarR * 2) / avatarImg.width, (avatarR * 2) / avatarImg.height);
+    const dw = avatarImg.width * scale;
+    const dh = avatarImg.height * scale;
+    ctx.drawImage(avatarImg, centerX - dw / 2, avY - dh / 2, dw, dh);
+    ctx.restore();
+    ctx.beginPath();
+    ctx.arc(centerX, avY, avatarR, 0, Math.PI * 2);
+    ctx.strokeStyle = pal.accent;
+    ctx.lineWidth = 3.5;
+    ctx.stroke();
+  } else {
+    const avGrad = ctx.createLinearGradient(centerX - avatarR, avY - avatarR, centerX + avatarR, avY + avatarR);
+    avGrad.addColorStop(0, pal.isLight ? '#EFE5CF' : '#182F52');
+    avGrad.addColorStop(1, pal.isLight ? '#E2D1B0' : '#0B172B');
+    ctx.beginPath();
+    ctx.arc(centerX, avY, avatarR, 0, Math.PI * 2);
+    ctx.fillStyle = avGrad;
+    ctx.fill();
+    ctx.strokeStyle = pal.accent;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    const initials = (card.title || 'TV')
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0]?.toUpperCase() ?? '')
+      .join('');
+    const displayGlyph = vd.avatarSymbol || initials || 'T';
+    ctx.fillStyle = pal.isLight ? pal.inkPrimary : pal.accentBright;
+    ctx.font = `700 ${Math.round(avatarR * (vd.avatarSymbol ? 0.92 : 0.78))}px ${SANS_FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(displayGlyph, centerX, avY + 3);
+    ctx.textBaseline = 'top';
+    ctx.textAlign = 'left';
+  }
+
+  y = avY + avatarR + (isStories ? 32 : 20);
+
+  // Display Name
+  if (card.title) {
+    const nameSize = isStories ? 50 : isSquare ? 40 : 44;
+    ctx.font = `700 ${nameSize}px ${SERIF_FONT}`;
+    ctx.fillStyle = pal.isLight ? pal.inkPrimary : pal.accentBright;
+    ctx.textAlign = 'center';
+    ctx.fillText(clampSingleLine(ctx, card.title, contentWidth - 20), centerX, y);
+    ctx.textAlign = 'left';
+    y += Math.round(nameSize * 1.24);
+  }
+
+  // Rank & optional Ranking Position pills
+  const rankPill = [vd.rankTitle, vd.xpLabel].filter(Boolean).join(' · ');
+  const rankingPill = vd.positionLabel
+    ? [vd.positionLabel, vd.medalName].filter(Boolean).join(' · ')
+    : '';
+  const combinedHeaderPill = [rankPill, rankingPill].filter(Boolean).join('  •  ');
+  if (combinedHeaderPill) {
+    y += 4;
+    y += drawPillTag(ctx, combinedHeaderPill, centerX, y, contentWidth - 20, pal, {
+      fontSize: isSquare ? 18 : 20,
+      height: isSquare ? 40 : 44,
+      emphasized: true,
+    });
+    y += isStories ? 32 : 20;
+  } else {
+    y += 16;
+  }
+
+  // Metrics grid
+  const enabledMetrics = vd.metrics.filter((m) => m.enabled);
+  if (enabledMetrics.length > 0) {
+    y = drawMetricTiles(ctx, vd.metrics, padX, y, contentWidth, availableBottom, pal, isSquare);
+    y += isStories ? 28 : 18;
+  }
+
+  // Featured Achievements strip
+  if (vd.items.length > 0 && y + 108 <= availableBottom) {
+    const heading = vd.itemsHeading || 'Conquistas em destaque';
+    ctx.fillStyle = pal.accent;
+    ctx.font = `700 17px ${SANS_FONT}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(heading.toUpperCase(), centerX, y);
+    ctx.textAlign = 'left';
+    y += 28;
+
+    const featured = vd.items.slice(0, isSquare ? 3 : 4);
+    const cols = featured.length >= 2 ? 2 : 1;
+    const gap = 14;
+    const itemH = isSquare ? 62 : 70;
+    const colW = (contentWidth - gap * (cols - 1)) / cols;
+    const rows = Math.ceil(featured.length / cols);
+
+    if (y + rows * itemH + (rows - 1) * gap <= availableBottom) {
+      featured.forEach((item, idx) => {
+        const r = Math.floor(idx / cols);
+        const c = idx % cols;
+        const ix = padX + c * (colW + gap);
+        const iy = y + r * (itemH + gap);
+        drawRoundedRect(ctx, ix, iy, colW, itemH, 16);
+        ctx.fillStyle = pal.cardFill;
+        ctx.fill();
+        ctx.strokeStyle = pal.cardStroke;
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+
+        drawShareBadgeIcon(ctx, 'star', ix + 28, iy + itemH / 2, 22, pal.accent);
+        ctx.fillStyle = pal.inkPrimary;
+        ctx.font = `600 19px ${SANS_FONT}`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(clampSingleLine(ctx, item.title, colW - 64), ix + 48, iy + itemH / 2 + 1);
+        ctx.textBaseline = 'top';
+      });
+      y += rows * itemH + (rows - 1) * gap + 18;
+    }
+  }
+
+  // Optional quote/bio highlight if space allows
+  const noteText = card.quote || card.reflection;
+  if (noteText && y + 96 <= availableBottom) {
+    drawNoteBox(
+      ctx,
+      card.quote ? 'Jornada no Tevok' : card.reflectionLabel,
+      noteText,
+      padX,
+      y,
+      contentWidth,
+      availableBottom,
+      pal,
+    );
+  }
+}
+
+function renderRankingBody(
+  ctx: CanvasRenderingContext2D,
+  card: ComposedShareCard,
+  pal: ShareTemplateDefinition['palette'],
+  padX: number,
+  contentWidth: number,
+  availableTop: number,
+  availableBottom: number,
+) {
+  const { width } = card;
+  const isStories = card.format === 'stories';
+  const isSquare = card.format === 'square';
+  const vd = card.visualData;
+  const centerX = width / 2;
+
+  const availableH = availableBottom - availableTop;
+  const crestH = isStories ? 250 : isSquare ? 196 : 220;
+  let y = availableTop + Math.max(8, Math.floor((availableH - (crestH + 340)) * 0.34));
+
+  // Position Crest Card
+  const crestW = Math.min(contentWidth, isStories ? 560 : 500);
+  const crestX = Math.round(centerX - crestW / 2);
+
+  // Ambient glow behind crest
+  const aura = ctx.createRadialGradient(centerX, y + crestH / 2, 16, centerX, y + crestH / 2, crestW * 0.65);
+  aura.addColorStop(0, pal.glowPrimary);
+  aura.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = aura;
+  ctx.fillRect(padX, y - 40, contentWidth, crestH + 80);
+
+  drawRoundedRect(ctx, crestX, y, crestW, crestH, 32);
+  const crestGrad = ctx.createLinearGradient(crestX, y, crestX + crestW, y + crestH);
+  crestGrad.addColorStop(0, pal.isLight ? 'rgba(185,132,30,0.12)' : 'rgba(223,184,88,0.16)');
+  crestGrad.addColorStop(1, pal.cardFill);
+  ctx.fillStyle = crestGrad;
+  ctx.fill();
+  ctx.strokeStyle = pal.accent;
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+
+  // Crown/Trophy emblem inside top of crest
+  drawShareBadgeIcon(
+    ctx,
+    vd.positionNumber && vd.positionNumber <= 3 ? 'crown' : 'trophy',
+    centerX,
+    y + (isSquare ? 36 : 42),
+    36,
+    pal.isLight ? pal.accentDeep : pal.accentBright,
+  );
+
+  // Huge tabular position number
+  const posText = vd.positionLabel || (vd.positionNumber ? `#${vd.positionNumber}` : 'Ranking');
+  ctx.fillStyle = pal.isLight ? pal.inkPrimary : pal.accentBright;
+  ctx.font = `700 ${isStories ? 94 : isSquare ? 78 : 86}px ${SERIF_FONT}`;
+  ctx.textAlign = 'center';
+  ctx.fillText(posText, centerX, y + (isSquare ? 62 : 70));
+
+  // Medal or rank sublabel inside crest
+  const crestSub = vd.medalName || vd.rankTitle || 'Ranking Oficial Tevok';
+  ctx.fillStyle = pal.inkSecondary;
+  ctx.font = `700 20px ${SANS_FONT}`;
+  ctx.fillText(clampSingleLine(ctx, crestSub.toUpperCase(), crestW - 44), centerX, y + crestH - 42);
+  ctx.textAlign = 'left';
+
+  y += crestH + (isStories ? 34 : 22);
+
+  // Student Name
+  if (card.title) {
+    const titleSize = isStories ? 46 : 38;
+    ctx.font = `700 ${titleSize}px ${SERIF_FONT}`;
+    ctx.fillStyle = pal.inkPrimary;
+    ctx.textAlign = 'center';
+    ctx.fillText(clampSingleLine(ctx, card.title, contentWidth - 20), centerX, y);
+    ctx.textAlign = 'left';
+    y += Math.round(titleSize * 1.24);
+  }
+
+  // Best Historical Mark pill if present
+  if (vd.bestPositionLabel) {
+    y += 4;
+    y += drawPillTag(ctx, vd.bestPositionLabel, centerX, y, contentWidth - 60, pal, {
+      fontSize: 18,
+      height: 38,
+      emphasized: true,
+    });
+    y += isStories ? 28 : 18;
+  } else {
+    y += 14;
+  }
+
+  // Metrics tiles
+  if (vd.metrics.some((m) => m.enabled)) {
+    y = drawMetricTiles(ctx, vd.metrics, padX, y, contentWidth, availableBottom, pal, isSquare);
+    y += isStories ? 26 : 18;
+  }
+
+  // Quote / evolution summary
+  const summaryText = card.quote || card.reflection;
+  if (summaryText && y + 96 <= availableBottom) {
+    drawNoteBox(
+      ctx,
+      card.quote ? 'Evolução no Ranking' : card.reflectionLabel,
+      summaryText,
+      padX,
+      y,
+      contentWidth,
+      availableBottom,
+      pal,
+    );
+  }
+}
+
+function renderProgressBody(
+  ctx: CanvasRenderingContext2D,
+  card: ComposedShareCard,
+  pal: ShareTemplateDefinition['palette'],
+  padX: number,
+  contentWidth: number,
+  availableTop: number,
+  availableBottom: number,
+) {
+  const { width } = card;
+  const isStories = card.format === 'stories';
+  const isSquare = card.format === 'square';
+  const vd = card.visualData;
+  const centerX = width / 2;
+  const pct = vd.progressPercent !== null ? Math.max(0, Math.min(100, Math.round(vd.progressPercent))) : null;
+
+  const availableH = availableBottom - availableTop;
+  let y = availableTop + Math.max(8, Math.floor((availableH - (isStories ? 760 : 540)) * 0.3));
+
+  // Progress Hero Panel
+  const panelH = pct !== null ? (isStories ? 226 : isSquare ? 186 : 204) : 134;
+  drawRoundedRect(ctx, padX, y, contentWidth, panelH, 28);
+  ctx.fillStyle = pal.cardFill;
+  ctx.fill();
+  ctx.strokeStyle = pal.accent;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  const innerPadX = 36;
+  // Top row inside progress panel: Icon + badgeLabel on left, large % on right
+  const iconCx = padX + innerPadX + 26;
+  const iconCy = y + 48;
+  ctx.beginPath();
+  ctx.arc(iconCx, iconCy, 28, 0, Math.PI * 2);
+  ctx.fillStyle = pal.isLight ? 'rgba(185,132,30,0.14)' : 'rgba(223,184,88,0.16)';
+  ctx.fill();
+  drawShareBadgeIcon(
+    ctx,
+    vd.badgeIcon || 'graduation',
+    iconCx,
+    iconCy,
+    30,
+    pal.isLight ? pal.accentDeep : pal.accentBright,
+  );
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = pal.accent;
+  ctx.font = `700 18px ${SANS_FONT}`;
+  ctx.fillText(
+    clampSingleLine(ctx, (vd.badgeLabel || 'Progresso de Estudo').toUpperCase(), contentWidth - 260),
+    padX + innerPadX + 68,
+    y + 30,
+  );
+
+  if (vd.progressLabel) {
+    ctx.fillStyle = pal.inkSecondary;
+    ctx.font = `600 22px ${SANS_FONT}`;
+    ctx.fillText(
+      clampSingleLine(ctx, vd.progressLabel, contentWidth - 260),
+      padX + innerPadX + 68,
+      y + 56,
+    );
+  }
+
+  if (pct !== null) {
+    ctx.textAlign = 'right';
+    ctx.fillStyle = pal.isLight ? pal.inkPrimary : pal.accentBright;
+    ctx.font = `700 ${isSquare ? 56 : 64}px ${SERIF_FONT}`;
+    ctx.fillText(`${pct}%`, padX + contentWidth - innerPadX, y + 22);
+    ctx.textAlign = 'left';
+
+    // Gold progress track + bar
+    const barX = padX + innerPadX;
+    const barY = y + panelH - 52;
+    const barW = contentWidth - innerPadX * 2;
+    const barH = 22;
+
+    drawRoundedRect(ctx, barX, barY, barW, barH, barH / 2);
+    ctx.fillStyle = pal.isLight ? 'rgba(15,23,42,0.10)' : 'rgba(255,255,255,0.10)';
+    ctx.fill();
+
+    if (pct > 0) {
+      const fillW = Math.max(barH, Math.round((barW * pct) / 100));
+      const barGrad = ctx.createLinearGradient(barX, barY, barX + fillW, barY);
+      barGrad.addColorStop(0, pal.accentDeep);
+      barGrad.addColorStop(0.55, pal.accent);
+      barGrad.addColorStop(1, pal.accentBright);
+      drawRoundedRect(ctx, barX, barY, fillW, barH, barH / 2);
+      ctx.fillStyle = barGrad;
+      ctx.fill();
+    }
+  }
+
+  y += panelH + (isStories ? 36 : 24);
+
+  // Journey / Course Title
+  if (card.title) {
+    const titleSize = isStories ? 44 : isSquare ? 34 : 38;
+    ctx.font = `700 ${titleSize}px ${SERIF_FONT}`;
+    const titleLines = wrapTextPure(card.title, contentWidth, 2, (s) => ctx.measureText(s).width);
+    ctx.fillStyle = pal.isLight ? pal.inkPrimary : pal.accentBright;
+    ctx.textAlign = 'center';
+    for (const line of titleLines) {
+      ctx.fillText(line, centerX, y);
+      y += Math.round(titleSize * 1.24);
+    }
+    ctx.textAlign = 'left';
+    y += 12;
+  }
+
+  // Highlight / summary quote
+  if (card.quote) {
+    const qSize = isStories ? 27 : 23;
+    ctx.font = `400 ${qSize}px ${SANS_FONT}`;
+    const qLines = wrapTextPure(card.quote, contentWidth - 36, isStories ? 4 : 3, (s) =>
+      ctx.measureText(s).width,
+    );
+    ctx.fillStyle = pal.inkSecondary;
+    ctx.textAlign = 'center';
+    for (const line of qLines) {
+      ctx.fillText(line, centerX, y);
+      y += Math.round(qSize * 1.4);
+    }
+    ctx.textAlign = 'left';
+    y += 16;
+  }
+
+  if (card.reference) {
+    ctx.fillStyle = pal.accent;
+    ctx.font = `700 20px ${SANS_FONT}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(`— ${clampSingleLine(ctx, card.reference, contentWidth - 40)}`, centerX, y);
+    ctx.textAlign = 'left';
+    y += 34;
+  }
+
+  // Enabled metrics
+  if (vd.metrics.some((m) => m.enabled)) {
+    y += 4;
+    y = drawMetricTiles(ctx, vd.metrics, padX, y, contentWidth, availableBottom, pal, isSquare);
+    y += 18;
+  }
+
+  // Optional reflection or extra
+  const noteText = card.reflection || card.extra;
+  const noteLabel = card.reflection ? card.reflectionLabel : card.extraLabel;
+  if (noteText && y + 96 <= availableBottom) {
+    drawNoteBox(ctx, noteLabel, noteText, padX, y, contentWidth, availableBottom, pal);
+  }
 }
 
 /**
@@ -225,10 +1324,10 @@ export function renderShareCardCanvas(
   // Subtle ambient radial highlights
   const topGlow = ctx.createRadialGradient(
     width * (card.templateId === 'contemplative' ? 0.5 : 0.84),
-    height * (card.templateId === 'contemplative' ? 0.22 : 0.10),
+    height * (card.templateId === 'contemplative' ? 0.22 : 0.1),
     12,
     width * (card.templateId === 'contemplative' ? 0.5 : 0.84),
-    height * (card.templateId === 'contemplative' ? 0.22 : 0.10),
+    height * (card.templateId === 'contemplative' ? 0.22 : 0.1),
     isStories ? 640 : 480,
   );
   topGlow.addColorStop(0, pal.glowPrimary);
@@ -270,7 +1369,6 @@ export function renderShareCardCanvas(
     ctx.stroke();
   }
 
-  // Contemplative template subtle corner brackets
   if (card.templateId === 'contemplative') {
     const cInset = margin + 26;
     const cLen = 30;
@@ -293,14 +1391,13 @@ export function renderShareCardCanvas(
     ctx.globalAlpha = 1;
   }
 
-  // 2. Measure with Real Canvas Font Metrics via Adaptive Planner
+  // 2. Measure & Safe Layout Bounds
   const canvasMeasure = (text: string, fontSize: number, bold = false, serif = false): number => {
     ctx.font = `${bold ? 700 : 400} ${fontSize}px ${serif ? SERIF_FONT : SANS_FONT}`;
     return ctx.measureText(text).width;
   };
   const plan = computeCardTypographyPlan(card, canvasMeasure);
-
-  const { padX, contentWidth } = plan;
+  const { padX, contentWidth, availableTop, availableBottom } = plan;
   const headerY = isStories ? 124 : 92;
 
   // 3. Header with Official Discrete Tevok Emblem + Module Label
@@ -330,122 +1427,134 @@ export function renderShareCardCanvas(
   ctx.fillStyle = divGrad;
   ctx.fillRect(padX, dividerY, contentWidth, 2);
 
-  // Verse Focus Watermark Quote Ornament
-  if (template.showWatermarkQuote && plan.quoteLines.length > 0) {
-    ctx.save();
-    ctx.fillStyle = pal.accent;
-    ctx.globalAlpha = 0.08;
-    ctx.font = `700 ${isStories ? 280 : 220}px ${SERIF_FONT}`;
-    ctx.textAlign = 'center';
-    ctx.fillText('“', width / 2, Math.max(dividerY + 12, plan.startY - 96));
-    ctx.restore();
-  }
-
-  // 4. Render Adaptive Body Blocks (strictly within [availableTop, availableBottom])
-  let cursorY = plan.startY;
-  const centered = template.quoteCentered;
-  const blockGap = Math.max(16, Math.round(24 * plan.scale));
-
-  // Title
-  if (plan.titleLines.length > 0) {
-    ctx.fillStyle = pal.isLight ? pal.inkPrimary : pal.accentBright;
-    ctx.font = `700 ${plan.titleFontSize}px ${SERIF_FONT}`;
-    ctx.textAlign = centered ? 'center' : 'left';
-    const titleX = centered ? width / 2 : padX;
-    for (const line of plan.titleLines) {
-      ctx.fillText(line, titleX, cursorY);
-      cursorY += plan.titleLineHeight;
-    }
-    cursorY += blockGap;
-  }
-
-  // Primary Quote / Verse
-  if (plan.quoteLines.length > 0) {
-    const quoteBlockHeight = plan.quoteLines.length * plan.quoteLineHeight;
-
-    if (centered) {
-      // Top ornamental gold hairline rule
+  // 4. Render Body According to Visual Kind
+  if (card.visualKind === 'achievement') {
+    renderAchievementBody(ctx, card, pal, padX, contentWidth, availableTop, availableBottom);
+  } else if (card.visualKind === 'profile') {
+    renderProfileBody(
+      ctx,
+      card,
+      pal,
+      padX,
+      contentWidth,
+      availableTop,
+      availableBottom,
+      options?.preloadedAvatarImage ?? null,
+    );
+  } else if (card.visualKind === 'ranking') {
+    renderRankingBody(ctx, card, pal, padX, contentWidth, availableTop, availableBottom);
+  } else if (card.visualKind === 'progress') {
+    renderProgressBody(ctx, card, pal, padX, contentWidth, availableTop, availableBottom);
+  } else {
+    // Classic Biblical / Editorial Card Body
+    if (template.showWatermarkQuote && plan.quoteLines.length > 0) {
+      ctx.save();
       ctx.fillStyle = pal.accent;
-      ctx.globalAlpha = 0.55;
-      ctx.fillRect(width / 2 - 44, cursorY - 14, 88, 3);
-      ctx.globalAlpha = 1;
-
-      ctx.fillStyle = pal.inkPrimary;
-      ctx.font = `${card.quoteIsScripture ? 'italic ' : ''}500 ${plan.quoteFontSize}px ${SERIF_FONT}`;
+      ctx.globalAlpha = 0.08;
+      ctx.font = `700 ${isStories ? 280 : 220}px ${SERIF_FONT}`;
       ctx.textAlign = 'center';
-      for (const line of plan.quoteLines) {
-        ctx.fillText(line, width / 2, cursorY);
-        cursorY += plan.quoteLineHeight;
+      ctx.fillText('“', width / 2, Math.max(dividerY + 12, plan.startY - 96));
+      ctx.restore();
+    }
+
+    let cursorY = plan.startY;
+    const centered = template.quoteCentered;
+    const blockGap = Math.max(16, Math.round(24 * plan.scale));
+
+    if (plan.titleLines.length > 0) {
+      ctx.fillStyle = pal.isLight ? pal.inkPrimary : pal.accentBright;
+      ctx.font = `700 ${plan.titleFontSize}px ${SERIF_FONT}`;
+      ctx.textAlign = centered ? 'center' : 'left';
+      const titleX = centered ? width / 2 : padX;
+      for (const line of plan.titleLines) {
+        ctx.fillText(line, titleX, cursorY);
+        cursorY += plan.titleLineHeight;
       }
-      ctx.textAlign = 'left';
-    } else {
-      // Refined left gold vertical accent bar
-      const barGrad = ctx.createLinearGradient(padX, cursorY, padX, cursorY + quoteBlockHeight);
-      barGrad.addColorStop(0, pal.accentBright);
-      barGrad.addColorStop(1, pal.accentDeep);
-      drawRoundedRect(ctx, padX, cursorY + 4, 6, Math.max(24, quoteBlockHeight - 10), 3);
-      ctx.fillStyle = barGrad;
+      cursorY += blockGap;
+    }
+
+    if (plan.quoteLines.length > 0) {
+      const quoteBlockHeight = plan.quoteLines.length * plan.quoteLineHeight;
+
+      if (centered) {
+        ctx.fillStyle = pal.accent;
+        ctx.globalAlpha = 0.55;
+        ctx.fillRect(width / 2 - 44, cursorY - 14, 88, 3);
+        ctx.globalAlpha = 1;
+
+        ctx.fillStyle = pal.inkPrimary;
+        ctx.font = `${card.quoteIsScripture ? 'italic ' : ''}500 ${plan.quoteFontSize}px ${SERIF_FONT}`;
+        ctx.textAlign = 'center';
+        for (const line of plan.quoteLines) {
+          ctx.fillText(line, width / 2, cursorY);
+          cursorY += plan.quoteLineHeight;
+        }
+        ctx.textAlign = 'left';
+      } else {
+        const barGrad = ctx.createLinearGradient(padX, cursorY, padX, cursorY + quoteBlockHeight);
+        barGrad.addColorStop(0, pal.accentBright);
+        barGrad.addColorStop(1, pal.accentDeep);
+        drawRoundedRect(ctx, padX, cursorY + 4, 6, Math.max(24, quoteBlockHeight - 10), 3);
+        ctx.fillStyle = barGrad;
+        ctx.fill();
+
+        ctx.fillStyle = pal.inkPrimary;
+        ctx.font = `${card.quoteIsScripture ? 'italic ' : ''}500 ${plan.quoteFontSize}px ${SERIF_FONT}`;
+        ctx.textAlign = 'left';
+        for (const line of plan.quoteLines) {
+          ctx.fillText(line, padX + 28, cursorY);
+          cursorY += plan.quoteLineHeight;
+        }
+      }
+      cursorY += card.reference ? Math.round(18 * plan.scale) : blockGap;
+    }
+
+    if (card.reference) {
+      ctx.fillStyle = pal.accent;
+      ctx.font = `700 ${plan.referenceFontSize}px ${SANS_FONT}`;
+      if (centered) {
+        ctx.textAlign = 'center';
+        ctx.fillText(`— ${card.reference}`, width / 2, cursorY);
+        ctx.textAlign = 'left';
+      } else {
+        const refX = padX + (plan.quoteLines.length > 0 ? 28 : 0);
+        ctx.fillText(`— ${card.reference}`, refX, cursorY);
+      }
+      cursorY += plan.referenceFontSize + (plan.sections.length > 0 ? Math.round(28 * plan.scale) : 8);
+    }
+
+    for (let i = 0; i < plan.sections.length; i += 1) {
+      const sec = plan.sections[i];
+      if (cursorY + sec.boxHeight > plan.availableBottom + 8) break;
+
+      drawRoundedRect(ctx, padX, cursorY, contentWidth, sec.boxHeight, 22);
+      ctx.fillStyle = pal.cardFill;
       ctx.fill();
+      ctx.strokeStyle = pal.cardStroke;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
 
-      ctx.fillStyle = pal.inkPrimary;
-      ctx.font = `${card.quoteIsScripture ? 'italic ' : ''}500 ${plan.quoteFontSize}px ${SERIF_FONT}`;
       ctx.textAlign = 'left';
-      for (const line of plan.quoteLines) {
-        ctx.fillText(line, padX + 28, cursorY);
-        cursorY += plan.quoteLineHeight;
+      ctx.fillStyle = pal.accent;
+      ctx.font = `700 ${plan.sectionLabelFontSize}px ${SANS_FONT}`;
+      ctx.fillText(sec.label.toUpperCase(), padX + plan.sectionPadX, cursorY + plan.sectionPadY);
+
+      ctx.fillStyle = pal.inkSecondary;
+      ctx.font = `${sec.italic ? 'italic 400' : '400'} ${plan.sectionFontSize}px ${
+        sec.italic ? SERIF_FONT : SANS_FONT
+      }`;
+
+      let lineY = cursorY + plan.sectionPadY + plan.sectionLabelFontSize + Math.round(12 * plan.scale);
+      for (const line of sec.lines) {
+        ctx.fillText(line, padX + plan.sectionPadX, lineY);
+        lineY += plan.sectionLineHeight;
       }
+
+      cursorY += sec.boxHeight + plan.sectionGap;
     }
-    cursorY += card.reference ? Math.round(18 * plan.scale) : blockGap;
   }
 
-  // Biblical Reference
-  if (card.reference) {
-    ctx.fillStyle = pal.accent;
-    ctx.font = `700 ${plan.referenceFontSize}px ${SANS_FONT}`;
-    if (centered) {
-      ctx.textAlign = 'center';
-      ctx.fillText(`— ${card.reference}`, width / 2, cursorY);
-      ctx.textAlign = 'left';
-    } else {
-      const refX = padX + (plan.quoteLines.length > 0 ? 28 : 0);
-      ctx.fillText(`— ${card.reference}`, refX, cursorY);
-    }
-    cursorY += plan.referenceFontSize + (plan.sections.length > 0 ? Math.round(28 * plan.scale) : 8);
-  }
-
-  // Secondary Sections (Reflection, Prayer, Extra / Practical Step / Context)
-  for (let i = 0; i < plan.sections.length; i += 1) {
-    const sec = plan.sections[i];
-    // Safety clamp: never overlap footer even in extreme inputs
-    if (cursorY + sec.boxHeight > plan.availableBottom + 8) break;
-
-    drawRoundedRect(ctx, padX, cursorY, contentWidth, sec.boxHeight, 22);
-    ctx.fillStyle = pal.cardFill;
-    ctx.fill();
-    ctx.strokeStyle = pal.cardStroke;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-
-    ctx.textAlign = 'left';
-    ctx.fillStyle = pal.accent;
-    ctx.font = `700 ${plan.sectionLabelFontSize}px ${SANS_FONT}`;
-    ctx.fillText(sec.label.toUpperCase(), padX + plan.sectionPadX, cursorY + plan.sectionPadY);
-
-    ctx.fillStyle = pal.inkSecondary;
-    ctx.font = `${sec.italic ? 'italic 400' : '400'} ${plan.sectionFontSize}px ${
-      sec.italic ? SERIF_FONT : SANS_FONT
-    }`;
-
-    let lineY = cursorY + plan.sectionPadY + plan.sectionLabelFontSize + Math.round(12 * plan.scale);
-    for (const line of sec.lines) {
-      ctx.fillText(line, padX + plan.sectionPadX, lineY);
-      lineY += plan.sectionLineHeight;
-    }
-
-    cursorY += sec.boxHeight + plan.sectionGap;
-  }
-
-  // 5. Discrete Official Tevok Footer Branding
+  // 5. Discrete Official Tevok Footer Branding (centralized public host)
   const footerLineY = height - (isStories ? 142 : 114);
   ctx.fillStyle = pal.footerRule;
   ctx.fillRect(padX, footerLineY, contentWidth, 1.5);
@@ -459,11 +1568,12 @@ export function renderShareCardCanvas(
   ctx.font = `500 19px ${SANS_FONT}`;
   ctx.fillText('Formação Bíblica', padX + 82, footerLineY + 28);
 
+  const footerHost = card.displayHost || getPublicShareHostLabel();
   ctx.textAlign = 'right';
   ctx.fillStyle = pal.accent;
-  ctx.globalAlpha = 0.78;
-  ctx.font = `600 17px ${SANS_FONT}`;
-  ctx.fillText('TEVOK APP', padX + contentWidth, footerLineY + 29);
+  ctx.globalAlpha = 0.85;
+  ctx.font = `600 18px ${SANS_FONT}`;
+  ctx.fillText(footerHost, padX + contentWidth, footerLineY + 28);
   ctx.globalAlpha = 1;
   ctx.textAlign = 'left';
 
@@ -478,11 +1588,39 @@ export function renderShareCardDataUrl(
   return canvas.toDataURL('image/png', 1.0);
 }
 
+export async function renderShareCardDataUrlAsync(
+  payload: ComposedShareCard | NormalizedShareCardPayload,
+  options?: RenderShareCardOptions,
+): Promise<string> {
+  const card = toComposedCard(payload, options);
+  const avatarImg =
+    card.visualKind === 'profile' && card.visualData.avatarPhotoUrl && !options?.preloadedAvatarImage
+      ? await loadSafeAvatarImage(card.visualData.avatarPhotoUrl)
+      : options?.preloadedAvatarImage ?? null;
+  const canvas = renderShareCardCanvas(card, { ...options, preloadedAvatarImage: avatarImg });
+  return canvas.toDataURL('image/png', 1.0);
+}
+
 export async function renderShareCardBlob(
   payload: ComposedShareCard | NormalizedShareCardPayload,
   options?: RenderShareCardOptions,
 ): Promise<Blob | null> {
   const canvas = renderShareCardCanvas(payload, options);
+  return new Promise((resolve) => {
+    canvas.toBlob((blob) => resolve(blob), 'image/png', 1.0);
+  });
+}
+
+export async function renderShareCardBlobAsync(
+  payload: ComposedShareCard | NormalizedShareCardPayload,
+  options?: RenderShareCardOptions,
+): Promise<Blob | null> {
+  const card = toComposedCard(payload, options);
+  const avatarImg =
+    card.visualKind === 'profile' && card.visualData.avatarPhotoUrl && !options?.preloadedAvatarImage
+      ? await loadSafeAvatarImage(card.visualData.avatarPhotoUrl)
+      : options?.preloadedAvatarImage ?? null;
+  const canvas = renderShareCardCanvas(card, { ...options, preloadedAvatarImage: avatarImg });
   return new Promise((resolve) => {
     canvas.toBlob((blob) => resolve(blob), 'image/png', 1.0);
   });
@@ -508,6 +1646,7 @@ export interface SharePlatformCapabilities {
   nativeShare: boolean;
   nativeFileShare: boolean;
   clipboard: boolean;
+  clipboardImage: boolean;
 }
 
 export function detectShareCapabilities(): SharePlatformCapabilities {
@@ -525,7 +1664,11 @@ export function detectShareCapabilities(): SharePlatformCapabilities {
   }
   const clipboard =
     typeof navigator !== 'undefined' && typeof navigator.clipboard?.writeText === 'function';
-  return { nativeShare, nativeFileShare, clipboard };
+  const clipboardImage =
+    typeof navigator !== 'undefined' &&
+    typeof navigator.clipboard?.write === 'function' &&
+    typeof ClipboardItem !== 'undefined';
+  return { nativeShare, nativeFileShare, clipboard, clipboardImage };
 }
 
 export function canUseNativeShare(): boolean {
@@ -564,15 +1707,43 @@ export async function copyShareCardText(
   return copyPlainText(text);
 }
 
+export async function copyShareCardLink(
+  payload: ComposedShareCard | NormalizedShareCardPayload,
+): Promise<boolean> {
+  const card = toComposedCard(payload);
+  return copyPlainText(card.shareUrl);
+}
+
+export async function copyShareCardImageToClipboard(
+  payload: ComposedShareCard | NormalizedShareCardPayload,
+  options?: RenderShareCardOptions,
+): Promise<boolean> {
+  if (
+    typeof navigator === 'undefined' ||
+    typeof navigator.clipboard?.write !== 'function' ||
+    typeof ClipboardItem === 'undefined'
+  ) {
+    return false;
+  }
+  try {
+    const blob = await renderShareCardBlobAsync(payload, options);
+    if (!blob) return false;
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function downloadShareCardPng(
   payload: ComposedShareCard | NormalizedShareCardPayload,
   options?: RenderShareCardOptions,
 ): Promise<boolean> {
   try {
-    const blob = await renderShareCardBlob(payload, options);
+    const blob = await renderShareCardBlobAsync(payload, options);
     const url = blob
       ? URL.createObjectURL(blob)
-      : renderShareCardDataUrl(payload, options);
+      : await renderShareCardDataUrlAsync(payload, options);
     const link = document.createElement('a');
     link.href = url;
     link.download = payload.fileName;
@@ -640,7 +1811,7 @@ export async function triggerSmartShare(
   options?: RenderShareCardOptions,
 ): Promise<SmartShareResult> {
   const card = toComposedCard(payload, options);
-  const blob = await renderShareCardBlob(card, options);
+  const blob = await renderShareCardBlobAsync(card, options);
 
   if (canUseNativeShare() && blob && typeof File !== 'undefined') {
     const file = new File([blob], card.fileName, { type: 'image/png' });
@@ -658,7 +1829,6 @@ export async function triggerSmartShare(
         if (err instanceof Error && err.name === 'AbortError') {
           return { status: 'cancelled' };
         }
-        // If image + text failed on this OS/browser, retry image-only and copy description as honest fallback
         if (card.includeDescription) {
           try {
             const copied = await copyPlainText(card.companionDescription);
@@ -677,7 +1847,6 @@ export async function triggerSmartShare(
     }
   }
 
-  // Fallback when native file sharing is unavailable (e.g., desktop browsers)
   const downloaded = await downloadShareCardPng(card, options);
   if (downloaded) {
     if (card.includeDescription) {

@@ -8,9 +8,11 @@ import {
   Download,
   FileText,
   Image as ImageIcon,
+  Link2,
   Pencil,
   RotateCcw,
   Share2,
+  ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   X,
@@ -26,6 +28,7 @@ import {
   SHARE_FORMATS,
   SHARE_TEMPLATES,
   toggleDraftField,
+  toggleDraftMetric,
   updateDraftFieldText,
   type ShareCardInput,
   type ShareFieldKey,
@@ -36,9 +39,11 @@ import {
 } from '../utils/shareCardModel';
 import {
   copyPlainText,
+  copyShareCardImageToClipboard,
+  copyShareCardLink,
   detectShareCapabilities,
   downloadShareCardPng,
-  renderShareCardDataUrl,
+  renderShareCardDataUrlAsync,
   triggerSmartShare,
   triggerTextOnlyShare,
 } from '../utils/shareCardCanvas';
@@ -100,11 +105,18 @@ export const ShareStudyModal: React.FC<ShareStudyModalProps> = ({ open, input, o
   // Re-render faithful local Canvas PNG whenever composed draft changes while modal is open
   useEffect(() => {
     if (!open) return;
+    let cancelled = false;
     const timer = window.setTimeout(() => {
-      const url = renderShareCardDataUrl(composed);
-      setPreviewUrl(url);
+      void renderShareCardDataUrlAsync(composed).then((url) => {
+        if (!cancelled) {
+          setPreviewUrl(url);
+        }
+      });
     }, 24);
-    return () => window.clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [open, composed]);
 
   // Escape key closes modal cleanly
@@ -123,6 +135,11 @@ export const ShareStudyModal: React.FC<ShareStudyModalProps> = ({ open, input, o
 
   const handleToggleField = (key: ShareFieldKey) => {
     setDraft((prev) => toggleDraftField(prev, key));
+    setFeedback(null);
+  };
+
+  const handleToggleMetric = (metricId: string) => {
+    setDraft((prev) => toggleDraftMetric(prev, metricId));
     setFeedback(null);
   };
 
@@ -255,6 +272,31 @@ export const ShareStudyModal: React.FC<ShareStudyModalProps> = ({ open, input, o
     });
   };
 
+  const handleCopyImage = async () => {
+    setBusy(true);
+    try {
+      const ok = await copyShareCardImageToClipboard(composed);
+      setFeedback({
+        tone: ok ? 'success' : 'info',
+        message: ok
+          ? 'Imagem copiada para a área de transferência. Cole direto no WhatsApp ou editor.'
+          : 'Este navegador não permitiu copiar a imagem diretamente. Use "Baixar PNG".',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCopyLink = async () => {
+    const ok = await copyShareCardLink(composed);
+    setFeedback({
+      tone: ok ? 'success' : 'info',
+      message: ok
+        ? `Link oficial (${composed.displayHost}) copiado para a área de transferência.`
+        : 'Não foi possível copiar o link.',
+    });
+  };
+
   const getPreviewAspectClass = (compact: boolean) => {
     if (draft.format === 'stories') {
       return compact
@@ -326,7 +368,7 @@ export const ShareStudyModal: React.FC<ShareStudyModalProps> = ({ open, input, o
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="bg-white dark:bg-[#0D1729] w-full md:max-w-4xl rounded-t-3xl md:rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[94vh] md:max-h-[90vh]">
+      <div className="bg-white dark:bg-[#0D1729] w-full md:max-w-4xl rounded-t-3xl md:rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[94dvh] md:max-h-[90dvh] pb-safe">
         {/* Mobile drag handle affordance */}
         <div className="md:hidden pt-2.5 pb-1 flex justify-center shrink-0">
           <div className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700" />
@@ -546,6 +588,47 @@ export const ShareStudyModal: React.FC<ShareStudyModalProps> = ({ open, input, o
                       );
                     })}
                   </div>
+
+                  {/* Toggleable Public Metrics (Profile, Ranking, Achievement, Progress cards) */}
+                  {draft.visualData.metrics.length > 0 && (
+                    <div className="space-y-2 pt-1">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        Indicadores exibidos no cartão
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {draft.visualData.metrics.map((metric) => (
+                          <button
+                            key={metric.id}
+                            type="button"
+                            role="checkbox"
+                            aria-checked={metric.enabled}
+                            data-testid={`share-metric-${metric.id}`}
+                            onClick={() => handleToggleMetric(metric.id)}
+                            className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                              metric.enabled
+                                ? 'bg-[#0C1829] text-[#F7E5AE] border-[#0C1829] dark:bg-amber-400 dark:text-slate-950 dark:border-amber-400'
+                                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-amber-400/70'
+                            }`}
+                          >
+                            {metric.enabled && <Check className="w-3.5 h-3.5 stroke-[2.5]" />}
+                            <span>{metric.label}:</span>
+                            <span className="font-mono tabular-nums opacity-90">{metric.value}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Honest privacy note for profile visual cards */}
+                  {draft.visualKind === 'profile' && !draft.visualData.hasDirectPublicRoute && (
+                    <div className="flex items-start gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-white/[0.02] px-3 py-2.5 text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                      <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                      <span>
+                        Compartilhamento seguro como cartão visual com o link oficial ({composed.displayHost}). E-mail,
+                        UID, diário pessoal e histórico privado nunca são incluídos.
+                      </span>
+                    </div>
+                  )}
                 </section>
               )}
 
@@ -826,15 +909,55 @@ export const ShareStudyModal: React.FC<ShareStudyModalProps> = ({ open, input, o
                           Baixar PNG ({formatDef.shortLabel})
                         </button>
 
+                        {capabilities.clipboardImage ? (
+                          <button
+                            type="button"
+                            data-testid="share-copy-image-btn"
+                            onClick={handleCopyImage}
+                            disabled={busy}
+                            className="min-h-[46px] px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+                          >
+                            <ImageIcon className="w-4 h-4" />
+                            Copiar imagem
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            data-testid="share-copy-text-btn"
+                            onClick={handleCopyText}
+                            disabled={busy}
+                            className="min-h-[46px] px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+                          >
+                            <Copy className="w-4 h-4" />
+                            Copiar texto
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        {capabilities.clipboardImage && (
+                          <button
+                            type="button"
+                            data-testid="share-copy-text-btn"
+                            onClick={handleCopyText}
+                            disabled={busy}
+                            className="min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
+                          >
+                            <Copy className="w-3.5 h-3.5" />
+                            Copiar texto
+                          </button>
+                        )}
                         <button
                           type="button"
-                          data-testid="share-copy-text-btn"
-                          onClick={handleCopyText}
+                          data-testid="share-copy-link-btn"
+                          onClick={handleCopyLink}
                           disabled={busy}
-                          className="min-h-[46px] px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+                          className={`${
+                            capabilities.clipboardImage ? '' : 'col-span-2'
+                          } min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60`}
                         >
-                          <Copy className="w-4 h-4" />
-                          Copiar texto
+                          <Link2 className="w-3.5 h-3.5" />
+                          Copiar link ({composed.displayHost})
                         </button>
                       </div>
 
@@ -960,6 +1083,7 @@ interface ShareStudyButtonProps {
   variant?: 'ghost' | 'dark' | 'outline' | 'icon';
   label?: string;
   className?: string;
+  testId?: string;
 }
 
 export const ShareStudyButton: React.FC<ShareStudyButtonProps> = ({
@@ -967,6 +1091,7 @@ export const ShareStudyButton: React.FC<ShareStudyButtonProps> = ({
   variant = 'outline',
   label = 'Compartilhar',
   className = '',
+  testId,
 }) => {
   const [open, setOpen] = useState(false);
 
@@ -985,6 +1110,7 @@ export const ShareStudyButton: React.FC<ShareStudyButtonProps> = ({
     <>
       <button
         type="button"
+        data-testid={testId}
         onClick={(e) => {
           e.stopPropagation();
           setOpen(true);

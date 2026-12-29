@@ -412,11 +412,21 @@ service cloud.firestore {
       (bucketId == 'ministry'
         && data.keys().hasOnly([
           'ownerUid', 'profileSlot', 'bucket', 'revision', 'schemaVersion', 'updatedAt',
-          'sermons', 'classSimulations', 'giftAssessmentAnswers', 'readNotificationIds'
+          'sermons', 'classSimulations', 'giftAssessmentAnswers', 'giftsProgress', 'readNotificationIds'
         ])
         && data.sermons is list && data.sermons.size() <= 500
         && data.classSimulations is list && data.classSimulations.size() <= 500
         && (!('giftAssessmentAnswers' in data) || (data.giftAssessmentAnswers is map && data.giftAssessmentAnswers.size() <= 200))
+        && (!('giftsProgress' in data) || (
+          data.giftsProgress is map
+          && data.giftsProgress.size() <= 10
+          && data.giftsProgress.keys().hasOnly(['byGiftId', 'completedThemeIds', 'completedThemeQuizIds', 'lastVisitedThemeId', 'lastVisitedGiftId'])
+          && (!('byGiftId' in data.giftsProgress) || (data.giftsProgress.byGiftId is map && data.giftsProgress.byGiftId.size() <= 40))
+          && (!('completedThemeIds' in data.giftsProgress) || (data.giftsProgress.completedThemeIds is list && data.giftsProgress.completedThemeIds.size() <= 12))
+          && (!('completedThemeQuizIds' in data.giftsProgress) || (data.giftsProgress.completedThemeQuizIds is list && data.giftsProgress.completedThemeQuizIds.size() <= 12))
+          && (!('lastVisitedThemeId' in data.giftsProgress) || (data.giftsProgress.lastVisitedThemeId is string && data.giftsProgress.lastVisitedThemeId.size() <= 64))
+          && (!('lastVisitedGiftId' in data.giftsProgress) || (data.giftsProgress.lastVisitedGiftId is string && data.giftsProgress.lastVisitedGiftId.size() <= 64))
+        ))
         && data.readNotificationIds is list && data.readNotificationIds.size() <= 200);
     }
 

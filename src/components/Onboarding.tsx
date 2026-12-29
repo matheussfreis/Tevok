@@ -488,7 +488,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
               <div className="text-sm font-semibold text-slate-200">
                 Meta diária de estudo
               </div>
-              <div className="grid grid-cols-4 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {[5, 10, 15, 30].map((mins) => {
                   const active = dailyMinutes === mins;
                   return (

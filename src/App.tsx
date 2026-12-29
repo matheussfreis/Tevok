@@ -30,7 +30,8 @@ import { CookieConsentBanner } from './components/CookieConsentBanner';
 import { PreAuthCookieGate, PreAuthTermsGate } from './components/PreAuthConsentGate';
 import { Dashboard } from './components/Dashboard';
 import { EntityNavigationProvider } from './components/EntityNavigationContext';
-import { GiftsModule } from './components/GiftsModule';
+import { GiftsModule, type GiftsProgressEventMeta } from './components/GiftsModule';
+import type { GiftsProgressState } from './data/giftsThemesTypes';
 import { LanguagesModule } from './components/LanguagesModule';
 import { Layout } from './components/Layout';
 import { LegalModal, LegalTabId } from './components/LegalModal';
@@ -392,6 +393,7 @@ export default function App() {
   const activeFormationStudyRef = useRef<ActiveFormationStudyContext | null>(null);
   const [studyReturnOrigin, setStudyReturnOriginState] = useState<StudyReturnOrigin | null>(null);
   const [collectibleTargetId, setCollectibleTargetId] = useState<string | null>(null);
+  const [giftTargetId, setGiftTargetId] = useState<string | null>(null);
   const [navStack, setNavStack] = useState<NavOrigin[]>([]);
   const [rewardToast, setRewardToast] = useState<RewardNotification | null>(null);
   const [reminderNudge, setReminderNudge] = useState<SmartNotification | null>(null);
@@ -2521,7 +2523,13 @@ export default function App() {
     if (mod === 'quizzes') {
       if (activeTab !== 'desafios') pushNavOrigin();
       setActiveTab('desafios');
-      setQuizSubView(targetId === 'review' ? 'review' : 'hub');
+      if (targetId?.startsWith('category:')) {
+        setQuizCategoryPreset(targetId.slice('category:'.length) || 'Todas');
+        setQuizSubView('hub');
+      } else {
+        setQuizCategoryPreset('Todas');
+        setQuizSubView(targetId === 'review' ? 'review' : 'hub');
+      }
       setFixationPreset(null);
       setReviewQuestionIdPreset(null);
       setQuizResetKey((k) => k + 1);
@@ -2574,6 +2582,9 @@ export default function App() {
     }
     if (mod === 'colecionaveis') {
       setCollectibleTargetId(targetId ?? null);
+    }
+    if (mod === 'dons') {
+      setGiftTargetId(targetId ?? null);
     }
   };
 
@@ -3031,7 +3042,10 @@ export default function App() {
       if (mappedTask) {
         nextWithStreak = applyDailyModuleProgress(nextWithStreak, mappedTask, today, 1);
       }
-      const catToOrigin: Record<StudyRewardRequest['category'], 'atlas' | 'personagens' | 'termos' | 'mundo' | 'idiomas' | 'livros' | 'teologia' | 'laboratorio'> = {
+      const catToOrigin: Record<
+        StudyRewardRequest['category'],
+        'atlas' | 'personagens' | 'termos' | 'mundo' | 'idiomas' | 'livros' | 'teologia' | 'laboratorio' | 'pregador' | 'oratoria' | 'dons' | 'revisao'
+      > = {
         city: 'atlas',
         place_region: 'atlas',
         character: 'personagens',
@@ -3039,15 +3053,22 @@ export default function App() {
         civilization: 'mundo',
         event_period: 'mundo',
         original_word: 'idiomas',
+        language_stage: 'idiomas',
         book: 'livros',
         perspective: 'teologia',
         bible_lab: 'laboratorio',
+        preacher_stage: 'pregador',
+        oratory_stage: 'oratoria',
+        gifts_stage: 'dons',
+        gift_study: 'dons',
+        gift_theme: 'dons',
+        adaptive_review: 'revisao',
       };
       const eventOrigin = catToOrigin[req.category] ?? 'livros';
       nextWithStreak = {
         ...nextWithStreak,
         learningEvents: appendLearningEvent(nextWithStreak.learningEvents, {
-          kind: 'lesson_completed',
+          kind: req.category === 'adaptive_review' ? 'review_completed' : 'lesson_completed',
           title: req.title,
           origin: eventOrigin,
           status: 'concluido',
@@ -3511,6 +3532,60 @@ export default function App() {
       return applyDailyModuleProgress(nextState, 'colecionaveis', today, 1);
     }, true);
   }, [mutateState]);
+
+  const handleUpdateGiftsProgress = useCallback(
+    (next: GiftsProgressState, event?: GiftsProgressEventMeta) => {
+      if (event) {
+        trackAnalyticsEvent({
+          type: event.kind === 'started' ? 'activity_start' : 'activity_complete',
+          moduleId: 'dons',
+          featureKey: event.giftId ?? event.themeId ?? event.kind,
+        });
+      }
+      mutateState((prev) => {
+        let nextEvents = prev.learningEvents;
+        if (event) {
+          const refId = event.giftId ?? event.themeId ?? 'dons';
+          const kind =
+            event.kind === 'started'
+              ? 'activity_started'
+              : event.kind === 'quiz'
+              ? 'quiz_completed'
+              : event.kind === 'theme_completed'
+              ? 'milestone'
+              : 'lesson_completed';
+          const status = event.kind === 'started' ? 'iniciado' : 'concluido';
+          const alreadyLogged =
+            event.kind === 'started'
+              ? (prev.learningEvents ?? []).some(
+                  (e) => e.origin === 'dons' && e.kind === 'activity_started' && e.refId === refId,
+                )
+              : false;
+          if (!alreadyLogged) {
+            nextEvents = appendLearningEvent(prev.learningEvents, {
+              kind,
+              title: event.title,
+              origin: 'dons',
+              refId,
+              status,
+              meta: {
+                step: event.step,
+                totalSteps: event.giftId ? 7 : undefined,
+                journeyId: event.themeId,
+                originLabel: 'Dons Espirituais',
+              },
+            });
+          }
+        }
+        return {
+          ...prev,
+          giftsProgress: next,
+          learningEvents: nextEvents,
+        };
+      }, true);
+    },
+    [mutateState],
+  );
 
   const handleStartFormationJourney = useCallback((journeyId: string) => {
     trackAnalyticsEvent({ type: 'activity_start', moduleId: 'formacao_crista', featureKey: journeyId });
@@ -5489,9 +5564,11 @@ export default function App() {
           }
           onRecordAttempt={handleRecordAttempt}
           onCompletePreachingQuiz={(c, t) => handleCompleteDomainQuiz('pregacao', c, t)}
+          onCompleteStudyReward={handleCompleteStudyReward}
           onOpenBibleChapter={handleOpenBibleChapter}
           onOpenAtlasPlace={handleOpenAtlasPlace}
           onOpenPerspectives={() => handleOpenModule('teologia')}
+          onOpenOratory={() => handleOpenModule('oratoria')}
         />
       )}
 
@@ -5539,7 +5616,9 @@ export default function App() {
           onCompleteDrill={handleCompleteOratoryDrill}
           onRecordAttempt={handleRecordAttempt}
           onCompleteOratoryQuiz={(c, t) => handleCompleteDomainQuiz('oratoria', c, t)}
+          onCompleteStudyReward={handleCompleteStudyReward}
           onOpenBibleChapter={handleOpenBibleChapter}
+          onOpenPreacher={() => handleOpenModule('pregador')}
         />
       )}
 
@@ -5551,6 +5630,9 @@ export default function App() {
           profileSlot={activeProfileSlot}
           onBack={() => setActiveModule('hub')}
           onOpenConquistas={() => setActiveModule('conquistas')}
+          onRecordAttempt={handleRecordAttempt}
+          onCompleteStudyReward={handleCompleteStudyReward}
+          onMarkCollectibleReviewed={handleMarkCollectibleReviewed}
           onBestPositionDiscovered={(position, medalId) => {
             if (position < 1 || position > 100) return;
             mutateState((prev) => {
@@ -5571,7 +5653,7 @@ export default function App() {
           onNavigateTarget={(target) => {
             pushNavOrigin();
             if (target.moduleId) {
-              handleOpenModule(target.moduleId);
+              handleOpenModule(target.moduleId, target.targetId);
             } else if (target.tab) {
               if (target.tab === 'desafios') {
                 setFixationPreset(null);
@@ -5866,14 +5948,20 @@ export default function App() {
       {activeTab === 'aprender' && activeModule === 'dons' && (
         <GiftsModule
           state={state}
+          initialGiftId={giftTargetId}
           translation={state.preferences.defaultTranslation}
           glossaryPopovers={state.preferences.glossaryPopovers}
           scripturePopovers={state.preferences.scripturePopovers}
           onOpenBibleChapter={handleOpenBibleChapter}
           onOpenFormacaoAfinidades={() => handleOpenModule('formacao_crista', 'tab:afinidades')}
-          onBack={() => setActiveModule('hub')}
+          onUpdateGiftsProgress={handleUpdateGiftsProgress}
+          onBack={() => {
+            setGiftTargetId(null);
+            setActiveModule('hub');
+          }}
           onRecordAttempt={handleRecordAttempt}
           onCompleteGiftsQuiz={(c, t) => handleCompleteDomainQuiz('dons', c, t)}
+          onCompleteStudyReward={handleCompleteStudyReward}
         />
       )}
 
@@ -5980,7 +6068,22 @@ export default function App() {
           onToggleSaveCollectible={handleToggleSaveCollectibleById}
           onMarkReviewed={handleMarkCollectibleReviewed}
           onOpenBibleChapter={handleOpenBibleChapter}
-          onOpenOriginModule={(mod, tid) => handleOpenModule(mod, tid)}
+          onOpenOriginModule={(mod, tid, fromCollectibleId) => {
+            const scopeKey = getActiveScopeKey();
+            if (scopeKey && !readStudyReturnOrigin(scopeKey)) {
+              const savedOrigin = setStudyReturnOrigin(scopeKey, {
+                id: `ret:colecionaveis:${fromCollectibleId ?? 'grid'}`,
+                sourceTab: 'aprender',
+                sourceModule: 'colecionaveis',
+                sourceContentId: fromCollectibleId,
+                sourceTitle: 'Colecionáveis',
+                returnLabel: 'Voltar aos Colecionáveis',
+                enteredVia: 'flashcard',
+              });
+              setStudyReturnOriginState(savedOrigin);
+            }
+            handleOpenModule(mod, tid);
+          }}
         />
       )}
 
@@ -6155,6 +6258,7 @@ export default function App() {
         <ProfileModule
           state={state}
           activeAccountUid={firebaseUser?.uid ?? null}
+          activeAccountPhotoUrl={firebaseUser?.photoURL ?? null}
           activeProfileSlot={activeProfileSlot}
           activeProfileAvatarId={activeProfileMeta?.avatarId}
           activeProfileDisplayName={activeProfileMeta?.displayName}

@@ -4,12 +4,14 @@ import type {
   FormationPersonalGoal,
   FormationSelfReflectionRecord,
 } from '../data/christianFormationTypes';
+import type { GiftsProgressState } from '../data/giftsThemesTypes';
 
 export type {
   ChristianFormationProgress,
   FormationDiaryEntry,
   FormationPersonalGoal,
   FormationSelfReflectionRecord,
+  GiftsProgressState,
 };
 
 export type MinistryCategory =
@@ -549,6 +551,8 @@ export interface TeolearnState {
   dailyTaskHistory?: DailyTaskHistoryEntry[];
   /** Centralized collectibles & migrated flashcards state (v0.4.7). */
   collectiblesData?: CollectiblesUserState;
+  /** Thematic & per-gift 7-step study progress for Dons Espirituais (v0.5.4). */
+  giftsProgress?: GiftsProgressState;
 }
 
 export interface DailyTaskModulePreference {

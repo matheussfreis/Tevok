@@ -346,7 +346,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                 )}
               </div>
 
-              <div className="grid grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-2 min-[360px]:grid-cols-3 gap-2.5">
                 {PROFILE_AVATAR_CATALOG.map((av) => {
                   const selected = editAvatarId === av.id;
                   const surface =

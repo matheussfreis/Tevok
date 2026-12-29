@@ -16,6 +16,13 @@
  *   XP, rank, streaks, email, or UID.
  */
 
+import {
+  getPublicShareHostLabel,
+  getPublicShareUrl,
+  PUBLIC_PROFILE_ROUTE_ENABLED,
+  type PublicLinkContext,
+} from '../config/publicUrls';
+
 export type ShareCardOrigin =
   | 'proverbios'
   | 'bibliomancia'
@@ -29,7 +36,104 @@ export type ShareCardOrigin =
   | 'teologia'
   | 'atlas'
   | 'idiomas'
-  | 'laboratorio';
+  | 'laboratorio'
+  | 'conquistas'
+  | 'perfil'
+  | 'ranking'
+  | 'progresso'
+  | 'dons'
+  | 'pregador'
+  | 'oratoria';
+
+export type ShareCardVisualKind =
+  | 'biblical'
+  | 'achievement'
+  | 'profile'
+  | 'ranking'
+  | 'progress';
+
+export type ShareBadgeIconKind =
+  | 'trophy'
+  | 'award'
+  | 'crown'
+  | 'star'
+  | 'flame'
+  | 'book'
+  | 'graduation'
+  | 'sparkles'
+  | 'target'
+  | 'shield';
+
+export interface ShareMetricInput {
+  id: string;
+  label: string;
+  value: string;
+  defaultEnabled?: boolean;
+}
+
+export interface ShareMetricItem {
+  id: string;
+  label: string;
+  value: string;
+  enabled: boolean;
+  defaultEnabled: boolean;
+}
+
+export interface ShareBadgeListItem {
+  id: string;
+  title: string;
+  subtitle?: string;
+  badge?: string;
+}
+
+export interface ShareVisualDataInput {
+  badgeIcon?: ShareBadgeIconKind;
+  badgeLabel?: string;
+  rarity?: string;
+  dateLabel?: string;
+  avatarSymbol?: string;
+  avatarPhotoUrl?: string | null;
+  avatarLabel?: string;
+  rankTitle?: string;
+  rankBadge?: string;
+  xpLabel?: string;
+  positionNumber?: number | null;
+  positionLabel?: string;
+  bestPositionLabel?: string;
+  medalName?: string;
+  progressPercent?: number;
+  progressLabel?: string;
+  metrics?: ShareMetricInput[];
+  items?: ShareBadgeListItem[];
+  itemsHeading?: string;
+  /** Optional override only if a real public route exists; always normalized through publicUrls.ts */
+  hasDirectPublicRoute?: boolean;
+}
+
+export interface ShareVisualData {
+  badgeIcon: ShareBadgeIconKind;
+  badgeLabel: string;
+  rarity: string;
+  dateLabel: string;
+  avatarSymbol: string;
+  avatarPhotoUrl: string | null;
+  avatarLabel: string;
+  rankTitle: string;
+  rankBadge: string;
+  xpLabel: string;
+  positionNumber: number | null;
+  positionLabel: string;
+  bestPositionLabel: string;
+  medalName: string;
+  progressPercent: number | null;
+  progressLabel: string;
+  metrics: ShareMetricItem[];
+  items: ShareBadgeListItem[];
+  itemsHeading: string;
+  shareUrl: string;
+  displayHost: string;
+  hasDirectPublicRoute: boolean;
+}
 
 export type ShareFormatId = 'square' | 'stories' | 'feed';
 
@@ -255,6 +359,8 @@ export function getShareTemplateDef(id: ShareTemplateId): ShareTemplateDefinitio
 
 export interface ShareCardInput {
   origin: ShareCardOrigin;
+  /** Visual architecture model (defaults cleanly from origin) */
+  visualKind?: ShareCardVisualKind;
   /** Displayed module label on the card header (e.g. "Provérbios do Dia") */
   moduleLabel?: string;
   /** Optional subtitle / theme / lens (e.g. "Sabedoria Prática") */
@@ -277,6 +383,8 @@ export interface ShareCardInput {
   extraText?: string;
   /** Optional label for the supplementary section */
   extraLabel?: string;
+  /** Optional structured data for Achievement, Profile, Ranking & Progress visual card layouts */
+  visualData?: ShareVisualDataInput;
 }
 
 export interface ShareDraftField {
@@ -299,6 +407,7 @@ export interface ShareModulePreset {
 
 export interface ShareStudioDraft {
   origin: ShareCardOrigin;
+  visualKind: ShareCardVisualKind;
   moduleLabel: string;
   kicker: string;
   format: ShareFormatId;
@@ -309,10 +418,12 @@ export interface ShareStudioDraft {
   fields: ShareDraftField[];
   presets: ShareModulePreset[];
   activePresetId: string | null;
+  visualData: ShareVisualData;
 }
 
 export interface ComposedShareCard {
   origin: ShareCardOrigin;
+  visualKind: ShareCardVisualKind;
   moduleLabel: string;
   kicker: string;
   format: ShareFormatId;
@@ -329,6 +440,11 @@ export interface ComposedShareCard {
   prayerLabel: string;
   extra: string;
   extraLabel: string;
+  visualData: ShareVisualData;
+  /** Centralized public URL for this share card */
+  shareUrl: string;
+  /** Clean display host from centralized publicUrls.ts (PUBLIC_APP_DISPLAY_HOST) */
+  displayHost: string;
   /** Clean copyable plain text for WhatsApp / messages */
   copyableText: string;
   /** Companion caption when user explicitly enables `includeDescription` */
@@ -342,6 +458,7 @@ export interface ComposedShareCard {
  */
 export interface NormalizedShareCardPayload {
   origin: ShareCardOrigin;
+  visualKind: ShareCardVisualKind;
   moduleLabel: string;
   kicker: string;
   title: string;
@@ -356,6 +473,7 @@ export interface NormalizedShareCardPayload {
   aspect: 'square' | 'portrait';
   suggestedFormat: ShareFormatId;
   shareText: string;
+  shareUrl: string;
   fileName: string;
 }
 
@@ -373,6 +491,13 @@ export const SHARE_MODULE_LABELS: Record<ShareCardOrigin, string> = {
   atlas: 'Atlas Bíblico',
   idiomas: 'Idiomas Originais',
   laboratorio: 'Laboratório Bíblico',
+  conquistas: 'Conquistas Tevok',
+  perfil: 'Perfil no Tevok',
+  ranking: 'Ranking Global',
+  progresso: 'Progresso de Estudos',
+  dons: 'Dons Espirituais',
+  pregador: 'Escola do Pregador',
+  oratoria: 'Oratória Cristã',
 };
 
 interface ModuleFieldMeta {
@@ -608,15 +733,177 @@ const MODULE_FIELD_SCHEMAS: Record<ShareCardOrigin, ModuleFieldMeta> = {
       extra: false,
     },
   },
+  conquistas: {
+    titleLabel: 'Nome da conquista',
+    quoteLabel: 'Descrição da conquista',
+    quoteIsScripture: false,
+    referenceLabel: 'Data / Categoria',
+    reflectionLabel: 'Mensagem complementar',
+    prayerLabel: 'Oração',
+    extraLabel: 'Detalhes adicionais',
+    defaultEnabled: {
+      title: true,
+      quote: true,
+      reference: true,
+      reflection: false,
+      prayer: false,
+      extra: false,
+    },
+  },
+  perfil: {
+    titleLabel: 'Nome de exibição',
+    quoteLabel: 'Apresentação da jornada',
+    quoteIsScripture: false,
+    referenceLabel: 'Nível e tempo no Tevok',
+    reflectionLabel: 'Nota pessoal opcional',
+    prayerLabel: 'Oração',
+    extraLabel: 'Destaques adicionais',
+    defaultEnabled: {
+      title: true,
+      quote: true,
+      reference: true,
+      reflection: false,
+      prayer: false,
+      extra: false,
+    },
+  },
+  ranking: {
+    titleLabel: 'Nome no ranking',
+    quoteLabel: 'Evolução no ranking',
+    quoteIsScripture: false,
+    referenceLabel: 'Nível e medalha',
+    reflectionLabel: 'Nota complementar',
+    prayerLabel: 'Oração',
+    extraLabel: 'Marca histórica',
+    defaultEnabled: {
+      title: true,
+      quote: true,
+      reference: true,
+      reflection: false,
+      prayer: false,
+      extra: true,
+    },
+  },
+  progresso: {
+    titleLabel: 'Jornada ou curso',
+    quoteLabel: 'Resumo do avanço',
+    quoteIsScripture: false,
+    referenceLabel: 'Etapa / Marco',
+    reflectionLabel: 'Aprendizado principal',
+    prayerLabel: 'Oração',
+    extraLabel: 'Próximo passo',
+    defaultEnabled: {
+      title: true,
+      quote: true,
+      reference: true,
+      reflection: true,
+      prayer: false,
+      extra: false,
+    },
+  },
+  dons: {
+    titleLabel: 'Dom ou jornada',
+    quoteLabel: 'Síntese bíblica',
+    quoteIsScripture: false,
+    referenceLabel: 'Referência bíblica',
+    reflectionLabel: 'Aplicação na igreja',
+    prayerLabel: 'Oração',
+    extraLabel: 'Discernimento',
+    defaultEnabled: {
+      title: true,
+      quote: true,
+      reference: true,
+      reflection: true,
+      prayer: false,
+      extra: false,
+    },
+  },
+  pregador: {
+    titleLabel: 'Etapa / Curso do Pregador',
+    quoteLabel: 'Síntese da formação',
+    quoteIsScripture: false,
+    referenceLabel: 'Progresso / Base bíblica',
+    reflectionLabel: 'Aprendizado principal',
+    prayerLabel: 'Oração',
+    extraLabel: 'Aplicação prática',
+    defaultEnabled: {
+      title: true,
+      quote: true,
+      reference: true,
+      reflection: true,
+      prayer: false,
+      extra: false,
+    },
+  },
+  oratoria: {
+    titleLabel: 'Etapa / Oratória Cristã',
+    quoteLabel: 'Evolução comunicativa',
+    quoteIsScripture: false,
+    referenceLabel: 'Progresso',
+    reflectionLabel: 'Aprendizado principal',
+    prayerLabel: 'Oração',
+    extraLabel: 'Prática',
+    defaultEnabled: {
+      title: true,
+      quote: true,
+      reference: true,
+      reflection: true,
+      prayer: false,
+      extra: false,
+    },
+  },
 };
+
+export function resolveVisualKind(
+  origin: ShareCardOrigin,
+  explicit?: ShareCardVisualKind,
+): ShareCardVisualKind {
+  if (explicit) return explicit;
+  switch (origin) {
+    case 'conquistas':
+      return 'achievement';
+    case 'perfil':
+      return 'profile';
+    case 'ranking':
+      return 'ranking';
+    case 'progresso':
+      return 'progress';
+    default:
+      return 'biblical';
+  }
+}
+
+function resolvePublicLinkContext(kind: ShareCardVisualKind): PublicLinkContext {
+  switch (kind) {
+    case 'achievement':
+      return 'achievement';
+    case 'profile':
+      return 'profile';
+    case 'ranking':
+      return 'ranking';
+    case 'progress':
+      return 'progress';
+    default:
+      return 'biblical';
+  }
+}
+
+/**
+ * Strips email addresses or accidental private tokens from any text destined for a public card.
+ */
+export function sanitizePublicText(raw: string): string {
+  return raw.replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '').replace(/\s{2,}/g, ' ').trim();
+}
 
 function cleanText(raw: string | undefined, maxLen: number): string {
   if (!raw) return '';
-  const collapsed = raw
-    .replace(/\r?\n+/g, ' ')
-    .replace(/\s{2,}/g, ' ')
-    .replace(/^[“"'\s]+|[”"'\s]+$/g, '')
-    .trim();
+  const collapsed = sanitizePublicText(
+    raw
+      .replace(/\r?\n+/g, ' ')
+      .replace(/\s{2,}/g, ' ')
+      .replace(/^[“"'\s]+|[”"'\s]+$/g, '')
+      .trim(),
+  );
   if (collapsed.length <= maxLen) return collapsed;
   const sliced = collapsed.slice(0, maxLen - 1);
   const lastSpace = sliced.lastIndexOf(' ');
@@ -625,7 +912,11 @@ function cleanText(raw: string | undefined, maxLen: number): string {
 }
 
 function cleanEditableText(raw: string, maxLen: number): string {
-  return raw.replace(/\r/g, '').replace(/[ \t]{2,}/g, ' ').slice(0, maxLen);
+  return raw
+    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '')
+    .replace(/\r/g, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .slice(0, maxLen);
 }
 
 function slugifyFilePart(raw: string): string {
@@ -771,6 +1062,58 @@ function buildModulePresets(
             enabledKeys: ['title', 'quote', 'reference', 'reflection'],
           },
         ];
+      case 'conquistas':
+        return [
+          {
+            id: 'achievement_clean',
+            label: 'Cartão de conquista',
+            enabledKeys: ['title', 'quote', 'reference'],
+          },
+          {
+            id: 'achievement_note',
+            label: 'Com mensagem pessoal',
+            enabledKeys: ['title', 'quote', 'reference', 'reflection'],
+          },
+        ];
+      case 'perfil':
+        return [
+          {
+            id: 'profile_identity',
+            label: 'Cartão de identidade',
+            enabledKeys: ['title', 'quote', 'reference'],
+          },
+          {
+            id: 'profile_note',
+            label: 'Com nota pessoal',
+            enabledKeys: ['title', 'quote', 'reference', 'reflection'],
+          },
+        ];
+      case 'ranking':
+        return [
+          {
+            id: 'ranking_position',
+            label: 'Posição atual',
+            enabledKeys: ['title', 'quote', 'reference'],
+          },
+          {
+            id: 'ranking_full',
+            label: 'Posição + melhor marca',
+            enabledKeys: ['title', 'quote', 'reference', 'extra'],
+          },
+        ];
+      case 'progresso':
+        return [
+          {
+            id: 'progress_highlight',
+            label: 'Destaque do avanço',
+            enabledKeys: ['title', 'quote', 'reference'],
+          },
+          {
+            id: 'progress_full',
+            label: 'Avanço + aprendizado',
+            enabledKeys: ['title', 'quote', 'reference', 'reflection'],
+          },
+        ];
       default:
         return [
           {
@@ -820,6 +1163,92 @@ function matchActivePresetId(
   return hit ? hit.id : null;
 }
 
+function normalizeVisualData(
+  visualKind: ShareCardVisualKind,
+  raw?: ShareVisualDataInput,
+): ShareVisualData {
+  const linkContext = resolvePublicLinkContext(visualKind);
+  const shareUrl = getPublicShareUrl(linkContext);
+  const displayHost = getPublicShareHostLabel();
+  const hasDirectPublicRoute = Boolean(
+    raw?.hasDirectPublicRoute && visualKind === 'profile' && PUBLIC_PROFILE_ROUTE_ENABLED,
+  );
+
+  const metrics: ShareMetricItem[] = (raw?.metrics ?? [])
+    .filter((m) => m && m.id && cleanText(m.label, 36) && cleanText(m.value, 36))
+    .slice(0, 6)
+    .map((m) => {
+      const def = m.defaultEnabled !== false;
+      return {
+        id: m.id,
+        label: cleanText(m.label, 36),
+        value: cleanText(m.value, 36),
+        enabled: def,
+        defaultEnabled: def,
+      };
+    });
+
+  const items: ShareBadgeListItem[] = (raw?.items ?? [])
+    .filter((it) => it && it.id && cleanText(it.title, 72))
+    .slice(0, 6)
+    .map((it) => ({
+      id: it.id,
+      title: cleanText(it.title, 72),
+      subtitle: it.subtitle ? cleanText(it.subtitle, 88) : undefined,
+      badge: it.badge ? cleanText(it.badge, 24) : undefined,
+    }));
+
+  const defaultIcon: ShareBadgeIconKind =
+    visualKind === 'achievement'
+      ? 'trophy'
+      : visualKind === 'ranking'
+        ? 'crown'
+        : visualKind === 'profile'
+          ? 'award'
+          : visualKind === 'progress'
+            ? 'graduation'
+            : 'book';
+
+  const photo =
+    typeof raw?.avatarPhotoUrl === 'string' &&
+    /^https?:\/\//i.test(raw.avatarPhotoUrl.trim())
+      ? raw.avatarPhotoUrl.trim()
+      : null;
+
+  return {
+    badgeIcon: raw?.badgeIcon ?? defaultIcon,
+    badgeLabel: cleanText(raw?.badgeLabel, 42),
+    rarity: cleanText(raw?.rarity, 24),
+    dateLabel: cleanText(raw?.dateLabel, 40),
+    avatarSymbol: (raw?.avatarSymbol ?? '').trim().slice(0, 6),
+    avatarPhotoUrl: photo,
+    avatarLabel: cleanText(raw?.avatarLabel, 40),
+    rankTitle: cleanText(raw?.rankTitle, 48),
+    rankBadge: cleanText(raw?.rankBadge, 24),
+    xpLabel: cleanText(raw?.xpLabel, 28),
+    positionNumber:
+      typeof raw?.positionNumber === 'number' &&
+      Number.isFinite(raw.positionNumber) &&
+      raw.positionNumber >= 1
+        ? Math.floor(raw.positionNumber)
+        : null,
+    positionLabel: cleanText(raw?.positionLabel, 36),
+    bestPositionLabel: cleanText(raw?.bestPositionLabel, 44),
+    medalName: cleanText(raw?.medalName, 40),
+    progressPercent:
+      typeof raw?.progressPercent === 'number' && Number.isFinite(raw.progressPercent)
+        ? Math.max(0, Math.min(100, Math.round(raw.progressPercent)))
+        : null,
+    progressLabel: cleanText(raw?.progressLabel, 48),
+    metrics,
+    items,
+    itemsHeading: cleanText(raw?.itemsHeading, 48),
+    shareUrl,
+    displayHost,
+    hasDirectPublicRoute,
+  };
+}
+
 /**
  * Creates a fresh, non-destructive Share Studio draft strictly from real fields present in `input`.
  * Guarantees `includeDescription === false` by default.
@@ -831,9 +1260,11 @@ export function createShareStudioDraft(
     preferredTemplate?: ShareTemplateId;
   },
 ): ShareStudioDraft {
+  const visualKind = resolveVisualKind(input.origin, input.visualKind);
   const schema = MODULE_FIELD_SCHEMAS[input.origin] ?? MODULE_FIELD_SCHEMAS.estudos;
   const moduleLabel = cleanText(input.moduleLabel || SHARE_MODULE_LABELS[input.origin], 44) || 'Tevok';
   const kicker = cleanText(input.kicker, 56);
+  const visualData = normalizeVisualData(visualKind, input.visualData);
 
   const rawValues: Record<ShareFieldKey, { text: string; sectionLabel: string; maxLen: number; editable: boolean }> = {
     title: {
@@ -902,12 +1333,17 @@ export function createShareStudioDraft(
   const availableKeys = new Set(fields.map((f) => f.key));
   const presets = buildModulePresets(input.origin, availableKeys);
 
-  // Suggest best initial format based on active content length if no preference is given
+  // Suggest best initial format based on active content density if no preference is given
   const activeChars = fields
     .filter((f) => f.enabled)
     .reduce((acc, f) => acc + f.value.length, 0);
   const defaultFormat: ShareFormatId =
-    options?.preferredFormat ?? (activeChars > 280 ? 'feed' : 'square');
+    options?.preferredFormat ??
+    (visualKind === 'profile' || (visualKind === 'achievement' && visualData.items.length >= 3)
+      ? 'feed'
+      : activeChars > 280
+        ? 'feed'
+        : 'square');
 
   const defaultTemplate: ShareTemplateId =
     options?.preferredTemplate ??
@@ -919,6 +1355,7 @@ export function createShareStudioDraft(
 
   return {
     origin: input.origin,
+    visualKind,
     moduleLabel,
     kicker,
     format: defaultFormat,
@@ -928,6 +1365,7 @@ export function createShareStudioDraft(
     fields,
     presets,
     activePresetId: matchActivePresetId(fields, presets),
+    visualData,
   };
 }
 
@@ -948,6 +1386,19 @@ export function toggleDraftField(draft: ShareStudioDraft, key: ShareFieldKey): S
     ...draft,
     fields: nextFields,
     activePresetId: matchActivePresetId(nextFields, draft.presets),
+  };
+}
+
+export function toggleDraftMetric(draft: ShareStudioDraft, metricId: string): ShareStudioDraft {
+  const nextMetrics = draft.visualData.metrics.map((m) =>
+    m.id === metricId ? { ...m, enabled: !m.enabled } : m,
+  );
+  return {
+    ...draft,
+    visualData: {
+      ...draft.visualData,
+      metrics: nextMetrics,
+    },
   };
 }
 
@@ -990,23 +1441,34 @@ export function resetShareDraft(draft: ShareStudioDraft): ShareStudioDraft {
     value: f.originalValue,
     enabled: f.defaultEnabled,
   }));
+  const nextMetrics = draft.visualData.metrics.map((m) => ({
+    ...m,
+    enabled: m.defaultEnabled,
+  }));
   return {
     ...draft,
     fields: nextFields,
     activePresetId: matchActivePresetId(nextFields, draft.presets),
+    visualData: {
+      ...draft.visualData,
+      metrics: nextMetrics,
+    },
   };
 }
 
 export function isShareDraftModified(draft: ShareStudioDraft): boolean {
-  return draft.fields.some(
-    (f) => f.value !== f.originalValue || f.enabled !== f.defaultEnabled,
+  return (
+    draft.fields.some((f) => f.value !== f.originalValue || f.enabled !== f.defaultEnabled) ||
+    draft.visualData.metrics.some((m) => m.enabled !== m.defaultEnabled)
   );
 }
 
 /**
  * Formats clean, well-spaced, WhatsApp/message-ready plain text without noisy markdown.
+ * Always pulls the platform host / URL from the single centralized `publicUrls.ts` config.
  */
 export function buildCopyableShareText(card: {
+  visualKind?: ShareCardVisualKind;
   moduleLabel: string;
   kicker: string;
   title: string;
@@ -1019,12 +1481,32 @@ export function buildCopyableShareText(card: {
   prayerLabel: string;
   extra: string;
   extraLabel: string;
+  visualData?: ShareVisualData;
 }): string {
   const blocks: string[] = [];
+  const host = card.visualData?.displayHost || getPublicShareHostLabel();
+  const shareUrl = card.visualData?.shareUrl || getPublicShareUrl('home');
+
   blocks.push(card.kicker ? `${card.moduleLabel} · ${card.kicker}` : card.moduleLabel);
 
   if (card.title) {
     blocks.push(card.title);
+  }
+
+  if (card.visualKind === 'ranking' && card.visualData?.positionLabel) {
+    const lineParts = [
+      card.visualData.positionLabel,
+      card.visualData.medalName,
+      card.visualData.xpLabel,
+    ].filter(Boolean);
+    if (lineParts.length > 0) {
+      blocks.push(lineParts.join(' · '));
+    }
+  } else if (card.visualKind === 'progress' && card.visualData?.progressPercent !== null && card.visualData?.progressPercent !== undefined) {
+    const progLine = card.visualData.progressLabel
+      ? `${card.visualData.progressPercent}% concluído · ${card.visualData.progressLabel}`
+      : `${card.visualData.progressPercent}% concluído`;
+    blocks.push(progLine);
   }
 
   if (card.quote) {
@@ -1036,6 +1518,19 @@ export function buildCopyableShareText(card: {
     }
   } else if (card.reference) {
     blocks.push(`— ${card.reference}`);
+  }
+
+  const activeMetrics = (card.visualData?.metrics ?? []).filter((m) => m.enabled);
+  if (activeMetrics.length > 0) {
+    blocks.push(activeMetrics.map((m) => `${m.label}: ${m.value}`).join(' · '));
+  }
+
+  if (card.visualData && card.visualData.items.length > 0) {
+    const heading = card.visualData.itemsHeading || 'Destaques';
+    const lines = card.visualData.items.map((it) =>
+      it.badge ? `• ${it.title} (${it.badge})` : `• ${it.title}`,
+    );
+    blocks.push(`${heading}:\n${lines.join('\n')}`);
   }
 
   if (card.reflection) {
@@ -1050,7 +1545,11 @@ export function buildCopyableShareText(card: {
     blocks.push(`${card.extraLabel}:\n${card.extra}`);
   }
 
-  blocks.push('Tevok · Formação Bíblica');
+  if (card.visualKind && card.visualKind !== 'biblical') {
+    blocks.push(`Tevok · Formação Bíblica\n${shareUrl}`);
+  } else {
+    blocks.push(`Tevok · Formação Bíblica · ${host}`);
+  }
   return blocks.join('\n\n');
 }
 
@@ -1082,6 +1581,7 @@ export function composeShareCard(draft: ShareStudioDraft): ComposedShareCard {
   const extraLabel = extraField?.sectionLabel ?? schema.extraLabel;
 
   const copyableText = buildCopyableShareText({
+    visualKind: draft.visualKind,
     moduleLabel: draft.moduleLabel,
     kicker: draft.kicker,
     title,
@@ -1094,12 +1594,14 @@ export function composeShareCard(draft: ShareStudioDraft): ComposedShareCard {
     prayerLabel,
     extra,
     extraLabel,
+    visualData: draft.visualData,
   });
 
   const slug = slugifyFilePart(reference || title || draft.moduleLabel) || 'estudo';
 
   return {
     origin: draft.origin,
+    visualKind: draft.visualKind,
     moduleLabel: draft.moduleLabel,
     kicker: draft.kicker,
     format: draft.format,
@@ -1116,6 +1618,9 @@ export function composeShareCard(draft: ShareStudioDraft): ComposedShareCard {
     prayerLabel,
     extra,
     extraLabel,
+    visualData: draft.visualData,
+    shareUrl: draft.visualData.shareUrl,
+    displayHost: draft.visualData.displayHost,
     copyableText,
     companionDescription: copyableText,
     includeDescription: draft.includeDescription,
@@ -1421,6 +1926,7 @@ export function buildShareCardPayload(input: ShareCardInput): NormalizedShareCar
 
   return {
     origin: composed.origin,
+    visualKind: composed.visualKind,
     moduleLabel: composed.moduleLabel,
     kicker: composed.kicker,
     title: composed.title,
@@ -1435,6 +1941,7 @@ export function buildShareCardPayload(input: ShareCardInput): NormalizedShareCar
     aspect,
     suggestedFormat: composed.format,
     shareText: composed.copyableText,
+    shareUrl: composed.shareUrl,
     fileName: composed.fileName,
   };
 }

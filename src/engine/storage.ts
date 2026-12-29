@@ -14,6 +14,7 @@ import { XP_RULE_VERSION } from '../config/xpRewardMatrix';
 import { normalizeCompletedUnitIds } from '../data/ntLessonMigration';
 import { normalizeFormationProgress } from '../data/christianFormationData';
 import { normalizeCollectiblesState } from '../data/collectiblesRegistry';
+import { createEmptyGiftsProgress, normalizeGiftsProgress } from '../data/giftsThemesData';
 import { sanitizeDailyGoalConfig } from './dailyGoals';
 import { sanitizeNotificationPreferences } from './notificationPrefs';
 
@@ -139,6 +140,7 @@ export function createInitialState(): TeolearnState {
     dailyActivityCounts: {},
     dailyTaskHistory: [],
     collectiblesData: normalizeCollectiblesState(),
+    giftsProgress: createEmptyGiftsProgress(),
   };
 }
 
@@ -391,6 +393,10 @@ export function hydrateState(parsed: Partial<TeolearnState>): TeolearnState {
           .slice(-30)
       : [],
     collectiblesData: normalizeCollectiblesState(parsed.collectiblesData),
+    giftsProgress: normalizeGiftsProgress(
+      parsed.giftsProgress,
+      safeStringArray(parsed.rewardedActionIds, 2500),
+    ),
     learningEvents: Array.isArray(parsed.learningEvents)
       ? parsed.learningEvents
           .filter(

@@ -33,23 +33,104 @@ export interface StructuredChangelogEntry {
  * Padrão obrigatório: MAJOR.MINOR.PATCH, onde cada posição assume valores de 0 a 9.
  * Incremento único por ciclo de atualização concluído.
  */
-export const PREVIOUS_APP_VERSION = '0.5.1';
-export const APP_VERSION = '0.5.2';
+export const PREVIOUS_APP_VERSION = '0.5.4';
+export const APP_VERSION = '0.5.5';
 export const APP_RELEASE_DATE = '29/12/2026';
 export const APP_VERSION_COMPATIBILITY =
-  'Compatível retroativamente com todos os perfis existentes: preserva integralmente XP, datas ativas, conquistas, estudos concluídos, favoritos e IDs de Provérbios (pro-1..31) e Bibliomancia (bib-1..242); aprofunda todas as 93 perspectivas de Provérbios em 3 lentes realmente distintas sem sobreposição de versículos, expande a Bibliomancia para exatamente 400 versículos distintos cobrindo todos os 66 livros da Bíblia e 20 temas com contexto histórico-literário e tradução ativa, e eleva os limites de salvos/aplicados no Cloud Firestore para 400.';
+  'Compatível retroativamente com 100% dos perfis existentes: preserva integralmente contas, progresso, histórico, XP, conquistas, colecionáveis, sermões e simulações; centraliza o domínio oficial público em src/config/publicUrls.ts (https://tevok.vercel.app) sem URLs espalhadas; e expande o Editor Inteligente de Compartilhamento (100% local, sem IA nem APIs externas) com 5 layouts visuais oficiais (Bíblico, Conquista individual/seleção 1–6, Cartão de Perfil público sem PII, Ranking Global e Progresso/Jornadas/Marcos) integrado a Conquistas, Perfil, Ranking, Escolas Bíblicas AT/NT, Formação Cristã, Dons Espirituais, Pregador, Oratória, Idiomas Originais, Resultados de Quiz e Marcos de Recompensa, com botões Copiar Imagem e Copiar Link.';
 
 /**
  * Versão interna de esquema de cache do PWA (Workbox/Cache Storage).
  * Mantida separada de APP_VERSION para nunca confundir a versão oficial do aplicativo
  * com a versão interna do armazenamento de cache.
  */
-export const PWA_CACHE_SCHEMA_VERSION = 'v12';
+export const PWA_CACHE_SCHEMA_VERSION = 'v15';
 
 /**
  * Histórico estruturado recente (categorias padronizadas) para consulta no Painel Admin.
  */
 export const STRUCTURED_CHANGELOG_ENTRIES: readonly StructuredChangelogEntry[] = [
+  {
+    version: '0.5.5',
+    date: '29/12/2026',
+    category: 'Added',
+    module: 'Domínio Público Centralizado (publicUrls.ts) & Expansão Unificada do Compartilhamento',
+    description:
+      'Centralização única do domínio oficial público (https://tevok.vercel.app / tevok.vercel.app) em src/config/publicUrls.ts desacoplada de window.location.origin e preparada para troca instantânea de domínio futuro; expansão do Editor Inteligente de Compartilhamento (ShareStudyModal.tsx, shareCardModel.ts, shareBuilders.ts, shareCardCanvas.ts) sem criar sistemas paralelos nem usar IA/APIs externas, adicionando 5 layouts visuais locais em Canvas 2D (Bíblico, Conquista individual ou coleção curada de 1–6 desbloqueadas, Cartão Visual de Perfil, Posição no Ranking Global e Progresso/Jornadas/Marcos), seleção de métricas públicas no cartão e ações Copiar Imagem e Copiar Link.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.5.5',
+    date: '29/12/2026',
+    category: 'Improved',
+    module: 'Pontos de Compartilhamento Contextuais em Conquistas, Perfil, Ranking, Cursos e Marcos',
+    description:
+      'Integração discreta e contextual do compartilhamento em Conquistas (individual desbloqueada, modal detalhado e modo seleção múltipla 1–6 bloqueando itens não obtidos), Perfil (Cartão de Identidade visual sem PII e resumo de progresso geral, com aviso honesto sobre ausência de página pública direta sem login), Ranking Global (minha posição e modal de perfil público respeitando anonimato), Escolas Bíblicas AT/NT, Formação Cristã, Dons Espirituais (visão geral, temas e estudos individuais), Pregador, Oratória, Idiomas Originais, QuizResultModal e RewardModal.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.5.5',
+    date: '29/12/2026',
+    category: 'Technical',
+    module: 'Privacidade no Compartilhamento, Suíte de Testes v0.5.5 & Documentação',
+    description:
+      'Garantia automatizada de privacidade (zero e-mail, UID, data de nascimento, diário privado, histórico interno ou conquistas bloqueadas) e auditoria estática impedindo domínio hardcoded fora de src/config/publicUrls.ts (v055ShareExpansion.test.ts), com atualização do CHANGELOG, Dossiê Técnico e versão oficial para 0.5.5 (esquema PWA v15).',
+    impact: 'Médio',
+  },
+  {
+    version: '0.5.4',
+    date: '29/12/2026',
+    category: 'Improved',
+    module: 'Dons Espirituais — Reconstrução em 4 Jornadas Temáticas & 24 Páginas em 7 Etapas',
+    description:
+      'Reconstrução integral do módulo Dons Espirituais (GiftsModule.tsx, GiftsStepQuiz.tsx, giftsThemesData.ts, giftsFullCatalog.ts, giftsThemesTypes.ts): abandono da lista extensa em tela única em favor de 4 jornadas bíblicas temáticas (Manifestação do Espírito em 1 Co 12:4–11 · 9 dons; Serviço, Liderança e Edificação em Rm 12:3–8 · 6 dons; Dons Ministeriais em Ef 4:11–16 · 5 dons; Outros Dons nas Escrituras em 1 Co 12:28 / 1 Pe 4:9–11 · 4 dons), página de apresentação por tema com quadro comparativo, exercícios de discernimento e quiz temático, e 24 páginas individuais de estudo em 7 etapas progressivas (1 etapa por vez com indicador discreto, volta/avanço sem perda de estado, 84 questões contextuais com explicação e botão "Não sei" separado de erros). Separação clara em 5 conceitos (Dons Espirituais × Dons Ministeriais × Habilidades Naturais × Fruto do Espírito × Virtudes Cristãs), Fruto/Mordomia/Cenários preservados em gavetas recolhíveis, sem diagnóstico automático e com salvaguarda teológica explícita. Persistência em giftsProgress (bucket ministry), reconciliação de progresso, XP idempotente (gift_study +12 XP, gift_theme +20 XP), integração com Revisão Adaptativa e +6 conquistas (356/400).',
+    impact: 'Alto',
+  },
+  {
+    version: '0.5.4',
+    date: '29/12/2026',
+    category: 'Improved',
+    module: 'Auditoria & Correção Geral de Responsividade em Todo o Aplicativo',
+    description:
+      'Revisão completa de layout, grades, modais, barras de navegação e campos de formulário em todo o Tevok (index.css, AuthScreen, Layout, ModalShell, LessonPlayerShell, BibleModule, Onboarding, SchoolHub, AppTutorialModal, LegalModal, QuickStudiesModal, RewardModal, ShareStudyModal, NotificationsCenter, QuizResultModal, InfoPopover, EditProfileModal, ProfileSelectorScreen, InlineDomainQuiz, BibleLabModule, TheologyModule, OratoryModule, PrayersModule e AdminAnalyticsFullTab): proteção global contra overflow horizontal (overflow-x: clip), substituição de w-screen e max-h-[9xvh] por w-full e dvh dinâmico, safe-area insets na barra inferior mobile, modo compacto para celular horizontal (max-height: 460px), grades responsivas para telas compactas de 320px/360px, alvos de toque >= 40–44px e scroll-margin para teclado virtual.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.5.4',
+    date: '29/12/2026',
+    category: 'Security',
+    module: 'Firestore Rules (giftsProgress), Testes Unitários & Dossiê Atualizado',
+    description:
+      'Inclusão de validação estrita e limitada para giftsProgress no bucket ministry em firestore.rules e firebase-blueprint.json (byGiftId <= 40, completedThemeIds <= 12, completedThemeQuizIds <= 12), validação ESLint sem avisos, implantação ao vivo no Firebase, nova suíte de testes automatizados (v054GiftsAndResponsive.test.ts) e atualização do Dossiê Técnico e CHANGELOG para a versão 0.5.4 (esquema PWA v14).',
+    impact: 'Médio',
+  },
+  {
+    version: '0.5.3',
+    date: '29/12/2026',
+    category: 'Improved',
+    module: 'Central de Revisão Adaptativa & Colecionáveis',
+    description:
+      'Reestruturação da página Revisão (AdaptiveModule.tsx + adaptiveReviewEngine.ts) em uma verdadeira Central de Revisão Adaptativa alimentada exclusivamente por conteúdos já estudados/respondidos (Recomendados, Pendentes, Revisados) com sessão rápida inline e área separada "Sugestões de aprendizado" para conteúdos inéditos; e correção integral da ação "Estudar sobre isso" em Colecionáveis (CollectiblesModule.tsx + collectiblesRegistry.ts), abrindo o conteúdo de origem exato para itens desbloqueados com retorno preservado e orientando o desbloqueio sem vazar o conteúdo para itens bloqueados.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.5.3',
+    date: '29/12/2026',
+    category: 'Added',
+    module: 'Cursos Progressivos: Idiomas Originais, Pregador, Oratória e Dons Espirituais',
+    description:
+      'Aprofundamento completo de Idiomas Originais (Hebraico 22 letras + sofit, Aramaico bíblico e Grego Koiné 24 letras, metodologia sem falsas etimologias, comparações entre traduções e 12 etapas Iniciante/Avançado); novo curso de Pregação Bíblica em 10 etapas com rubrica ao vivo no Construtor de Sermões e ponte contextual com Oratória; novo curso prático de Oratória em 8 etapas com painel de evolução comunicativa e ponte com Pregador; e nova Jornada Progressiva em 6 etapas de Dons Espirituais (1 Co 12–14, Rm 12, Ef 4, 1 Pe 4) com quadro comparativo em 5 dimensões (Dons, Fruto, Virtudes, Habilidades Naturais e Interesses), sem diagnóstico automático e preservando a biblioteca de 37 estudos.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.5.3',
+    date: '29/12/2026',
+    category: 'Improved',
+    module: 'Bibliomancia, Ranking (Top 3), Conquistas (350/400) & Dossiê Geral',
+    description:
+      'Adicionada orientação responsável discreta na Bibliomancia esclarecendo o uso estritamente reflexivo (oração, contexto bíblico, sabedoria e conselho maduro); aprimorado o Ranking com Pódio visual Top 3, botão "Minha posição" e filtro local recolhível com zero leituras extras no Firestore; refinada a página Conquistas com filtros/destaques recolhíveis por ícone e +10 novas conquistas dos cursos progressivos e revisão (350/400); e expandido o Dossiê Geral Educacional e Técnico completo (DOSSIE_TECNICO_TEVOK.md + technicalDossierData.ts).',
+    impact: 'Alto',
+  },
   {
     version: '0.5.2',
     date: '29/12/2026',
@@ -560,6 +641,24 @@ export const STRUCTURED_CHANGELOG_ENTRIES: readonly StructuredChangelogEntry[] =
  * Histórico resumido das versões oficiais concluídas (mais recente primeiro).
  */
 export const OFFICIAL_RELEASE_HISTORY: readonly VersionReleaseMeta[] = [
+  {
+    version: '0.5.5',
+    date: '29/12/2026',
+    summary:
+      'Expansão e Centralização do Sistema de Compartilhamento & Domínio Público Único (+0.0.1, esquema PWA v15): centralização definitiva do domínio oficial (https://tevok.vercel.app) em src/config/publicUrls.ts desacoplada de localhost/preview; ampliação unificada do Editor Inteligente de Compartilhamento (100% local, sem IA nem APIs externas) para 5 arquiteturas visuais oficiais (Bíblico, Conquista individual ou coleção curada de 1–6 desbloqueadas, Cartão de Perfil público sem PII, Ranking Global e Progresso/Jornadas/Marcos) nos 3 formatos (1:1, 9:16, 4:5) e 4 modelos Tevok, com métricas selecionáveis, Copiar Imagem e Copiar Link; integração discreta em Conquistas, Perfil, Ranking, Escolas Bíblicas AT/NT, Formação Cristã, Dons Espirituais, Pregador, Oratória, Idiomas Originais, Resultados de Quiz e Marcos de Recompensa, preservando integralmente os 13 pontos bíblicos anteriores e a privacidade LGPD.',
+  },
+  {
+    version: '0.5.4',
+    date: '29/12/2026',
+    summary:
+      'Reconstrução do Módulo Dons Espirituais (4 Jornadas × 24 Dons em 7 Etapas) & Auditoria Geral de Responsividade (+0.0.1, esquema PWA v14): reconstrução completa da experiência de Dons Espirituais com 4 jornadas bíblicas temáticas (1 Co 12:4–11, Rm 12:3–8, Ef 4:11–16 e Outros Dons), páginas de tema com comparações e exercícios de discernimento, 24 páginas individuais em 7 etapas progressivas (1 etapa por vez), 84 questões contextuais com feedback explicativo e botão "Não sei" separado de erros, distinção clara em 5 dimensões sem diagnóstico automático, Fruto/Mordomia/Cenários preservados separadamente, persistência em giftsProgress (bucket ministry validado em firestore.rules), XP idempotente, Revisão Adaptativa e +6 conquistas (356/400); acompanhada de auditoria e correção geral de responsividade em todo o aplicativo (Desktop, Tablet, Mobile 390px, Android 360px, compacto 320px e Mobile horizontal 800×360), eliminando riscos de overflow horizontal, atualizando modais para dvh dinâmico, aplicando safe-area insets e ajustando grades/campos/botões.',
+  },
+  {
+    version: '0.5.3',
+    date: '29/12/2026',
+    summary:
+      'Auditoria Geral, Central de Revisão Adaptativa, Correção de Colecionáveis, Cursos Progressivos & Dossiê Geral (+0.0.1, esquema PWA v13): reestruturação da página Revisão para revisão adaptativa ancorada exclusivamente em conteúdos já estudados (Recomendados, Pendentes e Revisados) com sessão inline e área separada de Sugestões de aprendizado; correção integral da navegação "Estudar sobre isso" em Colecionáveis (desbloqueados abrem a origem exata com retorno preservado; bloqueados orientam o desbloqueio sem vazar conteúdo); aprofundamento de Idiomas Originais (alfabetos completos de Hebraico, Aramaico e Grego Koiné, metodologia sem falsas etimologias, comparações de tradução e 12 etapas Iniciante/Avançado); novo curso de Pregação Bíblica em 10 etapas com rubrica ao vivo no Construtor de Sermões; novo curso prático de Oratória em 8 etapas com painel de evolução e integração contextual com Pregador; nova Jornada de Dons Espirituais em 6 etapas com quadro comparativo em 5 dimensões sem diagnóstico automático; orientação responsável discreta na Bibliomancia; Pódio Top 3, "Minha posição" e filtro local recolhível no Ranking sem leituras extras no Firestore; Conquistas mais limpas com painéis recolhíveis e +10 novas conquistas (350/400); e expansão do Dossiê Geral Educacional e Técnico.',
+  },
   {
     version: '0.5.2',
     date: '29/12/2026',

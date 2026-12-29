@@ -16,6 +16,8 @@ import { resolveFeaturedAchievements } from '../data/achievementsData';
 import { useModalViewportLock } from '../hooks/useModalViewportLock';
 import type { PublicLeaderboardEntry } from '../utils/leaderboard';
 import { RankingMedalBadge } from './RankingMedalBadge';
+import { ShareStudyButton } from './ShareStudyModal';
+import { buildRankingShareInput } from '../utils/shareBuilders';
 
 interface LeaderboardProfileModalProps {
   entry: PublicLeaderboardEntry | null;
@@ -90,14 +92,25 @@ export const LeaderboardProfileModal: React.FC<LeaderboardProfileModalProps> = (
               </span>
             )}
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fechar perfil"
-            className="w-9 h-9 rounded-xl border border-white/15 bg-white/5 hover:bg-white/15 flex items-center justify-center cursor-pointer shrink-0 transition-colors"
-          >
-            <X className="w-4 h-4 text-slate-200" />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {(entry.isCurrentUser || !entry.isAnonymous) && (
+              <ShareStudyButton
+                input={buildRankingShareInput(entry)}
+                variant="dark"
+                label="Compartilhar"
+                testId="leaderboard-modal-share-btn"
+                className="!min-h-[36px] !h-9 !px-2.5"
+              />
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Fechar perfil"
+              className="w-9 h-9 rounded-xl border border-white/15 bg-white/5 hover:bg-white/15 flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+            >
+              <X className="w-4 h-4 text-slate-200" />
+            </button>
+          </div>
         </div>
 
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 space-y-5">

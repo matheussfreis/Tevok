@@ -15,6 +15,7 @@ import {
   ChevronUp,
   History,
   ScrollText,
+  Compass,
 } from 'lucide-react';
 import {
   BIBLIOMANCY_LIBRARY,
@@ -95,6 +96,7 @@ export const BibliomancyModule: React.FC<BibliomancyModuleProps> = ({
   const [showSavedDrawer, setShowSavedDrawer] = useState(false);
   const [savedTab, setSavedTab] = useState<'salvos' | 'aplicados' | 'recentes'>('salvos');
   const [showGuidance, setShowGuidance] = useState(false);
+  const [showResponsibleNote, setShowResponsibleNote] = useState(false);
   const [localSavedIds, setLocalSavedIds] = useState<string[]>([]);
   const [localAppliedIds, setLocalAppliedIds] = useState<string[]>([]);
 
@@ -249,13 +251,13 @@ export const BibliomancyModule: React.FC<BibliomancyModuleProps> = ({
               type="button"
               onClick={onBack}
               aria-label="Voltar"
-              className="w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#132036] flex items-center justify-center hover:bg-slate-100 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+              className="w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#132036] text-slate-700 dark:text-slate-200 flex items-center justify-center hover:bg-slate-100 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
           )}
           <div className="flex items-center gap-1.5 min-w-0">
-            <h1 className="font-editorial text-xl sm:text-2xl font-semibold truncate">
+            <h1 className="font-editorial text-xl sm:text-2xl font-semibold text-navy-950 dark:text-white truncate">
               Bibliomancia
             </h1>
             <InfoPopover
@@ -688,7 +690,7 @@ export const BibliomancyModule: React.FC<BibliomancyModuleProps> = ({
                 onClick={handleOpenInBible}
                 aria-label="Ler na Bíblia"
                 title={`Ler ${currentEntry.reference} na Bíblia`}
-                className="inline-flex items-center gap-1 px-3 h-10 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
+                className="inline-flex items-center gap-1 px-3 h-10 rounded-xl border border-slate-200 dark:border-slate-700 text-navy-900 dark:text-slate-100 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
               >
                 <span>Bíblia</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -697,6 +699,57 @@ export const BibliomancyModule: React.FC<BibliomancyModuleProps> = ({
           </div>
         </div>
       </article>
+
+      {/* Discreet, visually integrated Responsible Guidance Notice */}
+      <aside
+        data-testid="bibliomancy-responsible-notice"
+        aria-label="Orientação responsável sobre o uso da Bibliomancia"
+        className="rounded-2xl bg-slate-50/85 dark:bg-[#0F1A2D]/80 border border-slate-200/80 dark:border-slate-800 px-4 py-3.5 text-xs text-slate-600 dark:text-slate-300 space-y-2.5"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <Compass className="w-4 h-4 text-gold-600 dark:text-gold-400 shrink-0 mt-0.5" />
+            <div className="space-y-0.5">
+              <div className="font-semibold text-navy-900 dark:text-gold-200">
+                Orientação responsável
+              </div>
+              <p className="leading-relaxed">
+                Os versículos exibidos aqui são um convite à leitura, reflexão e edificação espiritual — não um método isolado para tomar decisões.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowResponsibleNote((v) => !v)}
+            aria-expanded={showResponsibleNote}
+            className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-navy-800 dark:text-gold-300 hover:bg-slate-200/60 dark:hover:bg-white/10 cursor-pointer transition-colors"
+          >
+            <span>{showResponsibleNote ? 'Recolher' : 'Como discernir'}</span>
+            {showResponsibleNote ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+          </button>
+        </div>
+
+        {showResponsibleNote && (
+          <ul className="pt-2 border-t border-slate-200/80 dark:border-slate-800 grid sm:grid-cols-2 gap-2 text-[11.5px] leading-relaxed text-slate-600 dark:text-slate-300">
+            <li className="flex items-start gap-2">
+              <span className="font-mono font-bold text-gold-700 dark:text-gold-400">1.</span>
+              <span>Busque direção de Deus em oração sincera, sem pressa nem superstição.</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <span className="font-mono font-bold text-gold-700 dark:text-gold-400">2.</span>
+              <span>Leia o capítulo inteiro e considere o contexto bíblico da passagem.</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <span className="font-mono font-bold text-gold-700 dark:text-gold-400">3.</span>
+              <span>Avalie suas escolhas com sabedoria, sobriedade e responsabilidade prática.</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <span className="font-mono font-bold text-gold-700 dark:text-gold-400">4.</span>
+              <span>Converse e peça conselho a pastores, mentores ou irmãos maduros quando necessário.</span>
+            </li>
+          </ul>
+        )}
+      </aside>
     </div>
   );
 };

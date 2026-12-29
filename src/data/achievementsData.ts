@@ -1845,6 +1845,287 @@ const INTERNAL_ACHIEVEMENTS: InternalAchievement[] = [
       target: 7,
     }),
   },
+
+  // === 16. CURSOS PROGRESSIVOS & REVISÃO ADAPTATIVA v0.5.3 (10) ===
+  {
+    id: 'ach-lang-stage-1',
+    category: 'Termos',
+    title: 'Primeiras letras bíblicas',
+    description: 'Concluiu sua primeira etapa na trilha de Idiomas Originais (Hebraico, Aramaico e Grego).',
+    criteriaLabel: 'Concluir 1 etapa em Idiomas Originais',
+    xpReward: 30,
+    rarity: 'Comum',
+    check: (s) =>
+      (s.rewardedActionIds ?? []).filter((id) => id.startsWith('study:language_stage:')).length >= 1,
+    progress: (s) => ({
+      current: (s.rewardedActionIds ?? []).filter((id) => id.startsWith('study:language_stage:')).length,
+      target: 1,
+    }),
+  },
+  {
+    id: 'ach-lang-stage-6',
+    category: 'Termos',
+    title: 'Leitor das raízes bíblicas',
+    description: 'Completou 6 etapas na trilha de Idiomas Originais com rigor metodológico.',
+    criteriaLabel: 'Concluir 6 etapas em Idiomas Originais',
+    xpReward: 120,
+    rarity: 'Rara',
+    check: (s) =>
+      (s.rewardedActionIds ?? []).filter((id) => id.startsWith('study:language_stage:')).length >= 6,
+    progress: (s) => ({
+      current: (s.rewardedActionIds ?? []).filter((id) => id.startsWith('study:language_stage:')).length,
+      target: 6,
+    }),
+  },
+  {
+    id: 'ach-lang-stage-12',
+    category: 'Termos',
+    title: 'Estudioso das línguas originais',
+    description: 'Completou todas as 12 etapas (Iniciante e Avançado) de Hebraico, Aramaico e Grego Koiné.',
+    criteriaLabel: 'Concluir 12 etapas em Idiomas Originais',
+    xpReward: 260,
+    rarity: 'Épica',
+    check: (s) =>
+      (s.rewardedActionIds ?? []).filter((id) => id.startsWith('study:language_stage:')).length >= 12,
+    progress: (s) => ({
+      current: (s.rewardedActionIds ?? []).filter((id) => id.startsWith('study:language_stage:')).length,
+      target: 12,
+    }),
+  },
+  {
+    id: 'ach-preach-stage-1',
+    category: 'Pregação & Oratória',
+    title: 'Fundamento do pregador',
+    description: 'Concluiu sua primeira etapa do curso progressivo de Pregação Bíblica.',
+    criteriaLabel: 'Concluir 1 etapa do curso Pregador',
+    xpReward: 30,
+    rarity: 'Comum',
+    check: (s) =>
+      (s.rewardedActionIds ?? []).filter((id) => id.startsWith('study:preacher_stage:')).length >= 1,
+    progress: (s) => ({
+      current: (s.rewardedActionIds ?? []).filter((id) => id.startsWith('study:preacher_stage:')).length,
+      target: 1,
+    }),
+  },
+  {
+    id: 'ach-preach-stage-5',
+    category: 'Pregação & Oratória',
+    title: 'Expositor em formação',
+    description: 'Concluiu metade do curso completo de Pregação Bíblica (5 etapas).',
+    criteriaLabel: 'Concluir 5 etapas do curso Pregador',
+    xpReward: 110,
+    rarity: 'Rara',
+    check: (s) =>
+      (s.rewardedActionIds ?? []).filter((id) => id.startsWith('study:preacher_stage:')).length >= 5,
+    progress: (s) => ({
+      current: (s.rewardedActionIds ?? []).filter((id) => id.startsWith('study:preacher_stage:')).length,
+      target: 5,
+    }),
+  },
+  {
+    id: 'ach-preach-stage-10',
+    category: 'Pregação & Oratória',
+    title: 'Formação integral em pregação',
+    description: 'Completou todas as 10 etapas da jornada de Pregação Bíblica fiel ao texto.',
+    criteriaLabel: 'Concluir as 10 etapas do curso Pregador',
+    xpReward: 260,
+    rarity: 'Épica',
+    check: (s) =>
+      (s.rewardedActionIds ?? []).filter((id) => id.startsWith('study:preacher_stage:')).length >= 10,
+    progress: (s) => ({
+      current: (s.rewardedActionIds ?? []).filter((id) => id.startsWith('study:preacher_stage:')).length,
+      target: 10,
+    }),
+  },
+  {
+    id: 'ach-oratory-stage-1',
+    category: 'Pregação & Oratória',
+    title: 'Primeira voz clara',
+    description: 'Concluiu sua primeira etapa prática no curso de Oratória.',
+    criteriaLabel: 'Concluir 1 etapa do curso de Oratória',
+    xpReward: 30,
+    rarity: 'Comum',
+    check: (s) =>
+      (s.rewardedActionIds ?? []).filter((id) => id.startsWith('study:oratory_stage:')).length >= 1,
+    progress: (s) => ({
+      current: (s.rewardedActionIds ?? []).filter((id) => id.startsWith('study:oratory_stage:')).length,
+      target: 1,
+    }),
+  },
+  {
+    id: 'ach-oratory-stage-8',
+    category: 'Pregação & Oratória',
+    title: 'Comunicador preparado',
+    description: 'Completou todas as 8 etapas do curso prático de Oratória e comunicação clara.',
+    criteriaLabel: 'Concluir as 8 etapas do curso de Oratória',
+    xpReward: 220,
+    rarity: 'Épica',
+    check: (s) =>
+      (s.rewardedActionIds ?? []).filter((id) => id.startsWith('study:oratory_stage:')).length >= 8,
+    progress: (s) => ({
+      current: (s.rewardedActionIds ?? []).filter((id) => id.startsWith('study:oratory_stage:')).length,
+      target: 8,
+    }),
+  },
+  {
+    id: 'ach-gifts-stage-6',
+    category: 'Dons & Discernimento',
+    title: 'Compreensão bíblica dos dons',
+    description: 'Concluiu todas as 6 etapas da jornada bíblica de Dons Espirituais e discernimento.',
+    criteriaLabel: 'Concluir as 6 etapas da Jornada de Dons',
+    xpReward: 180,
+    rarity: 'Rara',
+    check: (s) =>
+      (s.rewardedActionIds ?? []).filter((id) =>
+        id.startsWith('study:gifts_stage:gifts-'),
+      ).length >= 6,
+    progress: (s) => ({
+      current: (s.rewardedActionIds ?? []).filter((id) =>
+        id.startsWith('study:gifts_stage:gifts-'),
+      ).length,
+      target: 6,
+    }),
+  },
+  {
+    id: 'ach-review-session-3',
+    category: 'Constância',
+    title: 'Memória consolidada',
+    description: 'Concluiu 3 sessões de Revisão Adaptativa baseadas no seu histórico real de estudos.',
+    criteriaLabel: 'Concluir 3 sessões na Central de Revisão',
+    xpReward: 95,
+    rarity: 'Rara',
+    check: (s) =>
+      (s.rewardedActionIds ?? []).filter((id) => id.startsWith('study:adaptive_review:')).length >= 3,
+    progress: (s) => ({
+      current: (s.rewardedActionIds ?? []).filter((id) => id.startsWith('study:adaptive_review:')).length,
+      target: 3,
+    }),
+  },
+  // === EXPANSÃO v0.5.4: DONS ESPIRITUAIS POR TEMAS E ESTUDO INDIVIDUAL (6) ===
+  {
+    id: 'ach-gift-study-1',
+    category: 'Dons & Discernimento',
+    title: 'Primeiro dom estudado',
+    description: 'Concluiu as 7 etapas completas de um dom espiritual com fundamentação bíblica e discernimento.',
+    criteriaLabel: 'Concluir 1 dom espiritual (7 etapas)',
+    xpReward: 40,
+    rarity: 'Comum',
+    check: (s) =>
+      Object.values(s.giftsProgress?.byGiftId ?? {}).filter((g) => g.status === 'completed').length >= 1 ||
+      (s.rewardedActionIds ?? []).filter((id) => id.startsWith('study:gift_study:')).length >= 1,
+    progress: (s) => ({
+      current: Math.max(
+        Object.values(s.giftsProgress?.byGiftId ?? {}).filter((g) => g.status === 'completed').length,
+        (s.rewardedActionIds ?? []).filter((id) => id.startsWith('study:gift_study:')).length,
+      ),
+      target: 1,
+    }),
+  },
+  {
+    id: 'ach-gift-study-5',
+    category: 'Dons & Discernimento',
+    title: 'Estudante dos dons',
+    description: 'Concluiu 5 estudos individuais completos de dons espirituais nas Escrituras.',
+    criteriaLabel: 'Concluir 5 dons espirituais',
+    xpReward: 95,
+    rarity: 'Rara',
+    check: (s) =>
+      Math.max(
+        Object.values(s.giftsProgress?.byGiftId ?? {}).filter((g) => g.status === 'completed').length,
+        (s.rewardedActionIds ?? []).filter((id) => id.startsWith('study:gift_study:')).length,
+      ) >= 5,
+    progress: (s) => ({
+      current: Math.max(
+        Object.values(s.giftsProgress?.byGiftId ?? {}).filter((g) => g.status === 'completed').length,
+        (s.rewardedActionIds ?? []).filter((id) => id.startsWith('study:gift_study:')).length,
+      ),
+      target: 5,
+    }),
+  },
+  {
+    id: 'ach-gift-study-12',
+    category: 'Dons & Discernimento',
+    title: 'Panorama dos dons do Espírito',
+    description: 'Concluiu metade do catálogo bíblico de 24 dons espirituais com discernimento e amor.',
+    criteriaLabel: 'Concluir 12 dons espirituais',
+    xpReward: 180,
+    rarity: 'Rara',
+    check: (s) =>
+      Math.max(
+        Object.values(s.giftsProgress?.byGiftId ?? {}).filter((g) => g.status === 'completed').length,
+        (s.rewardedActionIds ?? []).filter((id) => id.startsWith('study:gift_study:')).length,
+      ) >= 12,
+    progress: (s) => ({
+      current: Math.max(
+        Object.values(s.giftsProgress?.byGiftId ?? {}).filter((g) => g.status === 'completed').length,
+        (s.rewardedActionIds ?? []).filter((id) => id.startsWith('study:gift_study:')).length,
+      ),
+      target: 12,
+    }),
+  },
+  {
+    id: 'ach-gift-study-24',
+    category: 'Dons & Discernimento',
+    title: 'Mordomo da multiforme graça',
+    description: 'Concluiu todos os 24 estudos individuais de dons espirituais nas 4 jornadas bíblicas.',
+    criteriaLabel: 'Concluir todos os 24 dons espirituais',
+    xpReward: 420,
+    rarity: 'Épica',
+    check: (s) =>
+      Math.max(
+        Object.values(s.giftsProgress?.byGiftId ?? {}).filter((g) => g.status === 'completed').length,
+        (s.rewardedActionIds ?? []).filter((id) => id.startsWith('study:gift_study:')).length,
+      ) >= 24,
+    progress: (s) => ({
+      current: Math.max(
+        Object.values(s.giftsProgress?.byGiftId ?? {}).filter((g) => g.status === 'completed').length,
+        (s.rewardedActionIds ?? []).filter((id) => id.startsWith('study:gift_study:')).length,
+      ),
+      target: 24,
+    }),
+  },
+  {
+    id: 'ach-gift-theme-1',
+    category: 'Dons & Discernimento',
+    title: 'Primeira jornada temática de dons',
+    description: 'Concluiu uma jornada temática bíblica completa de Dons Espirituais.',
+    criteriaLabel: 'Concluir 1 jornada temática de dons',
+    xpReward: 110,
+    rarity: 'Rara',
+    check: (s) =>
+      Math.max(
+        (s.giftsProgress?.completedThemeIds ?? []).length,
+        (s.rewardedActionIds ?? []).filter((id) => id.startsWith('study:gift_theme:')).length,
+      ) >= 1,
+    progress: (s) => ({
+      current: Math.max(
+        (s.giftsProgress?.completedThemeIds ?? []).length,
+        (s.rewardedActionIds ?? []).filter((id) => id.startsWith('study:gift_theme:')).length,
+      ),
+      target: 1,
+    }),
+  },
+  {
+    id: 'ach-gift-theme-4',
+    category: 'Dons & Discernimento',
+    title: 'Discernimento completo das Escrituras',
+    description: 'Concluiu todas as 4 jornadas temáticas (1 Co 12, Rm 12, Ef 4 e Outros Dons no NT).',
+    criteriaLabel: 'Concluir as 4 jornadas temáticas de dons',
+    xpReward: 520,
+    rarity: 'Lendária',
+    check: (s) =>
+      Math.max(
+        (s.giftsProgress?.completedThemeIds ?? []).length,
+        (s.rewardedActionIds ?? []).filter((id) => id.startsWith('study:gift_theme:')).length,
+      ) >= 4,
+    progress: (s) => ({
+      current: Math.max(
+        (s.giftsProgress?.completedThemeIds ?? []).length,
+        (s.rewardedActionIds ?? []).filter((id) => id.startsWith('study:gift_theme:')).length,
+      ),
+      target: 4,
+    }),
+  },
 ];
 
 export const QUICK_STUDY_ACHIEVEMENT_IDS: readonly string[] = [

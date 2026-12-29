@@ -529,7 +529,7 @@ export const ProfileSelectorScreen: React.FC<ProfileSelectorScreenProps> = ({
                 className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#0B1424] border border-white/15 focus:border-amber-400 outline-none text-sm text-white"
               />
             </div>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 min-[360px]:grid-cols-3 gap-2">
               {PROFILE_AVATARS.map((av) => (
                 <button
                   key={av.id}

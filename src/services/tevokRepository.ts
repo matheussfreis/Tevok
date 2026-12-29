@@ -359,14 +359,19 @@ export function buildStudyBucketPayload(params: {
         savedItems: sanitizeSavedItemsList(state.savedItems),
         christianFormationDiary: (state.christianFormationDiary ?? []).slice(0, 500),
       });
-    case 'ministry':
-      return stripUndefined({
+    case 'ministry': {
+      const payload: Record<string, unknown> = {
         ...header,
         sermons: (state.sermons ?? []).slice(0, 500),
         classSimulations: (state.classSimulations ?? []).slice(0, 500),
         giftAssessmentAnswers: stripUndefined(state.giftAssessmentAnswers ?? {}),
         readNotificationIds: (state.readNotificationIds ?? []).slice(-200),
-      });
+      };
+      if (state.giftsProgress) {
+        payload.giftsProgress = stripUndefined(state.giftsProgress);
+      }
+      return stripUndefined(payload);
+    }
   }
 }
 
@@ -465,6 +470,7 @@ export function detectDirtyScopes(
     prev.sermons !== next.sermons ||
     prev.classSimulations !== next.classSimulations ||
     prev.giftAssessmentAnswers !== next.giftAssessmentAnswers ||
+    prev.giftsProgress !== next.giftsProgress ||
     prev.readNotificationIds !== next.readNotificationIds
   ) {
     buckets.push('ministry');

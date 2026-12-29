@@ -2,10 +2,17 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { MinistryExercisesV040Panel } from './MinistryExercisesV040Panel';
 import {
   ArrowLeft,
+  ArrowRight,
   BookOpen,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
   Compass,
   Download,
+  GraduationCap,
   MapPin,
+  Mic2,
   Plus,
   Scale,
   SlidersHorizontal,
@@ -15,11 +22,20 @@ import { ArrowCarousel } from './ArrowCarousel';
 import { InlineDomainQuiz } from './InlineDomainQuiz';
 import { InfoPopover } from './InfoPopover';
 import { RichBibleText } from './RichBibleText';
+import { ShareStudyButton } from './ShareStudyModal';
+import { buildProgressShareInput } from '../utils/shareBuilders';
 import { PREACHER_LESSONS, SAMPLE_SERMONS, SERMON_TYPES } from '../data/ministryData';
+import {
+  countCompletedPreacherStages,
+  evaluateSermonDraft,
+  PREACHER_COURSE_STAGES,
+  type PreacherCourseStage,
+} from '../data/preacherCourseData';
 import { findPlaceInText } from '../engine/bibleLocationMap';
 import { getDomainQuizQuestions } from '../engine/megaQuizBank';
 import { parseBibleReference } from '../engine/scriptureParser';
 import { getLocalDateKey } from '../utils/localDate';
+import { makeStudyActionKey, type StudyRewardRequest } from '../utils/studyXp';
 import { QuizAttempt, QuizQuestion, SermonOutline, TeolearnState } from '../types/teolearn';
 
 interface PreacherModuleProps {
@@ -31,9 +47,11 @@ interface PreacherModuleProps {
   onClearPreset: () => void;
   onRecordAttempt: (attempt: Omit<QuizAttempt, 'id' | 'timestamp'>, question: QuizQuestion) => void;
   onCompletePreachingQuiz: (correctCount: number, totalCount: number) => void;
+  onCompleteStudyReward?: (req: Omit<StudyRewardRequest, 'dateKey'>) => void;
   onOpenBibleChapter?: (chapterId: string) => void;
   onOpenAtlasPlace?: (placeId: string) => void;
   onOpenPerspectives?: () => void;
+  onOpenOratory?: () => void;
 }
 
 const emptySermon = (baseText = '', theme = ''): SermonOutline => ({
@@ -89,9 +107,11 @@ export const PreacherModule: React.FC<PreacherModuleProps> = ({
   onClearPreset,
   onRecordAttempt,
   onCompletePreachingQuiz,
+  onCompleteStudyReward,
   onOpenBibleChapter,
   onOpenAtlasPlace,
   onOpenPerspectives,
+  onOpenOratory,
 }) => {
   const [tab, setTab] = useState<'trilha' | 'modelos' | 'construtor' | 'biblioteca' | 'tipos' | 'quiz'>(
     draftPreset ? 'construtor' : 'trilha'
@@ -104,8 +124,37 @@ export const PreacherModule: React.FC<PreacherModuleProps> = ({
   const [formErr, setFormErr] = useState('');
   const [lessonIdx, setLessonIdx] = useState(0);
   const [sampleIdx, setSampleIdx] = useState(0);
+  const [activeStage, setActiveStage] = useState<PreacherCourseStage | null>(null);
+  const [stageAnswer, setStageAnswer] = useState<number | null>(null);
+  const [activityChecked, setActivityChecked] = useState(false);
+  const [showLegacyGuide, setShowLegacyGuide] = useState(false);
 
   const preachingQuestions = useMemo(() => getDomainQuizQuestions('pregacao'), []);
+  const rewardedSet = useMemo(() => new Set(state.rewardedActionIds ?? []), [state.rewardedActionIds]);
+  const courseStats = useMemo(
+    () => countCompletedPreacherStages(state.rewardedActionIds),
+    [state.rewardedActionIds],
+  );
+  const draftRubric = useMemo(() => evaluateSermonDraft(draft), [draft]);
+  const userSermonsCount = useMemo(
+    () => state.sermons.filter((s) => !s.isSample).length,
+    [state.sermons],
+  );
+
+  const isStageDone = (stageId: string) =>
+    rewardedSet.has(makeStudyActionKey('preacher_stage', stageId));
+
+  const tryAwardStage = (stage: PreacherCourseStage, answerIdx: number | null, checked: boolean) => {
+    if (answerIdx === stage.exercise.correctIndex && checked && onCompleteStudyReward) {
+      onCompleteStudyReward({
+        category: 'preacher_stage',
+        itemId: stage.id,
+        title: `Escola do Pregador: Etapa ${stage.stageNumber}`,
+        subtitle: stage.title,
+        verified: true,
+      });
+    }
+  };
 
   useEffect(() => {
     if (draftPreset) {
@@ -194,39 +243,66 @@ export const PreacherModule: React.FC<PreacherModuleProps> = ({
             type="button"
             onClick={onBack}
             aria-label="Voltar"
-            className="w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#132036] flex items-center justify-center hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer shrink-0"
+            className="w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#132036] text-slate-700 dark:text-slate-200 flex items-center justify-center hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer shrink-0"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
-          <h1 className="font-editorial text-xl sm:text-2xl font-semibold truncate">Escola do Pregador</h1>
+          <h1 className="font-editorial text-xl sm:text-2xl font-semibold text-navy-950 dark:text-white truncate">Escola do Pregador</h1>
           <InfoPopover
             title="Homilética e Sermões"
             body={`${PREACHER_LESSONS.length} passos práticos, ${SAMPLE_SERMONS.length} modelos comentados, ${SERMON_TYPES.length} tipos de sermão, construtor de esboços e ${preachingQuestions.length} questões.`}
             align="left"
           />
         </div>
-        <button
-          type="button"
-          onClick={() => setShowMenu((v) => !v)}
-          aria-label="Alternar seção do pregador"
-          title="Escolher seção"
-          className={`inline-flex items-center gap-1.5 px-3 h-9 rounded-xl border text-xs font-semibold cursor-pointer transition-colors shrink-0 ${
-            showMenu
-              ? 'border-gold-400 bg-gold-50 dark:bg-gold-500/15 text-gold-700 dark:text-gold-300'
-              : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#132036] text-slate-700 dark:text-slate-200'
-          }`}
-        >
+        <div className="flex items-center gap-1.5 shrink-0">
+          <ShareStudyButton
+            input={buildProgressShareInput({
+              origin: 'pregador',
+              moduleLabel: 'Escola do Pregador',
+              kicker: 'Homilética e Exposição Bíblica',
+              title: 'Jornada na Escola do Pregador',
+              summary: 'Progresso real no curso de homilética bíblica, preparação de sermões e exposição fiel das Escrituras no Tevok.',
+              completedCount: courseStats.completed,
+              totalCount: courseStats.total,
+              unitLabel: 'etapas concluídas',
+              highlightNote:
+                userSermonsCount > 0
+                  ? `${userSermonsCount} esboço(s) de sermão criado(s) no construtor do Tevok.`
+                  : undefined,
+              badgeIcon: 'graduation',
+              extraMetrics:
+                userSermonsCount > 0
+                  ? [{ id: 'sermons', label: 'Esboços', value: `${userSermonsCount}`, defaultEnabled: true }]
+                  : undefined,
+            })}
+            variant="icon"
+            label="Compartilhar progresso na Escola do Pregador"
+            testId="preacher-share-progress-btn"
+            className="!w-9 !h-9 border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#132036]"
+          />
+          <button
+            type="button"
+            onClick={() => setShowMenu((v) => !v)}
+            aria-label="Alternar seção do pregador"
+            title="Escolher seção"
+            className={`inline-flex items-center gap-1.5 px-3 h-9 rounded-xl border text-xs font-semibold cursor-pointer transition-colors shrink-0 ${
+              showMenu
+                ? 'border-gold-400 bg-gold-50 dark:bg-gold-500/15 text-gold-700 dark:text-gold-300'
+                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#132036] text-slate-700 dark:text-slate-200'
+            }`}
+          >
           <SlidersHorizontal className="w-3.5 h-3.5" />
           <span className="capitalize hidden sm:inline">{tab}</span>
         </button>
+        </div>
       </div>
 
       {showMenu && (
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 p-2 bg-white dark:bg-[#132036] border border-slate-200 dark:border-slate-700 rounded-2xl shadow-sm animate-pop-in">
           {[
-            { id: 'trilha' as const, label: `Trilha (${PREACHER_LESSONS.length})` },
+            { id: 'trilha' as const, label: `Curso (${courseStats.completed}/10)` },
+            { id: 'construtor' as const, label: 'Construtor & Estúdio' },
             { id: 'modelos' as const, label: `Modelos (${SAMPLE_SERMONS.length})` },
-            { id: 'construtor' as const, label: 'Construtor' },
             { id: 'biblioteca' as const, label: `Biblioteca (${state.sermons.length})` },
             { id: 'tipos' as const, label: `Tipos (${SERMON_TYPES.length})` },
             { id: 'quiz' as const, label: `Quiz (${preachingQuestions.length})` },
@@ -236,6 +312,7 @@ export const PreacherModule: React.FC<PreacherModuleProps> = ({
               type="button"
               onClick={() => {
                 setTab(t.id);
+                setActiveStage(null);
                 setShowMenu(false);
               }}
               className={`px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
@@ -250,86 +327,384 @@ export const PreacherModule: React.FC<PreacherModuleProps> = ({
         </div>
       )}
 
-      {/* TRILHA DE HOMILÉTICA EM CARROSSEL */}
+      {/* CURSO PROGRESSIVO DE 10 ETAPAS DO PREGADOR */}
       {tab === 'trilha' && (
-        <div className="space-y-4">
-          <ArrowCarousel
-            items={PREACHER_LESSONS}
-            controlledIndex={lessonIdx}
-            onIndexChange={setLessonIdx}
-            ariaLabel="Trilha de homilética"
-            hideHeader
-            renderItem={(pl) => (
-              <div className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-7 space-y-4">
-                <div className="flex items-center justify-between text-xs text-gold-700 dark:text-gold-300 font-semibold">
-                  <span>Passo {lessonIdx + 1} de {PREACHER_LESSONS.length}</span>
-                  <span>Homilética Bíblica</span>
+        <div className="space-y-4" data-testid="preacher-10-stage-course">
+          {activeStage ? (
+            <article
+              data-testid="preacher-stage-reader"
+              className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setActiveStage(null)}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-gold-700 dark:text-gold-300 hover:underline cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  Voltar às 10 etapas
+                </button>
+                <span className="font-mono text-xs text-slate-500">
+                  Etapa {activeStage.stageNumber} de 10 · ~{activeStage.durationMin} min
+                </span>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-2">
+                  <h2 className="font-editorial text-xl sm:text-2xl font-semibold text-navy-950 dark:text-white">
+                    {activeStage.stageNumber}. {activeStage.title}
+                  </h2>
+                  {isStageDone(activeStage.id) && (
+                    <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />
+                  )}
                 </div>
-                <h2 className="font-editorial text-2xl sm:text-3xl font-semibold">{pl.title}</h2>
-                <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed">{rich(pl.summary)}</p>
-                <div className="space-y-2 pt-1">
-                  {pl.points.map((pt) => (
+                <p className="text-xs font-medium text-gold-700 dark:text-gold-300">
+                  {activeStage.subtitle}
+                </p>
+              </div>
+
+              <div className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+                {rich(activeStage.explanation)}
+              </div>
+
+              {/* Biblical Foundation */}
+              <div className="rounded-xl bg-slate-50 dark:bg-[#0D1626] border border-slate-200 dark:border-slate-800 p-4 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-gold-700 dark:text-gold-300">
+                    Fundamentação Bíblica
+                  </span>
+                  <span className="text-xs font-mono text-slate-500">
+                    {rich(activeStage.biblicalFoundation.references.join(' · '), false)}
+                  </span>
+                </div>
+                <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+                  {rich(activeStage.biblicalFoundation.summary)}
+                </p>
+              </div>
+
+              {/* Concrete Examples */}
+              <div className="space-y-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Exemplos Práticos
+                </h3>
+                <div className="grid sm:grid-cols-2 gap-2.5">
+                  {activeStage.examples.map((ex, i) => (
                     <div
-                      key={pt}
-                      className="p-3 rounded-xl bg-slate-50 dark:bg-white/[0.04] border border-slate-100 dark:border-slate-800 text-xs sm:text-sm text-slate-700 dark:text-slate-200"
+                      key={i}
+                      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0D1626] p-3.5 space-y-1"
                     >
-                      · {rich(pt)}
+                      <div className="text-xs font-semibold text-navy-900 dark:text-gold-200">
+                        {ex.label}
+                      </div>
+                      <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                        {rich(ex.detail)}
+                      </p>
                     </div>
                   ))}
                 </div>
-                <div className="flex flex-wrap gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setTab('construtor')}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 text-xs font-semibold cursor-pointer"
-                  >
-                    <Compass className="w-3.5 h-3.5" />
-                    Praticar no Construtor
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTab('quiz')}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold cursor-pointer"
-                  >
-                    Testar no Quiz de Pregação
-                  </button>
+              </div>
+
+              {/* Verification Exercise + Completion Activity */}
+              <div className="rounded-2xl border border-gold-300/60 dark:border-gold-500/30 bg-gold-50/40 dark:bg-gold-500/[0.06] p-4 space-y-3.5">
+                <div className="text-xs font-semibold text-navy-950 dark:text-gold-200 flex items-center gap-1.5">
+                  <GraduationCap className="w-4 h-4 text-gold-600 dark:text-gold-300" />
+                  Exercício de fixação e atividade de conclusão
+                </div>
+                <p className="text-sm font-medium text-navy-950 dark:text-white">
+                  {activeStage.exercise.prompt}
+                </p>
+                <div className="space-y-2">
+                  {activeStage.exercise.options.map((opt, idx) => {
+                    const picked = stageAnswer === idx;
+                    const right = idx === activeStage.exercise.correctIndex;
+                    let cls =
+                      'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111C30] hover:border-gold-400';
+                    if (stageAnswer !== null) {
+                      if (right) {
+                        cls =
+                          'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-900 dark:text-emerald-200';
+                      } else if (picked) {
+                        cls =
+                          'border-rose-500 bg-rose-50 dark:bg-rose-950/30 text-rose-900 dark:text-rose-200';
+                      }
+                    }
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => {
+                          setStageAnswer(idx);
+                          tryAwardStage(activeStage, idx, activityChecked);
+                        }}
+                        className={`w-full text-left px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm font-medium cursor-pointer ${cls}`}
+                      >
+                        {opt}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {stageAnswer !== null && (
+                  <div className="rounded-xl bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 p-3 text-xs text-slate-700 dark:text-slate-200">
+                    {stageAnswer === activeStage.exercise.correctIndex
+                      ? activeStage.exercise.feedback
+                      : `${activeStage.exercise.feedback} Selecione a alternativa correta para liberar a conclusão.`}
+                  </div>
+                )}
+
+                <label className="flex items-start gap-2.5 p-3 rounded-xl bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={activityChecked || isStageDone(activeStage.id)}
+                    onChange={(e) => {
+                      const next = e.target.checked;
+                      setActivityChecked(next);
+                      tryAwardStage(activeStage, stageAnswer, next);
+                    }}
+                    className="mt-0.5 rounded border-slate-300 text-gold-600 focus:ring-gold-500"
+                  />
+                  <span className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
+                    <strong>Atividade prática:</strong> {activeStage.completionActivity}
+                  </span>
+                </label>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <span className="text-[11px] text-slate-500">
+                    {isStageDone(activeStage.id)
+                      ? 'Etapa concluída e registrada (+14 XP).'
+                      : 'Acerte o exercício e marque a atividade prática para concluir esta etapa.'}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setTab('construtor')}
+                      className="px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold cursor-pointer"
+                    >
+                      Praticar no Construtor
+                    </button>
+                    {activeStage.stageNumber < 10 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const nextStage = PREACHER_COURSE_STAGES[activeStage.stageNumber];
+                          if (nextStage) {
+                            setActiveStage(nextStage);
+                            setStageAnswer(null);
+                            setActivityChecked(false);
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 text-xs font-semibold cursor-pointer"
+                      >
+                        Próxima etapa
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
-            )}
-          />
+            </article>
+          ) : (
+            <>
+              {/* Hero 10-Stage Course Overview */}
+              <section className="rounded-2xl bg-[#0D192B] border border-white/10 text-white p-5 space-y-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="space-y-1 max-w-xl">
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-[#E6C56E]">
+                      Curso Progressivo de Formação de Pregadores
+                    </div>
+                    <h2 className="font-editorial text-xl sm:text-2xl font-semibold">
+                      10 etapas da exegese bíblica à entrega do sermão
+                    </h2>
+                    <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                      Cada etapa une fundamento bíblico, exemplos reais, exercício de verificação e
+                      prática guiada no Estúdio de Sermões.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setTab('construtor')}
+                      className="inline-flex items-center gap-1.5 px-3.5 min-h-[42px] rounded-xl bg-[#C89E3C] text-[#0B1628] text-xs font-semibold hover:brightness-105 cursor-pointer"
+                    >
+                      <Compass className="w-3.5 h-3.5" />
+                      Estúdio de Sermões ({userSermonsCount})
+                    </button>
+                  </div>
+                </div>
 
-          {/* Como expor perspectivas sem cair em eisegese */}
-          <div className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="font-editorial text-xl sm:text-2xl font-semibold flex items-center gap-2">
-                  <Scale className="w-5 h-5 text-gold-500" />
-                  Como expor múltiplas perspectivas sem eisegese
-                </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Use a riqueza de ângulos bíblicos mantendo fidelidade ao sentido original do texto.
-                </p>
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs text-slate-300">
+                    <span>Progresso do curso</span>
+                    <span className="font-mono font-semibold text-[#E6C56E] tabular-nums">
+                      {courseStats.completed}/10 etapas ({courseStats.percent}%)
+                    </span>
+                  </div>
+                  <div className="h-2 rounded-full bg-white/10 overflow-hidden">
+                    <div
+                      className="h-full bg-[#C89E3C] rounded-full transition-all"
+                      style={{ width: `${Math.max(4, courseStats.percent)}%` }}
+                    />
+                  </div>
+                </div>
+              </section>
+
+              {/* 10 Progressive Stages Grid */}
+              <div className="grid sm:grid-cols-2 gap-3">
+                {PREACHER_COURSE_STAGES.map((stage) => {
+                  const done = isStageDone(stage.id);
+                  return (
+                    <button
+                      key={stage.id}
+                      type="button"
+                      data-testid={`preacher-stage-${stage.stageNumber}`}
+                      onClick={() => {
+                        setActiveStage(stage);
+                        setStageAnswer(null);
+                        setActivityChecked(false);
+                      }}
+                      className={`text-left rounded-2xl border p-4 space-y-2 transition-colors cursor-pointer group ${
+                        done
+                          ? 'bg-emerald-50/40 dark:bg-emerald-950/15 border-emerald-400/50'
+                          : 'bg-white dark:bg-[#111C30] border-slate-200 dark:border-slate-800 hover:border-gold-400'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="font-mono font-semibold text-gold-700 dark:text-gold-300">
+                          Etapa {stage.stageNumber} de 10
+                        </span>
+                        {done ? (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                        ) : (
+                          <span className="font-mono text-slate-400">~{stage.durationMin} min</span>
+                        )}
+                      </div>
+                      <h3 className="font-editorial text-base font-semibold text-navy-950 dark:text-white leading-snug">
+                        {stage.title}
+                      </h3>
+                      <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed line-clamp-2">
+                        {stage.subtitle}
+                      </p>
+                      <div className="flex items-center justify-between pt-1 text-xs font-semibold text-navy-900 dark:text-gold-300">
+                        <span>{done ? 'Revisar etapa' : 'Iniciar etapa'}</span>
+                        <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
-              {onOpenPerspectives && (
+
+              {/* Contextual Bridge to Oratory (Zero duplication!) */}
+              {onOpenOratory && (
+                <section
+                  data-testid="preacher-to-oratory-bridge"
+                  className="rounded-2xl bg-slate-50/80 dark:bg-white/[0.03] border border-slate-200 dark:border-slate-800 p-4 flex flex-wrap items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-navy-900 dark:bg-gold-500/20 text-gold-300 flex items-center justify-center shrink-0">
+                      <Mic2 className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-navy-950 dark:text-white">
+                        Quer treinar dicção, respiração, pausas e postura?
+                      </div>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        A técnica vocal e corporal fica dedicada no módulo Oratória para complementar sua preparação.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onOpenOratory}
+                    className="inline-flex items-center gap-1.5 px-3.5 min-h-[40px] rounded-xl border border-gold-400/60 bg-white dark:bg-[#111C30] text-xs font-semibold text-navy-950 dark:text-gold-300 hover:border-gold-400 cursor-pointer shrink-0"
+                  >
+                    Abrir módulo Oratória
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </section>
+              )}
+
+              {/* Collapsible Legacy Homiletics Carousel + Perspectives Guide */}
+              <div className="bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
                 <button
                   type="button"
-                  onClick={onOpenPerspectives}
-                  className="px-3.5 py-2 rounded-xl border border-gold-400/50 bg-gold-50 dark:bg-gold-500/10 text-xs font-semibold text-navy-900 dark:text-gold-200 cursor-pointer"
+                  aria-expanded={showLegacyGuide}
+                  onClick={() => setShowLegacyGuide((v) => !v)}
+                  className="w-full min-h-[48px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-50 dark:hover:bg-white/[0.03] cursor-pointer"
                 >
-                  Abrir Perspectivas →
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Scale className="w-4 h-4 text-gold-600 dark:text-gold-400 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-navy-950 dark:text-white">
+                        Guia Complementar de Homilética e Perspectivas ({PREACHER_LESSONS.length} fichas)
+                      </div>
+                      <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                        Referência rápida para consultar ângulos bíblicos sem cair em eisegese
+                      </div>
+                    </div>
+                  </div>
+                  {showLegacyGuide ? (
+                    <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+                  )}
                 </button>
-              )}
-            </div>
-            <div className="grid sm:grid-cols-2 gap-3">
-              {PERSPECTIVE_PREACHING_GUIDE.map((g) => (
-                <div key={g.id} className="p-4 rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-slate-800 space-y-1.5">
-                  <div className="text-xs font-semibold text-gold-700 dark:text-gold-300">{rich(g.ref, false)}</div>
-                  <h3 className="text-sm font-semibold">{g.title}</h3>
-                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">{rich(g.body)}</p>
-                </div>
-              ))}
-            </div>
-          </div>
+                {showLegacyGuide && (
+                  <div className="px-4 pb-5 pt-2 border-t border-slate-100 dark:border-slate-800 space-y-4">
+                    <ArrowCarousel
+                      items={PREACHER_LESSONS}
+                      controlledIndex={lessonIdx}
+                      onIndexChange={setLessonIdx}
+                      ariaLabel="Fichas complementares de homilética"
+                      hideHeader
+                      renderItem={(pl) => (
+                        <div className="bg-slate-50 dark:bg-[#0D1626] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">
+                          <div className="text-xs text-gold-700 dark:text-gold-300 font-semibold">
+                            Ficha {lessonIdx + 1} de {PREACHER_LESSONS.length}
+                          </div>
+                          <h3 className="font-editorial text-xl font-semibold">{pl.title}</h3>
+                          <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
+                            {rich(pl.summary)}
+                          </p>
+                          <div className="space-y-1.5">
+                            {pl.points.map((pt) => (
+                              <div key={pt} className="text-xs text-slate-600 dark:text-slate-300">
+                                · {rich(pt)}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    />
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      {PERSPECTIVE_PREACHING_GUIDE.map((g) => (
+                        <div
+                          key={g.id}
+                          className="p-3.5 rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-slate-800 space-y-1"
+                        >
+                          <div className="text-xs font-semibold text-gold-700 dark:text-gold-300">
+                            {rich(g.ref, false)}
+                          </div>
+                          <h4 className="text-xs sm:text-sm font-semibold">{g.title}</h4>
+                          <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                            {rich(g.body)}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                    {onOpenPerspectives && (
+                      <button
+                        type="button"
+                        onClick={onOpenPerspectives}
+                        className="px-3.5 py-2 rounded-xl border border-gold-400/50 bg-gold-50 dark:bg-gold-500/10 text-xs font-semibold text-navy-900 dark:text-gold-200 cursor-pointer"
+                      >
+                        Abrir módulo Perspectivas Teológicas →
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
         </div>
       )}
 
@@ -493,6 +868,47 @@ export const PreacherModule: React.FC<PreacherModuleProps> = ({
               {savedMsg}
             </div>
           )}
+
+          {/* Guided Structural Feedback Rubric */}
+          <div
+            data-testid="sermon-rubric-panel"
+            className="rounded-xl bg-slate-50 dark:bg-[#0D1626] border border-slate-200 dark:border-slate-800 p-4 space-y-2.5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-navy-950 dark:text-gold-200">
+                Orientação estrutural · {draftRubric.readinessLabel}
+              </span>
+              <span className="font-mono font-semibold tabular-nums text-gold-700 dark:text-gold-300">
+                {draftRubric.metCount}/{draftRubric.totalChecks} critérios ({draftRubric.scorePercent}%)
+              </span>
+            </div>
+            <div className="h-1.5 bg-slate-200 dark:bg-white/10 rounded-full overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all ${
+                  draftRubric.scorePercent >= 75 ? 'bg-emerald-500' : 'bg-gold-500'
+                }`}
+                style={{ width: `${Math.max(4, draftRubric.scorePercent)}%` }}
+              />
+            </div>
+            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-1.5 text-[11px]">
+              {draftRubric.checks.map((ck) => (
+                <div
+                  key={ck.key}
+                  title={ck.tip}
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border ${
+                    ck.met
+                      ? 'border-emerald-300/60 dark:border-emerald-800 bg-emerald-50/50 dark:bg-emerald-950/20 text-emerald-800 dark:text-emerald-300'
+                      : 'border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  <CheckCircle2
+                    className={`w-3.5 h-3.5 shrink-0 ${ck.met ? 'text-emerald-600' : 'text-slate-300 dark:text-slate-600'}`}
+                  />
+                  <span className="truncate">{ck.label}</span>
+                </div>
+              ))}
+            </div>
+          </div>
 
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="lg:col-span-2">

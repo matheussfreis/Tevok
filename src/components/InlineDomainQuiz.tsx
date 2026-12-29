@@ -198,7 +198,7 @@ export const InlineDomainQuiz: React.FC<InlineDomainQuizProps> = ({
               onClick={() => handleAnswer(item.originalIndex, isRight ? 'correct' : 'wrong')}
               className={`w-full text-left px-4 py-3 rounded-xl border text-xs sm:text-sm min-h-[46px] flex items-center justify-between gap-3 transition-colors cursor-pointer disabled:cursor-default ${cls}`}
             >
-              <span>{item.text}</span>
+              <span className="min-w-0 break-words">{item.text}</span>
               {outcome && isRight && <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />}
               {outcome && isChosen && !isRight && <XCircle className="w-4 h-4 text-rose-600 shrink-0" />}
             </button>

@@ -182,12 +182,12 @@ export const QuickStudiesModal: React.FC<QuickStudiesModalProps> = ({
       aria-modal="true"
       aria-label={`Estudos rápidos do ${testamentLabel}`}
       data-testid="quick-studies-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/70 backdrop-blur-xs p-3 sm:p-5"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/70 backdrop-blur-xs p-2.5 sm:p-5"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col">
+      <div className="w-full max-w-2xl max-h-[92dvh] overflow-y-auto overscroll-contain rounded-2xl bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col">
         {/* Top Header */}
         <header className="sticky top-0 z-10 bg-[#0C1829] text-white px-4 sm:px-5 py-3.5 border-b border-white/10 space-y-2.5">
           <div className="flex items-start justify-between gap-3">

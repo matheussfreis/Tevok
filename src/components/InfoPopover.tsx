@@ -104,7 +104,7 @@ export const InfoPopover: React.FC<InfoPopoverProps> = ({
             role="dialog"
             aria-label={title}
             onClick={(e) => e.stopPropagation()}
-            className="fixed z-50 inset-x-3 bottom-4 sm:inset-x-auto sm:bottom-auto rounded-2xl sm:rounded-xl bg-white dark:bg-[#132036] text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 shadow-2xl p-4 text-left max-h-[70vh] overflow-y-auto"
+            className="fixed z-50 inset-x-3 bottom-3 sm:inset-x-auto sm:bottom-auto rounded-2xl sm:rounded-xl bg-white dark:bg-[#132036] text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 shadow-2xl p-4 text-left max-h-[75dvh] overflow-y-auto overscroll-contain pb-safe"
             style={
               typeof window !== 'undefined' && window.innerWidth >= 640
                 ? { top: `${pos.top}px`, left: `${pos.left}px`, width: `${pos.width}px` }

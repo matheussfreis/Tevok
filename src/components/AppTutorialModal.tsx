@@ -154,9 +154,9 @@ export const AppTutorialModal: React.FC<AppTutorialModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="app-tutorial-title"
-      className="fixed inset-0 z-50 bg-navy-950/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 overflow-y-auto"
+      className="fixed inset-0 z-50 bg-navy-950/80 backdrop-blur-md flex items-center justify-center p-2.5 sm:p-5 overflow-y-auto"
     >
-      <div className="bg-white dark:bg-[#111C30] text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-lg w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden animate-teolearn-modal">
+      <div className="bg-white dark:bg-[#111C30] text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl max-w-lg w-full max-h-[92dvh] flex flex-col shadow-2xl overflow-hidden animate-teolearn-modal">
         {/* Sticky always-visible header with X close button */}
         <div className="sticky top-0 z-10 flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#111C30]/95 backdrop-blur-sm shrink-0">
           <div className="min-w-0">

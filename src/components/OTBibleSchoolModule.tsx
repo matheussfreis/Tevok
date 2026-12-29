@@ -29,6 +29,8 @@ import { isContentSavedInState, type SaveContentInput } from '../utils/savedItem
 import { matchesSearchQuery } from '../utils/textSearch';
 import type { TeolearnState } from '../types/teolearn';
 import { InfoPopover } from './InfoPopover';
+import { ShareStudyButton } from './ShareStudyModal';
+import { buildProgressShareInput } from '../utils/shareBuilders';
 import { OTStudyReaderModal } from './OTStudyReaderModal';
 import { QuickStudiesModal } from './QuickStudiesModal';
 
@@ -199,6 +201,32 @@ export const OTBibleSchoolModule: React.FC<OTBibleSchoolModuleProps> = ({
           <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
             {stats.completedLessons}/{stats.totalLessons} · {stats.completionPercent}%
           </span>
+          <ShareStudyButton
+            input={buildProgressShareInput({
+              origin: 'estudos',
+              moduleLabel: 'Escola Bíblica — AT',
+              kicker: 'Antigo Testamento · 39 livros',
+              title: 'Progresso na Escola Bíblica (AT)',
+              summary: 'Jornada sistemática pelos 39 livros do Antigo Testamento com estudos estruturados no Tevok.',
+              completedCount: stats.completedLessons,
+              totalCount: stats.totalLessons,
+              unitLabel: 'estudos concluídos',
+              highlightNote: `${stats.completedBooks} de ${stats.totalBooks} livros concluídos no currículo do Antigo Testamento.`,
+              badgeIcon: 'book',
+              extraMetrics: [
+                {
+                  id: 'books',
+                  label: 'Livros AT',
+                  value: `${stats.completedBooks}/${stats.totalBooks}`,
+                  defaultEnabled: true,
+                },
+              ],
+            })}
+            variant="icon"
+            label="Compartilhar progresso na Escola AT"
+            testId="ot-school-share-progress-btn"
+            className="!w-9 !h-9 border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#132036]"
+          />
         </div>
       </div>
 

@@ -34,7 +34,7 @@ export const LessonPlayerShell: React.FC<LessonPlayerShellProps> = ({
   const content = (
     <div
       data-testid={testId}
-      className="fixed inset-0 z-40 h-[100dvh] w-screen bg-[#F7F8FB] dark:bg-[#08101E] text-slate-900 dark:text-slate-100 flex flex-col overflow-hidden"
+      className="fixed inset-0 z-40 h-[100dvh] w-full bg-[#F7F8FB] dark:bg-[#08101E] text-slate-900 dark:text-slate-100 flex flex-col overflow-hidden"
     >
       {/* Compact Top Progress Header */}
       <header className="h-14 px-4 sm:px-6 flex items-center gap-3 max-w-2xl w-full mx-auto shrink-0 border-b border-slate-200/70 dark:border-white/5">

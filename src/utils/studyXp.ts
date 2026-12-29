@@ -25,7 +25,14 @@ export type StudyXpCategory =
   | 'original_word'
   | 'book'
   | 'perspective'
-  | 'bible_lab';
+  | 'bible_lab'
+  | 'language_stage'
+  | 'preacher_stage'
+  | 'oratory_stage'
+  | 'gifts_stage'
+  | 'gift_study'
+  | 'gift_theme'
+  | 'adaptive_review';
 
 export interface StudyXpRule {
   readonly category: StudyXpCategory;
@@ -94,6 +101,48 @@ export const STUDY_XP_RULES: Record<StudyXpCategory, StudyXpRule> = {
     label: 'Laboratório bíblico',
     defaultXp: 8,
     estimatedMinutes: 5,
+  },
+  language_stage: {
+    category: 'language_stage',
+    label: 'Etapa de Idiomas Originais',
+    defaultXp: 12,
+    estimatedMinutes: 5,
+  },
+  preacher_stage: {
+    category: 'preacher_stage',
+    label: 'Etapa da Escola do Pregador',
+    defaultXp: 14,
+    estimatedMinutes: 6,
+  },
+  oratory_stage: {
+    category: 'oratory_stage',
+    label: 'Etapa de Oratória',
+    defaultXp: 12,
+    estimatedMinutes: 5,
+  },
+  gifts_stage: {
+    category: 'gifts_stage',
+    label: 'Estudo de Dons Espirituais',
+    defaultXp: 10,
+    estimatedMinutes: 4,
+  },
+  gift_study: {
+    category: 'gift_study',
+    label: 'Dom Espiritual concluído (7 etapas)',
+    defaultXp: 12,
+    estimatedMinutes: 5,
+  },
+  gift_theme: {
+    category: 'gift_theme',
+    label: 'Jornada Temática de Dons concluída',
+    defaultXp: 20,
+    estimatedMinutes: 6,
+  },
+  adaptive_review: {
+    category: 'adaptive_review',
+    label: 'Sessão de Revisão Adaptativa',
+    defaultXp: 10,
+    estimatedMinutes: 4,
   },
 };
 

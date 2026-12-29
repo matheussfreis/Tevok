@@ -16,6 +16,8 @@ import {
   X,
 } from 'lucide-react';
 import { RewardNotification } from '../types/teolearn';
+import { ShareStudyButton } from './ShareStudyModal';
+import { buildMilestoneShareInput } from '../utils/shareBuilders';
 
 interface RewardModalProps {
   notification: RewardNotification | null;
@@ -150,7 +152,7 @@ export const RewardModal: React.FC<RewardModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label={meta.label}
-        className="fixed z-50 inset-x-4 top-1/2 -translate-y-1/2 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:w-full sm:max-w-md max-h-[90vh] flex flex-col rounded-3xl bg-[#0C1829] text-white border border-gold-400/50 shadow-2xl overflow-hidden animate-teolearn-modal"
+        className="fixed z-50 inset-x-3 top-1/2 -translate-y-1/2 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:w-full sm:max-w-md max-h-[90dvh] flex flex-col rounded-2xl sm:rounded-3xl bg-[#0C1829] text-white border border-gold-400/50 shadow-2xl overflow-hidden animate-teolearn-modal"
       >
         {/* Subtle radial celebration halo */}
         <div
@@ -158,13 +160,20 @@ export const RewardModal: React.FC<RewardModalProps> = ({
           className="pointer-events-none absolute -top-20 left-1/2 -translate-x-1/2 w-64 h-64 rounded-full bg-gold-400/20 blur-3xl"
         />
 
-        {/* Sticky top close bar */}
-        <div className="relative shrink-0 flex items-center justify-end px-4 pt-3.5 pb-1">
+        {/* Sticky top bar: discreet Share + Close */}
+        <div className="relative shrink-0 flex items-center justify-between gap-2 px-4 pt-3 pb-1">
+          <ShareStudyButton
+            input={buildMilestoneShareInput(notification)}
+            variant="dark"
+            label="Compartilhar"
+            testId="reward-modal-share-btn"
+            className="!min-h-[38px] !px-3"
+          />
           <button
             type="button"
             onClick={onDismiss}
             aria-label="Fechar modal de recompensa"
-            className="p-1.5 rounded-xl text-slate-300 hover:text-white bg-white/5 hover:bg-white/15 transition-colors cursor-pointer"
+            className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl text-slate-300 hover:text-white bg-white/5 hover:bg-white/15 transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>

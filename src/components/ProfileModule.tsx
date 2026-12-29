@@ -67,6 +67,7 @@ import { InfoPopover } from './InfoPopover';
 import { RichBibleText } from './RichBibleText';
 import { RankingMedalBadge } from './RankingMedalBadge';
 import { SavedLibrarySection } from './SavedLibrarySection';
+import { ShareStudyButton } from './ShareStudyModal';
 import { globalLeaderboardLoader } from '../services/leaderboardService';
 import {
   getRankingMedalById,
@@ -75,6 +76,7 @@ import {
   shouldShowCurrentMedalOnProfile,
   type PublicLeaderboardEntry,
 } from '../utils/leaderboard';
+import { buildProfileShareInput, buildProgressShareInput } from '../utils/shareBuilders';
 
 const TOTAL_BIBLE_CHAPTERS = 1189;
 
@@ -117,6 +119,7 @@ const ACTIVITY_META: Record<
 export interface ProfileModuleProps {
   state: TeolearnState;
   activeAccountUid?: string | null;
+  activeAccountPhotoUrl?: string | null;
   activeProfileSlot?: ProfileSlot | null;
   activeProfileAvatarId?: string | null;
   activeProfileDisplayName?: string | null;
@@ -148,6 +151,7 @@ export interface ProfileModuleProps {
 export const ProfileModule: React.FC<ProfileModuleProps> = ({
   state,
   activeAccountUid = null,
+  activeAccountPhotoUrl = null,
   activeProfileSlot = null,
   activeProfileAvatarId = null,
   activeProfileDisplayName = null,
@@ -265,6 +269,47 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
 
   const level = useMemo(() => evaluateRankProgress(state), [state]);
   const stats = useMemo(() => buildRealProfileStats(state), [state]);
+  const profileShareInput = useMemo(
+    () =>
+      buildProfileShareInput({
+        state,
+        displayName,
+        avatarId: activeProfileAvatarId,
+        avatarPhotoUrl: activeAccountPhotoUrl,
+        rankingEntry: cachedRankingEntry,
+      }),
+    [state, displayName, activeProfileAvatarId, activeAccountPhotoUrl, cachedRankingEntry],
+  );
+  const progressShareInput = useMemo(
+    () =>
+      buildProgressShareInput({
+        origin: 'progresso',
+        moduleLabel: 'Progresso de Estudos',
+        kicker: `${level.badgeLabel} · ${level.fullTitle}`,
+        title: `Jornada bíblica de ${displayName}`,
+        summary: `Leitura bíblica, lições concluídas e constância registradas no Tevok.`,
+        completedCount: stats.chaptersRead,
+        totalCount: TOTAL_BIBLE_CHAPTERS,
+        unitLabel: 'capítulos lidos',
+        highlightNote: `${stats.booksExplored} livro(s) explorado(s), ${stats.lessonsCompleted} lição(ões) concluída(s) e ${state.unlockedAchievementIds.length} conquista(s) desbloqueada(s).`,
+        badgeIcon: 'book',
+        extraMetrics: [
+          {
+            id: 'xp',
+            label: 'Experiência',
+            value: `${state.xp.toLocaleString('pt-BR')} XP`,
+            defaultEnabled: true,
+          },
+          {
+            id: 'streak',
+            label: 'Sequência',
+            value: `${stats.currentStreakDays}d`,
+            defaultEnabled: stats.currentStreakDays > 0,
+          },
+        ],
+      }),
+    [state, displayName, level, stats],
+  );
   const recentActivities = useMemo(
     () => buildRecentProfileActivities(state, 5),
     [state.readingHistory, state.attempts, state.journal, state.dailyPsalmPrayedDates]
@@ -489,7 +534,14 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 shrink-0 md:self-center">
+          <div className="flex flex-wrap items-center gap-2 shrink-0 md:self-center">
+            <ShareStudyButton
+              input={profileShareInput}
+              variant="dark"
+              label="Compartilhar perfil"
+              testId="profile-share-btn"
+              className="!min-h-[44px] !px-3.5 !text-xs sm:!text-sm"
+            />
             <button
               type="button"
               onClick={openEditModal}
@@ -512,7 +564,7 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
 
       {/* B. MEU PROGRESSO */}
       <section aria-labelledby="profile-progress-heading" className="space-y-3.5">
-        <div className="flex items-center justify-between gap-2 px-0.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
           <div>
             <h2
               id="profile-progress-heading"
@@ -524,11 +576,20 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
               Resumo real dos seus estudos neste perfil.
             </p>
           </div>
-          <InfoPopover
-            title="Indicadores reais"
-            body="Todos os números abaixo refletem apenas capítulos lidos, lições concluídas, sequências e respostas registradas neste perfil. Nada é estimado ou inventado."
-            align="right"
-          />
+          <div className="flex items-center gap-2">
+            <ShareStudyButton
+              input={progressShareInput}
+              variant="outline"
+              label="Compartilhar"
+              testId="profile-progress-share-btn"
+              className="!min-h-[36px] !px-2.5"
+            />
+            <InfoPopover
+              title="Indicadores reais"
+              body="Todos os números abaixo refletem apenas capítulos lidos, lições concluídas, sequências e respostas registradas neste perfil. Nada é estimado ou inventado."
+              align="right"
+            />
+          </div>
         </div>
 
         {/* 4 indicadores principais — 2x2 mobile, 4-col desktop */}

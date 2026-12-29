@@ -48,6 +48,7 @@ import { canCompleteProgressiveStepStudy } from '../utils/studyProgressReconcili
 import { GIFT_SELF_ASSESSMENT } from '../data/giftsData';
 import { RichBibleText } from './RichBibleText';
 import { ShareStudyButton } from './ShareStudyModal';
+import { buildProgressShareInput } from '../utils/shareBuilders';
 
 export interface ActiveFormationStudyContext {
   topicId: string;
@@ -925,12 +926,39 @@ export const ChristianFormationModule: React.FC<ChristianFormationModuleProps> =
           </div>
         </div>
 
-        {/* Clean 4-tab segmented switcher */}
-        <div
-          role="tablist"
-          aria-label="Seções de Formação Cristã"
-          className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-200/70 dark:bg-white/10 overflow-x-auto max-w-full"
-        >
+        {/* Clean 4-tab segmented switcher + discreet progress share */}
+        <div className="flex flex-wrap items-center gap-2 max-w-full">
+          <ShareStudyButton
+            input={buildProgressShareInput({
+              origin: 'formacao_crista',
+              moduleLabel: 'Formação Cristã',
+              kicker: 'Caráter, Maturidade & Vida Prática',
+              title: 'Minha Jornada de Formação Cristã',
+              summary: 'Crescimento em caráter cristão, sabedoria prática e maturidade espiritual fundamentados nas Escrituras no Tevok.',
+              completedCount: progress.completedTopicIds.length,
+              totalCount: ALL_FORMATION_TOPICS.length,
+              unitLabel: 'conteúdos concluídos',
+              highlightNote: `${progress.completedJourneyIds.length} de ${FORMATION_JOURNEYS.length} jornadas concluídas e ${progress.completedChallengeIds.length} exercício(s) prático(s).`,
+              badgeIcon: 'shield',
+              extraMetrics: [
+                {
+                  id: 'journeys',
+                  label: 'Jornadas',
+                  value: `${progress.completedJourneyIds.length}/${FORMATION_JOURNEYS.length}`,
+                  defaultEnabled: true,
+                },
+              ],
+            })}
+            variant="icon"
+            label="Compartilhar progresso em Formação Cristã"
+            testId="formation-share-progress-btn"
+            className="!w-9 !h-9 border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#132036]"
+          />
+          <div
+            role="tablist"
+            aria-label="Seções de Formação Cristã"
+            className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-200/70 dark:bg-white/10 overflow-x-auto max-w-full"
+          >
           {([
             ['jornadas', 'Jornadas'],
             ['biblioteca', 'Biblioteca'],
@@ -953,6 +981,7 @@ export const ChristianFormationModule: React.FC<ChristianFormationModuleProps> =
               {label}
             </button>
           ))}
+          </div>
         </div>
       </div>
 

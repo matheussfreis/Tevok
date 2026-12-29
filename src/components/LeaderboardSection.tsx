@@ -1,5 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, Award, ChevronRight, Clock, Crown, Star, Trophy } from 'lucide-react';
+import {
+  AlertCircle,
+  Award,
+  ChevronRight,
+  Clock,
+  Crosshair,
+  Crown,
+  Search,
+  SlidersHorizontal,
+  Star,
+  Trophy,
+  X,
+} from 'lucide-react';
 import {
   formatLastUpdatedPtBr,
   globalLeaderboardLoader,
@@ -20,6 +32,8 @@ import {
 import { useLocalDateKey } from '../hooks/useLocalDateKey';
 import { LeaderboardProfileModal } from './LeaderboardProfileModal';
 import { RankingMedalBadge } from './RankingMedalBadge';
+import { ShareStudyButton } from './ShareStudyModal';
+import { buildRankingShareInput } from '../utils/shareBuilders';
 
 export interface CurrentUserLeaderboardMeta {
   joinedAt?: string;
@@ -36,7 +50,10 @@ interface LeaderboardSectionProps {
   onLoadedResult?: (result: LeaderboardLoadResult) => void;
 }
 
-function getRowSurfaceClasses(entry: PublicLeaderboardEntry): string {
+function getRowSurfaceClasses(entry: PublicLeaderboardEntry, isHighlighted: boolean): string {
+  if (isHighlighted) {
+    return 'bg-gold-100/90 dark:bg-gold-500/20 border-gold-500 ring-2 ring-gold-400/60 text-slate-900 dark:text-white';
+  }
   if (entry.isCurrentUser) {
     return 'bg-emerald-50/90 dark:bg-emerald-950/35 border-emerald-400/70 dark:border-emerald-400/50 hover:border-emerald-500 text-slate-900 dark:text-white';
   }
@@ -115,6 +132,10 @@ export const LeaderboardSection: React.FC<LeaderboardSectionProps> = ({
   const [result, setResult] = useState<LeaderboardLoadResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedEntry, setSelectedEntry] = useState<PublicLeaderboardEntry | null>(null);
+  const [showFilters, setShowFilters] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [tierFilter, setTierFilter] = useState<'all' | RankingTierId>('all');
+  const [highlightedPos, setHighlightedPos] = useState<number | null>(null);
 
   const onBestRef = React.useRef(onBestPositionDiscovered);
   const onLoadedRef = React.useRef(onLoadedResult);
@@ -187,10 +208,60 @@ export const LeaderboardSection: React.FC<LeaderboardSectionProps> = ({
     });
   }, [result?.entries, currentUserMeta, todayLocalKey]);
 
-  const tierGroups = useMemo(
-    () => groupEntriesByTier(reconciledEntries),
+  const currentUserEntry = useMemo(
+    () => reconciledEntries.find((e) => e.isCurrentUser) ?? null,
     [reconciledEntries],
   );
+
+  const isFiltering = searchQuery.trim().length > 0 || tierFilter !== 'all';
+
+  const filteredEntries = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return reconciledEntries.filter((entry) => {
+      if (tierFilter !== 'all' && entry.tier !== tierFilter) return false;
+      if (q && !entry.displayName.toLowerCase().includes(q) && !String(entry.position).includes(q)) {
+        return false;
+      }
+      return true;
+    });
+  }, [reconciledEntries, searchQuery, tierFilter]);
+
+  const podiumEntries = useMemo(() => {
+    if (isFiltering) return [];
+    return reconciledEntries.filter((e) => e.position <= 3).sort((a, b) => a.position - b.position);
+  }, [reconciledEntries, isFiltering]);
+
+  const listEntries = useMemo(() => {
+    if (isFiltering) return filteredEntries;
+    return reconciledEntries.filter((e) => e.position > 3);
+  }, [reconciledEntries, filteredEntries, isFiltering]);
+
+  const tierGroups = useMemo(() => groupEntriesByTier(listEntries), [listEntries]);
+
+  const handleJumpToMyPosition = () => {
+    if (!currentUserEntry) return;
+    if (isFiltering) {
+      setSearchQuery('');
+      setTierFilter('all');
+    }
+    setHighlightedPos(currentUserEntry.position);
+    setTimeout(() => {
+      const el = document.getElementById(`leaderboard-entry-${currentUserEntry.position}`);
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 60);
+    setTimeout(() => {
+      setHighlightedPos((curr) => (curr === currentUserEntry.position ? null : curr));
+    }, 2400);
+  };
+
+  // Visual podium ordering on sm+: [2nd, 1st (elevated center), 3rd]
+  const podiumDesktopOrder = useMemo(() => {
+    if (podiumEntries.length < 2) return podiumEntries;
+    const first = podiumEntries.find((e) => e.position === 1);
+    const second = podiumEntries.find((e) => e.position === 2);
+    const third = podiumEntries.find((e) => e.position === 3);
+    return [second, first, third].filter((e): e is PublicLeaderboardEntry => Boolean(e));
+  }, [podiumEntries]);
 
   return (
     <section
@@ -209,12 +280,51 @@ export const LeaderboardSection: React.FC<LeaderboardSectionProps> = ({
             <span>Os 100 melhores perfis</span>
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Classificação por experiência acumulada (XP). Toque em uma linha para abrir o perfil
-            público.
+            Classificação por experiência acumulada (XP). Toque em qualquer perfil para ver os detalhes públicos.
           </p>
         </div>
 
-        <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 shrink-0 tabular-nums">
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+          {currentUserEntry && (
+            <>
+              <button
+                type="button"
+                data-testid="leaderboard-jump-me"
+                onClick={handleJumpToMyPosition}
+                className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-xl border border-emerald-400/60 bg-emerald-50 dark:bg-emerald-950/35 text-[11px] font-semibold text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 cursor-pointer transition-colors"
+              >
+                <Crosshair className="w-3.5 h-3.5" />
+                <span>Minha posição (#{currentUserEntry.position})</span>
+              </button>
+              <ShareStudyButton
+                input={buildRankingShareInput(currentUserEntry)}
+                variant="outline"
+                label="Compartilhar"
+                testId="leaderboard-share-my-rank"
+                className="!min-h-[32px] !h-8 !px-2.5 !text-[11px]"
+              />
+            </>
+          )}
+          <button
+            type="button"
+            data-testid="leaderboard-toggle-filters"
+            onClick={() => setShowFilters((v) => !v)}
+            aria-label="Filtrar ou buscar no ranking"
+            title="Buscar ou filtrar por faixa"
+            className={`w-8 h-8 rounded-xl border flex items-center justify-center cursor-pointer transition-colors ${
+              showFilters || isFiltering
+                ? 'border-gold-400 bg-gold-50 dark:bg-gold-500/15 text-gold-700 dark:text-gold-300'
+                : 'border-slate-200 dark:border-white/15 bg-white dark:bg-[#132036] text-slate-600 dark:text-slate-300'
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+
+      {/* Sync timestamp row */}
+      <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+        <span className="inline-flex items-center gap-1.5">
           <Clock className="w-3.5 h-3.5 shrink-0" />
           <span>
             {formatLastUpdatedPtBr(
@@ -222,8 +332,63 @@ export const LeaderboardSection: React.FC<LeaderboardSectionProps> = ({
               Boolean(result?.queuedReadPending),
             )}
           </span>
-        </div>
+        </span>
+        {reconciledEntries.length > 0 && (
+          <span className="font-mono">{reconciledEntries.length} perfis listados</span>
+        )}
       </div>
+
+      {/* Collapsible client-side filter bar (ZERO extra Firestore reads) */}
+      {showFilters && (
+        <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#0F1B2E] border border-slate-200 dark:border-white/10 space-y-2.5 animate-pop-in">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Buscar nome ou posição no ranking carregado..."
+              aria-label="Buscar no ranking"
+              className="w-full pl-8 pr-8 py-1.5 rounded-lg bg-white dark:bg-[#0B1526] border border-slate-200 dark:border-slate-700 text-xs"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Limpar busca"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {(
+              [
+                { id: 'all', label: 'Todos' },
+                { id: 'top_3', label: 'Pódio (1–3)' },
+                { id: 'top_9', label: 'Top 9' },
+                { id: 'top_20', label: 'Top 20' },
+                { id: 'top_50', label: 'Top 50' },
+                { id: 'top_100', label: 'Top 100' },
+              ] as const
+            ).map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setTierFilter(f.id)}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer transition-colors ${
+                  tierFilter === f.id
+                    ? 'bg-navy-900 dark:bg-gold-400 text-white dark:text-navy-950 border-navy-900 dark:border-gold-400'
+                    : 'bg-white dark:bg-[#0B1526] border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Subtle stale warning when cached data is served after an error */}
       {result?.isStale && result.errorMessage && (
@@ -269,7 +434,76 @@ export const LeaderboardSection: React.FC<LeaderboardSectionProps> = ({
         </div>
       )}
 
-      {/* Clean aligned single-line Top 100 list */}
+      {/* Visual Top 3 Podium */}
+      {!loading && podiumDesktopOrder.length > 0 && (
+        <div
+          data-testid="leaderboard-podium"
+          className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end pt-1"
+        >
+          {podiumDesktopOrder.map((entry) => {
+            const isFirst = entry.position === 1;
+            const isSecond = entry.position === 2;
+            const isHighlighted = highlightedPos === entry.position;
+            const podiumTheme = isFirst
+              ? 'bg-gradient-to-b from-[#292009] via-[#132038] to-[#0C1829] border-[#E5C158]/80 sm:py-5 sm:-mt-1 shadow-md'
+              : isSecond
+                ? 'bg-gradient-to-b from-slate-800/90 via-[#121F35] to-[#0C1829] border-slate-300/50'
+                : 'bg-gradient-to-b from-amber-950/75 via-[#121F35] to-[#0C1829] border-amber-500/55';
+            const badgeTone = isFirst
+              ? 'text-[#F5D985]'
+              : isSecond
+                ? 'text-slate-200'
+                : 'text-amber-300';
+
+            return (
+              <button
+                key={`podium-${entry.position}`}
+                id={`leaderboard-entry-${entry.position}`}
+                type="button"
+                data-testid={`leaderboard-row-${entry.position}`}
+                onClick={() => setSelectedEntry(entry)}
+                className={`text-left rounded-2xl border p-3.5 text-white transition-all hover:brightness-110 cursor-pointer flex flex-col justify-between gap-2.5 ${podiumTheme} ${
+                  isHighlighted ? 'ring-2 ring-gold-400' : ''
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className={`inline-flex items-center gap-1 font-mono text-sm font-bold ${badgeTone}`}>
+                    {isFirst ? (
+                      <Crown className="w-4 h-4 shrink-0" />
+                    ) : (
+                      <Award className="w-4 h-4 shrink-0" />
+                    )}
+                    <span>{entry.position}º lugar</span>
+                  </span>
+                  <RankingMedalBadge medal={entry.currentMedal} size="xs" />
+                </div>
+
+                <div className="space-y-0.5 min-w-0">
+                  <div className="text-sm font-semibold truncate flex items-center gap-1.5">
+                    <span className="truncate">{entry.displayName}</span>
+                    {entry.isCurrentUser && (
+                      <span className="text-[10px] font-semibold text-emerald-300 shrink-0">· Você</span>
+                    )}
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-mono font-bold text-[#E5C66B] tabular-nums">
+                      {entry.xp.toLocaleString('pt-BR')} XP
+                    </span>
+                    {entry.featuredAchievementIds.length > 0 && (
+                      <span className="inline-flex items-center gap-0.5 text-[10px] font-mono text-[#DFB858]">
+                        <Star className="w-3 h-3 fill-current" />
+                        <span>{entry.featuredAchievementIds.length}</span>
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Clean aligned single-line #4–#100 (or filtered) list */}
       {!loading && tierGroups.length > 0 && (
         <div className="space-y-4">
           {tierGroups.map((group) => (
@@ -288,14 +522,17 @@ export const LeaderboardSection: React.FC<LeaderboardSectionProps> = ({
               <div className="space-y-1.5">
                 {group.entries.map((entry) => {
                   const isDarkRow = entry.position <= 9;
+                  const isHighlighted = highlightedPos === entry.position;
                   return (
                     <button
                       key={`${entry.position}-${entry.isCurrentUser ? 'me' : 'p'}`}
+                      id={`leaderboard-entry-${entry.position}`}
                       type="button"
                       data-testid={`leaderboard-row-${entry.position}`}
                       onClick={() => setSelectedEntry(entry)}
-                      className={`w-full grid grid-cols-[3.25rem_minmax(0,1fr)_auto_auto] sm:grid-cols-[3.5rem_minmax(0,1fr)_6.5rem_auto_1rem] items-center gap-2 sm:gap-3 min-h-[44px] px-3 py-2 rounded-xl border transition-colors cursor-pointer text-left ${getRowSurfaceClasses(
+                      className={`w-full grid grid-cols-[3.25rem_minmax(0,1fr)_auto_auto] sm:grid-cols-[3.5rem_minmax(0,1fr)_6.5rem_auto_1rem] items-center gap-2 sm:gap-3 min-h-[44px] px-3 py-2 rounded-xl border transition-all cursor-pointer text-left ${getRowSurfaceClasses(
                         entry,
+                        isHighlighted,
                       )}`}
                     >
                       {/* Position */}
@@ -362,6 +599,12 @@ export const LeaderboardSection: React.FC<LeaderboardSectionProps> = ({
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {!loading && isFiltering && filteredEntries.length === 0 && reconciledEntries.length > 0 && (
+        <div className="rounded-xl border border-dashed border-slate-300 dark:border-white/15 p-5 text-center text-xs text-slate-500 dark:text-slate-400">
+          Nenhum perfil corresponde ao filtro aplicado.
         </div>
       )}
 

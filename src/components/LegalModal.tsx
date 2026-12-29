@@ -65,17 +65,17 @@ export const LegalModal: React.FC<LegalModalProps> = ({
       aria-modal="true"
       aria-labelledby="legal-modal-title"
       data-testid="legal-modal"
-      className="fixed inset-0 z-[120] bg-navy-950/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 overflow-y-auto"
+      className="fixed inset-0 z-[120] bg-navy-950/80 backdrop-blur-md flex items-center justify-center p-2.5 sm:p-5 overflow-y-auto"
     >
-      <div className="bg-white dark:bg-[#111C30] text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-3xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden animate-teolearn-modal">
+      <div className="bg-white dark:bg-[#111C30] text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl max-w-3xl w-full max-h-[92dvh] flex flex-col shadow-2xl overflow-hidden animate-teolearn-modal">
         {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 bg-white/95 dark:bg-[#111C30]/95 shrink-0">
+        <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2.5 bg-white/95 dark:bg-[#111C30]/95 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-[#0C1829] text-amber-400 flex items-center justify-center shrink-0">
               <Scale className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <h2 id="legal-modal-title" className="font-editorial text-lg font-bold truncate">
+              <h2 id="legal-modal-title" className="font-editorial text-base sm:text-lg font-bold truncate">
                 Central Jurídica e Privacidade · {APP_NAME}
               </h2>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
@@ -87,7 +87,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Fechar documentos legais"
-            className="w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer shrink-0"
+            className="min-w-[40px] min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>

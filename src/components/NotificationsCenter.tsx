@@ -203,7 +203,7 @@ export const NotificationsCenter: React.FC<NotificationsCenterProps> = ({
               aria-modal="true"
               aria-label="Central de notificações"
               data-testid="notifications-dialog"
-              className="fixed z-50 inset-x-3 bottom-3 sm:inset-x-auto sm:bottom-auto sm:top-16 sm:right-6 sm:w-[410px] max-h-[82vh] flex flex-col rounded-2xl bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden animate-teolearn-dropdown"
+              className="fixed z-50 inset-x-2.5 bottom-2.5 sm:inset-x-auto sm:bottom-auto sm:top-16 sm:right-6 sm:w-[410px] max-h-[84dvh] flex flex-col rounded-2xl bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden animate-teolearn-dropdown pb-safe"
             >
               <header className="px-4 py-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
                 <div className="min-w-0">
@@ -286,7 +286,7 @@ export const NotificationsCenter: React.FC<NotificationsCenterProps> = ({
                     <div className="font-semibold text-slate-700 dark:text-slate-200">
                       Frequência dos avisos
                     </div>
-                    <div className="grid grid-cols-3 gap-1.5">
+                    <div className="grid grid-cols-1 min-[360px]:grid-cols-3 gap-1.5">
                       {(
                         [
                           { id: 'equilibrada', label: 'Equilibrada' },
@@ -298,7 +298,7 @@ export const NotificationsCenter: React.FC<NotificationsCenterProps> = ({
                           key={opt.id}
                           type="button"
                           onClick={() => patchPrefs({ frequency: opt.id })}
-                          className={`min-h-[36px] px-2 rounded-xl border text-[11px] font-semibold cursor-pointer ${
+                          className={`min-h-[40px] px-2 rounded-xl border text-[11px] font-semibold cursor-pointer ${
                             prefs.frequency === opt.id
                               ? 'bg-navy-900 text-white border-navy-900 dark:bg-gold-400 dark:text-navy-950 dark:border-gold-400'
                               : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'

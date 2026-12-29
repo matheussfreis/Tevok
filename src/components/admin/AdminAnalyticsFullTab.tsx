@@ -200,7 +200,7 @@ export const AdminAnalyticsFullTab: React.FC<AdminAnalyticsFullTabProps> = ({
       <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0E1D33] overflow-hidden">
         <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2 flex-1">
-            <div className="relative flex-1 min-w-[200px]">
+            <div className="relative flex-1 min-w-0 w-full sm:w-auto sm:min-w-[200px]">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
@@ -290,7 +290,7 @@ export const AdminAnalyticsFullTab: React.FC<AdminAnalyticsFullTabProps> = ({
                 <strong className="text-slate-900 dark:text-white">{m.label}</strong>
                 <span className="text-[11px] text-slate-500">{m.category}</span>
               </div>
-              <div className="grid grid-cols-3 gap-2 font-mono text-[11px] tabular-nums">
+              <div className="grid grid-cols-2 min-[360px]:grid-cols-3 gap-2 font-mono text-[11px] tabular-nums">
                 <div>Abert.: {m.opens}</div>
                 <div>Usuár.: {m.uniqueUsers}</div>
                 <div>Concl.: {m.completes} ({m.completionRate}%)</div>
