@@ -2235,6 +2235,8 @@ export function getAchievementById(id: string): AchievementDef | undefined {
   return ALL_ACH_BY_ID.get(id);
 }
 
+export const MAX_FEATURED_ACHIEVEMENTS = 4;
+
 export function resolveFeaturedAchievements(
   featuredIds: readonly string[] | undefined,
   unlockedIds?: readonly string[],
@@ -2250,7 +2252,7 @@ export function resolveFeaturedAchievements(
     if (!def) continue;
     seen.add(id);
     out.push(def);
-    if (out.length >= 3) break;
+    if (out.length >= MAX_FEATURED_ACHIEVEMENTS) break;
   }
   return out;
 }

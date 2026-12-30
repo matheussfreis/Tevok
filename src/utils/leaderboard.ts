@@ -429,7 +429,7 @@ export function projectPublicProfile(
     featuredAchievementIds: Array.isArray(raw.featuredAchievementIds)
       ? raw.featuredAchievementIds
           .filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
-          .slice(0, 3)
+          .slice(0, 4)
       : [],
   };
 }
@@ -512,7 +512,7 @@ export function computeLeaderboardSyncFingerprint(params: {
   const effectiveAvatar = params.visibility === 'anonymous' ? ANONYMOUS_AVATAR_ID : params.avatarId;
   const effectivePhoto = params.visibility === 'anonymous' ? '' : (params.photoUrl ?? '');
   const featured = Array.isArray(params.featuredAchievementIds)
-    ? params.featuredAchievementIds.slice(0, 3)
+    ? params.featuredAchievementIds.slice(0, 4)
     : [];
   return JSON.stringify([
     params.visibility,

@@ -25,6 +25,7 @@ import {
   AchievementRarity,
   ALL_ACHIEVEMENTS,
   getAchievementProgress,
+  MAX_FEATURED_ACHIEVEMENTS,
   resolveFeaturedAchievements,
 } from '../data/achievementsData';
 import { InfoPopover } from './InfoPopover';
@@ -181,8 +182,10 @@ export const AchievementsModule: React.FC<AchievementsModuleProps> = ({
   const handleToggleFeatured = (achievementId: string) => {
     if (!onToggleFeaturedAchievement) return;
     if (!unlockedSet.has(achievementId)) return;
-    if (!featuredIdSet.has(achievementId) && featuredList.length >= 3) {
-      setFeaturedNotice('Você já selecionou 3 conquistas em destaque. Remova uma para adicionar outra.');
+    if (!featuredIdSet.has(achievementId) && featuredList.length >= MAX_FEATURED_ACHIEVEMENTS) {
+      setFeaturedNotice(
+        `Você já selecionou ${MAX_FEATURED_ACHIEVEMENTS} conquistas em destaque. Remova uma para adicionar outra.`,
+      );
       return;
     }
     setFeaturedNotice(null);
@@ -364,7 +367,9 @@ export const AchievementsModule: React.FC<AchievementsModuleProps> = ({
             }`}
           >
             <Star className="w-3.5 h-3.5 text-gold-600 dark:text-gold-300 fill-current" />
-            <span className="font-mono tabular-nums">{featuredList.length}/3</span>
+            <span className="font-mono tabular-nums">
+              {featuredList.length}/{MAX_FEATURED_ACHIEVEMENTS}
+            </span>
           </button>
 
           <button
@@ -424,7 +429,7 @@ export const AchievementsModule: React.FC<AchievementsModuleProps> = ({
         </section>
       )}
 
-      {/* Collapsible Public Profile Featured Showcase (up to 3 unlocked achievements) */}
+      {/* Collapsible Public Profile Featured Showcase (up to 4 unlocked achievements) */}
       {showFeaturedPanel && (
         <section
           data-testid="featured-achievements-panel"
@@ -435,10 +440,10 @@ export const AchievementsModule: React.FC<AchievementsModuleProps> = ({
               <Star className="w-4 h-4 text-gold-600 dark:text-gold-300 fill-current shrink-0" />
               <div className="min-w-0">
                 <h2 className="text-xs sm:text-sm font-semibold text-navy-950 dark:text-white leading-tight">
-                  Destaques no Perfil ({featuredList.length}/3)
+                  Destaques no Perfil ({featuredList.length}/{MAX_FEATURED_ACHIEVEMENTS})
                 </h2>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Exibidos no seu Perfil e no Ranking. Clique em qualquer conquista para gerenciar.
+                  Exibidos no seu Perfil, no Cartão compartilhável e no Ranking. Toque em qualquer conquista para gerenciar ou substituir.
                 </p>
               </div>
             </div>
@@ -449,8 +454,8 @@ export const AchievementsModule: React.FC<AchievementsModuleProps> = ({
             )}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            {[0, 1, 2].map((slotIdx) => {
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+            {Array.from({ length: MAX_FEATURED_ACHIEVEMENTS }, (_, slotIdx) => {
               const ach = featuredList[slotIdx];
               if (!ach) {
                 return (

@@ -1,9 +1,23 @@
 # Tevok — CHANGELOG
 
-Versão atual: 0.5.6
+Versão atual: 0.5.7
 
 Registro oficial, permanente e cronológico das alterações concluídas no Tevok.
 Padrão de versionamento: `MAJOR.MINOR.PATCH` (dígitos de `0` a `9` em cada posição, incremento único por ciclo concluído).
+
+---
+
+## [0.5.7] — 29/12/2026
+
+### Improved
+- **Aumento de Conquistas em Destaque (3 → 4)** (`src/data/achievementsData.ts`, `src/engine/storage.ts`, `src/services/tevokRepository.ts`, `src/services/conflictResolver.ts`, `src/services/leaderboardService.ts`, `src/utils/leaderboard.ts`, `src/App.tsx`, `src/components/AchievementsModule.tsx`, `src/components/ProfileModule.tsx`, `src/components/LeaderboardProfileModal.tsx`, `firestore.rules`, `firebase-blueprint.json`): limite elevado para `4` conquistas desbloqueadas por perfil (`MAX_FEATURED_ACHIEVEMENTS = 4`), preservando seleções anteriores (`0–3`) na migração, permitindo adicionar/remover/substituir destaques e bloqueando conquistas ainda não obtidas. — *Módulo: Conquistas / Perfil / Ranking · Impacto: Alto*
+- **Reformulação do Cartão Compartilhável de Perfil** (`src/utils/shareBuilders.ts`, `src/utils/shareCardModel.ts`, `src/utils/shareCardCanvas.ts`): novo layout editorial Navy & Gold para `1:1` (`1080×1080`), `9:16` (`1080×1920`) e `4:5` (`1080×1350`) com hierarquia clara — foto real ou monograma Navy & Gold com iniciais, nível/rank em destaque como peça central, XP acumulado com barra de progresso limpa e XP restante (respeitando `Patamar máximo` e `blockedByMastery`), bloco visualmente separado de posição/faixa no Ranking Global (omitido quando indisponível, anônimo ou ocultado — nunca inventado) e grade `2×2` equilibrada para até `4` conquistas em destaque com ícones vetoriais. — *Módulo: Compartilhamento · Impacto: Alto*
+
+### Added
+- **Controles de Personalização da Prévia do Cartão de Perfil** (`src/components/ShareStudyModal.tsx`, `src/utils/shareCardModel.ts`): toggles não destrutivos no Passo 1 (`Exibir foto`, `Exibir XP e barra de progresso`, `Exibir posição no ranking` quando válida e seleção individual das até `4` conquistas exibidas no cartão), com prévia atualizada sem alterar o perfil real. — *Módulo: Compartilhamento · Impacto: Médio*
+
+### Quality & Versioning
+- **Suíte `v0.5.7`, Regras Firestore & Documentação** (`src/utils/v057ProfileShareAndHighlights.test.ts`, `src/utils/v046Evolution.test.ts`, `src/config/versioning.ts`, `src/config/versioning.test.ts`, `DOSSIE_TECNICO_TEVOK.md`, `src/config/technicalDossierData.ts`, `package.json`): cobertura automatizada do limite `4`, migração, bloqueio de conquistas travadas, separação nível × ranking, omissão honesta de posição inexistente, privacidade (zero e-mail, UID, nascimento, diário ou preferência religiosa) e atualização da versão oficial de `0.5.6` para `0.5.7` (esquema PWA `v17`). — *Módulo: Qualidade / Versionamento · Impacto: Médio*
 
 ---
 

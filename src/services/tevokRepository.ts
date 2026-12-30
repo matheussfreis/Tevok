@@ -375,7 +375,7 @@ export function buildStudyBucketPayload(params: {
         chapterVisitedVerses: stripUndefined(state.chapterVisitedVerses ?? {}),
         lastBibleChapterId: (state.lastBibleChapterId || 'jhn-4').slice(0, 32),
         lastBibleVerse: Math.max(1, Math.min(200, Math.floor(state.lastBibleVerse || 1))),
-        featuredAchievementIds: (state.featuredAchievementIds ?? []).slice(0, 3),
+        featuredAchievementIds: (state.featuredAchievementIds ?? []).slice(0, 4),
         specialRecognitionIds: (state.specialRecognitionIds ?? []).slice(0, 20),
         collectedFlashcardIds: (state.collectedFlashcardIds ?? []).slice(0, 500),
         savedFlashcardIds: (state.savedFlashcardIds ?? []).slice(0, 500),

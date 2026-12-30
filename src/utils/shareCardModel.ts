@@ -98,10 +98,18 @@ export interface ShareVisualDataInput {
   rankTitle?: string;
   rankBadge?: string;
   xpLabel?: string;
+  xpValue?: number | null;
+  nextLevelLabel?: string;
+  xpRemainingLabel?: string;
+  levelProgressPercent?: number | null;
+  isMaxLevel?: boolean;
+  blockedByMastery?: boolean;
   positionNumber?: number | null;
   positionLabel?: string;
   bestPositionLabel?: string;
   medalName?: string;
+  rankingTierLabel?: string;
+  rankingUpdatedLabel?: string;
   progressPercent?: number;
   progressLabel?: string;
   metrics?: ShareMetricInput[];
@@ -122,10 +130,18 @@ export interface ShareVisualData {
   rankTitle: string;
   rankBadge: string;
   xpLabel: string;
+  xpValue: number | null;
+  nextLevelLabel: string;
+  xpRemainingLabel: string;
+  levelProgressPercent: number | null;
+  isMaxLevel: boolean;
+  blockedByMastery: boolean;
   positionNumber: number | null;
   positionLabel: string;
   bestPositionLabel: string;
   medalName: string;
+  rankingTierLabel: string;
+  rankingUpdatedLabel: string;
   progressPercent: number | null;
   progressLabel: string;
   metrics: ShareMetricItem[];
@@ -418,6 +434,12 @@ export interface ShareStudioDraft {
   includeDescription: boolean;
   /** Opt-in toggle to show real profile/ranking photo inside the card (when available). */
   includeProfilePhoto: boolean;
+  /** Per-card preview toggle to show XP, progress bar & remaining XP on profile cards. */
+  showProfileXp: boolean;
+  /** Per-card preview toggle to show global ranking position & tier on profile cards (only when real & allowed). */
+  showProfileRanking: boolean;
+  /** Per-card subset of featured achievement IDs displayed on profile cards (up to 4). */
+  selectedAchievementIds: string[];
   fields: ShareDraftField[];
   presets: ShareModulePreset[];
   activePresetId: string | null;
@@ -1228,6 +1250,18 @@ function normalizeVisualData(
     rankTitle: cleanText(raw?.rankTitle, 48),
     rankBadge: cleanText(raw?.rankBadge, 24),
     xpLabel: cleanText(raw?.xpLabel, 28),
+    xpValue:
+      typeof raw?.xpValue === 'number' && Number.isFinite(raw.xpValue) && raw.xpValue >= 0
+        ? Math.floor(raw.xpValue)
+        : null,
+    nextLevelLabel: cleanText(raw?.nextLevelLabel, 56),
+    xpRemainingLabel: cleanText(raw?.xpRemainingLabel, 48),
+    levelProgressPercent:
+      typeof raw?.levelProgressPercent === 'number' && Number.isFinite(raw.levelProgressPercent)
+        ? Math.max(0, Math.min(100, Math.round(raw.levelProgressPercent)))
+        : null,
+    isMaxLevel: Boolean(raw?.isMaxLevel),
+    blockedByMastery: Boolean(raw?.blockedByMastery),
     positionNumber:
       typeof raw?.positionNumber === 'number' &&
       Number.isFinite(raw.positionNumber) &&
@@ -1237,6 +1271,8 @@ function normalizeVisualData(
     positionLabel: cleanText(raw?.positionLabel, 36),
     bestPositionLabel: cleanText(raw?.bestPositionLabel, 44),
     medalName: cleanText(raw?.medalName, 40),
+    rankingTierLabel: cleanText(raw?.rankingTierLabel, 32),
+    rankingUpdatedLabel: cleanText(raw?.rankingUpdatedLabel, 40),
     progressPercent:
       typeof raw?.progressPercent === 'number' && Number.isFinite(raw.progressPercent)
         ? Math.max(0, Math.min(100, Math.round(raw.progressPercent)))
@@ -1365,6 +1401,12 @@ export function createShareStudioDraft(
     outputMode: 'image',
     includeDescription: false, // STRICTLY unchecked by default
     includeProfilePhoto: Boolean(visualData.avatarPhotoUrl),
+    showProfileXp: Boolean(visualData.xpLabel),
+    showProfileRanking: Boolean(visualData.positionNumber && visualData.positionLabel),
+    selectedAchievementIds:
+      visualKind === 'profile'
+        ? visualData.items.slice(0, 4).map((it) => it.id)
+        : visualData.items.map((it) => it.id),
     fields,
     presets,
     activePresetId: matchActivePresetId(fields, presets),
@@ -1413,6 +1455,46 @@ export function toggleDraftProfilePhoto(draft: ShareStudioDraft): ShareStudioDra
   };
 }
 
+export function toggleDraftProfileXp(draft: ShareStudioDraft): ShareStudioDraft {
+  if (draft.visualKind !== 'profile' || !draft.visualData.xpLabel) return draft;
+  return {
+    ...draft,
+    showProfileXp: !draft.showProfileXp,
+  };
+}
+
+export function toggleDraftProfileRanking(draft: ShareStudioDraft): ShareStudioDraft {
+  if (
+    draft.visualKind !== 'profile' ||
+    !draft.visualData.positionNumber ||
+    !draft.visualData.positionLabel
+  ) {
+    return draft;
+  }
+  return {
+    ...draft,
+    showProfileRanking: !draft.showProfileRanking,
+  };
+}
+
+export function toggleDraftFeaturedAchievement(
+  draft: ShareStudioDraft,
+  achievementId: string,
+): ShareStudioDraft {
+  if (draft.visualKind !== 'profile') return draft;
+  const available = new Set(draft.visualData.items.slice(0, 4).map((it) => it.id));
+  if (!available.has(achievementId)) return draft;
+  const current = draft.selectedAchievementIds.filter((id) => available.has(id));
+  const exists = current.includes(achievementId);
+  const next = exists
+    ? current.filter((id) => id !== achievementId)
+    : [...current, achievementId].slice(0, 4);
+  return {
+    ...draft,
+    selectedAchievementIds: next,
+  };
+}
+
 export function updateDraftFieldText(
   draft: ShareStudioDraft,
   key: ShareFieldKey,
@@ -1456,9 +1538,16 @@ export function resetShareDraft(draft: ShareStudioDraft): ShareStudioDraft {
     ...m,
     enabled: m.defaultEnabled,
   }));
+  const defaultSelectedIds =
+    draft.visualKind === 'profile'
+      ? draft.visualData.items.slice(0, 4).map((it) => it.id)
+      : draft.visualData.items.map((it) => it.id);
   return {
     ...draft,
     includeProfilePhoto: Boolean(draft.visualData.avatarPhotoUrl),
+    showProfileXp: Boolean(draft.visualData.xpLabel),
+    showProfileRanking: Boolean(draft.visualData.positionNumber && draft.visualData.positionLabel),
+    selectedAchievementIds: defaultSelectedIds,
     fields: nextFields,
     activePresetId: matchActivePresetId(nextFields, draft.presets),
     visualData: {
@@ -1469,10 +1558,20 @@ export function resetShareDraft(draft: ShareStudioDraft): ShareStudioDraft {
 }
 
 export function isShareDraftModified(draft: ShareStudioDraft): boolean {
+  const defaultSelectedIds =
+    draft.visualKind === 'profile'
+      ? draft.visualData.items.slice(0, 4).map((it) => it.id)
+      : draft.visualData.items.map((it) => it.id);
+  const selectionChanged =
+    draft.selectedAchievementIds.length !== defaultSelectedIds.length ||
+    draft.selectedAchievementIds.some((id, idx) => id !== defaultSelectedIds[idx]);
   return (
     draft.fields.some((f) => f.value !== f.originalValue || f.enabled !== f.defaultEnabled) ||
     draft.visualData.metrics.some((m) => m.enabled !== m.defaultEnabled) ||
-    draft.includeProfilePhoto !== Boolean(draft.visualData.avatarPhotoUrl)
+    draft.includeProfilePhoto !== Boolean(draft.visualData.avatarPhotoUrl) ||
+    draft.showProfileXp !== Boolean(draft.visualData.xpLabel) ||
+    draft.showProfileRanking !== Boolean(draft.visualData.positionNumber && draft.visualData.positionLabel) ||
+    selectionChanged
   );
 }
 
@@ -1593,10 +1692,46 @@ export function composeShareCard(draft: ShareStudioDraft): ComposedShareCard {
   const extra = extraField ? extraField.value.trim() : '';
   const extraLabel = extraField?.sectionLabel ?? schema.extraLabel;
 
-  const effectiveVisualData: ShareVisualData =
-    draft.includeProfilePhoto
-      ? draft.visualData
-      : { ...draft.visualData, avatarPhotoUrl: null };
+  const isProfile = draft.visualKind === 'profile';
+  const showXp = !isProfile || draft.showProfileXp;
+  const showRanking = !isProfile || draft.showProfileRanking;
+  const selectedItemSet = isProfile ? new Set(draft.selectedAchievementIds) : null;
+  const effectiveItems = selectedItemSet
+    ? draft.visualData.items.slice(0, 4).filter((it) => selectedItemSet.has(it.id))
+    : draft.visualData.items;
+  const effectiveMetrics =
+    isProfile && !showXp
+      ? draft.visualData.metrics.filter((m) => m.id !== 'xp')
+      : draft.visualData.metrics;
+
+  const effectiveVisualData: ShareVisualData = {
+    ...draft.visualData,
+    avatarPhotoUrl: draft.includeProfilePhoto ? draft.visualData.avatarPhotoUrl : null,
+    xpLabel: showXp ? draft.visualData.xpLabel : '',
+    xpValue: showXp ? draft.visualData.xpValue : null,
+    nextLevelLabel: showXp ? draft.visualData.nextLevelLabel : '',
+    xpRemainingLabel: showXp ? draft.visualData.xpRemainingLabel : '',
+    levelProgressPercent: showXp ? draft.visualData.levelProgressPercent : null,
+    positionNumber: showRanking ? draft.visualData.positionNumber : null,
+    positionLabel: showRanking ? draft.visualData.positionLabel : '',
+    medalName: showRanking ? draft.visualData.medalName : '',
+    rankingTierLabel: showRanking ? draft.visualData.rankingTierLabel : '',
+    rankingUpdatedLabel: showRanking ? draft.visualData.rankingUpdatedLabel : '',
+    metrics: effectiveMetrics,
+    items: effectiveItems,
+  };
+
+  const effectiveReference =
+    isProfile && refField
+      ? [
+          effectiveVisualData.rankBadge || effectiveVisualData.rankTitle,
+          effectiveVisualData.xpLabel,
+          effectiveVisualData.positionLabel,
+          !effectiveVisualData.positionLabel ? effectiveVisualData.dateLabel : '',
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : reference;
 
   const copyableText = buildCopyableShareText({
     visualKind: draft.visualKind,
@@ -1605,7 +1740,7 @@ export function composeShareCard(draft: ShareStudioDraft): ComposedShareCard {
     title,
     quote,
     quoteIsScripture: schema.quoteIsScripture,
-    reference,
+    reference: effectiveReference,
     reflection,
     reflectionLabel,
     prayer,
@@ -1615,7 +1750,7 @@ export function composeShareCard(draft: ShareStudioDraft): ComposedShareCard {
     visualData: effectiveVisualData,
   });
 
-  const slug = slugifyFilePart(reference || title || draft.moduleLabel) || 'estudo';
+  const slug = slugifyFilePart(effectiveReference || title || draft.moduleLabel) || 'estudo';
 
   return {
     origin: draft.origin,
@@ -1629,7 +1764,7 @@ export function composeShareCard(draft: ShareStudioDraft): ComposedShareCard {
     title,
     quote,
     quoteIsScripture: schema.quoteIsScripture,
-    reference,
+    reference: effectiveReference,
     reflection,
     reflectionLabel,
     prayer,

@@ -231,10 +231,12 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
   const [cachedRankingEntry, setCachedRankingEntry] = useState<PublicLeaderboardEntry | null>(
     null,
   );
+  const [cachedRankingFetchedAtMs, setCachedRankingFetchedAtMs] = useState<number | null>(null);
   useEffect(() => {
     let active = true;
     if (!activeAccountUid || !activeProfileSlot) {
       setCachedRankingEntry(null);
+      setCachedRankingFetchedAtMs(null);
       return;
     }
     const viewerEntryId = makeLeaderboardEntryId(activeAccountUid, activeProfileSlot);
@@ -242,6 +244,7 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
       void globalLeaderboardLoader.getCachedOnly(viewerEntryId).then((res) => {
         if (!active) return;
         setCachedRankingEntry(res?.currentUserEntry ?? null);
+        setCachedRankingFetchedAtMs(res?.fetchedAtMs ?? null);
       });
     };
     refreshCachedEntry();
@@ -333,8 +336,16 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
         avatarId: activeProfileAvatarId,
         avatarPhotoUrl: effectivePhoto.url,
         rankingEntry: cachedRankingEntry,
+        rankingFetchedAtMs: cachedRankingFetchedAtMs,
       }),
-    [state, displayName, activeProfileAvatarId, effectivePhoto.url, cachedRankingEntry],
+    [
+      state,
+      displayName,
+      activeProfileAvatarId,
+      effectivePhoto.url,
+      cachedRankingEntry,
+      cachedRankingFetchedAtMs,
+    ],
   );
   const progressShareInput = useMemo(
     () =>
@@ -584,7 +595,7 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
                 </div>
               )}
 
-              {/* Up to 3 Public Featured Achievements */}
+              {/* Up to 4 Public Featured Achievements */}
               {(featuredAchievements.length > 0 || onOpenConquistas) && (
                 <div
                   data-testid="profile-featured-achievements"
@@ -607,8 +618,8 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
                       className="text-[11px] font-medium text-slate-300 hover:text-[#F0CF77] underline-offset-2 hover:underline cursor-pointer"
                     >
                       {featuredAchievements.length > 0
-                        ? 'Editar destaques'
-                        : 'Destacar conquistas (até 3)'}
+                        ? `Editar destaques (${featuredAchievements.length}/4)`
+                        : 'Destacar conquistas (até 4)'}
                     </button>
                   )}
                 </div>

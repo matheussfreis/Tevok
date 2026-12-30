@@ -27,9 +27,12 @@ import {
   resetShareDraft,
   SHARE_FORMATS,
   SHARE_TEMPLATES,
+  toggleDraftFeaturedAchievement,
   toggleDraftField,
   toggleDraftMetric,
   toggleDraftProfilePhoto,
+  toggleDraftProfileRanking,
+  toggleDraftProfileXp,
   updateDraftFieldText,
   type ShareCardInput,
   type ShareFieldKey,
@@ -181,6 +184,21 @@ export const ShareStudyModal: React.FC<ShareStudyModalProps> = ({ open, input, o
 
   const handleToggleProfilePhoto = () => {
     setDraft((prev) => toggleDraftProfilePhoto(prev));
+    setFeedback(null);
+  };
+
+  const handleToggleProfileXp = () => {
+    setDraft((prev) => toggleDraftProfileXp(prev));
+    setFeedback(null);
+  };
+
+  const handleToggleProfileRanking = () => {
+    setDraft((prev) => toggleDraftProfileRanking(prev));
+    setFeedback(null);
+  };
+
+  const handleToggleFeaturedAchievement = (achievementId: string) => {
+    setDraft((prev) => toggleDraftFeaturedAchievement(prev, achievementId));
     setFeedback(null);
   };
 
@@ -625,40 +643,144 @@ export const ShareStudyModal: React.FC<ShareStudyModalProps> = ({ open, input, o
                     </div>
                   )}
 
-                  {/* Opt-in profile photo toggle for Profile / Ranking cards */}
-                  {(draft.visualKind === 'profile' || draft.visualKind === 'ranking') &&
-                    Boolean(draft.visualData.avatarPhotoUrl) && (
-                      <div className="space-y-2 pt-1">
+                  {/* Profile Card Customization Controls (non-destructive; never edits the real profile) */}
+                  {draft.visualKind === 'profile' && (
+                    <div
+                      data-testid="share-profile-controls"
+                      className="space-y-3 pt-1 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-white/[0.02] p-3.5"
+                    >
+                      <div className="space-y-0.5">
                         <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                          Foto de perfil
+                          Elementos do cartão de perfil
                         </span>
-                        <div>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Personalize apenas a prévia deste cartão — seu perfil real não é alterado.
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        {Boolean(draft.visualData.avatarPhotoUrl) && (
                           <button
                             type="button"
                             role="checkbox"
                             aria-checked={draft.includeProfilePhoto}
                             data-testid="share-toggle-profile-photo"
                             onClick={handleToggleProfilePhoto}
-                            className={`min-h-[40px] px-3.5 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer ${
+                            className={`min-h-[40px] px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                               draft.includeProfilePhoto
                                 ? 'bg-[#0C1829] text-[#F7E5AE] border-[#0C1829] dark:bg-amber-400 dark:text-slate-950 dark:border-amber-400'
                                 : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-amber-400/70'
                             }`}
                           >
-                            <span
-                              className={`w-4 h-4 rounded border flex items-center justify-center ${
-                                draft.includeProfilePhoto
-                                  ? 'border-amber-300 dark:border-slate-950'
-                                  : 'border-slate-400 dark:border-slate-500'
-                              }`}
-                            >
-                              {draft.includeProfilePhoto && <Check className="w-3 h-3 stroke-[3]" />}
-                            </span>
-                            <span>Incluir foto de perfil</span>
+                            {draft.includeProfilePhoto && <Check className="w-3.5 h-3.5 stroke-[2.5]" />}
+                            <span>Exibir foto</span>
                           </button>
-                        </div>
+                        )}
+
+                        {Boolean(draft.visualData.xpLabel) && (
+                          <button
+                            type="button"
+                            role="checkbox"
+                            aria-checked={draft.showProfileXp}
+                            data-testid="share-toggle-profile-xp"
+                            onClick={handleToggleProfileXp}
+                            className={`min-h-[40px] px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                              draft.showProfileXp
+                                ? 'bg-[#0C1829] text-[#F7E5AE] border-[#0C1829] dark:bg-amber-400 dark:text-slate-950 dark:border-amber-400'
+                                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-amber-400/70'
+                            }`}
+                          >
+                            {draft.showProfileXp && <Check className="w-3.5 h-3.5 stroke-[2.5]" />}
+                            <span>Exibir XP e barra de progresso</span>
+                          </button>
+                        )}
+
+                        {Boolean(draft.visualData.positionNumber && draft.visualData.positionLabel) && (
+                          <button
+                            type="button"
+                            role="checkbox"
+                            aria-checked={draft.showProfileRanking}
+                            data-testid="share-toggle-profile-ranking"
+                            onClick={handleToggleProfileRanking}
+                            className={`min-h-[40px] px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                              draft.showProfileRanking
+                                ? 'bg-[#0C1829] text-[#F7E5AE] border-[#0C1829] dark:bg-amber-400 dark:text-slate-950 dark:border-amber-400'
+                                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-amber-400/70'
+                            }`}
+                          >
+                            {draft.showProfileRanking && <Check className="w-3.5 h-3.5 stroke-[2.5]" />}
+                            <span>Exibir posição no ranking (#{draft.visualData.positionNumber})</span>
+                          </button>
+                        )}
                       </div>
-                    )}
+
+                      {draft.visualData.items.length > 0 && (
+                        <div className="space-y-1.5 pt-1 border-t border-slate-200/70 dark:border-slate-800">
+                          <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                            Conquistas em destaque neste cartão ({draft.selectedAchievementIds.length}/
+                            {Math.min(4, draft.visualData.items.length)})
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {draft.visualData.items.slice(0, 4).map((ach) => {
+                              const checked = draft.selectedAchievementIds.includes(ach.id);
+                              return (
+                                <button
+                                  key={ach.id}
+                                  type="button"
+                                  role="checkbox"
+                                  aria-checked={checked}
+                                  data-testid={`share-toggle-achievement-${ach.id}`}
+                                  onClick={() => handleToggleFeaturedAchievement(ach.id)}
+                                  className={`min-h-[36px] px-2.5 py-1 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                                    checked
+                                      ? 'bg-[#0C1829] text-[#F7E5AE] border-[#0C1829] dark:bg-amber-400 dark:text-slate-950 dark:border-amber-400'
+                                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-amber-400/70'
+                                  }`}
+                                >
+                                  {checked && <Check className="w-3 h-3 stroke-[3]" />}
+                                  <span className="truncate max-w-[180px]">{ach.title}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Opt-in profile photo toggle for Ranking cards */}
+                  {draft.visualKind === 'ranking' && Boolean(draft.visualData.avatarPhotoUrl) && (
+                    <div className="space-y-2 pt-1">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        Foto de perfil
+                      </span>
+                      <div>
+                        <button
+                          type="button"
+                          role="checkbox"
+                          aria-checked={draft.includeProfilePhoto}
+                          data-testid="share-toggle-profile-photo"
+                          onClick={handleToggleProfilePhoto}
+                          className={`min-h-[40px] px-3.5 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer ${
+                            draft.includeProfilePhoto
+                              ? 'bg-[#0C1829] text-[#F7E5AE] border-[#0C1829] dark:bg-amber-400 dark:text-slate-950 dark:border-amber-400'
+                              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-amber-400/70'
+                          }`}
+                        >
+                          <span
+                            className={`w-4 h-4 rounded border flex items-center justify-center ${
+                              draft.includeProfilePhoto
+                                ? 'border-amber-300 dark:border-slate-950'
+                                : 'border-slate-400 dark:border-slate-500'
+                            }`}
+                          >
+                            {draft.includeProfilePhoto && <Check className="w-3 h-3 stroke-[3]" />}
+                          </span>
+                          <span>Incluir foto de perfil</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Honest privacy note for profile visual cards */}
                   {draft.visualKind === 'profile' && !draft.visualData.hasDirectPublicRoute && (

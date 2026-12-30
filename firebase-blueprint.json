@@ -106,7 +106,7 @@
         "bucket": { "type": "string", "enum": ["progress", "quizzes", "library", "ministry"] },
         "savedItems": { "type": "array", "maxItems": 500, "items": { "type": "object" } },
         "dailyGoalConfig": { "type": "object" },
-        "featuredAchievementIds": { "type": "array", "maxItems": 3, "items": { "type": "string" } },
+        "featuredAchievementIds": { "type": "array", "maxItems": 4, "items": { "type": "string" } },
         "achievementUnlockDates": { "type": "object" },
         "specialRecognitionIds": { "type": "array", "maxItems": 20, "items": { "type": "string" } },
         "collectedFlashcardIds": { "type": "array", "maxItems": 500, "items": { "type": "string" } },
@@ -290,7 +290,7 @@
         "bestRankingPosition": { "type": "integer" },
         "bestRankingMedalId": { "type": "string" },
         "publicStats": { "type": "object" },
-        "featuredAchievementIds": { "type": "array", "maxItems": 3, "items": { "type": "string" } },
+        "featuredAchievementIds": { "type": "array", "maxItems": 4, "items": { "type": "string" } },
         "schemaVersion": { "type": "integer" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

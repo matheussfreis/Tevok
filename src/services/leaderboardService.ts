@@ -172,7 +172,7 @@ async function fetchRemoteTop100FromFirestore(): Promise<RawLeaderboardEntry[]> 
       featuredAchievementIds: Array.isArray(d.featuredAchievementIds)
         ? (d.featuredAchievementIds as unknown[])
             .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
-            .slice(0, 3)
+            .slice(0, 4)
         : [],
       updatedAtIso:
         d.updatedAt && typeof d.updatedAt.toDate === 'function'
@@ -230,7 +230,7 @@ export function buildQueuedLeaderboardWrite(params: QueueLeaderboardWriteParams)
   const unlockedSet = new Set(state.unlockedAchievementIds ?? []);
   const featuredAchievementIds = (state.featuredAchievementIds ?? [])
     .filter((id) => typeof id === 'string' && unlockedSet.has(id))
-    .slice(0, 3);
+    .slice(0, 4);
 
   const isAnonymous = visibility === 'anonymous';
   const safePhotoUrl = resolveRankingPhotoUrl({

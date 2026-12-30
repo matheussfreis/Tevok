@@ -282,7 +282,7 @@ test('Profile share card enforces strict privacy, respects ranking privacy flags
 
   // Toggle metric off & restore default
   const initialEnabledCount = draft.visualData.metrics.filter((m) => m.enabled).length;
-  draft = toggleDraftMetric(draft, 'xp');
+  draft = toggleDraftMetric(draft, 'chapters');
   assert.equal(draft.visualData.metrics.filter((m) => m.enabled).length, initialEnabledCount - 1);
   draft = resetShareDraft(draft);
   assert.equal(draft.visualData.metrics.filter((m) => m.enabled).length, initialEnabledCount);

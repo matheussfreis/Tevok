@@ -357,7 +357,7 @@ export function hydrateState(parsed: Partial<TeolearnState>): TeolearnState {
       !Array.isArray(parsed.dailyGoalConfig)
         ? sanitizeDailyGoalConfig(parsed.dailyGoalConfig)
         : undefined,
-    featuredAchievementIds: safeStringArray(parsed.featuredAchievementIds, 3),
+    featuredAchievementIds: safeStringArray(parsed.featuredAchievementIds, 4),
     specialRecognitionIds: safeStringArray(parsed.specialRecognitionIds, 20),
     collectedFlashcardIds: safeStringArray(parsed.collectedFlashcardIds, 500),
     savedFlashcardIds: safeStringArray(parsed.savedFlashcardIds, 500),

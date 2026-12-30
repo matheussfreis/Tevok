@@ -858,6 +858,76 @@ function renderAchievementBody(
   }
 }
 
+function drawProfileAvatarCircle(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  r: number,
+  displayName: string,
+  pal: ShareTemplateDefinition['palette'],
+  avatarImg: HTMLImageElement | null,
+) {
+  // Subtle ambient halo
+  const aura = ctx.createRadialGradient(cx, cy, Math.max(4, r * 0.2), cx, cy, r + 36);
+  aura.addColorStop(0, pal.glowPrimary);
+  aura.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = aura;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r + 36, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Outer refined gold hairline ring
+  ctx.beginPath();
+  ctx.arc(cx, cy, r + 6, 0, Math.PI * 2);
+  ctx.strokeStyle = pal.outerBorder;
+  ctx.lineWidth = 1.8;
+  ctx.stroke();
+
+  if (avatarImg) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.clip();
+    const scale = Math.max((r * 2) / avatarImg.width, (r * 2) / avatarImg.height);
+    const dw = avatarImg.width * scale;
+    const dh = avatarImg.height * scale;
+    ctx.drawImage(avatarImg, cx - dw / 2, cy - dh / 2, dw, dh);
+    ctx.restore();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.strokeStyle = pal.accent;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    return;
+  }
+
+  // Neutral, dignified Navy & Gold monogram initials (never legacy emoji)
+  const avGrad = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
+  avGrad.addColorStop(0, pal.isLight ? '#F2E7D2' : '#1A3256');
+  avGrad.addColorStop(1, pal.isLight ? '#E0CFAF' : '#0B172B');
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fillStyle = avGrad;
+  ctx.fill();
+  ctx.strokeStyle = pal.accent;
+  ctx.lineWidth = 2.6;
+  ctx.stroke();
+
+  const initials = (displayName || 'TV')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() ?? '')
+    .join('');
+  ctx.fillStyle = pal.isLight ? pal.inkPrimary : pal.accentBright;
+  ctx.font = `700 ${Math.round(r * 0.72)}px ${SERIF_FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(initials || 'T', cx, cy + 2);
+  ctx.textBaseline = 'top';
+  ctx.textAlign = 'left';
+}
+
 function renderProfileBody(
   ctx: CanvasRenderingContext2D,
   card: ComposedShareCard,
@@ -873,154 +943,458 @@ function renderProfileBody(
   const isSquare = card.format === 'square';
   const vd = card.visualData;
   const centerX = width / 2;
-
-  const avatarR = isStories ? 84 : isSquare ? 64 : 74;
   const availableH = availableBottom - availableTop;
-  let y = availableTop + (isStories ? Math.min(84, Math.floor(availableH * 0.06)) : 10);
 
-  // Avatar Medallion (safe photo or dignified avatar symbol / monogram)
-  const avY = y + avatarR;
-  const aura = ctx.createRadialGradient(centerX, avY, 10, centerX, avY, avatarR + 54);
-  aura.addColorStop(0, pal.glowPrimary);
-  aura.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = aura;
-  ctx.beginPath();
-  ctx.arc(centerX, avY, avatarR + 54, 0, Math.PI * 2);
-  ctx.fill();
+  const hasLevelHero = Boolean(vd.rankTitle || vd.rankBadge);
+  const hasXpSection = Boolean(vd.xpLabel);
+  const hasRanking = Boolean(vd.positionNumber && vd.positionLabel);
+  const featured = vd.items.slice(0, 4);
+  const hasFeatured = featured.length > 0;
+  const enabledMetrics = vd.metrics.filter((m) => m.enabled).slice(0, isSquare ? 4 : 4);
+  const hasMetrics = enabledMetrics.length > 0;
+  const hasNote = Boolean(isStories && (card.quote || card.reflection));
 
-  // Outer gold frame ring
-  ctx.beginPath();
-  ctx.arc(centerX, avY, avatarR + 8, 0, Math.PI * 2);
-  ctx.strokeStyle = pal.outerBorder;
-  ctx.lineWidth = 2;
-  ctx.stroke();
+  // Deterministic block height budget per format (guarantees zero overlap/clipping)
+  const gap = isStories ? 28 : isSquare ? 15 : 20;
+  const avatarR = isStories ? 76 : isSquare ? 48 : 62;
+  const identityH = isSquare ? avatarR * 2 + 12 : avatarR * 2 + (isStories ? 112 : 96);
+  const heroH = hasLevelHero
+    ? hasXpSection
+      ? isStories
+        ? 250
+        : isSquare
+          ? 182
+          : 210
+      : isStories
+        ? 142
+        : isSquare
+          ? 110
+          : 124
+    : 0;
+  const rankingH = hasRanking ? (isStories ? 104 : isSquare ? 74 : 86) : 0;
+  const achRows = hasFeatured ? (featured.length <= 2 ? 1 : 2) : 0;
+  const achChipH = isStories ? 86 : isSquare ? 58 : 72;
+  const achGap = isStories ? 16 : isSquare ? 10 : 12;
+  const achHeadingH = isStories ? 34 : isSquare ? 24 : 28;
+  const featuredH = hasFeatured ? achHeadingH + achRows * achChipH + (achRows - 1) * achGap : 0;
+  const metricsH = hasMetrics ? (isStories ? 98 : isSquare ? 72 : 84) : 0;
+  const noteReserveH = hasNote ? 106 : 0;
 
-  if (avatarImg) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(centerX, avY, avatarR, 0, Math.PI * 2);
-    ctx.clip();
-    const scale = Math.max((avatarR * 2) / avatarImg.width, (avatarR * 2) / avatarImg.height);
-    const dw = avatarImg.width * scale;
-    const dh = avatarImg.height * scale;
-    ctx.drawImage(avatarImg, centerX - dw / 2, avY - dh / 2, dw, dh);
-    ctx.restore();
-    ctx.beginPath();
-    ctx.arc(centerX, avY, avatarR, 0, Math.PI * 2);
-    ctx.strokeStyle = pal.accent;
-    ctx.lineWidth = 3.5;
-    ctx.stroke();
+  let plannedBlocks = 1; // identity
+  let totalH = identityH;
+  if (heroH > 0) {
+    totalH += gap + heroH;
+    plannedBlocks += 1;
+  }
+  if (rankingH > 0) {
+    totalH += gap + rankingH;
+    plannedBlocks += 1;
+  }
+  if (featuredH > 0) {
+    totalH += gap + featuredH;
+    plannedBlocks += 1;
+  }
+  const showMetricsRow = hasMetrics && totalH + gap + metricsH <= availableH;
+  if (showMetricsRow) {
+    totalH += gap + metricsH;
+    plannedBlocks += 1;
+  }
+  const showNoteBox = hasNote && totalH + gap + noteReserveH <= availableH;
+  if (showNoteBox) {
+    totalH += gap + noteReserveH;
+  }
+
+  // Gracefully center the full editorial composition inside safe bounds
+  let y = availableTop + Math.max(0, Math.floor((availableH - totalH) * (plannedBlocks >= 4 ? 0.42 : 0.48)));
+
+  // ── 1. IDENTITY HEADER (Photo or Navy & Gold monogram + Name + Since date) ──
+  if (isSquare) {
+    const avCx = padX + avatarR + 6;
+    const avCy = y + avatarR + 6;
+    drawProfileAvatarCircle(ctx, avCx, avCy, avatarR, card.title, pal, avatarImg);
+
+    const tx = avCx + avatarR + 28;
+    const tw = Math.max(200, padX + contentWidth - tx);
+    let ty = y + (vd.dateLabel ? 14 : 28);
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = pal.isLight ? pal.inkPrimary : pal.accentBright;
+    ctx.font = `700 40px ${SERIF_FONT}`;
+    ctx.fillText(clampSingleLine(ctx, card.title || 'Estudante Tevok', tw), tx, ty);
+    ty += 48;
+
+    const metaParts = [vd.dateLabel, !hasRanking && card.moduleLabel ? 'Perfil de Estudo' : '']
+      .filter(Boolean)
+      .join(' · ');
+    if (metaParts) {
+      ctx.fillStyle = pal.inkMuted;
+      ctx.font = `500 20px ${SANS_FONT}`;
+      ctx.fillText(clampSingleLine(ctx, metaParts, tw), tx, ty);
+    }
+    y += identityH + gap;
   } else {
-    const avGrad = ctx.createLinearGradient(centerX - avatarR, avY - avatarR, centerX + avatarR, avY + avatarR);
-    avGrad.addColorStop(0, pal.isLight ? '#EFE5CF' : '#182F52');
-    avGrad.addColorStop(1, pal.isLight ? '#E2D1B0' : '#0B172B');
-    ctx.beginPath();
-    ctx.arc(centerX, avY, avatarR, 0, Math.PI * 2);
-    ctx.fillStyle = avGrad;
+    const avCy = y + avatarR + 6;
+    drawProfileAvatarCircle(ctx, centerX, avCy, avatarR, card.title, pal, avatarImg);
+    let ty = avCy + avatarR + (isStories ? 26 : 18);
+
+    if (card.title) {
+      const nameSize = isStories ? 48 : 42;
+      ctx.font = `700 ${nameSize}px ${SERIF_FONT}`;
+      ctx.fillStyle = pal.isLight ? pal.inkPrimary : pal.accentBright;
+      ctx.textAlign = 'center';
+      ctx.fillText(clampSingleLine(ctx, card.title, contentWidth - 24), centerX, ty);
+      ty += Math.round(nameSize * 1.18);
+    }
+    if (vd.dateLabel) {
+      ctx.fillStyle = pal.inkMuted;
+      ctx.font = `500 ${isStories ? 22 : 19}px ${SANS_FONT}`;
+      ctx.textAlign = 'center';
+      ctx.fillText(clampSingleLine(ctx, vd.dateLabel, contentWidth - 40), centerX, ty);
+    }
+    ctx.textAlign = 'left';
+    y += identityH + gap;
+  }
+
+  // ── 2. HERO LEVEL & XP PROGRESS CARD (Primary Visual Centerpiece) ──
+  if (hasLevelHero) {
+    const cardPadX = isStories ? 36 : 28;
+    const cardPadY = isStories ? 28 : isSquare ? 20 : 24;
+    const innerW = contentWidth - cardPadX * 2;
+
+    drawRoundedRect(ctx, padX, y, contentWidth, heroH, 24);
+    const heroGrad = ctx.createLinearGradient(padX, y, padX + contentWidth, y + heroH);
+    if (pal.isLight) {
+      heroGrad.addColorStop(0, 'rgba(255, 255, 255, 0.88)');
+      heroGrad.addColorStop(1, 'rgba(235, 223, 198, 0.65)');
+    } else {
+      heroGrad.addColorStop(0, 'rgba(223, 184, 88, 0.14)');
+      heroGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.045)');
+      heroGrad.addColorStop(1, 'rgba(11, 23, 43, 0.62)');
+    }
+    ctx.fillStyle = heroGrad;
+    ctx.fill();
+    ctx.strokeStyle = pal.outerBorder;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Top row: Emblem seal + Eyebrow & Rank Title + Gold Rank Badge Chip
+    const sealSize = isStories ? 64 : isSquare ? 50 : 56;
+    const sealX = padX + cardPadX;
+    const sealY = y + cardPadY;
+    drawRoundedRect(ctx, sealX, sealY, sealSize, sealSize, 16);
+    ctx.fillStyle = pal.isLight ? 'rgba(185, 132, 30, 0.14)' : 'rgba(223, 184, 88, 0.18)';
     ctx.fill();
     ctx.strokeStyle = pal.accent;
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 1.6;
     ctx.stroke();
+    drawShareBadgeIcon(
+      ctx,
+      'award',
+      sealX + sealSize / 2,
+      sealY + sealSize / 2,
+      Math.round(sealSize * 0.62),
+      pal.isLight ? pal.accent : pal.accentBright,
+    );
 
-    const initials = (card.title || 'TV')
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((w) => w[0]?.toUpperCase() ?? '')
-      .join('');
-    const displayGlyph = vd.avatarSymbol || initials || 'T';
-    ctx.fillStyle = pal.isLight ? pal.inkPrimary : pal.accentBright;
-    ctx.font = `700 ${Math.round(avatarR * (vd.avatarSymbol ? 0.92 : 0.78))}px ${SANS_FONT}`;
+    const badgeChipText = (vd.rankBadge || 'NÍVEL').toUpperCase();
+    ctx.font = `700 ${isStories ? 18 : 16}px ${SANS_FONT}`;
+    const chipW = Math.min(180, ctx.measureText(badgeChipText).width + 32);
+    const chipH = isStories ? 38 : 32;
+    const chipX = padX + contentWidth - cardPadX - chipW;
+    const chipY = sealY + Math.floor((sealSize - chipH) / 2);
+
+    drawRoundedRect(ctx, chipX, chipY, chipW, chipH, chipH / 2);
+    ctx.fillStyle = pal.isLight ? 'rgba(185, 132, 30, 0.16)' : 'rgba(223, 184, 88, 0.22)';
+    ctx.fill();
+    ctx.strokeStyle = pal.accent;
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.fillStyle = pal.isLight ? pal.accent : pal.accentBright;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(displayGlyph, centerX, avY + 3);
+    ctx.fillText(badgeChipText, chipX + chipW / 2, chipY + chipH / 2 + 1);
     ctx.textBaseline = 'top';
     ctx.textAlign = 'left';
+
+    const titleX = sealX + sealSize + 20;
+    const titleMaxW = Math.max(180, chipX - titleX - 14);
+    ctx.fillStyle = pal.accent;
+    ctx.font = `700 ${isStories ? 16 : 14}px ${SANS_FONT}`;
+    ctx.fillText('NÍVEL DE FORMAÇÃO', titleX, sealY + 1);
+
+    ctx.fillStyle = pal.inkPrimary;
+    ctx.font = `700 ${isStories ? 40 : isSquare ? 31 : 35}px ${SERIF_FONT}`;
+    ctx.fillText(
+      clampSingleLine(ctx, vd.rankTitle || vd.rankBadge || 'Estudante', titleMaxW),
+      titleX,
+      sealY + (isStories ? 22 : 18),
+    );
+
+    // XP & Progression Bar section (strictly optional via showProfileXp toggle)
+    if (hasXpSection) {
+      const ruleY = sealY + sealSize + (isStories ? 24 : isSquare ? 15 : 19);
+      ctx.fillStyle = pal.footerRule;
+      ctx.fillRect(padX + cardPadX, ruleY, innerW, 1.5);
+
+      const xpRowY = ruleY + (isStories ? 20 : isSquare ? 13 : 16);
+      const pct = vd.levelProgressPercent !== null ? vd.levelProgressPercent : 0;
+
+      ctx.fillStyle = pal.isLight ? pal.inkPrimary : pal.accentBright;
+      ctx.font = `700 ${isStories ? 32 : isSquare ? 25 : 28}px ${SANS_FONT}`;
+      ctx.textAlign = 'left';
+      ctx.fillText(vd.xpLabel, padX + cardPadX, xpRowY);
+
+      if (vd.levelProgressPercent !== null) {
+        ctx.fillStyle = pal.accent;
+        ctx.font = `700 ${isStories ? 24 : 20}px ${SANS_FONT}`;
+        ctx.textAlign = 'right';
+        ctx.fillText(`${pct}%`, padX + contentWidth - cardPadX, xpRowY + 4);
+      }
+      ctx.textAlign = 'left';
+
+      const barY = xpRowY + (isStories ? 46 : isSquare ? 36 : 40);
+      const barH = isStories ? 18 : isSquare ? 13 : 15;
+      drawRoundedRect(ctx, padX + cardPadX, barY, innerW, barH, barH / 2);
+      ctx.fillStyle = pal.isLight ? 'rgba(15, 23, 42, 0.10)' : 'rgba(255, 255, 255, 0.11)';
+      ctx.fill();
+
+      if (pct > 0) {
+        const fillW = Math.max(barH, Math.round((innerW * pct) / 100));
+        const barGrad = ctx.createLinearGradient(padX + cardPadX, barY, padX + cardPadX + fillW, barY);
+        barGrad.addColorStop(0, pal.accentDeep);
+        barGrad.addColorStop(0.55, pal.accent);
+        barGrad.addColorStop(1, pal.accentBright);
+        drawRoundedRect(ctx, padX + cardPadX, barY, fillW, barH, barH / 2);
+        ctx.fillStyle = barGrad;
+        ctx.fill();
+      }
+
+      const subRowY = barY + barH + (isStories ? 14 : isSquare ? 9 : 11);
+      const leftHint = vd.xpRemainingLabel || 'Progresso contínuo';
+      const rightHint =
+        !vd.isMaxLevel && !vd.blockedByMastery && vd.nextLevelLabel
+          ? `Próximo: ${vd.nextLevelLabel}`
+          : '';
+
+      ctx.font = `600 ${isStories ? 19 : isSquare ? 15 : 17}px ${SANS_FONT}`;
+      ctx.fillStyle = pal.inkSecondary;
+      ctx.textAlign = 'left';
+      ctx.fillText(
+        clampSingleLine(ctx, leftHint, rightHint ? innerW * 0.48 : innerW),
+        padX + cardPadX,
+        subRowY,
+      );
+
+      if (rightHint) {
+        ctx.fillStyle = pal.inkMuted;
+        ctx.textAlign = 'right';
+        ctx.fillText(
+          clampSingleLine(ctx, rightHint, innerW * 0.50),
+          padX + contentWidth - cardPadX,
+          subRowY,
+        );
+      }
+      ctx.textAlign = 'left';
+    }
+
+    y += heroH + gap;
   }
 
-  y = avY + avatarR + (isStories ? 32 : 20);
+  // ── 3. DISTINCT GLOBAL RANKING CARD (Completely omitted if absent/hidden/anonymous) ──
+  if (hasRanking) {
+    drawRoundedRect(ctx, padX, y, contentWidth, rankingH, 20);
+    ctx.fillStyle = pal.isLight ? 'rgba(12, 24, 41, 0.045)' : 'rgba(255, 255, 255, 0.055)';
+    ctx.fill();
+    ctx.strokeStyle = pal.cardStroke;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
 
-  // Display Name
-  if (card.title) {
-    const nameSize = isStories ? 50 : isSquare ? 40 : 44;
-    ctx.font = `700 ${nameSize}px ${SERIF_FONT}`;
+    const posNumText = `#${vd.positionNumber}`;
+    ctx.font = `700 ${isStories ? 38 : isSquare ? 30 : 34}px ${SERIF_FONT}`;
+    const numColW = Math.max(isSquare ? 88 : 104, ctx.measureText(posNumText).width + 32);
+
+    // Subtle left position chamber visually separating Ranking from XP Level
+    drawRoundedRect(ctx, padX + 10, y + 10, numColW, rankingH - 20, 14);
+    ctx.fillStyle = pal.isLight ? 'rgba(12, 24, 41, 0.07)' : 'rgba(223, 184, 88, 0.16)';
+    ctx.fill();
+    ctx.strokeStyle = pal.isLight ? 'rgba(185, 132, 30, 0.28)' : 'rgba(223, 184, 88, 0.34)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
     ctx.fillStyle = pal.isLight ? pal.inkPrimary : pal.accentBright;
     ctx.textAlign = 'center';
-    ctx.fillText(clampSingleLine(ctx, card.title, contentWidth - 20), centerX, y);
+    ctx.textBaseline = 'middle';
+    ctx.fillText(posNumText, padX + 10 + numColW / 2, y + rankingH / 2 + 1);
+    ctx.textBaseline = 'top';
     ctx.textAlign = 'left';
-    y += Math.round(nameSize * 1.24);
+
+    const infoX = padX + 10 + numColW + 20;
+    const rightTierText = vd.rankingTierLabel || '';
+    let tierPillW = 0;
+    if (rightTierText) {
+      ctx.font = `700 ${isStories ? 18 : 15}px ${SANS_FONT}`;
+      tierPillW = Math.min(188, ctx.measureText(rightTierText).width + 30);
+      const pillH = isStories ? 36 : 30;
+      const pillX = padX + contentWidth - 20 - tierPillW;
+      const pillY = y + Math.floor((rankingH - pillH) / 2) - (vd.rankingUpdatedLabel ? 7 : 0);
+
+      drawRoundedRect(ctx, pillX, pillY, tierPillW, pillH, pillH / 2);
+      ctx.fillStyle = pal.isLight ? 'rgba(185, 132, 30, 0.14)' : 'rgba(223, 184, 88, 0.16)';
+      ctx.fill();
+      ctx.strokeStyle = pal.divider;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      ctx.fillStyle = pal.isLight ? pal.accent : pal.accentBright;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(clampSingleLine(ctx, rightTierText, tierPillW - 18), pillX + tierPillW / 2, pillY + pillH / 2 + 1);
+      ctx.textBaseline = 'top';
+
+      if (vd.rankingUpdatedLabel) {
+        ctx.fillStyle = pal.inkMuted;
+        ctx.font = `500 ${isStories ? 13 : 12}px ${SANS_FONT}`;
+        ctx.fillText(vd.rankingUpdatedLabel, pillX + tierPillW / 2, pillY + pillH + 5);
+      }
+      ctx.textAlign = 'left';
+    }
+
+    const infoMaxW = Math.max(160, contentWidth - (infoX - padX) - (tierPillW > 0 ? tierPillW + 34 : 24));
+    const titleY = y + Math.floor(rankingH * (isStories ? 0.24 : 0.21));
+    ctx.fillStyle = pal.inkPrimary;
+    ctx.font = `700 ${isStories ? 24 : isSquare ? 20 : 22}px ${SANS_FONT}`;
+    ctx.fillText('Ranking Global', infoX, titleY);
+
+    const subText = vd.medalName || 'Classificação por XP de estudo';
+    ctx.fillStyle = pal.inkMuted;
+    ctx.font = `500 ${isStories ? 19 : isSquare ? 15 : 17}px ${SANS_FONT}`;
+    ctx.fillText(clampSingleLine(ctx, subText, infoMaxW), infoX, titleY + (isStories ? 32 : isSquare ? 25 : 28));
+
+    y += rankingH + gap;
   }
 
-  // Rank & optional Ranking Position pills
-  const rankPill = [vd.rankTitle, vd.xpLabel].filter(Boolean).join(' · ');
-  const rankingPill = vd.positionLabel
-    ? [vd.positionLabel, vd.medalName].filter(Boolean).join(' · ')
-    : '';
-  const combinedHeaderPill = [rankPill, rankingPill].filter(Boolean).join('  •  ');
-  if (combinedHeaderPill) {
-    y += 4;
-    y += drawPillTag(ctx, combinedHeaderPill, centerX, y, contentWidth - 20, pal, {
-      fontSize: isSquare ? 18 : 20,
-      height: isSquare ? 40 : 44,
-      emphasized: true,
-    });
-    y += isStories ? 32 : 20;
-  } else {
-    y += 16;
-  }
-
-  // Metrics grid
-  const enabledMetrics = vd.metrics.filter((m) => m.enabled);
-  if (enabledMetrics.length > 0) {
-    y = drawMetricTiles(ctx, vd.metrics, padX, y, contentWidth, availableBottom, pal, isSquare);
-    y += isStories ? 28 : 18;
-  }
-
-  // Featured Achievements strip
-  if (vd.items.length > 0 && y + 108 <= availableBottom) {
-    const heading = vd.itemsHeading || 'Conquistas em destaque';
+  // ── 4. UP TO 4 FEATURED ACHIEVEMENTS (Balanced 2×2 Grid Across ALL 3 Formats) ──
+  if (hasFeatured) {
+    const heading = (vd.itemsHeading || 'Conquistas em destaque').toUpperCase();
     ctx.fillStyle = pal.accent;
-    ctx.font = `700 17px ${SANS_FONT}`;
+    ctx.font = `700 ${isStories ? 18 : 15}px ${SANS_FONT}`;
     ctx.textAlign = 'center';
-    ctx.fillText(heading.toUpperCase(), centerX, y);
+    ctx.fillText(heading, centerX, y);
     ctx.textAlign = 'left';
-    y += 28;
+    y += achHeadingH;
 
-    const featured = vd.items.slice(0, isSquare ? 3 : 4);
-    const cols = featured.length >= 2 ? 2 : 1;
-    const gap = 14;
-    const itemH = isSquare ? 62 : 70;
-    const colW = (contentWidth - gap * (cols - 1)) / cols;
-    const rows = Math.ceil(featured.length / cols);
+    const cols = featured.length === 1 ? 1 : 2;
+    const colW = (contentWidth - achGap * (cols - 1)) / cols;
 
-    if (y + rows * itemH + (rows - 1) * gap <= availableBottom) {
-      featured.forEach((item, idx) => {
-        const r = Math.floor(idx / cols);
-        const c = idx % cols;
-        const ix = padX + c * (colW + gap);
-        const iy = y + r * (itemH + gap);
-        drawRoundedRect(ctx, ix, iy, colW, itemH, 16);
-        ctx.fillStyle = pal.cardFill;
-        ctx.fill();
-        ctx.strokeStyle = pal.cardStroke;
-        ctx.lineWidth = 1.4;
-        ctx.stroke();
+    featured.forEach((item, idx) => {
+      const r = Math.floor(idx / cols);
+      const c = idx % cols;
+      // Symmetrically center orphan 3rd item across the row
+      const isCenteredLast = featured.length === 3 && idx === 2;
+      const itemW = isCenteredLast ? Math.min(contentWidth, colW * 1.15) : colW;
+      const ix = isCenteredLast
+        ? Math.round(padX + (contentWidth - itemW) / 2)
+        : padX + c * (colW + achGap);
+      const iy = y + r * (achChipH + achGap);
 
-        drawShareBadgeIcon(ctx, 'star', ix + 28, iy + itemH / 2, 22, pal.accent);
+      drawRoundedRect(ctx, ix, iy, itemW, achChipH, 16);
+      ctx.fillStyle = pal.cardFill;
+      ctx.fill();
+      ctx.strokeStyle = pal.cardStroke;
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      const iconBox = isStories ? 44 : isSquare ? 34 : 40;
+      const iconX = ix + (isStories ? 16 : 12);
+      const iconY = iy + Math.floor((achChipH - iconBox) / 2);
+      drawRoundedRect(ctx, iconX, iconY, iconBox, iconBox, 11);
+      ctx.fillStyle = pal.isLight ? 'rgba(185, 132, 30, 0.14)' : 'rgba(223, 184, 88, 0.16)';
+      ctx.fill();
+
+      const achIcon: ShareBadgeIconKind =
+        item.badge === 'Lendária' ? 'crown' : item.badge === 'Épica' ? 'trophy' : 'star';
+      drawShareBadgeIcon(
+        ctx,
+        achIcon,
+        iconX + iconBox / 2,
+        iconY + iconBox / 2,
+        Math.round(iconBox * 0.56),
+        pal.accent,
+      );
+
+      const textX = iconX + iconBox + 12;
+      const textMaxW = Math.max(80, itemW - (textX - ix) - 12);
+      const showRarity = Boolean(item.badge && !isSquare);
+
+      if (showRarity) {
         ctx.fillStyle = pal.inkPrimary;
-        ctx.font = `600 19px ${SANS_FONT}`;
+        ctx.font = `700 ${isStories ? 21 : 18}px ${SANS_FONT}`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText(
+          clampSingleLine(ctx, item.title, textMaxW),
+          textX,
+          iy + Math.floor(achChipH * 0.20),
+        );
+        ctx.fillStyle = pal.inkMuted;
+        ctx.font = `500 ${isStories ? 16 : 14}px ${SANS_FONT}`;
+        ctx.fillText(
+          clampSingleLine(ctx, item.badge ?? '', textMaxW),
+          textX,
+          iy + Math.floor(achChipH * 0.56),
+        );
+      } else {
+        ctx.fillStyle = pal.inkPrimary;
+        ctx.font = `600 18px ${SANS_FONT}`;
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        ctx.fillText(clampSingleLine(ctx, item.title, colW - 64), ix + 48, iy + itemH / 2 + 1);
+        ctx.fillText(clampSingleLine(ctx, item.title, textMaxW), textX, iy + achChipH / 2 + 1);
         ctx.textBaseline = 'top';
-      });
-      y += rows * itemH + (rows - 1) * gap + 18;
-    }
+      }
+    });
+
+    y += achRows * achChipH + (achRows - 1) * achGap + gap;
   }
 
-  // Optional quote/bio highlight if space allows
-  const noteText = card.quote || card.reflection;
-  if (noteText && y + 96 <= availableBottom) {
+  // ── 5. COMPACT STUDY INDICATORS ROW (Secondary to Level & Achievements) ──
+  if (showMetricsRow) {
+    const mGap = 12;
+    const cols = enabledMetrics.length;
+    const tileW = (contentWidth - mGap * (cols - 1)) / cols;
+    enabledMetrics.forEach((m, idx) => {
+      const tx = padX + idx * (tileW + mGap);
+      drawRoundedRect(ctx, tx, y, tileW, metricsH, 16);
+      ctx.fillStyle = pal.cardFill;
+      ctx.fill();
+      ctx.strokeStyle = pal.footerRule;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      ctx.fillStyle = pal.isLight ? pal.inkPrimary : pal.accentBright;
+      ctx.font = `700 ${isStories ? 32 : isSquare ? 24 : 28}px ${SERIF_FONT}`;
+      ctx.textAlign = 'center';
+      ctx.fillText(
+        clampSingleLine(ctx, m.value, tileW - 14),
+        tx + tileW / 2,
+        y + Math.floor(metricsH * 0.16),
+      );
+
+      ctx.fillStyle = pal.inkMuted;
+      ctx.font = `600 ${isStories ? 16 : isSquare ? 13 : 15}px ${SANS_FONT}`;
+      ctx.fillText(
+        clampSingleLine(ctx, m.label.toUpperCase(), tileW - 14),
+        tx + tileW / 2,
+        y + Math.floor(metricsH * 0.62),
+      );
+      ctx.textAlign = 'left';
+    });
+    y += metricsH + gap;
+  }
+
+  // ── 6. OPTIONAL PERSONAL JOURNEY NOTE (Stories format when ample room exists) ──
+  if (showNoteBox && y + 96 <= availableBottom) {
+    const noteText = card.quote || card.reflection;
     drawNoteBox(
       ctx,
       card.quote ? 'Jornada no Tevok' : card.reflectionLabel,

@@ -715,8 +715,8 @@ export function mergeTeolearnStates(
     ),
     featuredAchievementIds:
       JSON.stringify(local.featuredAchievementIds) !== JSON.stringify(base.featuredAchievementIds)
-        ? (local.featuredAchievementIds ?? []).slice(0, 3)
-        : (remote.featuredAchievementIds ?? []).slice(0, 3),
+        ? (local.featuredAchievementIds ?? []).slice(0, 4)
+        : (remote.featuredAchievementIds ?? []).slice(0, 4),
     specialRecognitionIds: unionStrings(
       remote.specialRecognitionIds,
       local.specialRecognitionIds,

@@ -33,23 +33,50 @@ export interface StructuredChangelogEntry {
  * Padrão obrigatório: MAJOR.MINOR.PATCH, onde cada posição assume valores de 0 a 9.
  * Incremento único por ciclo de atualização concluído.
  */
-export const PREVIOUS_APP_VERSION = '0.5.5';
-export const APP_VERSION = '0.5.6';
+export const PREVIOUS_APP_VERSION = '0.5.6';
+export const APP_VERSION = '0.5.7';
 export const APP_RELEASE_DATE = '29/12/2026';
 export const APP_VERSION_COMPATIBILITY =
-  'Compatível retroativamente com 100% dos perfis existentes: preserva integralmente contas, progresso, histórico, XP, conquistas, colecionáveis, sermões e diário privado; adiciona preferência religiosa cristã opcional em dois níveis (isolada pela LGPD no bucket library apenas para o titular, sem jamais alterar a doutrina central Batista Pentecostal do Tevok), painel recolhível de contextualização cristã em 7 temas, convite não bloqueante com adiar/dispensar para perfis existentes, substituição dos emojis por fotos reais de perfil (reuso da conta Google ou upload com recorte quadrado/compressão WebP-JPEG em profile_media/{slot} e padrão neutro com iniciais), controle independente "Exibir minha foto no ranking" e foto opcional nos cartões de Perfil e Ranking.';
+  'Compatível retroativamente com 100% dos perfis existentes: preserva integralmente contas, progresso, histórico, XP, conquistas (mantendo seleções anteriores de até 3 destaques e permitindo escolher a 4ª conquista desbloqueada), colecionáveis, sermões, foto de perfil, preferência religiosa privada e diário privado; amplia o limite de conquistas em destaque de 3 para 4 em armazenamento, sincronização, ranking, perfil e regras Firestore, reformula o cartão compartilhável de perfil com hierarquia Navy & Gold profissional (foto/iniciais, nível/rank em destaque, XP acumulado + barra de progresso + XP restante, posição no ranking visualmente separada e grade de até 4 conquistas em 1:1, 9:16 e 4:5) e adiciona controles de prévia não destrutivos no editor de compartilhamento.';
 
 /**
  * Versão interna de esquema de cache do PWA (Workbox/Cache Storage).
  * Mantida separada de APP_VERSION para nunca confundir a versão oficial do aplicativo
  * com a versão interna do armazenamento de cache.
  */
-export const PWA_CACHE_SCHEMA_VERSION = 'v16';
+export const PWA_CACHE_SCHEMA_VERSION = 'v17';
 
 /**
  * Histórico estruturado recente (categorias padronizadas) para consulta no Painel Admin.
  */
 export const STRUCTURED_CHANGELOG_ENTRIES: readonly StructuredChangelogEntry[] = [
+  {
+    version: '0.5.7',
+    date: '29/12/2026',
+    category: 'Improved',
+    module: 'Conquistas em Destaque (Limite 3 → 4)',
+    description:
+      'Aumentado o limite de conquistas em destaque por perfil de 3 para 4 (MAX_FEATURED_ACHIEVEMENTS = 4) em achievementsData, storage, tevokRepository, conflictResolver, leaderboardService, utils/leaderboard, App, AchievementsModule, ProfileModule, LeaderboardProfileModal, firestore.rules e firebase-blueprint.json. Seleções existentes são integralmente preservadas na migração; conquistas bloqueadas continuam impedidas.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.5.7',
+    date: '29/12/2026',
+    category: 'Improved',
+    module: 'Cartão Compartilhável de Perfil — Novo Design Navy & Gold',
+    description:
+      'Reformulado renderProfileBody (shareCardCanvas.ts) e enriquecido buildProfileShareInput (shareBuilders.ts) com hierarquia visual clara em 1:1, 9:16 e 4:5: foto real ou monograma Navy & Gold com iniciais, nível/rank em destaque como peça central, XP acumulado + barra de progresso limpa + XP restante (ou status honesto em patamar máximo / domínio pendente), bloco separado de posição e faixa no Ranking Global (omitido quando indisponível, anônimo ou ocultado — nunca inventado) e grade equilibrada 2×2 para até 4 conquistas em destaque com ícones vetoriais.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.5.7',
+    date: '29/12/2026',
+    category: 'Added',
+    module: 'Personalização Não Destrutiva da Prévia & Suíte v0.5.7',
+    description:
+      'Adicionados controles discretos no Passo 1 do ShareStudyModal para cartões de perfil (Exibir foto, Exibir XP e barra de progresso, Exibir posição no ranking e seleção individual das até 4 conquistas exibidas no cartão), sem jamais alterar os dados reais do perfil; nova suíte v057ProfileShareAndHighlights.test.ts e atualização do CHANGELOG e Dossiê Técnico para 0.5.7 (esquema PWA v17).',
+    impact: 'Médio',
+  },
   {
     version: '0.5.6',
     date: '29/12/2026',

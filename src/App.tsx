@@ -178,7 +178,7 @@ import {
   saveAccountCookiePreferences,
   updateProfileIdentity,
 } from './services/tevokRepository';
-import { ALL_ACHIEVEMENTS } from './data/achievementsData';
+import { ALL_ACHIEVEMENTS, MAX_FEATURED_ACHIEVEMENTS } from './data/achievementsData';
 import { BookStudyInfo } from './data/booksData';
 import { BiblicalCharacter } from './data/charactersData';
 import type { GlossaryEntry } from './data/glossaryData';
@@ -5769,7 +5769,7 @@ export default function App() {
               const exists = current.includes(achievementId);
               const next = exists
                 ? current.filter((id) => id !== achievementId)
-                : current.length >= 3
+                : current.length >= MAX_FEATURED_ACHIEVEMENTS
                 ? current
                 : [...current, achievementId];
               return {

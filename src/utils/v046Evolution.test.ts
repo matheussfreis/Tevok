@@ -186,12 +186,20 @@ test('Achievements total >= 320 (<= 400 cap), 10 dev/community badges are NEVER 
   assert.equal(unlockedWithRec.includes('ach-dev-beta-tester'), false);
 
   const featured = resolveFeaturedAchievements(
-    ['ach-dev-alpha-tester', 'ach-dev-pioneer', 'ach-dev-beta-tester', 'ach-qs-at-1'],
-    ['ach-dev-alpha-tester', 'ach-dev-pioneer', 'ach-qs-at-1'],
+    [
+      'ach-dev-alpha-tester',
+      'ach-dev-pioneer',
+      'ach-dev-beta-tester',
+      'ach-qs-at-1',
+      'ach-qs-at-5',
+      'ach-qs-nt-1',
+    ],
+    ['ach-dev-alpha-tester', 'ach-dev-pioneer', 'ach-qs-at-1', 'ach-qs-at-5', 'ach-qs-nt-1'],
   );
-  // Only unlocked ones are allowed, max 3
-  assert.equal(featured.length, 3);
+  // Only unlocked ones are allowed, max 4
+  assert.equal(featured.length, 4);
   assert.ok(!featured.some((a) => a.id === 'ach-dev-beta-tester'));
+  assert.ok(!featured.some((a) => a.id === 'ach-qs-nt-1'));
 });
 
 test('Bible Lab has >= 100 unique studies (102) with unique IDs and unique titles', () => {

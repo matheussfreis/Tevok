@@ -411,7 +411,7 @@ service cloud.firestore {
         && (!('lastBibleChapterId' in data) || isBoundedString(data.lastBibleChapterId, 32))
         && (!('lastBibleVerse' in data) || isBoundedInt(data.lastBibleVerse, 1, 200))
         && (!('dailyGoalConfig' in data) || (data.dailyGoalConfig is map && data.dailyGoalConfig.size() <= 15))
-        && (!('featuredAchievementIds' in data) || (data.featuredAchievementIds is list && data.featuredAchievementIds.size() <= 3))
+        && (!('featuredAchievementIds' in data) || (data.featuredAchievementIds is list && data.featuredAchievementIds.size() <= 4))
         && (!('specialRecognitionIds' in data) || (data.specialRecognitionIds is list && data.specialRecognitionIds.size() <= 20))
         && (!('collectedFlashcardIds' in data) || (data.collectedFlashcardIds is list && data.collectedFlashcardIds.size() <= 500))
         && (!('savedFlashcardIds' in data) || (data.savedFlashcardIds is list && data.savedFlashcardIds.size() <= 500))
@@ -989,7 +989,7 @@ service cloud.firestore {
         && (!('bestRankingPosition' in data) || isBoundedInt(data.bestRankingPosition, 1, 100))
         && (!('bestRankingMedalId' in data) || isBoundedString(data.bestRankingMedalId, 24))
         && (!('publicStats' in data) || isValidLeaderboardPublicStats(data.publicStats))
-        && (!('featuredAchievementIds' in data) || (data.featuredAchievementIds is list && data.featuredAchievementIds.size() <= 3))
+        && (!('featuredAchievementIds' in data) || (data.featuredAchievementIds is list && data.featuredAchievementIds.size() <= 4))
         && isBoundedInt(data.schemaVersion, 1, 10)
         && data.updatedAt == request.time
         && data.xp == ownerProfileDoc.xp

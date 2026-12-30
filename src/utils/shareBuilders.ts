@@ -20,7 +20,7 @@
 import { ALL_ACHIEVEMENTS, resolveFeaturedAchievements } from '../data/achievementsData';
 import { evaluateRankProgress } from '../engine/adaptiveEngine';
 import type { AchievementDef, RewardNotification, TeolearnState } from '../types/teolearn';
-import type { PublicLeaderboardEntry } from './leaderboard';
+import { RANKING_TIERS, type PublicLeaderboardEntry } from './leaderboard';
 import { resolveProfileAvatar, resolveProfileCreationDateLabel } from './profileIdentity';
 import { buildRealProfileStats } from './profileStats';
 import type {
@@ -155,6 +155,8 @@ export interface ProfileShareOptions {
   avatarId?: string | null;
   avatarPhotoUrl?: string | null;
   rankingEntry?: PublicLeaderboardEntry | null;
+  /** Optional timestamp (ms) of when the cached ranking snapshot was fetched. */
+  rankingFetchedAtMs?: number | null;
 }
 
 /**
@@ -164,7 +166,7 @@ export interface ProfileShareOptions {
  * - Never creates broken public profile links (visual card + centralized official URL).
  */
 export function buildProfileShareInput(opts: ProfileShareOptions): ShareCardInput {
-  const { state, displayName, avatarId, avatarPhotoUrl, rankingEntry } = opts;
+  const { state, displayName, avatarId, avatarPhotoUrl, rankingEntry, rankingFetchedAtMs } = opts;
   const name = displayName?.trim() || state.profile.name?.trim() || 'Estudante Tevok';
   const avatar = resolveProfileAvatar(avatarId);
   const rank = evaluateRankProgress(state);
@@ -180,13 +182,39 @@ export function buildProfileShareInput(opts: ProfileShareOptions): ShareCardInpu
     state.profile.rankingVisibility !== 'anonymous' &&
     Boolean(rankingEntry);
 
+  const isMaxLevel = rank.nextSubLevelLabel === 'Patamar máximo';
+  const safeXp = Math.max(0, Math.floor(state.xp || 0));
+  const remainingXp =
+    isMaxLevel || rank.blockedByMastery ? 0 : Math.max(0, Math.ceil(rank.nextMin - safeXp));
+  const xpRemainingLabel = isMaxLevel
+    ? 'Patamar máximo'
+    : rank.blockedByMastery
+      ? 'Requisitos de domínio pendentes'
+      : remainingXp > 0
+        ? `Faltam ${remainingXp.toLocaleString('pt-BR')} XP`
+        : 'Próximo patamar disponível';
+
+  const rankingTierMeta =
+    allowRankingBadge && rankingEntry
+      ? RANKING_TIERS.find((t) => t.id === rankingEntry.tier)
+      : undefined;
+  const rankingTierLabel = rankingTierMeta
+    ? rankingTierMeta.title
+    : allowRankingBadge && rankingEntry
+      ? rankingEntry.currentMedal.shortLabel
+      : '';
+
+  let rankingUpdatedLabel = '';
+  if (allowRankingBadge && typeof rankingFetchedAtMs === 'number' && rankingFetchedAtMs > 0) {
+    const d = new Date(rankingFetchedAtMs);
+    if (!Number.isNaN(d.getTime())) {
+      const dd = String(d.getDate()).padStart(2, '0');
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      rankingUpdatedLabel = `Em cache · ${dd}/${mm}`;
+    }
+  }
+
   const metrics: ShareMetricInput[] = [
-    {
-      id: 'xp',
-      label: 'Experiência',
-      value: `${state.xp.toLocaleString('pt-BR')} XP`,
-      defaultEnabled: true,
-    },
     {
       id: 'chapters',
       label: 'Capítulos lidos',
@@ -230,8 +258,8 @@ export function buildProfileShareInput(opts: ProfileShareOptions): ShareCardInpu
     title: name,
     quote: `Caminhando no estudo das Escrituras e formação bíblica desde ${joinedLabel}.`,
     reference: positionLabel
-      ? `${rank.badgeLabel} · ${state.xp.toLocaleString('pt-BR')} XP · ${positionLabel}`
-      : `${rank.badgeLabel} · ${state.xp.toLocaleString('pt-BR')} XP · Desde ${joinedLabel}`,
+      ? `${rank.badgeLabel} · ${safeXp.toLocaleString('pt-BR')} XP · ${positionLabel}`
+      : `${rank.badgeLabel} · ${safeXp.toLocaleString('pt-BR')} XP · Desde ${joinedLabel}`,
     reflection: 'Minha jornada de leitura bíblica, ensino teológico e constância diária no Tevok.',
     reflectionLabel: 'Nota pessoal',
     visualData: {
@@ -242,10 +270,18 @@ export function buildProfileShareInput(opts: ProfileShareOptions): ShareCardInpu
       avatarLabel: avatar.label,
       rankTitle: rank.fullTitle,
       rankBadge: rank.badgeLabel,
-      xpLabel: `${state.xp.toLocaleString('pt-BR')} XP`,
+      xpLabel: `${safeXp.toLocaleString('pt-BR')} XP`,
+      xpValue: safeXp,
+      nextLevelLabel: rank.nextSubLevelLabel,
+      xpRemainingLabel,
+      levelProgressPercent: rank.progressPercent,
+      isMaxLevel,
+      blockedByMastery: rank.blockedByMastery,
       positionNumber: allowRankingBadge && rankingEntry ? rankingEntry.position : null,
       positionLabel,
       medalName: allowRankingBadge && rankingEntry ? rankingEntry.currentMedal.label : '',
+      rankingTierLabel,
+      rankingUpdatedLabel,
       dateLabel: `Desde ${joinedLabel}`,
       metrics,
       itemsHeading: featured.length > 0 ? 'Conquistas em destaque' : '',

@@ -541,7 +541,7 @@ export interface TeolearnState {
   learningEvents?: LearningTimelineEvent[];
   /** Customizable daily study goals (v0.4.6 / v0.4.8). */
   dailyGoalConfig?: DailyGoalConfig;
-  /** Up to 3 unlocked achievement IDs chosen by the user for public profile & ranking showcase. */
+  /** Up to 4 unlocked achievement IDs chosen by the user for public profile, share card & ranking showcase. */
   featuredAchievementIds?: string[];
   /** Verified community/development recognitions granted via Admin recognition flow (never self-granted). */
   specialRecognitionIds?: string[];
