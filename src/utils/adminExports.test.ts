@@ -60,8 +60,8 @@ function buildFixtureInput(): BuildReportInput {
       {
         displayName: 'Estudante Exemplo',
         xp: 1240,
-        rankBadgeLabel: 'Rank 5',
-        rankTitle: 'Discípulo',
+        rankBadgeLabel: 'Ferro III',
+        rankTitle: 'Ferro III',
         achievementsCount: 18,
         completedLessons: 14,
         readChapters: 22,

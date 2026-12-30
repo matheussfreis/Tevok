@@ -23,6 +23,16 @@ export type {
 };
 
 export type MinistryCategory =
+  | 'Ferro'
+  | 'Bronze'
+  | 'Prata'
+  | 'Ouro'
+  | 'Platina'
+  | 'Diamante'
+  | 'Líder'
+  | 'Mestre';
+
+export type LegacyMinistryCategory =
   | 'Novo Convertido'
   | 'Discípulo'
   | 'Obreiro'
@@ -31,6 +41,17 @@ export type MinistryCategory =
   | 'Evangelista'
   | 'Presbítero'
   | 'Mestre';
+
+export type RankDivisionNumber = 5 | 4 | 3 | 2 | 1;
+export type RankDivisionRoman = 'V' | 'IV' | 'III' | 'II' | 'I';
+
+export interface RankMigrationNotice {
+  status: 'pending' | 'seen';
+  migratedAtIso: string;
+  newRankTitle: string;
+  previousRankTitle?: string;
+  dismissedAtIso?: string;
+}
 
 export type AcademicDepth = 'Essencial' | 'Contextual' | 'Analítico' | 'Acadêmico';
 
@@ -369,6 +390,10 @@ export interface UserProfile {
   birthDate?: string;
   /** Compact profile photo metadata (Google photo URL or upload pointer + independent ranking visibility toggle). */
   photoMeta?: ProfilePhotoMeta;
+  /** Version of the rank progression system this profile has been migrated to (2 = Ferro..Mestre 8x5). */
+  rankMigrationVersion?: number;
+  /** One-time persisted evolution notification shown only to confirmed migrated legacy users. */
+  rankMigrationNotice?: RankMigrationNotice;
 }
 
 export type AchievementRarity = 'Comum' | 'Rara' | 'Épica' | 'Lendária';

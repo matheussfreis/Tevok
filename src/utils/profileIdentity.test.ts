@@ -96,11 +96,11 @@ test('Cenário 3 & 4: recarregamento preserva createdLocalDate e datas de perfis
       strongerTestament: 'equilibrado',
       masteryFocus: ['evangelhos'],
       activeTrackId: 'track-evangelhos',
-      algorithmRankTitle: 'Rank 8',
+      algorithmRankTitle: 'Ferro V',
       algorithmRankReason: 'Teste',
       goal: 'Estudar',
       dailyMinutes: 15,
-      category: 'Novo Convertido',
+      category: 'Ferro',
       preferredDepth: 'Essencial',
       joinedAt: '2026-01-16T01:10:00.000Z', // 15/01/2026 22:10 BRT!
       onboardingComplete: true,

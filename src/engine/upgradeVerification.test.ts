@@ -62,23 +62,25 @@ test('scriptureParser parses non-contiguous multi-verse references like João 1:
   );
 });
 
-test('evaluateRankProgress enforces mastery gates so XP alone cannot skip from Rank 8 to Rank 1 (Mestre)', () => {
+test('evaluateRankProgress follows ascending Ferro → Mestre XP ladder while exposing mastery milestones', () => {
   const state = createInitialState();
   state.xp = 60000;
   const progress = evaluateRankProgress(state);
   assert.equal(EIGHT_RANKS.length, 8);
-  assert.ok(EIGHT_RANKS.some((r) => r.title === 'Evangelista' && r.rank === 3));
-  assert.ok(EIGHT_RANKS.some((r) => r.title === 'Mestre' && r.rank === 1));
+  assert.ok(EIGHT_RANKS.some((r) => r.title === 'Ferro' && r.rank === 1));
+  assert.ok(EIGHT_RANKS.some((r) => r.title === 'Diamante' && r.rank === 6));
+  assert.ok(EIGHT_RANKS.some((r) => r.title === 'Mestre' && r.rank === 8));
   assert.ok(!EIGHT_RANKS.some((r) => String(r.title).includes('Pastor')));
-  assert.equal(progress.level, 8);
-  assert.equal(progress.title, 'Novo Convertido');
-  assert.ok(progress.blockedByMastery);
+  assert.equal(progress.level, 6);
+  assert.equal(progress.title, 'Diamante');
+  assert.equal(progress.fullTitle, 'Diamante V');
+  assert.equal(progress.blockedByMastery, false);
   assert.ok(progress.unmetNextRankGates.length > 0);
 
   const mestreEntry = EIGHT_RANKS[EIGHT_RANKS.length - 1];
-  assert.equal(mestreEntry.rank, 1);
+  assert.equal(mestreEntry.rank, 8);
   assert.equal(mestreEntry.title, 'Mestre');
-  assert.equal(mestreEntry.min, 52000);
+  assert.equal(mestreEntry.min, 145000);
   assert.equal(mestreEntry.requirements.minChaptersRead, 300);
   assert.equal(mestreEntry.requirements.minNTLessons, 170);
   assert.equal(mestreEntry.requirements.minBooksStudied, 66);

@@ -78,7 +78,7 @@ const TUTORIAL_STEPS: TutorialStep[] = [
     whereToClick: 'Toque em "Desafios" no menu. Se não souber uma resposta, clique em "Não sei".',
     whatToDo:
       'Dizer "Não sei" nunca penaliza você. O algoritmo agenda revisões inteligentes nos dias seguintes até você fixar o aprendizado com segurança.',
-    tip: 'Seu rank de estudo evolui de Rank 8 (Novo Convertido) até Rank 1 (Mestre) conforme sua dedicação e domínio real.',
+    tip: 'Seu rank individual evolui de Ferro V até Mestre I em 8 categorias e 5 divisões conforme seu XP acumulado em estudos reais.',
     actionLabel: 'Abrir Desafios',
     targetTab: 'desafios',
     icon: HelpCircle,

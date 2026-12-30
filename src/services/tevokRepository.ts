@@ -793,7 +793,7 @@ export async function listUserProfiles(
             photoMeta.source === 'google' ? (photoMeta.googlePhotoUrl ?? null) : null,
           rankingThumbDataUrl: null,
           xp: typeof d.xp === 'number' ? d.xp : 0,
-          rankTitle: String(d.profile?.algorithmRankTitle || 'Novo Convertido'),
+          rankTitle: String(d.profile?.algorithmRankTitle || 'Ferro V'),
           streakDays: typeof d.streakDays === 'number' ? d.streakDays : 1,
           defaultTranslation: (d.preferences?.defaultTranslation as TranslationId) || 'kja',
           revision: typeof d.revision === 'number' ? d.revision : 1,

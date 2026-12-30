@@ -225,6 +225,11 @@ import {
 import { trackAnalyticsEvent } from './services/analyticsService';
 import { appendLearningEvent } from './utils/learningTimeline';
 import {
+  dismissRankMigrationNotice,
+  shouldShowRankMigrationNotice,
+} from './utils/rankMigration';
+import { RankMigrationNoticeModal } from './components/RankMigrationNoticeModal';
+import {
   buildAdaptiveRankReason,
   calculateQuizXp,
   canAwardQuestionXp,
@@ -1966,11 +1971,11 @@ export default function App() {
               batchRewards.push({
                 id: `rank-${rankNow.fullTitle}-${Date.now()}`,
                 kind: 'rank_up',
-                title: `${rankNow.badgeLabel} · ${rankNow.fullTitle}`,
+                title: rankNow.fullTitle,
                 subtitle:
-                  rankNow.unmetNextRankGates.length === 0
-                    ? 'Você superou XP e metas reais de domínio para subir!'
-                    : `Próxima meta: ${rankNow.unmetNextRankGates[0].label}`,
+                  rankNow.nextSubLevelLabel === 'Patamar máximo'
+                    ? 'Você alcançou o patamar máximo do Tevok!'
+                    : `Próxima divisão: ${rankNow.nextSubLevelLabel}`,
                 praise: 'Parabéns! Sua disciplina e domínio elevaram seu rank no Tevok.',
                 prevXp: prev.xp,
                 newXp: finalXp,
@@ -6511,6 +6516,22 @@ export default function App() {
         item={openIntroId ? SECTION_INTROS[openIntroId] : null}
         open={Boolean(openIntroId)}
         onDismiss={handleDismissSectionIntro}
+      />
+
+      <RankMigrationNoticeModal
+        open={Boolean(
+          activeProfileSlot &&
+            state.profile.onboardingComplete &&
+            shouldShowRankMigrationNotice(state),
+        )}
+        newRankTitle={
+          state.profile.rankMigrationNotice?.newRankTitle || state.profile.algorithmRankTitle
+        }
+        xp={state.xp}
+        onDismiss={() => {
+          mutateState((prev) => dismissRankMigrationNotice(prev), true);
+        }}
+        onOpenRanks={() => handleOpenModule('gamificacao')}
       />
 
       <PWAInstallModal

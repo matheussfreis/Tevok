@@ -17,6 +17,7 @@ import { useModalViewportLock } from '../hooks/useModalViewportLock';
 import type { PublicLeaderboardEntry } from '../utils/leaderboard';
 import { ProfileAvatar } from './ProfileAvatar';
 import { RankingMedalBadge } from './RankingMedalBadge';
+import { RankPill } from './RankEmblem';
 import { ShareStudyButton } from './ShareStudyModal';
 import { buildRankingShareInput } from '../utils/shareBuilders';
 
@@ -135,9 +136,7 @@ export const LeaderboardProfileModal: React.FC<LeaderboardProfileModalProps> = (
               </h2>
               <div className="flex flex-wrap items-center gap-2">
                 <RankingMedalBadge medal={entry.currentMedal} size="sm" />
-                <span className="text-xs text-[#E2C16B] font-medium">
-                  {entry.rankBadgeLabel} · {entry.rankTitle}
-                </span>
+                <RankPill rankTitle={entry.rankTitle} compact />
               </div>
             </div>
           </div>

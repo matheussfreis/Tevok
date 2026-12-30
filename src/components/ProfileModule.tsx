@@ -80,6 +80,7 @@ import { InfoPopover } from './InfoPopover';
 import { ProfileAvatar } from './ProfileAvatar';
 import { RichBibleText } from './RichBibleText';
 import { RankingMedalBadge } from './RankingMedalBadge';
+import { RankIndividualCard, RankPill } from './RankEmblem';
 import { SavedLibrarySection } from './SavedLibrarySection';
 import { ShareStudyButton } from './ShareStudyModal';
 import { globalLeaderboardLoader } from '../services/leaderboardService';
@@ -355,7 +356,7 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
       buildProgressShareInput({
         origin: 'progresso',
         moduleLabel: 'Progresso de Estudos',
-        kicker: `${level.badgeLabel} · ${level.fullTitle}`,
+        kicker: level.fullTitle,
         title: `Jornada bíblica de ${displayName}`,
         summary: `Leitura bíblica, lições concluídas e constância registradas no Tevok.`,
         completedCount: stats.chaptersRead,
@@ -554,13 +555,8 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
                 {displayName}
               </h1>
 
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-300">
-                <span className="inline-flex items-center gap-1.5 font-semibold text-[#E2C16B]">
-                  <Award className="w-3.5 h-3.5 shrink-0" />
-                  <span>
-                    {level.badgeLabel} · {level.fullTitle}
-                  </span>
-                </span>
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs text-slate-300">
+                <RankPill rankTitle={level.fullTitle} compact />
                 <span aria-hidden="true" className="text-slate-500">
                   ·
                 </span>
@@ -836,73 +832,80 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
           </div>
         </div>
 
-        {/* Atalhos compactos: Ranks e Conquistas */}
+        {/* Destaque separado: Rank Individual vs Ranking Geral / Conquistas */}
         {(onOpenRanks || onOpenConquistas) && (
-          <div className="grid sm:grid-cols-2 gap-3">
+          <div className="grid lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-3 items-stretch">
             {onOpenRanks && (
-              <button
-                type="button"
+              <RankIndividualCard
+                title={level.title}
+                divisionRoman={level.divisionRoman}
+                fullTitle={level.fullTitle}
+                xp={stats.totalXp}
+                progressPercent={xpBarPercent}
+                xpRemainingToNext={level.xpRemainingToNext}
+                nextSubLevelLabel={level.nextSubLevelLabel}
+                isMaxed={level.nextSubLevelLabel === 'Patamar máximo'}
                 onClick={onOpenRanks}
-                className="text-left min-h-[76px] rounded-2xl bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800/90 hover:border-[#C89E3C]/60 p-4 flex flex-col gap-2.5 transition cursor-pointer"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="text-[11px] font-semibold uppercase tracking-wide text-[#9A7420] dark:text-[#DFB858] flex items-center gap-1.5">
-                      <Award className="w-3.5 h-3.5 shrink-0" />
-                      Ranks
-                    </div>
-                    <div className="text-sm font-semibold text-navy-950 dark:text-white break-words">
-                      {level.badgeLabel} · {level.fullTitle}
-                    </div>
-                  </div>
-                  <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
-                </div>
-                <div className="space-y-1">
-                  <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-gradient-to-r from-[#C89E3C] to-[#E5C66B]"
-                      style={{ width: `${xpBarPercent}%` }}
-                    />
-                  </div>
-                  <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-                    <span className="font-mono tabular-nums">
-                      {stats.totalXp.toLocaleString('pt-BR')} XP
-                    </span>
-                    <span>
-                      {level.blockedByMastery
-                        ? 'Falta requisito de domínio'
-                        : `${xpBarPercent}% para ${level.nextSubLevelLabel || level.nextTitle}`}
-                    </span>
-                  </div>
-                </div>
-              </button>
+                testId="profile-rank-individual-card"
+              />
             )}
 
-            {onOpenConquistas && (
-              <button
-                type="button"
-                onClick={onOpenConquistas}
-                className="text-left min-h-[76px] rounded-2xl bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800/90 hover:border-[#C89E3C]/60 p-4 flex items-center justify-between gap-3 transition cursor-pointer"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-[#C89E3C]/15 text-[#9A7420] dark:text-[#DFB858] flex items-center justify-center shrink-0">
-                    <Trophy className="w-5 h-5" />
-                  </div>
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="text-[11px] font-semibold uppercase tracking-wide text-[#9A7420] dark:text-[#DFB858]">
-                      Conquistas
+            <div className="grid sm:grid-cols-2 lg:grid-cols-1 gap-3">
+              {onOpenRanks && (
+                <button
+                  type="button"
+                  onClick={onOpenRanks}
+                  data-testid="profile-global-ranking-card"
+                  className="text-left min-h-[72px] rounded-2xl bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800/90 hover:border-[#C89E3C]/60 p-4 flex items-center justify-between gap-3 transition cursor-pointer"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-sky-500/12 text-sky-700 dark:text-sky-300 flex items-center justify-center shrink-0">
+                      <Trophy className="w-5 h-5" />
                     </div>
-                    <div className="text-sm font-semibold text-navy-950 dark:text-white break-words">
-                      {stats.achievementsUnlocked} de {ALL_ACHIEVEMENTS.length} medalhas
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                        Ranking geral
+                      </div>
+                      <div className="text-sm font-semibold text-navy-950 dark:text-white break-words">
+                        {showCurrentRankingMedal && cachedRankingEntry
+                          ? `${cachedRankingEntry.position}º lugar no Top 100`
+                          : 'Ver pódio e Top 100'}
+                      </div>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Posição entre participantes por XP
+                      </p>
                     </div>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Ver conquistas obtidas e próximas metas
-                    </p>
                   </div>
-                </div>
-                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0" />
-              </button>
-            )}
+                  <ArrowRight className="w-4 h-4 text-slate-400 shrink-0" />
+                </button>
+              )}
+
+              {onOpenConquistas && (
+                <button
+                  type="button"
+                  onClick={onOpenConquistas}
+                  className="text-left min-h-[72px] rounded-2xl bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800/90 hover:border-[#C89E3C]/60 p-4 flex items-center justify-between gap-3 transition cursor-pointer"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-[#C89E3C]/15 text-[#9A7420] dark:text-[#DFB858] flex items-center justify-center shrink-0">
+                      <Award className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="text-[11px] font-semibold uppercase tracking-wide text-[#9A7420] dark:text-[#DFB858]">
+                        Conquistas
+                      </div>
+                      <div className="text-sm font-semibold text-navy-950 dark:text-white break-words">
+                        {stats.achievementsUnlocked} de {ALL_ACHIEVEMENTS.length} medalhas
+                      </div>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Ver conquistas obtidas e próximas metas
+                      </p>
+                    </div>
+                  </div>
+                  <ArrowRight className="w-4 h-4 text-slate-400 shrink-0" />
+                </button>
+              )}
+            </div>
           </div>
         )}
 

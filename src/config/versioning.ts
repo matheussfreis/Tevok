@@ -33,23 +33,50 @@ export interface StructuredChangelogEntry {
  * Padrão obrigatório: MAJOR.MINOR.PATCH, onde cada posição assume valores de 0 a 9.
  * Incremento único por ciclo de atualização concluído.
  */
-export const PREVIOUS_APP_VERSION = '0.5.7';
-export const APP_VERSION = '0.5.8';
-export const APP_RELEASE_DATE = '29/12/2026';
+export const PREVIOUS_APP_VERSION = '0.5.8';
+export const APP_VERSION = '0.5.9';
+export const APP_RELEASE_DATE = '30/12/2026';
 export const APP_VERSION_COMPATIBILITY =
-  'Compatível retroativamente com 100% dos perfis existentes: corrige definitivamente a persistência real de tradição cristã, denominação/comunidade e estado de preenchimento do convite no bucket privado owner-only library do Cloud Firestore, impede que notificações e banners disparem antes do carregamento concluído do perfil, preserva integralmente contas, progresso, histórico, XP, conquistas (até 4 em destaque), colecionáveis, foto de perfil e diário privado, e mantém inalteradas as regras de segurança LGPD e a doutrina central do Tevok.';
+  'Compatível retroativamente com 100% dos perfis existentes: introduz o novo sistema ascendente de 8 categorias × 5 divisões (Ferro V → Mestre I, 40 faixas) com XP como referência oficial balanceada, migração idempotente única (rankMigrationVersion = 2) preservando integralmente XP, histórico, conquistas e recompensas sem duplicações, notificação única persistida no Firestore apenas para usuários antigos migrados, atualização das conquistas de rank mantendo IDs/datas/destaques, redesenho visual do Rank individual separado do Ranking geral, correção definitiva da ordem do pódio (1º → 2º → 3º no mobile e 2º | 1º | 3º no desktop) e manutenção da arquitetura leve com fila local em IndexedDB.';
 
 /**
  * Versão interna de esquema de cache do PWA (Workbox/Cache Storage).
  * Mantida separada de APP_VERSION para nunca confundir a versão oficial do aplicativo
  * com a versão interna do armazenamento de cache.
  */
-export const PWA_CACHE_SCHEMA_VERSION = 'v18';
+export const PWA_CACHE_SCHEMA_VERSION = 'v19';
 
 /**
  * Histórico estruturado recente (categorias padronizadas) para consulta no Painel Admin.
  */
 export const STRUCTURED_CHANGELOG_ENTRIES: readonly StructuredChangelogEntry[] = [
+  {
+    version: '0.5.9',
+    date: '30/12/2026',
+    category: 'Changed',
+    module: 'Sistema de Ranks (8 Categorias × 5 Divisões = 40 Faixas)',
+    description:
+      'Substituída a antiga escada invertida (Rank 8 → Rank 1) pela nova hierarquia ascendente em src/utils/rankSystem.ts: Ferro (0–2.500), Bronze (2.500–7.500), Prata (7.500–16.500), Ouro (16.500–32.000), Platina (32.000–56.000), Diamante (56.000–92.000), Líder (92.000–145.000) e Mestre (145.000–220.000+), cada uma com divisões V → IV → III → II → I e intervalos progressivamente maiores. O XP acumulado passa a ser a referência oficial de classificação, mantendo metas de domínio como marcos pedagógicos recomendados.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.5.9',
+    date: '30/12/2026',
+    category: 'Added',
+    module: 'Migração Idempotente, Aviso Único no Firestore & Conquistas de Rank',
+    description:
+      'Criado src/utils/rankMigration.ts (rankMigrationVersion = 2) para migrar perfis legados de forma preguiçosa e idempotente preservando 100% do XP, xpHistory, rankHistory, conquistas, datas e destaques sem concessões duplicadas. Adicionado RankMigrationNoticeModal persistido no perfil no Firestore (users/{uid}/profiles/{slot}), exibindo uma única vez para usuários antigos migrados e nunca para novos usuários. Conquistas ach-rank-discipulo..ach-rank-pastor substituídas por ach-rank-bronze..ach-rank-mestre (+ ach-estudante-dedicado alinhada a Ferro IV), totalizando 14 conquistas na categoria Ranks.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.5.9',
+    date: '30/12/2026',
+    category: 'Improved',
+    module: 'Identidade Visual do Rank, Correção do Pódio & Performance do Ranking',
+    description:
+      'Criado src/components/RankEmblem.tsx (RankEmblem, RankPill e RankIndividualCard) com estética progressiva Navy & Gold separando claramente Rank individual de Ranking geral em Perfil, Revisão Adaptativa e modais. Corrigida a inversão do pódio em LeaderboardSection.tsx: ordem real no DOM e no mobile (< sm) passa a ser estritamente 1º → 2º → 3º, enquanto no desktop (sm+) permanece 2º | 1º (elevado ao centro) | 3º. Mantida a arquitetura leve com fila sincronizada em IndexedDB (zero polling/timers), normalização de rótulos legados do ranking em leitura sem escritas extras e regras Firestore atualizadas e implantadas.',
+    impact: 'Alto',
+  },
   {
     version: '0.5.8',
     date: '29/12/2026',
@@ -722,6 +749,12 @@ export const STRUCTURED_CHANGELOG_ENTRIES: readonly StructuredChangelogEntry[] =
  * Histórico resumido das versões oficiais concluídas (mais recente primeiro).
  */
 export const OFFICIAL_RELEASE_HISTORY: readonly VersionReleaseMeta[] = [
+  {
+    version: '0.5.9',
+    date: '30/12/2026',
+    summary:
+      'Reformulação Completa do Sistema de Ranks, Balanceamento de XP, Migração Idempotente & Pódio (+0.0.1, esquema PWA v19): nova escada ascendente de 8 categorias × 5 divisões (Ferro V → Mestre I, 40 faixas, 0 a 220.000+ XP) com XP como referência oficial; migração preguiçosa e idempotente (rankMigrationVersion = 2) preservando 100% do XP, histórico, conquistas, datas e destaques sem duplicação; aviso único persistido no Firestore apenas para usuários antigos migrados; atualização das conquistas de rank (ach-rank-bronze..ach-rank-mestre e ach-estudante-dedicado em Ferro IV); novo visual progressivo Navy & Gold do Rank individual separado do Ranking geral; correção da ordem do pódio (1º → 2º → 3º no mobile, 2º | 1º | 3º no desktop); normalização em leitura no ranking preservando a fila IndexedDB sem polling; e atualização/implantação de firestore.rules.',
+  },
   {
     version: '0.5.8',
     date: '29/12/2026',

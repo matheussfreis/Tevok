@@ -19,6 +19,12 @@ import {
 import { evaluateAllAchievementIds } from '../data/achievementsData';
 import { NT_CURRICULUM } from '../data/ntCurriculumData';
 import { getLocalDateKey } from '../utils/localDate';
+import {
+  DIVISION_TO_ROMAN,
+  RANK_CATEGORY_SPECS,
+  getRankCategorySpec,
+  resolveRankFromXp,
+} from '../utils/rankSystem';
 
 export const SPACED_INTERVAL_DAYS = [0, 1, 3, 7, 14, 30] as const;
 
@@ -191,9 +197,10 @@ export interface RankRequirements {
 }
 
 export interface RankLadderEntry {
-  rank: number; // 8 (Novo Convertido) -> 1 (Mestre)
+  rank: number; // 1 (Ferro) -> 8 (Mestre)
   min: number;
-  maxXp: number; // exclusive upper bound for sub-level math (next rank min)
+  maxXp: number; // exclusive upper bound for division math (next category min)
+  divisionStepXp: number;
   scoreMin: number;
   title: MinistryCategory;
   badgeLabel: string;
@@ -203,23 +210,23 @@ export interface RankLadderEntry {
 }
 
 /**
- * 8 Algorithm Ranks × 5 Sub-levels (5 → 4 → 3 → 2 → 1) = 40 tiers!
- * Inverted ordinal scale: Rank 8 (Novo Convertido) → Rank 1 (Mestre).
- * Harder, mastery-gated progression calibrated to the full app (298 AT studies,
- * 170 NT lessons, 100 quick studies, 3,080+ quiz questions, 66 books, 161 terms,
- * 120 characters, 118 Atlas spots, 28 routes, 30 Lab studies, 30 comparative
- * perspectives, 600 prayers, 31 proverbs, ministry & oratory practice).
+ * 8 Ascending Rank Categories × 5 Roman Divisions (V → IV → III → II → I) = 40 tiers!
+ * Ordered lowest → highest: Ferro (1) → Bronze (2) → Prata (3) → Ouro (4) → Platina (5)
+ * → Diamante (6) → Líder (7) → Mestre (8).
+ * XP thresholds come directly from `RANK_CATEGORY_SPECS` (single source of truth).
+ * `requirements` act as recommended mastery milestones displayed in the details panel.
  */
 export const EIGHT_RANKS: RankLadderEntry[] = [
   {
-    rank: 8,
-    min: 0,
-    maxXp: 1200,
+    rank: RANK_CATEGORY_SPECS[0].rank,
+    min: RANK_CATEGORY_SPECS[0].minXp,
+    maxXp: RANK_CATEGORY_SPECS[0].maxXp,
+    divisionStepXp: RANK_CATEGORY_SPECS[0].divisionStepXp,
     scoreMin: 0,
-    title: 'Novo Convertido',
-    badgeLabel: 'Rank 8',
-    suggestedDepth: 'Essencial',
-    description: 'Seus primeiros passos firmes com Jesus e nos 4 Evangelhos.',
+    title: RANK_CATEGORY_SPECS[0].title,
+    badgeLabel: 'Cat. 1',
+    suggestedDepth: RANK_CATEGORY_SPECS[0].suggestedDepth,
+    description: RANK_CATEGORY_SPECS[0].description,
     requirements: {
       minChaptersRead: 0,
       minNTLessons: 0,
@@ -235,14 +242,15 @@ export const EIGHT_RANKS: RankLadderEntry[] = [
     },
   },
   {
-    rank: 7,
-    min: 1200,
-    maxXp: 3500,
+    rank: RANK_CATEGORY_SPECS[1].rank,
+    min: RANK_CATEGORY_SPECS[1].minXp,
+    maxXp: RANK_CATEGORY_SPECS[1].maxXp,
+    divisionStepXp: RANK_CATEGORY_SPECS[1].divisionStepXp,
     scoreMin: 16,
-    title: 'Discípulo',
-    badgeLabel: 'Rank 7',
-    suggestedDepth: 'Essencial',
-    description: 'Cultiva leitura constante, oração diária e os fundamentos da fé.',
+    title: RANK_CATEGORY_SPECS[1].title,
+    badgeLabel: 'Cat. 2',
+    suggestedDepth: RANK_CATEGORY_SPECS[1].suggestedDepth,
+    description: RANK_CATEGORY_SPECS[1].description,
     requirements: {
       minChaptersRead: 8,
       minNTLessons: 6,
@@ -258,14 +266,15 @@ export const EIGHT_RANKS: RankLadderEntry[] = [
     },
   },
   {
-    rank: 6,
-    min: 3500,
-    maxXp: 7500,
+    rank: RANK_CATEGORY_SPECS[2].rank,
+    min: RANK_CATEGORY_SPECS[2].minXp,
+    maxXp: RANK_CATEGORY_SPECS[2].maxXp,
+    divisionStepXp: RANK_CATEGORY_SPECS[2].divisionStepXp,
     scoreMin: 30,
-    title: 'Obreiro',
-    badgeLabel: 'Rank 6',
-    suggestedDepth: 'Contextual',
-    description: 'Serve com base bíblica sólida e revisa seus pontos fracos com humildade.',
+    title: RANK_CATEGORY_SPECS[2].title,
+    badgeLabel: 'Cat. 3',
+    suggestedDepth: RANK_CATEGORY_SPECS[2].suggestedDepth,
+    description: RANK_CATEGORY_SPECS[2].description,
     requirements: {
       minChaptersRead: 20,
       minNTLessons: 16,
@@ -281,14 +290,15 @@ export const EIGHT_RANKS: RankLadderEntry[] = [
     },
   },
   {
-    rank: 5,
-    min: 7500,
-    maxXp: 13500,
+    rank: RANK_CATEGORY_SPECS[3].rank,
+    min: RANK_CATEGORY_SPECS[3].minXp,
+    maxXp: RANK_CATEGORY_SPECS[3].maxXp,
+    divisionStepXp: RANK_CATEGORY_SPECS[3].divisionStepXp,
     scoreMin: 44,
-    title: 'Diácono',
-    badgeLabel: 'Rank 5',
-    suggestedDepth: 'Contextual',
-    description: 'Une conhecimento da Palavra, vida devocional e serviço prático.',
+    title: RANK_CATEGORY_SPECS[3].title,
+    badgeLabel: 'Cat. 4',
+    suggestedDepth: RANK_CATEGORY_SPECS[3].suggestedDepth,
+    description: RANK_CATEGORY_SPECS[3].description,
     requirements: {
       minChaptersRead: 40,
       minNTLessons: 36,
@@ -304,14 +314,15 @@ export const EIGHT_RANKS: RankLadderEntry[] = [
     },
   },
   {
-    rank: 4,
-    min: 13500,
-    maxXp: 22000,
+    rank: RANK_CATEGORY_SPECS[4].rank,
+    min: RANK_CATEGORY_SPECS[4].minXp,
+    maxXp: RANK_CATEGORY_SPECS[4].maxXp,
+    divisionStepXp: RANK_CATEGORY_SPECS[4].divisionStepXp,
     scoreMin: 58,
-    title: 'Missionário',
-    badgeLabel: 'Rank 4',
-    suggestedDepth: 'Analítico',
-    description: 'Avança pelos livros do NT e comunica a mensagem com clareza e amor.',
+    title: RANK_CATEGORY_SPECS[4].title,
+    badgeLabel: 'Cat. 5',
+    suggestedDepth: RANK_CATEGORY_SPECS[4].suggestedDepth,
+    description: RANK_CATEGORY_SPECS[4].description,
     requirements: {
       minChaptersRead: 70,
       minNTLessons: 65,
@@ -327,14 +338,15 @@ export const EIGHT_RANKS: RankLadderEntry[] = [
     },
   },
   {
-    rank: 3,
-    min: 22000,
-    maxXp: 34000,
+    rank: RANK_CATEGORY_SPECS[5].rank,
+    min: RANK_CATEGORY_SPECS[5].minXp,
+    maxXp: RANK_CATEGORY_SPECS[5].maxXp,
+    divisionStepXp: RANK_CATEGORY_SPECS[5].divisionStepXp,
     scoreMin: 72,
-    title: 'Evangelista',
-    badgeLabel: 'Rank 3',
-    suggestedDepth: 'Analítico',
-    description: 'Proclama as boas novas com profundidade contextual e alta retenção.',
+    title: RANK_CATEGORY_SPECS[5].title,
+    badgeLabel: 'Cat. 6',
+    suggestedDepth: RANK_CATEGORY_SPECS[5].suggestedDepth,
+    description: RANK_CATEGORY_SPECS[5].description,
     requirements: {
       minChaptersRead: 115,
       minNTLessons: 108,
@@ -350,14 +362,15 @@ export const EIGHT_RANKS: RankLadderEntry[] = [
     },
   },
   {
-    rank: 2,
-    min: 34000,
-    maxXp: 52000,
+    rank: RANK_CATEGORY_SPECS[6].rank,
+    min: RANK_CATEGORY_SPECS[6].minXp,
+    maxXp: RANK_CATEGORY_SPECS[6].maxXp,
+    divisionStepXp: RANK_CATEGORY_SPECS[6].divisionStepXp,
     scoreMin: 85,
-    title: 'Presbítero',
-    badgeLabel: 'Rank 2',
-    suggestedDepth: 'Acadêmico',
-    description: 'Interpreta com equilíbrio, contexto histórico e discernimento maduro.',
+    title: RANK_CATEGORY_SPECS[6].title,
+    badgeLabel: 'Cat. 7',
+    suggestedDepth: RANK_CATEGORY_SPECS[6].suggestedDepth,
+    description: RANK_CATEGORY_SPECS[6].description,
     requirements: {
       minChaptersRead: 180,
       minNTLessons: 135,
@@ -373,14 +386,15 @@ export const EIGHT_RANKS: RankLadderEntry[] = [
     },
   },
   {
-    rank: 1,
-    min: 52000,
-    maxXp: 75000,
+    rank: RANK_CATEGORY_SPECS[7].rank,
+    min: RANK_CATEGORY_SPECS[7].minXp,
+    maxXp: RANK_CATEGORY_SPECS[7].maxXp,
+    divisionStepXp: RANK_CATEGORY_SPECS[7].divisionStepXp,
     scoreMin: 96,
-    title: 'Mestre',
-    badgeLabel: 'Rank 1',
-    suggestedDepth: 'Acadêmico',
-    description: 'Patamar máximo: exige domínio amplo das Escrituras, alta precisão e prática ministerial e devocional.',
+    title: RANK_CATEGORY_SPECS[7].title,
+    badgeLabel: 'Cat. 8',
+    suggestedDepth: RANK_CATEGORY_SPECS[7].suggestedDepth,
+    description: RANK_CATEGORY_SPECS[7].description,
     requirements: {
       minChaptersRead: 300,
       minNTLessons: 170,
@@ -405,64 +419,32 @@ export function getLevelInfo(xp: number): {
   level: number;
   title: MinistryCategory;
   subLevel: 5 | 4 | 3 | 2 | 1;
+  divisionRoman: 'V' | 'IV' | 'III' | 'II' | 'I';
   fullTitle: string;
   badgeLabel: string;
   currentMin: number;
   nextMin: number;
+  xpRemainingToNext: number;
   nextTitle: string;
   nextSubLevelLabel: string;
   progressPercent: number;
   rankProgressPercent: number;
 } {
-  let current = RANK_LADDER[0];
-  let next: RankLadderEntry | undefined = RANK_LADDER[1];
-  for (let i = 0; i < RANK_LADDER.length; i++) {
-    if (xp >= RANK_LADDER[i].min) {
-      current = RANK_LADDER[i];
-      next = RANK_LADDER[i + 1];
-    }
-  }
-
-  const rankSpan = Math.max(1, current.maxXp - current.min);
-  const perSub = rankSpan / 5;
-  const clampedIntoRank = Math.max(0, xp - current.min);
-  // step 0..4 => subLevel 5, 4, 3, 2, 1 (5 is lowest, 1 is highest)
-  const stepIndex = Math.min(4, Math.floor(clampedIntoRank / perSub));
-  const subLevel = (5 - stepIndex) as 5 | 4 | 3 | 2 | 1;
-
-  const subStart = Math.round(current.min + stepIndex * perSub);
-  const subEnd = Math.round(current.min + (stepIndex + 1) * perSub);
-  const isMaxed = !next && subLevel === 1 && xp >= current.maxXp;
-
-  const subSpan = Math.max(1, subEnd - subStart);
-  const progressPercent = isMaxed
-    ? 100
-    : Math.min(100, Math.max(0, Math.round(((xp - subStart) / subSpan) * 100)));
-
-  const rankProgressPercent = isMaxed
-    ? 100
-    : Math.min(100, Math.max(0, Math.round((clampedIntoRank / rankSpan) * 100)));
-
-  const nextSubLevelLabel = isMaxed
-    ? 'Patamar máximo'
-    : subLevel > 1
-    ? `${current.title} ${subLevel - 1}`
-    : next
-    ? `${next.title} 5`
-    : 'Formação Contínua';
-
+  const resolved = resolveRankFromXp(xp);
   return {
-    level: current.rank,
-    title: current.title,
-    subLevel,
-    fullTitle: `${current.title} ${subLevel}`,
-    badgeLabel: current.badgeLabel,
-    currentMin: subStart,
-    nextMin: subEnd,
-    nextTitle: next ? next.title : 'Formação Contínua',
-    nextSubLevelLabel,
-    progressPercent,
-    rankProgressPercent,
+    level: resolved.level,
+    title: resolved.title,
+    subLevel: resolved.subLevel,
+    divisionRoman: resolved.divisionRoman,
+    fullTitle: resolved.fullTitle,
+    badgeLabel: resolved.badgeLabel,
+    currentMin: resolved.currentMin,
+    nextMin: resolved.nextMin,
+    xpRemainingToNext: resolved.xpRemainingToNext,
+    nextTitle: resolved.nextTitle,
+    nextSubLevelLabel: resolved.nextSubLevelLabel,
+    progressPercent: resolved.progressPercent,
+    rankProgressPercent: resolved.rankProgressPercent,
   };
 }
 
@@ -567,11 +549,13 @@ export function evaluateRankProgress(state: TeolearnState): {
   orderIndex: number;
   title: MinistryCategory;
   subLevel: 5 | 4 | 3 | 2 | 1;
+  divisionRoman: 'V' | 'IV' | 'III' | 'II' | 'I';
   fullTitle: string;
   badgeLabel: string;
   suggestedDepth: AcademicDepth;
   currentMin: number;
   nextMin: number;
+  xpRemainingToNext: number;
   nextTitle: string;
   nextSubLevelLabel: string;
   progressPercent: number;
@@ -582,74 +566,29 @@ export function evaluateRankProgress(state: TeolearnState): {
   snapshot: RankEvaluationSnapshot;
 } {
   const snapshot = buildRankSnapshot(state);
-  let currentIdx = 0;
-  let blockedByMastery = false;
-
-  for (let i = 1; i < RANK_LADDER.length; i++) {
-    const entry = RANK_LADDER[i];
-    const gates = getRankGatesForEntry(entry, snapshot);
-    const allMet = gates.every((g) => g.met);
-    if (allMet) {
-      currentIdx = i;
-    } else {
-      if (snapshot.xp >= entry.min) {
-        blockedByMastery = true;
-      }
-      break;
-    }
-  }
-
-  const current = RANK_LADDER[currentIdx];
-  const next = RANK_LADDER[currentIdx + 1];
-  const rankSpan = Math.max(1, current.maxXp - current.min);
-  const perSub = rankSpan / 5;
-  const clampedIntoRank = Math.min(rankSpan - 1, Math.max(0, state.xp - current.min));
-  const stepIndex = blockedByMastery
-    ? 4 // Holds at sub-level 1 of current rank until mastery gates are cleared
-    : Math.min(4, Math.floor(clampedIntoRank / perSub));
-  const subLevel = (5 - stepIndex) as 5 | 4 | 3 | 2 | 1;
-
-  const subStart = Math.round(current.min + stepIndex * perSub);
-  const subEnd = Math.round(current.min + (stepIndex + 1) * perSub);
-  const isMaxed = !next && subLevel === 1 && state.xp >= current.maxXp;
-
-  const subSpan = Math.max(1, subEnd - subStart);
-  const progressPercent = isMaxed || blockedByMastery
-    ? 100
-    : Math.min(100, Math.max(0, Math.round(((state.xp - subStart) / subSpan) * 100)));
-
-  const rankProgressPercent = isMaxed || blockedByMastery
-    ? 100
-    : Math.min(100, Math.max(0, Math.round((clampedIntoRank / rankSpan) * 100)));
-
+  const resolved = resolveRankFromXp(state.xp);
+  const next = RANK_LADDER[resolved.orderIndex + 1];
+  // Mastery checks remain exposed as recommended study milestones without blocking XP rank consistency
   const nextRankGates = next ? getRankGatesForEntry(next, snapshot) : [];
   const unmetNextRankGates = nextRankGates.filter((g) => !g.met);
 
-  const nextSubLevelLabel = isMaxed
-    ? 'Patamar máximo'
-    : blockedByMastery && next
-    ? `Conclua os requisitos de ${next.title}`
-    : subLevel > 1
-    ? `${current.title} ${subLevel - 1}`
-    : next
-    ? `${next.title} 5`
-    : 'Formação Contínua';
-
   return {
-    level: current.rank,
-    orderIndex: currentIdx,
-    title: current.title,
-    subLevel,
-    fullTitle: `${current.title} ${subLevel}`,
-    badgeLabel: current.badgeLabel,
-    suggestedDepth: current.suggestedDepth,
-    currentMin: subStart,
-    nextMin: subEnd,
-    nextTitle: next ? next.title : 'Formação Contínua',
-    nextSubLevelLabel,
-    progressPercent,
-    rankProgressPercent,
-    blockedByMastery,
+    level: resolved.level,
+    orderIndex: resolved.orderIndex,
+    title: resolved.title,
+    subLevel: resolved.subLevel,
+    divisionRoman: resolved.divisionRoman,
+    fullTitle: resolved.fullTitle,
+    badgeLabel: resolved.badgeLabel,
+    suggestedDepth: resolved.suggestedDepth,
+    currentMin: resolved.currentMin,
+    nextMin: resolved.nextMin,
+    xpRemainingToNext: resolved.xpRemainingToNext,
+    nextTitle: resolved.nextTitle,
+    nextSubLevelLabel: resolved.nextSubLevelLabel,
+    progressPercent: resolved.progressPercent,
+    rankProgressPercent: resolved.rankProgressPercent,
+    blockedByMastery: false,
     nextRankGates,
     unmetNextRankGates,
     snapshot,
@@ -667,31 +606,30 @@ export function buildAdaptiveRankReason(
 
   const baseSummary = `Você está em ${rank.fullTitle} com ${state.xp.toLocaleString('pt-BR')} XP, ${snap.chaptersRead} capítulo(s) lido(s), ${snap.ntLessons}/${NT_CURRICULUM.length} lições do NT e ${outcomes.correct} acerto(s) honesto(s) (${outcomes.accuracyPercent}% de precisão).`;
 
-  if (rank.blockedByMastery && rank.unmetNextRankGates.length > 0) {
-    const missing = rank.unmetNextRankGates
-      .slice(0, 3)
-      .map((g) => `${g.label} (${g.current}/${g.required}${g.suffix ?? ''})`)
-      .join(', ');
-    return `${baseSummary} Seu XP já alcançou a faixa de ${rank.nextTitle}, mas o algoritmo mantém você em ${rank.fullTitle} até cumprir os requisitos práticos: ${missing}.`;
+  if (rank.nextSubLevelLabel === 'Patamar máximo') {
+    return `${baseSummary} Você alcançou o patamar máximo da escada (${rank.fullTitle}). Continue revisando e aprofundando seu estudo diário.`;
   }
 
   if (learnedIdk > 0) {
-    return `${baseSummary} Você já transformou ${learnedIdk} dúvida(s) de “Não sei” em conhecimento confirmado — siga cumprindo as metas práticas para avançar para ${rank.nextTitle}.`;
+    return `${baseSummary} Você já transformou ${learnedIdk} dúvida(s) de “Não sei” em conhecimento confirmado. Faltam ${rank.xpRemainingToNext.toLocaleString('pt-BR')} XP para ${rank.nextSubLevelLabel}.`;
   }
 
-  if (rank.unmetNextRankGates.length > 0) {
-    const topPending = rank.unmetNextRankGates[0];
-    return `${baseSummary} Para avançar rumo a ${rank.nextTitle}, foque em ${topPending.label} (${topPending.current}/${topPending.required}${topPending.suffix ?? ''}).`;
-  }
-
-  return `${baseSummary} Você atingiu todos os requisitos práticos do patamar máximo de formação contínua.`;
+  return `${baseSummary} Faltam ${rank.xpRemainingToNext.toLocaleString('pt-BR')} XP para avançar para ${rank.nextSubLevelLabel}.`;
 }
 
 export function getRankBadgeForTitle(title: string | undefined, fallbackBadge: string): string {
   if (!title) return fallbackBadge;
-  const clean = title.replace(/\s+[1-5]$/, '').trim();
-  const found = RANK_LADDER.find((r) => r.title === clean);
-  return found ? found.badgeLabel : fallbackBadge;
+  const spec = getRankCategorySpec(title);
+  const romanMatch = title.match(/\b(V|IV|III|II|I)\b$/i);
+  if (romanMatch) {
+    return `${spec.title} ${romanMatch[1].toUpperCase()}`;
+  }
+  const numMatch = title.match(/\b([1-5])\b$/);
+  if (numMatch) {
+    const roman = DIVISION_TO_ROMAN[Number(numMatch[1]) as 1 | 2 | 3 | 4 | 5];
+    if (roman) return `${spec.title} ${roman}`;
+  }
+  return spec.title || fallbackBadge;
 }
 
 /**
@@ -807,8 +745,8 @@ export function judgeUserRank(params: {
   // Strict rank gating: onboarding diagnostic calibrates depth and starting score,
   // never skipping ahead beyond Novo Convertido without meeting mastery requirements.
   const xpInfo = getLevelInfo(params.xp ?? 0);
-  const chosen = RANK_LADDER[0];
-  const estimatedCategory: MinistryCategory = chosen.title;
+  const chosen = RANK_LADDER[Math.max(0, Math.min(RANK_LADDER.length - 1, xpInfo.level - 1))];
+  const estimatedCategory: MinistryCategory = xpInfo.title;
 
   let suggestedDepth: AcademicDepth = 'Essencial';
   const diagPct = params.diagnosticAttempts.length > 0 ? Math.round((diag.correct / diag.total) * 100) : 0;
@@ -822,7 +760,7 @@ export function judgeUserRank(params: {
 
   let calibrationNote = isTotalBeginner
     ? 'Bem-vindo(a) ao seu primeiro contato com a Bíblia! Preparamos tudo do zero, em linguagem simples e passo a passo pelos Evangelhos.'
-    : 'Cada passo conta: você inicia em Novo Convertido 5 e avança por leitura, prática e domínio real.';
+    : 'Cada passo conta: você inicia em Ferro V e evolui até Mestre I com base em seu XP acumulado em estudos reais.';
   if (params.diagnosticAttempts.length >= 4) {
     if (params.selfKnowledge === 'avancado' && diagPct < 55) {
       calibrationNote =
@@ -851,7 +789,7 @@ export function judgeUserRank(params: {
   return {
     rank: chosen.rank,
     title: xpInfo.fullTitle,
-    badgeLabel: chosen.badgeLabel,
+    badgeLabel: xpInfo.badgeLabel,
     suggestedDepth,
     estimatedCategory,
     score: rawScore,
@@ -1375,9 +1313,9 @@ export function analyzeDiagnostic(
   }
 
   const recommendedTrack =
-    rankJudgment.rank >= 7
+    rankJudgment.rank <= 2
       ? 'Os 4 Evangelhos: A Chave da Bíblia'
-      : category === 'Mestre' || category === 'Presbítero'
+      : category === 'Mestre' || category === 'Líder'
       ? 'Fundamentos do Novo Testamento e Exposições'
       : 'Os 4 Evangelhos e Novo Testamento';
 

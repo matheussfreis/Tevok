@@ -1,9 +1,40 @@
 # Tevok — CHANGELOG
 
-Versão atual: 0.5.8
+Versão atual: 0.5.9
 
 Registro oficial, permanente e cronológico das alterações concluídas no Tevok.
 Padrão de versionamento: `MAJOR.MINOR.PATCH` (dígitos de `0` a `9` em cada posição, incremento único por ciclo concluído).
+
+---
+
+## [0.5.9] — 30/12/2026
+
+### Changed
+- **Novo Sistema Ascendente de Ranks — 8 Categorias × 5 Divisões (40 Faixas)** (`src/utils/rankSystem.ts`, `src/types/teolearn.ts`, `src/engine/adaptiveEngine.ts`, `src/utils/ranksAndAchievementsAudit.ts`): substituída integralmente a antiga escada invertida (`Rank 8` → `Rank 1`, `Novo Convertido` → `Mestre`) pela nova progressão ascendente com divisões `V → IV → III → II → I` (entrada em `V`, topo em `I`) e intervalos progressivamente maiores, adotando o **XP acumulado** como referência oficial de classificação (metas de domínio mantidas como marcos recomendados):
+
+| Categoria | Faixa de XP | Passo/divisão | V | IV | III | II | I |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **1. Ferro** | `0 – 2.500` | `+500` | `0` | `500` | `1.000` | `1.500` | `2.000` |
+| **2. Bronze** | `2.500 – 7.500` | `+1.000` | `2.500` | `3.500` | `4.500` | `5.500` | `6.500` |
+| **3. Prata** | `7.500 – 16.500` | `+1.800` | `7.500` | `9.300` | `11.100` | `12.900` | `14.700` |
+| **4. Ouro** | `16.500 – 32.000` | `+3.100` | `16.500` | `19.600` | `22.700` | `25.800` | `28.900` |
+| **5. Platina** | `32.000 – 56.000` | `+4.800` | `32.000` | `36.800` | `41.600` | `46.400` | `51.200` |
+| **6. Diamante** | `56.000 – 92.000` | `+7.200` | `56.000` | `63.200` | `70.400` | `77.600` | `84.800` |
+| **7. Líder** | `92.000 – 145.000` | `+10.600` | `92.000` | `102.600` | `113.200` | `123.800` | `134.400` |
+| **8. Mestre** | `145.000 – 220.000+` | `+15.000` | `145.000` | `160.000` | `175.000` | `190.000` | `205.000` |
+
+- **Auditoria & Renomeação das Conquistas de Rank** (`src/data/achievementsData.ts`): substituídos os antigos IDs (`ach-rank-discipulo` → `ach-rank-bronze`, `ach-rank-obreiro` → `ach-rank-prata`, `ach-rank-diacono` → `ach-rank-ouro`, `ach-rank-missionario` → `ach-rank-platina`, `ach-rank-evangelista` → `ach-rank-diamante`, `ach-rank-presbitero` → `ach-rank-lider`, `ach-rank-pastor` → `ach-rank-mestre`) e alinhada `ach-estudante-dedicado` a `Ferro IV` (`500 XP`). Categoria `Ranks` totaliza `14` conquistas (`8` de escada + `5` de XP + `1` complementar), preservando desbloqueios, datas e destaques sem concessão duplicada. — *Módulo: Ranks / Conquistas · Impacto: Alto*
+
+### Added
+- **Migração Idempotente & Aviso Único Persistido no Firestore** (`src/utils/rankMigration.ts`, `src/components/RankMigrationNoticeModal.tsx`, `src/engine/storage.ts`, `src/components/Onboarding.tsx`, `src/App.tsx`): migração preguiçosa por perfil (`rankMigrationVersion = 2`) que preserva integralmente `xp`, `xpHistory`, `rankHistory`, conquistas, datas e destaques sem duplicar XP. Aviso único `"Seu rank no Tevok evoluiu!"` persistido no perfil no Cloud Firestore (`rankMigrationNotice`, nunca apenas em `localStorage`), exibido somente a usuários antigos migrados, dispensável e sem jamais exibir o rank antigo como atual. — *Módulo: Migração / Persistência · Impacto: Alto*
+- **Componentes Visuais Progressivos de Rank** (`src/components/RankEmblem.tsx`): `RankEmblem`, `RankPill` e `RankIndividualCard` com identidade progressiva Navy & Gold aplicada em `ProfileModule`, `AdaptiveModule`, `LeaderboardProfileModal`, `Dashboard`, `SchoolHub` e `shareBuilders`, separando com clareza **Rank individual** de **Ranking geral**. — *Módulo: Interface / Identidade · Impacto: Alto*
+
+### Fixed
+- **Ordem Invertida do Pódio no Ranking** (`src/components/LeaderboardSection.tsx`): corrigido o bug que renderizava `[2º, 1º, 3º]` na ordem literal do DOM (invertendo mobile `< sm`). Agora o DOM e o mobile renderizam estritamente **`1º → 2º → 3º`**, enquanto o desktop (`sm+`) exibe **`2º | 1º (elevado ao centro) | 3º`**. — *Módulo: Ranking · Impacto: Alto*
+- **Normalização Leve de Rótulos Legados no Ranking** (`src/services/leaderboardService.ts`, `src/utils/leaderboard.ts`, `src/services/tevokRepository.ts`): entradas remotas legadas têm `rankBadgeLabel`/`rankTitle` normalizados a partir do `xp` em tempo de leitura (zero escritas extras no Firestore), preservando a arquitetura leve com fila sincronizada em IndexedDB (zero polling/timers). — *Módulo: Ranking / Performance · Impacto: Médio*
+
+### Security, Quality & Versioning
+- **Regras Firestore Implantadas, Suíte `v0.5.9` & Documentação** (`firestore.rules`, `src/utils/v059RankSystem.test.ts`, `src/config/versioning.ts`, `src/config/versioning.test.ts`, `DOSSIE_TECNICO_TEVOK.md`, `src/config/technicalDossierData.ts`, `package.json`): allowlist e validação de `rankMigrationVersion` e `rankMigrationNotice` em `firestore.rules` (ESLint `0` erros/avisos e implantado via `DeployRules`); nova suíte `v059RankSystem.test.ts` cobrindo os `12` cenários obrigatórios; atualização de testes dependentes e elevação da versão oficial de `0.5.8` para `0.5.9` (esquema PWA `v19`). — *Módulo: Segurança / Qualidade · Impacto: Médio*
 
 ---
 

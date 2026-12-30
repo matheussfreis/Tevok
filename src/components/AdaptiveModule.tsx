@@ -46,6 +46,7 @@ import {
 import { evaluateStudentProgression } from '../data/learningProgression';
 import { getAdaptedLearningTrails } from '../data/learningTrailsV040';
 import { LearningTimelinePanel } from './LearningTimelinePanel';
+import { RankEmblem, RankPill } from './RankEmblem';
 import type { LeaderboardLoadResult } from '../services/leaderboardService';
 import { extractPublicStatsFromState } from '../utils/leaderboard';
 import {
@@ -1058,10 +1059,10 @@ export const AdaptiveModule: React.FC<AdaptiveModuleProps> = ({
                 <p className="text-xs text-slate-400 leading-relaxed">{summary.positionSubtitle}</p>
               </div>
 
-              <div className="sm:text-right space-y-1 shrink-0">
-                <div className="text-[11px] text-slate-400">Patente educacional</div>
-                <div className="text-sm sm:text-base font-semibold text-[#E5C66B]">
-                  {summary.rankBadgeLabel} · {summary.rankFullTitle}
+              <div className="sm:text-right space-y-1.5 shrink-0">
+                <div className="text-[11px] text-slate-400">Rank individual</div>
+                <div className="flex sm:justify-end">
+                  <RankPill rankTitle={summary.rankFullTitle} />
                 </div>
               </div>
             </div>
@@ -1203,7 +1204,7 @@ export const AdaptiveModule: React.FC<AdaptiveModuleProps> = ({
                 >
                   {level.nextRankGates.length === 0 ? (
                     <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 p-4 text-xs text-emerald-800 dark:text-emerald-200">
-                      Você alcançou o patamar máximo (Rank 1 · Mestre). Continue revisando e
+                      Você alcançou a categoria máxima (Mestre I). Continue revisando e
                       aprofundando seu estudo diário!
                     </div>
                   ) : (
@@ -1428,7 +1429,7 @@ export const AdaptiveModule: React.FC<AdaptiveModuleProps> = ({
                             className="flex items-center justify-between gap-3 py-2 border-b last:border-b-0 border-slate-100 dark:border-slate-800 text-xs"
                           >
                             <span className="font-semibold text-navy-950 dark:text-white truncate">
-                              {item.badgeLabel} · {item.rankTitle}
+                              {item.rankTitle}
                             </span>
                             <span className="font-mono text-slate-500 dark:text-slate-400 shrink-0 tabular-nums">
                               {item.xp.toLocaleString('pt-BR')} XP · {item.date}
@@ -1438,8 +1439,8 @@ export const AdaptiveModule: React.FC<AdaptiveModuleProps> = ({
                       </div>
                     ) : (
                       <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                        Você está em <strong>{level.badgeLabel} · {level.fullTitle}</strong>. Novas
-                        mudanças de patente aparecerão aqui com data e XP.
+                        Você está em <strong>{level.fullTitle}</strong>. Novas
+                        mudanças de categoria e divisão aparecerão aqui com data e XP.
                       </p>
                     )}
                   </div>
@@ -1518,10 +1519,10 @@ export const AdaptiveModule: React.FC<AdaptiveModuleProps> = ({
                   <Info className="w-4 h-4 text-gold-600 dark:text-gold-400 shrink-0" />
                   <div className="min-w-0">
                     <div className="text-sm font-semibold text-slate-900 dark:text-white">
-                      Mais informações · Todos os 8 Ranks
+                      Mais informações · Todas as 8 Categorias
                     </div>
                     <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                      Explore as 8 patentes (Rank 8 ao Rank 1) e seus requisitos
+                      Explore as 8 categorias (Ferro V até Mestre I) e metas recomendadas
                     </div>
                   </div>
                 </div>
@@ -1540,12 +1541,12 @@ export const AdaptiveModule: React.FC<AdaptiveModuleProps> = ({
                   <ArrowCarousel
                     items={EIGHT_RANKS}
                     initialIndex={Math.max(0, level.orderIndex)}
-                    ariaLabel="Os 8 ranks do Tevok"
-                    title="Todos os 8 Ranks (Rank 8 → Rank 1)"
-                    subtitle="Explore descrições, profundidade sugerida e requisitos clicáveis de cada patente"
+                    ariaLabel="As 8 categorias de rank do Tevok"
+                    title="Todas as 8 Categorias (Ferro → Mestre)"
+                    subtitle="Cada categoria possui 5 divisões progressivas (V → IV → III → II → I)"
                     renderItem={(rk) => {
                       const gates = getRankGatesForEntry(rk, level.snapshot);
-                      const unlocked = gates.every((g) => g.met) || rk.rank >= level.level;
+                      const unlocked = level.level >= rk.rank;
                       const current = level.level === rk.rank;
                       const unmetCount = gates.filter((g) => !g.met).length;
 
@@ -1560,25 +1561,27 @@ export const AdaptiveModule: React.FC<AdaptiveModuleProps> = ({
                           }`}
                         >
                           <div className="flex flex-wrap items-start justify-between gap-3">
-                            <div className="space-y-1 min-w-0">
-                              <div
-                                className={`text-xs font-mono ${
-                                  current ? 'text-[#DFB858]' : 'text-gold-700 dark:text-gold-300'
-                                }`}
-                              >
-                                {rk.badgeLabel} · A partir de {rk.min.toLocaleString('pt-BR')} XP ·
-                                Profundidade {rk.suggestedDepth}
+                            <div className="flex items-start gap-3 min-w-0">
+                              <RankEmblem rankTitle={rk.title} size="md" />
+                              <div className="space-y-1 min-w-0">
+                                <div
+                                  className={`text-xs font-mono ${
+                                    current ? 'text-[#DFB858]' : 'text-gold-700 dark:text-gold-300'
+                                  }`}
+                                >
+                                  Categoria {rk.rank}/8 · {rk.min.toLocaleString('pt-BR')}–{rk.maxXp.toLocaleString('pt-BR')} XP · +{rk.divisionStepXp.toLocaleString('pt-BR')}/divisão
+                                </div>
+                                <h3 className="font-editorial text-xl font-semibold">
+                                  {current ? level.fullTitle : `${rk.title} (V → I)`}
+                                </h3>
+                                <p
+                                  className={`text-xs leading-relaxed ${
+                                    current ? 'text-slate-300' : 'text-slate-600 dark:text-slate-400'
+                                  }`}
+                                >
+                                  {rk.description}
+                                </p>
                               </div>
-                              <h3 className="font-editorial text-xl font-semibold">
-                                {current ? level.fullTitle : rk.title}
-                              </h3>
-                              <p
-                                className={`text-xs leading-relaxed ${
-                                  current ? 'text-slate-300' : 'text-slate-600 dark:text-slate-400'
-                                }`}
-                              >
-                                {rk.description}
-                              </p>
                             </div>
 
                             <div className="shrink-0">

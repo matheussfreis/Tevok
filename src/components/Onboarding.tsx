@@ -199,11 +199,12 @@ export const Onboarding: React.FC<OnboardingProps> = ({
       activeTrackId: focus.trackId,
       goal: focus.goal,
       dailyMinutes,
-      category: 'Novo Convertido',
+      category: preserveExistingCreation ? initialProfile.category : 'Ferro',
       preferredDepth: 'Essencial',
-      algorithmRankTitle: 'Novo Convertido Nível 5',
+      algorithmRankTitle: preserveExistingCreation ? initialProfile.algorithmRankTitle : 'Ferro V',
       algorithmRankReason:
         'Seu ponto de partida no Tevok. Sua evolução acompanha suas leituras, lições e desafios no seu ritmo.',
+      rankMigrationVersion: 2,
       joinedAt: preserveExistingCreation ? initialProfile.joinedAt : freshCreation.joinedAt,
       createdLocalDate: preserveExistingCreation
         ? initialProfile.createdLocalDate

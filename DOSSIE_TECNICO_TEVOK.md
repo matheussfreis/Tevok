@@ -1,10 +1,10 @@
 # DOSSIÊ GERAL EDUCACIONAL E TÉCNICO — TEVOK
 
-**Versão oficial:** `0.5.8` (Alpha)  
-**Última atualização:** `29/12/2026`  
-**Esquema de cache PWA:** `v18`  
+**Versão oficial:** `0.5.9` (Alpha)  
+**Última atualização:** `30/12/2026`  
+**Esquema de cache PWA:** `v19`  
 **Identidade editorial e teológica:** Batista Pentecostal (com apresentação respeitosa e honesta de outras tradições cristãs)  
-**Aviso de escopo:** Este documento representa fielmente o código real e a estrutura educacional do Tevok em `29/12/2026`. Nenhum segredo ou valor confidencial está registrado aqui.
+**Aviso de escopo:** Este documento representa fielmente o código real e a estrutura educacional do Tevok em `30/12/2026`. Nenhum segredo ou valor confidencial está registrado aqui.
 
 ---
 
@@ -338,6 +338,7 @@ O **Tevok** (`Te` · Teologia, `Vo` · Voz e Vida, `K` · Foco e Rocha) é um am
 - **v0.5.6:** Preferência religiosa cristã opcional em 2 níveis (privada por padrão, isolada pela LGPD no bucket `library`), contextualização cristã recolhível em `7` temas preservando integralmente a doutrina central Batista Pentecostal, convite não bloqueante/adiável/dispensável para perfis existentes, substituição dos emojis por fotos reais de perfil (`ProfileAvatar`, `ProfilePhotoEditor`, recorte quadrado + compressão WebP/JPEG em `/users/{uid}/profile_media/{slot}`), controle independente `"Exibir minha foto no ranking"` e foto opcional nos cartões de Perfil e Ranking (`v16`).
 - **v0.5.7:** Limite de conquistas em destaque elevado de `3` para `4` em toda a aplicação, ranking e regras Firestore; reformulação editorial Navy & Gold do cartão compartilhável de perfil (nível/rank central, XP + barra de progresso + XP restante, bloco separado de Ranking Global sem inventar posições e grade `2×2` de até `4` conquistas em `1:1`, `9:16` e `4:5`) e toggles não destrutivos de prévia no `ShareStudyModal` (`v17`).
 - **v0.5.8:** Correção definitiva da persistência real de `religiousPreference` e `religiousPromptState` no bucket owner-only `library` (`tevokRepository.ts`), igualdade semântica (`areReligiousPreferencesEqual`), reconhecimento automático de perfis legados (`resolveEffectiveReligiousPromptState`), gating estrito de convite/notificação após `profileLoaded === true` e nova suíte `v058ReligiousPersistence.test.ts` com 9 cenários (`v18`).
+- **v0.5.9:** Reformulação completa do sistema de ranks em escada ascendente de `8` categorias × `5` divisões (`Ferro V` → `Mestre I`, `40` faixas, `0` a `220.000+ XP`), migração preguiçosa e idempotente (`rankMigrationVersion = 2`) com aviso único persistido no Firestore (`rankMigrationNotice`), atualização das conquistas de rank (`ach-rank-bronze..ach-rank-mestre` e `ach-estudante-dedicado` em `Ferro IV`), novo visual progressivo Navy & Gold (`RankEmblem.tsx`), correção da ordem do pódio (`1º → 2º → 3º` no mobile e `2º | 1º | 3º` no desktop), normalização em leitura no ranking preservando a fila IndexedDB sem polling e deploy de `firestore.rules` (`v19`).
 
 ---
 
@@ -414,4 +415,33 @@ O **Tevok** (`Te` · Teologia, `Vo` · Voz e Vida, `K` · Foco e Rocha) é um am
   - `religiousPromptState`: `{ status: 'pending' | 'snoozed' | 'dismissed' | 'completed', snoozedUntilIso?, dismissedAtIso?, respondedAtIso?, promptShownCount? }`.
 - **Consistência, segurança e carregamento:** adicionados `areReligiousPreferencesEqual` e `resolveEffectiveReligiousPromptState` (`religiousTraditionsData.ts`) para evitar falsos diffs (`undefined`/`null`/timestamps) e reconhecer automaticamente perfis legados já preenchidos como `completed`. Notificação (`notif-profile-religious-tradition-v056`) e banners de `Dashboard` e `ProfileModule` passaram a exigir `profileLoaded === true`. Documentado em `firebase-blueprint.json`; `firestore.rules` mantido sem enfraquecimento e validado via ESLint (`0` erros/avisos).
 - **Cobertura automatizada (`src/utils/v058ReligiousPersistence.test.ts`):** `9` cenários obrigatórios validados — novo usuário, fechar/reabrir, supressão pós-salvamento, logout/login, edição preservando biblioteca, `"nao_informar"` e remoção explícita, propagação de erro em falha de rede, reconhecimento de perfil legado e convite apenas após carregamento concluído — mais teste de merge semântico no `conflictResolver`.
+
+---
+
+## 12. Reformulação do Sistema de Ranks, Balanceamento de XP & Migração (v0.5.9)
+
+### 12.1. Nova Tabela Oficial de Balanceamento (8 Categorias × 5 Divisões = 40 Faixas)
+
+| Categoria | Faixa de XP | Passo/divisão | V (entrada) | IV | III | II | I (topo) |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **1. Ferro** | `0 – 2.500` | `+500` | `0` | `500` | `1.000` | `1.500` | `2.000` |
+| **2. Bronze** | `2.500 – 7.500` | `+1.000` | `2.500` | `3.500` | `4.500` | `5.500` | `6.500` |
+| **3. Prata** | `7.500 – 16.500` | `+1.800` | `7.500` | `9.300` | `11.100` | `12.900` | `14.700` |
+| **4. Ouro** | `16.500 – 32.000` | `+3.100` | `16.500` | `19.600` | `22.700` | `25.800` | `28.900` |
+| **5. Platina** | `32.000 – 56.000` | `+4.800` | `32.000` | `36.800` | `41.600` | `46.400` | `51.200` |
+| **6. Diamante** | `56.000 – 92.000` | `+7.200` | `56.000` | `63.200` | `70.400` | `77.600` | `84.800` |
+| **7. Líder** | `92.000 – 145.000` | `+10.600` | `92.000` | `102.600` | `113.200` | `123.800` | `134.400` |
+| **8. Mestre** | `145.000 – 220.000+` | `+15.000` | `145.000` | `160.000` | `175.000` | `190.000` | `205.000` |
+
+- **Referência oficial:** `xp` acumulado determina automaticamente categoria e divisão via `resolveRankFromXp` (`src/utils/rankSystem.ts`); metas de domínio (capítulos, estudos, livros e quizzes) continuam expostas como marcos pedagógicos recomendados (`nextRankGates`).
+
+### 12.2. Migração Idempotente, Notificação Única & Conquistas
+- **Migração preguiçosa e segura (`src/utils/rankMigration.ts`):** perfis legados são migrados uma única vez (`rankMigrationVersion = 2`) ao serem hidratados em `storage.ts`. `xp`, `xpHistory`, `rankHistory`, conquistas, datas e destaques são preservados sem redução ou concessão duplicada.
+- **Notificação única persistida no Firestore (`RankMigrationNoticeModal.tsx`):** gravada em `users/{uid}/profiles/{slot}.profile.rankMigrationNotice` (nunca apenas em `localStorage`), validada e implantada em `firestore.rules`. Exibida uma única vez somente a usuários antigos migrados, dispensável e sem mostrar o rank antigo como atual.
+- **Conquistas de rank (`src/data/achievementsData.ts`):** mapeamento `ach-rank-discipulo` → `ach-rank-bronze`, `ach-rank-obreiro` → `ach-rank-prata`, `ach-rank-diacono` → `ach-rank-ouro`, `ach-rank-missionario` → `ach-rank-platina`, `ach-rank-evangelista` → `ach-rank-diamante`, `ach-rank-presbitero` → `ach-rank-lider`, `ach-rank-pastor` → `ach-rank-mestre`, além de `ach-estudante-dedicado` alinhada a `Ferro IV` (`500 XP`). Total da categoria `Ranks`: `14` conquistas (`8` de escada + `5` de XP + `1` complementar).
+
+### 12.3. Visual Progressivo, Correção do Pódio & Performance
+- **Rank individual × Ranking geral (`src/components/RankEmblem.tsx`):** `RankEmblem`, `RankPill` e `RankIndividualCard` aplicam estética progressiva Navy & Gold com separação clara entre o estágio individual do estudante e sua posição competitiva no Ranking Global.
+- **Correção definitiva do pódio (`src/components/LeaderboardSection.tsx`):** o DOM agora preserva a ordem canônica **`[1º, 2º, 3º]`** (corrigindo a inversão mobile que exibia `2º` acima de `1º`). Em telas `sm+`, classes CSS `order-*` posicionam **`2º | 1º (elevado ao centro) | 3º`**.
+- **Performance preservada:** `leaderboardService.ts` mantém a arquitetura existente com fila sincronizada em IndexedDB (zero polling/timers) e normaliza rótulos legados do ranking a partir do `xp` em tempo de leitura, sem escritas extras no Firestore.
 

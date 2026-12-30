@@ -22,6 +22,7 @@ import {
 import { createDefaultProfilePhotoMeta, normalizeProfilePhotoMeta } from '../utils/profilePhoto';
 import { sanitizeDailyGoalConfig } from './dailyGoals';
 import { sanitizeNotificationPreferences } from './notificationPrefs';
+import { RANK_MIGRATION_VERSION, migrateUserRankState } from '../utils/rankMigration';
 
 export function getTodayDateStr(now?: Date, timeZone?: string): string {
   return getLocalDateKey(now, timeZone);
@@ -41,18 +42,19 @@ export function createInitialState(): TeolearnState {
       strongerTestament: 'equilibrado',
       masteryFocus: ['evangelhos', 'novo_testamento'],
       activeTrackId: 'track-evangelhos',
-      algorithmRankTitle: 'Novo Convertido',
+      algorithmRankTitle: 'Ferro V',
       algorithmRankReason:
-        'Seu progresso começa aqui e evolui automaticamente conforme suas leituras, lições e desafios no Tevok.',
+        'Seu progresso começa em Ferro V e evolui automaticamente até Mestre I conforme seu XP acumulado em estudos reais no Tevok.',
       goal: 'Conhecer Jesus nos Evangelhos e crescer no entendimento da Bíblia',
       dailyMinutes: 15,
-      category: 'Novo Convertido',
+      category: 'Ferro',
       preferredDepth: 'Essencial',
       joinedAt: creationTs.joinedAt,
       createdLocalDate: creationTs.createdLocalDate,
       onboardingComplete: false,
       diagnosticComplete: false,
       photoMeta: createDefaultProfilePhotoMeta(),
+      rankMigrationVersion: RANK_MIGRATION_VERSION,
     },
     preferences: {
       theme: 'dark',
@@ -215,7 +217,32 @@ export function hydrateState(parsed: Partial<TeolearnState>): TeolearnState {
       ? parsed.profile.birthDate.trim()
       : undefined;
 
-  return {
+  const rawMigrationVersion =
+    typeof parsed.profile?.rankMigrationVersion === 'number' &&
+    Number.isFinite(parsed.profile.rankMigrationVersion)
+      ? clampInt(parsed.profile.rankMigrationVersion, 0, 0, 100)
+      : undefined;
+  const rawNotice = parsed.profile?.rankMigrationNotice;
+  const sanitizedNotice =
+    rawNotice &&
+    typeof rawNotice === 'object' &&
+    (rawNotice.status === 'pending' || rawNotice.status === 'seen') &&
+    typeof rawNotice.migratedAtIso === 'string' &&
+    typeof rawNotice.newRankTitle === 'string'
+      ? {
+          status: rawNotice.status,
+          migratedAtIso: rawNotice.migratedAtIso.slice(0, 40),
+          newRankTitle: rawNotice.newRankTitle.slice(0, 48),
+          ...(typeof rawNotice.previousRankTitle === 'string' && rawNotice.previousRankTitle.trim()
+            ? { previousRankTitle: rawNotice.previousRankTitle.trim().slice(0, 48) }
+            : {}),
+          ...(typeof rawNotice.dismissedAtIso === 'string' && rawNotice.dismissedAtIso.trim()
+            ? { dismissedAtIso: rawNotice.dismissedAtIso.trim().slice(0, 40) }
+            : {}),
+        }
+      : undefined;
+
+  const hydrated: TeolearnState = {
     ...base,
     ...parsed,
     version: 8,
@@ -236,6 +263,8 @@ export function hydrateState(parsed: Partial<TeolearnState>): TeolearnState {
       createdLocalDate: resolvedCreatedLocalDate,
       birthDate: resolvedBirthDate,
       photoMeta: normalizeProfilePhotoMeta(parsed.profile?.photoMeta),
+      rankMigrationVersion: rawMigrationVersion,
+      rankMigrationNotice: sanitizedNotice,
     },
     preferences: {
       ...base.preferences,
@@ -427,4 +456,6 @@ export function hydrateState(parsed: Partial<TeolearnState>): TeolearnState {
       parsed.religiousPromptState,
     ),
   };
+
+  return migrateUserRankState(hydrated).state;
 }

@@ -15,7 +15,7 @@ export interface RanksAndAchievementsAuditReport {
 export function auditRanksAndAchievements(): RanksAndAchievementsAuditReport {
   const findings: string[] = [];
 
-  // Ranks go from Rank 8 (Novo Convertido) -> Rank 1 (Mestre) with strictly rising min XP
+  // Ranks go from Rank 1 (Ferro) -> Rank 8 (Mestre) with strictly rising min XP
   let ranksMonotonicXp = true;
   for (let i = 1; i < EIGHT_RANKS.length; i++) {
     if (EIGHT_RANKS[i].min <= EIGHT_RANKS[i - 1].min) {
@@ -53,7 +53,7 @@ export function auditRanksAndAchievements(): RanksAndAchievementsAuditReport {
 
   if (findings.length === 0) {
     findings.push(
-      'Hierarquia de 8 ranks (× 5 subníveis) monotonicamente válida, Mestre bloqueado por domínio real e zero IDs duplicados nas 272 conquistas.',
+      `Hierarquia de 8 categorias × 5 divisões (Ferro V → Mestre I) monotonicamente válida, marcos de domínio configurados e zero IDs duplicados nas ${ALL_ACHIEVEMENTS.length} conquistas.`,
     );
   }
 

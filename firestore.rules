@@ -245,6 +245,17 @@ service cloud.firestore {
         && (!('promptShownCount' in promptState) || isBoundedInt(promptState.promptShownCount, 0, 20));
     }
 
+    function isValidRankMigrationNotice(notice) {
+      return notice is map
+        && notice.size() <= 5
+        && notice.keys().hasOnly(['status', 'migratedAtIso', 'newRankTitle', 'previousRankTitle', 'dismissedAtIso'])
+        && notice.status in ['pending', 'seen']
+        && isBoundedString(notice.migratedAtIso, 40)
+        && isBoundedString(notice.newRankTitle, 48)
+        && (!('previousRankTitle' in notice) || isBoundedString(notice.previousRankTitle, 48))
+        && (!('dismissedAtIso' in notice) || isBoundedString(notice.dismissedAtIso, 40));
+    }
+
     function isValidProfileFields(data, uid, profileId) {
       return data.ownerUid == uid
         && data.slot == profileId
@@ -256,6 +267,8 @@ service cloud.firestore {
         && (!('birthDate' in data.profile) || (data.profile.birthDate is string && data.profile.birthDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
         && (!('createdLocalDate' in data.profile) || (data.profile.createdLocalDate is string && data.profile.createdLocalDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
         && (!('photoMeta' in data.profile) || isValidPhotoMeta(data.profile.photoMeta))
+        && (!('rankMigrationVersion' in data.profile) || isBoundedInt(data.profile.rankMigrationVersion, 0, 100))
+        && (!('rankMigrationNotice' in data.profile) || isValidRankMigrationNotice(data.profile.rankMigrationNotice))
         && data.preferences is map
         && data.preferences.size() <= 35
         && isBoundedInt(data.xp, 0, 1000000)

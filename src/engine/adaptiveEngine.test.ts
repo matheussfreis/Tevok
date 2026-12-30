@@ -104,7 +104,7 @@ test('judgeUserRank calibrates honestly when self-report differs from diagnostic
     strongerTestament: 'AT',
     diagnosticAttempts: lowDiag,
   });
-  assert.ok(judged.rank >= 6);
+  assert.ok(judged.rank <= 3);
   assert.ok(judged.calibrationNote.includes('avançado'));
 });
 
@@ -115,7 +115,7 @@ test('judgeUserRank welcomes total beginners who know nothing or never read the 
     strongerTestament: 'nenhum',
     diagnosticAttempts: [],
   });
-  assert.equal(beginner.rank, 8);
+  assert.equal(beginner.rank, 1);
   assert.equal(beginner.suggestedDepth, 'Essencial');
   assert.ok(beginner.calibrationNote.includes('do zero'));
   assert.ok(beginner.reason.includes('do zero'));
@@ -177,7 +177,7 @@ test('analyzeDiagnostic always keeps Evangelhos track emphasis and separates idk
       mkAttempt({ id: '1', category: 'Evangelhos', outcome: 'correct' }),
       mkAttempt({ id: '2', category: 'Antigo Testamento', outcome: 'idk' }),
     ],
-    'Obreiro'
+    'Prata'
   );
   assert.equal(res.strongAreas.includes('Evangelhos'), true);
   assert.equal(res.idkAreas.includes('Antigo Testamento'), true);
@@ -197,47 +197,50 @@ test('computeCompetencyScores and getLevelInfo return consistent metrics', () =>
   assert.equal(scores.interpretacao.correct, 1);
   assert.equal(scores.interpretacao.idk, 1);
   assert.equal(scores.comunicacao.score, 15);
-  assert.equal(getLevelInfo(0).level, 8);
-  assert.equal(getLevelInfo(1200).level, 7);
+  assert.equal(getLevelInfo(0).level, 1);
+  assert.equal(getLevelInfo(2500).level, 2);
 });
 
-test('EIGHT_RANKS defines 8 inverted ranks from Rank 8 (Novo Convertido) to Rank 1 (Mestre) with 5 sub-levels (5→1)', () => {
+test('EIGHT_RANKS defines 8 ascending categories from Ferro (1) to Mestre (8) with 5 divisions (V→I)', () => {
   assert.equal(EIGHT_RANKS.length, 8);
-  assert.equal(EIGHT_RANKS[0].rank, 8);
-  assert.equal(EIGHT_RANKS[0].title, 'Novo Convertido');
-  assert.equal(EIGHT_RANKS[4].rank, 4);
-  assert.equal(EIGHT_RANKS[4].title, 'Missionário');
-  assert.equal(EIGHT_RANKS[5].rank, 3);
-  assert.equal(EIGHT_RANKS[5].title, 'Evangelista');
-  assert.equal(EIGHT_RANKS[6].rank, 2);
-  assert.equal(EIGHT_RANKS[6].title, 'Presbítero');
-  assert.equal(EIGHT_RANKS[7].rank, 1);
+  assert.equal(EIGHT_RANKS[0].rank, 1);
+  assert.equal(EIGHT_RANKS[0].title, 'Ferro');
+  assert.equal(EIGHT_RANKS[4].rank, 5);
+  assert.equal(EIGHT_RANKS[4].title, 'Platina');
+  assert.equal(EIGHT_RANKS[5].rank, 6);
+  assert.equal(EIGHT_RANKS[5].title, 'Diamante');
+  assert.equal(EIGHT_RANKS[6].rank, 7);
+  assert.equal(EIGHT_RANKS[6].title, 'Líder');
+  assert.equal(EIGHT_RANKS[7].rank, 8);
   assert.equal(EIGHT_RANKS[7].title, 'Mestre');
   for (let i = 1; i < EIGHT_RANKS.length; i++) {
     assert.ok(EIGHT_RANKS[i].min > EIGHT_RANKS[i - 1].min);
-    assert.equal(EIGHT_RANKS[i].rank, EIGHT_RANKS[i - 1].rank - 1);
+    assert.equal(EIGHT_RANKS[i].rank, EIGHT_RANKS[i - 1].rank + 1);
   }
-  assert.equal(getLevelInfo(0).fullTitle, 'Novo Convertido 5');
-  assert.equal(getLevelInfo(1199).fullTitle, 'Novo Convertido 1');
-  assert.equal(getLevelInfo(1200).fullTitle, 'Discípulo 5');
-  assert.equal(getLevelInfo(3500).title, 'Obreiro');
-  assert.equal(getLevelInfo(22000).title, 'Evangelista');
-  assert.equal(getLevelInfo(52000).title, 'Mestre');
-  assert.equal(getLevelInfo(1200).nextTitle, 'Obreiro');
+  assert.equal(getLevelInfo(0).fullTitle, 'Ferro V');
+  assert.equal(getLevelInfo(2499).fullTitle, 'Ferro I');
+  assert.equal(getLevelInfo(2500).fullTitle, 'Bronze V');
+  assert.equal(getLevelInfo(7500).title, 'Prata');
+  assert.equal(getLevelInfo(56000).title, 'Diamante');
+  assert.equal(getLevelInfo(145000).title, 'Mestre');
+  assert.equal(getLevelInfo(2500).nextTitle, 'Prata');
 });
 
-test('hydrateState migrates legacy Pastor / Mestre rank labels cleanly to Mestre', () => {
+test('hydrateState migrates legacy Pastor / Mestre rank labels cleanly via XP to new ladder', () => {
   const base = createInitialState();
   const hydrated = hydrateState({
     ...base,
+    xp: 145000,
     profile: {
       ...base.profile,
+      rankMigrationVersion: undefined,
       category: 'Pastor / Mestre' as unknown as typeof base.profile.category,
       algorithmRankTitle: 'Pastor / Mestre 3',
     },
   });
   assert.equal(hydrated.profile.category, 'Mestre');
-  assert.equal(hydrated.profile.algorithmRankTitle, 'Mestre 3');
+  assert.equal(hydrated.profile.algorithmRankTitle, 'Mestre V');
+  assert.equal(hydrated.profile.rankMigrationVersion, 2);
 });
 
 test('evaluateAchievements unlocks ach-personagens and ach-termos cleanly', () => {

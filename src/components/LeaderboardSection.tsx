@@ -255,13 +255,10 @@ export const LeaderboardSection: React.FC<LeaderboardSectionProps> = ({
     }, 2400);
   };
 
-  // Visual podium ordering on sm+: [2nd, 1st (elevated center), 3rd]
-  const podiumDesktopOrder = useMemo(() => {
-    if (podiumEntries.length < 2) return podiumEntries;
-    const first = podiumEntries.find((e) => e.position === 1);
-    const second = podiumEntries.find((e) => e.position === 2);
-    const third = podiumEntries.find((e) => e.position === 3);
-    return [second, first, third].filter((e): e is PublicLeaderboardEntry => Boolean(e));
+  // Canonical DOM order is ALWAYS [1º, 2º, 3º] so mobile & screen readers see 1st first.
+  // On sm+, CSS `order-*` places 2nd left, 1st elevated center, and 3rd right.
+  const podiumOrdered = useMemo(() => {
+    return [...podiumEntries].sort((a, b) => a.position - b.position);
   }, [podiumEntries]);
 
   return (
@@ -435,18 +432,23 @@ export const LeaderboardSection: React.FC<LeaderboardSectionProps> = ({
         </div>
       )}
 
-      {/* Visual Top 3 Podium */}
-      {!loading && podiumDesktopOrder.length > 0 && (
+      {/* Visual Top 3 Podium — DOM & mobile order: 1º, 2º, 3º; desktop sm+: 2º | 1º (elevated center) | 3º */}
+      {!loading && podiumOrdered.length > 0 && (
         <div
           data-testid="leaderboard-podium"
           className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end pt-1"
         >
-          {podiumDesktopOrder.map((entry) => {
+          {podiumOrdered.map((entry) => {
             const isFirst = entry.position === 1;
             const isSecond = entry.position === 2;
             const isHighlighted = highlightedPos === entry.position;
+            const responsiveOrderClass = isFirst
+              ? 'order-1 sm:order-2'
+              : isSecond
+                ? 'order-2 sm:order-1'
+                : 'order-3 sm:order-3';
             const podiumTheme = isFirst
-              ? 'bg-gradient-to-b from-[#292009] via-[#132038] to-[#0C1829] border-[#E5C158]/80 sm:py-5 sm:-mt-1 shadow-md'
+              ? 'bg-gradient-to-b from-[#292009] via-[#132038] to-[#0C1829] border-[#E5C158]/80 sm:py-5 sm:-mt-2 shadow-lg'
               : isSecond
                 ? 'bg-gradient-to-b from-slate-800/90 via-[#121F35] to-[#0C1829] border-slate-300/50'
                 : 'bg-gradient-to-b from-amber-950/75 via-[#121F35] to-[#0C1829] border-amber-500/55';
@@ -463,7 +465,7 @@ export const LeaderboardSection: React.FC<LeaderboardSectionProps> = ({
                 type="button"
                 data-testid={`leaderboard-row-${entry.position}`}
                 onClick={() => setSelectedEntry(entry)}
-                className={`text-left rounded-2xl border p-3.5 text-white transition-all hover:brightness-110 cursor-pointer flex flex-col justify-between gap-2.5 ${podiumTheme} ${
+                className={`text-left rounded-2xl border p-3.5 text-white transition-all hover:brightness-110 cursor-pointer flex flex-col justify-between gap-2.5 ${responsiveOrderClass} ${podiumTheme} ${
                   isHighlighted ? 'ring-2 ring-gold-400' : ''
                 }`}
               >

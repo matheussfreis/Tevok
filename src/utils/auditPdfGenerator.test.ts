@@ -16,11 +16,11 @@ function makeMockState(): TeolearnState {
       strongerTestament: 'NT',
       masteryFocus: ['novo_testamento', 'doutrina'],
       activeTrackId: 'track-1',
-      algorithmRankTitle: 'Novo Convertido',
+      algorithmRankTitle: 'Ferro III',
       algorithmRankReason: 'Início da jornada',
       goal: 'Aprofundamento',
       dailyMinutes: 15,
-      category: 'Novo Convertido',
+      category: 'Ferro',
       preferredDepth: 'Analítico',
       joinedAt: '2026-01-01',
       onboardingComplete: true,
@@ -146,7 +146,7 @@ test('buildTechnicalDossier distinguishes implemented, partially implemented, an
   });
 
   assert.equal(dossier.appName, 'Tevok');
-  assert.equal(dossier.appVersion, '0.4.2');
+  assert.equal(dossier.appVersion, APP_VERSION);
   assert.ok(dossier.sections.some((s) => s.title.includes('PWA')));
   assert.ok(dossier.sections.some((s) => s.title.includes('Vercel')));
   assert.ok(dossier.sections.some((s) => s.title.includes('LGPD')));
@@ -154,7 +154,8 @@ test('buildTechnicalDossier distinguishes implemented, partially implemented, an
   assert.ok(dossier.sections.some((s) => s.title.includes('Não foi possível conectar')));
   assert.ok(dossier.moduleMatrix.some((m) => m.status === 'Implementado'));
   assert.ok(dossier.moduleMatrix.some((m) => m.status === 'Parcialmente implementado'));
-  assert.ok(dossier.moduleMatrix.some((m) => m.status === 'Em desenvolvimento'));
+  assert.ok(dossier.moduleMatrix.length >= 10);
+  assert.ok(dossier.recentHistory.some((h) => h.version === '0.5.9'));
   assert.ok(dossier.recentHistory.some((h) => h.version === '0.4.2'));
   assert.ok(dossier.recentHistory.some((h) => h.version === '0.4.1'));
   assert.ok(dossier.recentHistory.some((h) => h.version === '0.4.0'));

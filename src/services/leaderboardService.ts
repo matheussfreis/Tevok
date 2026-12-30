@@ -30,6 +30,7 @@ import {
 } from 'firebase/firestore';
 import { db } from './firebase';
 import { evaluateRankProgress } from '../engine/adaptiveEngine';
+import { isLegacyRankString, resolveRankFromXp } from '../utils/rankSystem';
 import type { TeolearnState } from '../types/teolearn';
 import {
   ANONYMOUS_AVATAR_ID,
@@ -147,8 +148,16 @@ async function fetchRemoteTop100FromFirestore(): Promise<RawLeaderboardEntry[]> 
           : undefined,
       isAnonymous: Boolean(d.isAnonymous),
       xp: typeof d.xp === 'number' && Number.isFinite(d.xp) ? Math.max(0, Math.floor(d.xp)) : 0,
-      rankBadgeLabel: typeof d.rankBadgeLabel === 'string' ? d.rankBadgeLabel : 'Rank 8',
-      rankTitle: typeof d.rankTitle === 'string' ? d.rankTitle : 'Estudante',
+      rankBadgeLabel: (() => {
+        const xpVal = typeof d.xp === 'number' && Number.isFinite(d.xp) ? Math.max(0, Math.floor(d.xp)) : 0;
+        const rawBadge = typeof d.rankBadgeLabel === 'string' ? d.rankBadgeLabel : '';
+        return !rawBadge || isLegacyRankString(rawBadge) ? resolveRankFromXp(xpVal).badgeLabel : rawBadge;
+      })(),
+      rankTitle: (() => {
+        const xpVal = typeof d.xp === 'number' && Number.isFinite(d.xp) ? Math.max(0, Math.floor(d.xp)) : 0;
+        const rawTitle = typeof d.rankTitle === 'string' ? d.rankTitle : '';
+        return !rawTitle || isLegacyRankString(rawTitle) ? resolveRankFromXp(xpVal).fullTitle : rawTitle;
+      })(),
       createdAtIso: typeof d.createdAtIso === 'string' ? d.createdAtIso : '',
       createdLocalDate:
         typeof d.createdLocalDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.createdLocalDate)

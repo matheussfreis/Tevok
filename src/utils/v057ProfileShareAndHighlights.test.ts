@@ -84,8 +84,8 @@ test('conflict resolver and leaderboard sync preserve up to 4 featured achieveme
     avatarId: 'neutral',
     visibility: 'visible',
     xp: 1200,
-    rankBadgeLabel: 'Rank 7',
-    rankTitle: 'Discípulo 4',
+    rankBadgeLabel: 'Ferro III',
+    rankTitle: 'Ferro III',
     readChapters: 10,
     completedLessons: 5,
     achievements: 6,
@@ -98,8 +98,8 @@ test('conflict resolver and leaderboard sync preserve up to 4 featured achieveme
     avatarId: 'neutral',
     visibility: 'visible',
     xp: 1200,
-    rankBadgeLabel: 'Rank 7',
-    rankTitle: 'Discípulo 4',
+    rankBadgeLabel: 'Ferro III',
+    rankTitle: 'Ferro III',
     readChapters: 10,
     completedLessons: 5,
     achievements: 6,
@@ -115,8 +115,8 @@ test('conflict resolver and leaderboard sync preserve up to 4 featured achieveme
     avatarId: 'neutral',
     isAnonymous: false,
     xp: 1200,
-    rankBadgeLabel: 'Rank 7',
-    rankTitle: 'Discípulo 4',
+    rankBadgeLabel: 'Ferro III',
+    rankTitle: 'Ferro III',
     createdAtIso: '2026-01-10T12:00:00.000Z',
     featuredAchievementIds: sampleUnlocked.slice(0, 6),
   };
@@ -168,8 +168,8 @@ test('buildProfileShareInput separates level/XP progress from ranking position a
     avatarId: 'neutral',
     isAnonymous: false,
     xp: 180,
-    rankBadgeLabel: 'Rank 8',
-    rankTitle: 'Novo Convertido 4',
+    rankBadgeLabel: 'Ferro V',
+    rankTitle: 'Ferro V',
     createdAtIso: '2026-10-01T12:00:00.000Z',
   };
   const [rankingEntry] = buildTop100Leaderboard([rankingRaw], { viewerEntryId: 'uid_ana_slot_1' });
@@ -225,8 +225,8 @@ test('buildProfileShareInput omits ranking position when unavailable, anonymous,
       avatarId: 'neutral',
       isAnonymous: false,
       xp: 450,
-      rankBadgeLabel: 'Rank 8',
-      rankTitle: 'Novo Convertido 3',
+      rankBadgeLabel: 'Ferro V',
+      rankTitle: 'Ferro V',
       createdAtIso: '2026-10-01T12:00:00.000Z',
     },
   ]);
@@ -257,8 +257,8 @@ test('profile share card customization toggles modify only preview draft and nev
       avatarId: 'neutral',
       isAnonymous: false,
       xp: 500,
-      rankBadgeLabel: 'Rank 8',
-      rankTitle: 'Novo Convertido 2',
+      rankBadgeLabel: 'Ferro IV',
+      rankTitle: 'Ferro IV',
       createdAtIso: '2026-10-01T12:00:00.000Z',
     },
   ]);
@@ -325,10 +325,12 @@ test('profile card builds cleanly across 1:1, 9:16, and 4:5 formats with and wit
   }
 });
 
-test('buildProfileShareInput handles blockedByMastery honestly without misleading remaining XP', () => {
+test('buildProfileShareInput reports accurate XP-authoritative division and remaining XP to next rank', () => {
   const state = createInitialState();
-  state.xp = 15000; // high XP with zero chapters/lessons completed -> mastery gate blocks rank up
+  state.xp = 15000; // Prata I (14.700 -> 16.500 XP)
   const input = buildProfileShareInput({ state });
-  assert.equal(input.visualData?.blockedByMastery, true);
-  assert.equal(input.visualData?.xpRemainingLabel, 'Requisitos de domínio pendentes');
+  assert.equal(input.visualData?.rankTitle, 'Prata I');
+  assert.equal(input.visualData?.blockedByMastery, false);
+  assert.equal(input.visualData?.nextLevelLabel, 'Ouro V');
+  assert.ok(input.visualData?.xpRemainingLabel?.includes('1.500'));
 });

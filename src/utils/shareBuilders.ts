@@ -254,12 +254,12 @@ export function buildProfileShareInput(opts: ProfileShareOptions): ShareCardInpu
     origin: 'perfil',
     visualKind: 'profile',
     moduleLabel: 'Cartão de Perfil',
-    kicker: `${rank.badgeLabel} · ${rank.fullTitle}`,
+    kicker: rank.fullTitle,
     title: name,
     quote: `Caminhando no estudo das Escrituras e formação bíblica desde ${joinedLabel}.`,
     reference: positionLabel
-      ? `${rank.badgeLabel} · ${safeXp.toLocaleString('pt-BR')} XP · ${positionLabel}`
-      : `${rank.badgeLabel} · ${safeXp.toLocaleString('pt-BR')} XP · Desde ${joinedLabel}`,
+      ? `${rank.fullTitle} · ${safeXp.toLocaleString('pt-BR')} XP · ${positionLabel}`
+      : `${rank.fullTitle} · ${safeXp.toLocaleString('pt-BR')} XP · Desde ${joinedLabel}`,
     reflection: 'Minha jornada de leitura bíblica, ensino teológico e constância diária no Tevok.',
     reflectionLabel: 'Nota pessoal',
     visualData: {
@@ -269,7 +269,7 @@ export function buildProfileShareInput(opts: ProfileShareOptions): ShareCardInpu
       avatarPhotoUrl: avatarPhotoUrl ?? null,
       avatarLabel: avatar.label,
       rankTitle: rank.fullTitle,
-      rankBadge: rank.badgeLabel,
+      rankBadge: `Cat. ${rank.level}/8`,
       xpLabel: `${safeXp.toLocaleString('pt-BR')} XP`,
       xpValue: safeXp,
       nextLevelLabel: rank.nextSubLevelLabel,
@@ -345,7 +345,7 @@ export function buildRankingShareInput(entry: PublicLeaderboardEntry): ShareCard
     quote: entry.isCurrentUser
       ? `Alcançando o ${entry.position}º lugar no Ranking Global com constância no estudo bíblico.`
       : `${entry.position}º lugar no Ranking Global do Tevok em estudo bíblico e teológico.`,
-    reference: `${entry.rankBadgeLabel} · ${entry.rankTitle}`,
+    reference: entry.rankTitle,
     extraText: showBest
       ? `Melhor marca histórica: ${entry.bestPosition}º lugar (${entry.bestMedal?.label ?? entry.currentMedal.label}).`
       : `Perfil no Tevok desde ${entry.joinedDateLabel}.`,
@@ -357,7 +357,7 @@ export function buildRankingShareInput(entry: PublicLeaderboardEntry): ShareCard
       avatarPhotoUrl: entry.isAnonymous ? null : (entry.photoUrl ?? null),
       avatarLabel: entry.avatar.label,
       rankTitle: entry.rankTitle,
-      rankBadge: entry.rankBadgeLabel,
+      rankBadge: entry.rankTitle,
       xpLabel: `${entry.xp.toLocaleString('pt-BR')} XP`,
       positionNumber: entry.position,
       positionLabel: `${entry.position}º lugar no Ranking`,
@@ -488,9 +488,10 @@ export function buildMilestoneShareInput(notification: RewardNotification): Shar
     metrics.push({
       id: 'rank',
       label: 'Patamar',
-      value: notification.rankBadge
-        ? `${notification.rankBadge} · ${notification.rankTitle}`
-        : notification.rankTitle,
+      value:
+        notification.rankBadge && notification.rankBadge !== notification.rankTitle
+          ? `${notification.rankBadge} · ${notification.rankTitle}`
+          : notification.rankTitle,
       defaultEnabled: true,
     });
   }

@@ -324,9 +324,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
               className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#DFB858] hover:text-[#F0CF77] transition-colors cursor-pointer text-left"
             >
               <Award className="w-4 h-4 shrink-0" />
-              <span>
-                {displayRankBadge} · {displayRank}
-              </span>
+              <span>{displayRank}</span>
               <ArrowRight className="w-3.5 h-3.5 opacity-80 shrink-0" />
             </button>
           </div>
@@ -334,7 +332,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           <div className="flex items-center gap-1 shrink-0 pt-0.5">
             <InfoPopover
               title="Como funciona seu rank?"
-              body={`${state.profile.algorithmRankReason} Os 8 ranks evoluem de Rank 8 (Novo Convertido) até Rank 1 (Mestre), com 5 níveis cada, acompanhando suas leituras, lições e desafios reais.`}
+              body={`${state.profile.algorithmRankReason} As 8 categorias evoluem de Ferro V até Mestre I, com 5 divisões cada (V → IV → III → II → I), com base no seu XP acumulado em estudos reais.`}
               footer={`Ritmo: ${retention.label} · Tradução padrão: ${transMeta.short}`}
               align="right"
             />

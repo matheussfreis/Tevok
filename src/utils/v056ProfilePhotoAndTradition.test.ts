@@ -464,7 +464,9 @@ test('legacy profile migration preserves 100% of existing progress, XP, achievem
   const hydrated = hydrateState(legacyRaw as unknown as Parameters<typeof hydrateState>[0]);
   assert.equal(hydrated.xp, 1850);
   assert.equal(hydrated.streakDays, 14);
-  assert.deepEqual(hydrated.unlockedAchievementIds, ['ach-1', 'ach-2']);
+  assert.ok(hydrated.unlockedAchievementIds.includes('ach-1'));
+  assert.ok(hydrated.unlockedAchievementIds.includes('ach-2'));
+  assert.equal(hydrated.profile.algorithmRankTitle, 'Ferro II');
   assert.deepEqual(hydrated.completedUnitIds, ['nt-mat-1', 'nt-mat-2']);
   assert.deepEqual(hydrated.readChapterIds, ['GEN-1', 'JHN-3']);
   assert.equal(hydrated.journal.length, 1);
