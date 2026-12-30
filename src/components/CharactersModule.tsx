@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
   Bookmark,
@@ -37,6 +36,8 @@ import { InfoPopover } from './InfoPopover';
 import { KnowledgeNetworkPanel } from './KnowledgeNetworkPanel';
 import { RichBibleText } from './RichBibleText';
 import { ShareStudyButton } from './ShareStudyModal';
+import { ModalShell } from './ui/ModalShell';
+import { InteractiveIconButton } from './ui/InteractiveIconButton';
 
 type BioTab = 'visao' | 'genealogia' | 'lugares' | 'personalidade';
 
@@ -324,19 +325,15 @@ export const CharactersModule: React.FC<CharactersModuleProps> = ({
       )}
 
       {/* Character Detail Portal Modal — STICKY HEADER & FOOTER so X is ALWAYS visible */}
-      {selected &&
-        createPortal(
-          <>
-            <div
-              className="fixed inset-0 z-50 bg-navy-950/65 backdrop-blur-[2px]"
-              onClick={() => setSelected(null)}
-            />
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-label={`Estudo de ${selected.name}`}
-              className="fixed z-50 inset-x-3 bottom-4 sm:inset-auto sm:left-1/2 sm:top-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 sm:w-full sm:max-w-xl max-h-[86vh] flex flex-col rounded-3xl bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden"
-            >
+      <ModalShell
+        open={Boolean(selected)}
+        onClose={() => setSelected(null)}
+        bare
+        maxWidthClass="max-w-xl"
+        ariaLabel={selected ? `Estudo de ${selected.name}` : undefined}
+      >
+        {selected && (
+            <div className="w-full max-h-[86dvh] flex flex-col rounded-3xl bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden">
               {/* Sticky Header */}
               <div className="shrink-0 flex items-start justify-between gap-3 px-5 sm:px-6 pt-5 pb-3 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111C30]">
                 <div className="space-y-0.5 min-w-0">
@@ -394,14 +391,13 @@ export const CharactersModule: React.FC<CharactersModuleProps> = ({
                       extraLabel: 'Resumo biográfico',
                     }}
                   />
-                  <button
-                    type="button"
+                  <InteractiveIconButton
+                    icon={<X className="w-4 h-4" />}
+                    label="Fechar estudo do personagem"
+                    tooltip="Fechar"
                     onClick={() => setSelected(null)}
-                    aria-label="Fechar estudo do personagem"
-                    className="p-2 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 shrink-0 cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
+                    className="p-2 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 shrink-0"
+                  />
                 </div>
               </div>
 
@@ -780,9 +776,8 @@ export const CharactersModule: React.FC<CharactersModuleProps> = ({
                 </button>
               </div>
             </div>
-          </>,
-          document.body
         )}
+      </ModalShell>
     </div>
   );
 };

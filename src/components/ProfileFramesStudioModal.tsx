@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Award,
   Check,
@@ -17,6 +17,8 @@ import {
   type ResolvedProfileFrameInventory,
 } from '../utils/profileFrames';
 import { ProfileAvatar } from './ProfileAvatar';
+import { ModalShell } from './ui/ModalShell';
+import { InteractiveIconButton } from './ui/InteractiveIconButton';
 
 interface ProfileFramesStudioModalProps {
   open: boolean;
@@ -81,46 +83,50 @@ export const ProfileFramesStudioModal: React.FC<ProfileFramesStudioModalProps> =
 
   const activeFrameObj = useMemo(() => getProfileFrameById(equippedFrameId), [equippedFrameId]);
 
-  if (!open) return null;
+  useEffect(() => {
+    if (open) {
+      setPreviewFrameId(equippedFrameId);
+    }
+  }, [open, equippedFrameId]);
 
   const canEquipPreview = previewFrameId === null || Boolean(previewItem?.unlocked);
   const isAlreadyEquipped = previewFrameId === equippedFrameId;
 
   return (
-    <div
-      data-testid="profile-frames-studio-modal"
-      className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 overflow-y-auto"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="frames-studio-title"
+    <ModalShell
+      open={open}
+      onClose={onClose}
+      bare
+      maxWidthClass="max-w-4xl"
+      testId="profile-frames-studio-modal"
+      ariaLabel="Estúdio de Molduras Ornamentais"
     >
-      <div className="w-full max-w-4xl bg-white dark:bg-[#0D1A2E] border border-slate-200 dark:border-white/10 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
-        {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-white/10 flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h2
-              id="frames-studio-title"
-              className="font-editorial text-lg sm:text-xl font-semibold text-slate-900 dark:text-white flex items-center gap-2"
-            >
-              <Sparkles className="w-5 h-5 text-[#C89E3C] dark:text-[#DFB858] shrink-0" />
-              <span>Estúdio de Molduras Ornamentais</span>
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Personalize sua foto de perfil com molduras de ranks, conquistas raras, comunidade e posição no ranking.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fechar estúdio de molduras"
-            className="w-9 h-9 rounded-xl border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer shrink-0"
+      {/* Header */}
+      <div className="shrink-0 px-5 py-4 border-b border-slate-200 dark:border-white/10 flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2
+            id="frames-studio-title"
+            className="font-editorial text-lg sm:text-xl font-semibold text-slate-900 dark:text-white flex items-center gap-2"
           >
-            <X className="w-4 h-4" />
-          </button>
+            <Sparkles className="w-5 h-5 text-[#C89E3C] dark:text-[#DFB858] shrink-0" />
+            <span>Estúdio de Molduras Ornamentais</span>
+          </h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            Personalize sua foto de perfil com molduras de ranks, conquistas raras, comunidade e posição no ranking.
+          </p>
         </div>
+        <InteractiveIconButton
+          label="Fechar estúdio de molduras"
+          tooltipPlacement="bottom"
+          onClick={onClose}
+          className="w-9 h-9 rounded-xl border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer shrink-0"
+        >
+          <X className="w-4 h-4" />
+        </InteractiveIconButton>
+      </div>
 
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+      {/* Body */}
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-4">
           {/* Live Preview Banner */}
           <div className="rounded-2xl bg-gradient-to-br from-[#0F1E36] via-[#0B1628] to-[#08101E] border border-[#C89E3C]/25 p-4 sm:p-5 text-white flex flex-col sm:flex-row items-center gap-5">
             <div className="flex flex-col items-center gap-2 shrink-0">
@@ -364,23 +370,22 @@ export const ProfileFramesStudioModal: React.FC<ProfileFramesStudioModalProps> =
           </div>
         </div>
 
-        {/* Footer */}
-        <div className="px-5 py-3 border-t border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#091221] flex items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
-          <span className="truncate">
-            Moldura atual:{' '}
-            <strong className="text-slate-900 dark:text-white">
-              {activeFrameObj ? activeFrameObj.name : 'Nenhuma'}
-            </strong>
-          </span>
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-1.5 rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-white/5 text-slate-800 dark:text-white font-medium hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
-          >
-            Concluir
-          </button>
-        </div>
+      {/* Footer */}
+      <div className="shrink-0 px-5 py-3 border-t border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#091221] flex items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
+        <span className="truncate">
+          Moldura atual:{' '}
+          <strong className="text-slate-900 dark:text-white">
+            {activeFrameObj ? activeFrameObj.name : 'Nenhuma'}
+          </strong>
+        </span>
+        <button
+          type="button"
+          onClick={onClose}
+          className="px-4 py-1.5 rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-white/5 text-slate-800 dark:text-white font-medium hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
+        >
+          Concluir
+        </button>
       </div>
-    </div>
+    </ModalShell>
   );
 };

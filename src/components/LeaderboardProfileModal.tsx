@@ -21,6 +21,13 @@ import { RankPill } from './RankEmblem';
 import { ShareStudyButton } from './ShareStudyModal';
 import { buildRankingShareInput } from '../utils/shareBuilders';
 import { resolvePublicLeaderboardFrame } from '../utils/profileFrames';
+import {
+  getModalStackZIndex,
+  isTopMostModal,
+  registerModalInStack,
+  unregisterModalFromStack,
+} from '../utils/modalStack';
+import { InteractiveIconButton } from './ui/InteractiveIconButton';
 
 interface LeaderboardProfileModalProps {
   entry: PublicLeaderboardEntry | null;
@@ -33,14 +40,22 @@ export const LeaderboardProfileModal: React.FC<LeaderboardProfileModalProps> = (
 }) => {
   const viewportBounds = useModalViewportLock(Boolean(entry));
   const mouseDownOnBackdropRef = useRef(false);
+  const modalLayerIdRef = useRef(`leaderboard-profile-${Math.random().toString(36).slice(2, 8)}`);
+  const [layerZIndex, setLayerZIndex] = React.useState(90);
 
   useEffect(() => {
     if (!entry) return;
+    const layerId = modalLayerIdRef.current;
+    registerModalInStack(layerId, onClose);
+    setLayerZIndex(getModalStackZIndex(layerId, 90));
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape' && isTopMostModal(layerId)) onClose();
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      unregisterModalFromStack(layerId);
+    };
   }, [entry, onClose]);
 
   const shareInput = useMemo(
@@ -53,13 +68,14 @@ export const LeaderboardProfileModal: React.FC<LeaderboardProfileModalProps> = (
   const showSeparateBestMedal =
     entry.bestMedal && entry.bestPosition !== null && entry.bestPosition < entry.position;
 
-  const backdropStyle: React.CSSProperties | undefined = viewportBounds
+  const backdropStyle: React.CSSProperties = viewportBounds
     ? {
         top: `${viewportBounds.top}px`,
         height: `${viewportBounds.height}px`,
         bottom: 'auto',
+        zIndex: layerZIndex,
       }
-    : undefined;
+    : { zIndex: layerZIndex };
 
   const dialogStyle: React.CSSProperties | undefined = viewportBounds
     ? { maxHeight: `${viewportBounds.maxDialogHeight}px` }
@@ -105,20 +121,20 @@ export const LeaderboardProfileModal: React.FC<LeaderboardProfileModalProps> = (
               <ShareStudyButton
                 key={`${entry.position}:${entry.displayName}:${entry.xp}:${entry.createdAtIso}`}
                 input={shareInput}
-                variant="dark"
-                label="Compartilhar"
+                variant="icon"
+                label="Compartilhar posição no ranking"
                 testId="leaderboard-modal-share-btn"
-                className="!min-h-[36px] !h-9 !px-2.5"
+                className="!w-9 !h-9 !min-w-[36px] !min-h-[36px] !rounded-xl !border !border-white/15 !bg-white/5 hover:!bg-white/15 !text-[#F5DC8E]"
               />
             )}
-            <button
-              type="button"
+            <InteractiveIconButton
+              label="Fechar perfil"
+              tooltipPlacement="bottom"
               onClick={onClose}
-              aria-label="Fechar perfil"
               className="w-9 h-9 rounded-xl border border-white/15 bg-white/5 hover:bg-white/15 flex items-center justify-center cursor-pointer shrink-0 transition-colors"
             >
               <X className="w-4 h-4 text-slate-200" />
-            </button>
+            </InteractiveIconButton>
           </div>
         </div>
 

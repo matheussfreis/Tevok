@@ -1,5 +1,4 @@
-import React, { useEffect } from 'react';
-import { createPortal } from 'react-dom';
+import React from 'react';
 import {
   BookOpen,
   CheckCircle2,
@@ -18,6 +17,8 @@ import {
   X,
 } from 'lucide-react';
 import type { SectionIntroId, SectionIntroItem } from '../services/sectionIntros';
+import { ModalShell } from './ui/ModalShell';
+import { InteractiveIconButton } from './ui/InteractiveIconButton';
 
 const INTRO_ICONS: Record<SectionIntroId, React.ComponentType<{ className?: string }>> = {
   inicio: Home,
@@ -50,63 +51,52 @@ export const SectionIntroModal: React.FC<SectionIntroModalProps> = ({
   open,
   onDismiss,
 }) => {
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onDismiss();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onDismiss]);
-
-  if (!open || !item || typeof document === 'undefined') return null;
+  if (!open || !item) return null;
 
   const Icon = INTRO_ICONS[item.id] ?? Compass;
 
-  return createPortal(
-    <div
-      data-testid={`section-intro-modal-${item.id}`}
-      className="fixed inset-0 z-[120] bg-[#040914]/70 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-3 sm:p-4 animate-teolearn-backdrop"
-      onClick={onDismiss}
+  return (
+    <ModalShell
+      open={open}
+      onClose={onDismiss}
+      bare
+      tone="navy"
+      maxWidthClass="max-w-md"
+      minZIndex={120}
+      testId={`section-intro-modal-${item.id}`}
+      ariaLabel={item.title}
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={`section-intro-title-${item.id}`}
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-3xl bg-[#0E1A2E] border border-white/12 text-white shadow-2xl overflow-hidden animate-teolearn-modal"
-      >
-        {/* Header */}
-        <div className="px-5 pt-5 pb-3.5 border-b border-white/10 flex items-start justify-between gap-3">
-          <div className="flex items-start gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-[#C89E3C]/18 border border-[#C89E3C]/35 text-[#E5C66B] flex items-center justify-center shrink-0">
-              <Icon className="w-5 h-5" />
-            </div>
-            <div className="min-w-0 space-y-0.5">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#DFB858] block">
-                {item.badge}
-              </span>
-              <h2
-                id={`section-intro-title-${item.id}`}
-                className="font-editorial text-lg sm:text-xl font-semibold text-white leading-snug break-words"
-              >
-                {item.title}
-              </h2>
-            </div>
+      {/* Header */}
+      <div className="shrink-0 px-5 pt-5 pb-3.5 border-b border-white/10 flex items-start justify-between gap-3">
+        <div className="flex items-start gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-[#C89E3C]/18 border border-[#C89E3C]/35 text-[#E5C66B] flex items-center justify-center shrink-0">
+            <Icon className="w-5 h-5" />
           </div>
-
-          <button
-            type="button"
-            onClick={onDismiss}
-            aria-label={`Fechar apresentação: ${item.badge}`}
-            className="min-w-[36px] min-h-[36px] rounded-xl bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-slate-300 cursor-pointer shrink-0 transition"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="min-w-0 space-y-0.5">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#DFB858] block">
+              {item.badge}
+            </span>
+            <h2
+              id={`section-intro-title-${item.id}`}
+              className="font-editorial text-lg sm:text-xl font-semibold text-white leading-snug break-words"
+            >
+              {item.title}
+            </h2>
+          </div>
         </div>
 
-        {/* Concise body */}
-        <div className="px-5 py-4 space-y-3.5">
+        <InteractiveIconButton
+          label={`Fechar apresentação: ${item.badge}`}
+          tooltipPlacement="bottom"
+          onClick={onDismiss}
+          className="min-w-[36px] min-h-[36px] rounded-xl bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-slate-300 cursor-pointer shrink-0 transition"
+        >
+          <X className="w-4 h-4" />
+        </InteractiveIconButton>
+      </div>
+
+      {/* Concise body */}
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 py-4 space-y-3.5">
           <p className="text-sm text-slate-200 leading-relaxed">
             {item.summary}
           </p>
@@ -143,8 +133,6 @@ export const SectionIntroModal: React.FC<SectionIntroModalProps> = ({
             <span>{item.ctaLabel}</span>
           </button>
         </div>
-      </div>
-    </div>,
-    document.body,
+    </ModalShell>
   );
 };

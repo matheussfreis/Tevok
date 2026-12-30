@@ -20,6 +20,7 @@
 
 import { getPublicShareHostLabel } from '../config/publicUrls';
 import { isSafeProfilePhotoUrl } from './profilePhoto';
+import { drawCanvasOrnamentalFrame } from './frameCanvasRenderer';
 import {
   composeShareCard,
   computeCardTypographyPlan,
@@ -867,22 +868,31 @@ function drawProfileAvatarCircle(
   displayName: string,
   pal: ShareTemplateDefinition['palette'],
   avatarImg: HTMLImageElement | null,
+  frameOptions?: {
+    frameId?: string | null;
+    rankingPosition?: number | null;
+    showRankingBadge?: boolean;
+  },
 ) {
-  // Subtle ambient halo
-  const aura = ctx.createRadialGradient(cx, cy, Math.max(4, r * 0.2), cx, cy, r + 36);
-  aura.addColorStop(0, pal.glowPrimary);
-  aura.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = aura;
-  ctx.beginPath();
-  ctx.arc(cx, cy, r + 36, 0, Math.PI * 2);
-  ctx.fill();
+  const hasOrnamentalFrame = Boolean(frameOptions?.frameId);
 
-  // Outer refined gold hairline ring
-  ctx.beginPath();
-  ctx.arc(cx, cy, r + 6, 0, Math.PI * 2);
-  ctx.strokeStyle = pal.outerBorder;
-  ctx.lineWidth = 1.8;
-  ctx.stroke();
+  if (!hasOrnamentalFrame) {
+    // Subtle ambient halo
+    const aura = ctx.createRadialGradient(cx, cy, Math.max(4, r * 0.2), cx, cy, r + 36);
+    aura.addColorStop(0, pal.glowPrimary);
+    aura.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 36, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Outer refined gold hairline ring
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 6, 0, Math.PI * 2);
+    ctx.strokeStyle = pal.outerBorder;
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+  }
 
   if (avatarImg) {
     ctx.save();
@@ -894,39 +904,55 @@ function drawProfileAvatarCircle(
     const dh = avatarImg.height * scale;
     ctx.drawImage(avatarImg, cx - dw / 2, cy - dh / 2, dw, dh);
     ctx.restore();
+    if (!hasOrnamentalFrame) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.strokeStyle = pal.accent;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
+  } else {
+    // Neutral, dignified Navy & Gold monogram initials (never legacy emoji)
+    const avGrad = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
+    avGrad.addColorStop(0, pal.isLight ? '#F2E7D2' : '#1A3256');
+    avGrad.addColorStop(1, pal.isLight ? '#E0CFAF' : '#0B172B');
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.strokeStyle = pal.accent;
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    return;
+    ctx.fillStyle = avGrad;
+    ctx.fill();
+    if (!hasOrnamentalFrame) {
+      ctx.strokeStyle = pal.accent;
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+    }
+
+    const initials = (displayName || 'TV')
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0]?.toUpperCase() ?? '')
+      .join('');
+    ctx.fillStyle = pal.isLight ? pal.inkPrimary : pal.accentBright;
+    ctx.font = `700 ${Math.round(r * 0.72)}px ${SERIF_FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(initials || 'T', cx, cy + 2);
+    ctx.textBaseline = 'top';
+    ctx.textAlign = 'left';
   }
 
-  // Neutral, dignified Navy & Gold monogram initials (never legacy emoji)
-  const avGrad = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
-  avGrad.addColorStop(0, pal.isLight ? '#F2E7D2' : '#1A3256');
-  avGrad.addColorStop(1, pal.isLight ? '#E0CFAF' : '#0B172B');
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  ctx.fillStyle = avGrad;
-  ctx.fill();
-  ctx.strokeStyle = pal.accent;
-  ctx.lineWidth = 2.6;
-  ctx.stroke();
-
-  const initials = (displayName || 'TV')
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase() ?? '')
-    .join('');
-  ctx.fillStyle = pal.isLight ? pal.inkPrimary : pal.accentBright;
-  ctx.font = `700 ${Math.round(r * 0.72)}px ${SERIF_FONT}`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(initials || 'T', cx, cy + 2);
-  ctx.textBaseline = 'top';
-  ctx.textAlign = 'left';
+  if (hasOrnamentalFrame) {
+    drawCanvasOrnamentalFrame({
+      ctx,
+      cx,
+      cy,
+      r,
+      frameId: frameOptions?.frameId,
+      rankingPosition: frameOptions?.rankingPosition,
+      showRankingBadge: frameOptions?.showRankingBadge,
+      fontFamily: SANS_FONT,
+    });
+  }
 }
 
 function renderProfileBody(
@@ -1009,10 +1035,16 @@ function renderProfileBody(
   let y = availableTop + Math.max(0, Math.floor((availableH - totalH) * (plannedBlocks >= 4 ? 0.42 : 0.48)));
 
   // ── 1. IDENTITY HEADER (Photo or Navy & Gold monogram + Name + Since date) ──
+  const avatarFrameOpts = {
+    frameId: vd.avatarFrameId,
+    rankingPosition: vd.avatarRankingPosition,
+    showRankingBadge: Boolean(vd.avatarRankingPosition && vd.positionNumber),
+  };
+
   if (isSquare) {
     const avCx = padX + avatarR + 6;
     const avCy = y + avatarR + 6;
-    drawProfileAvatarCircle(ctx, avCx, avCy, avatarR, card.title, pal, avatarImg);
+    drawProfileAvatarCircle(ctx, avCx, avCy, avatarR, card.title, pal, avatarImg, avatarFrameOpts);
 
     const tx = avCx + avatarR + 28;
     const tw = Math.max(200, padX + contentWidth - tx);
@@ -1036,7 +1068,7 @@ function renderProfileBody(
     y += identityH + gap;
   } else {
     const avCy = y + avatarR + 6;
-    drawProfileAvatarCircle(ctx, centerX, avCy, avatarR, card.title, pal, avatarImg);
+    drawProfileAvatarCircle(ctx, centerX, avCy, avatarR, card.title, pal, avatarImg, avatarFrameOpts);
     let ty = avCy + avatarR + (isStories ? 26 : 18);
 
     if (card.title) {
@@ -1591,9 +1623,13 @@ function renderRankingBody(
 
   y += crestH + gap;
 
-  // ── 2. Privacy-Safe Profile Identity Block (Real Photo OR Dignified Monogram) ──
+  // ── 2. Privacy-Safe Profile Identity Block (Real Photo OR Dignified Monogram + Ornamental Frame) ──
   const avatarCy = y + avatarR;
-  drawProfileAvatarCircle(ctx, centerX, avatarCy, avatarR, displayName, pal, avatarImg);
+  drawProfileAvatarCircle(ctx, centerX, avatarCy, avatarR, displayName, pal, avatarImg, {
+    frameId: vd.avatarFrameId,
+    rankingPosition: vd.avatarRankingPosition,
+    showRankingBadge: Boolean(vd.avatarRankingPosition),
+  });
   y = avatarCy + avatarR + (isStories ? 22 : isSquare ? 12 : 16);
 
   ctx.font = `700 ${nameFontSize}px ${SERIF_FONT}`;

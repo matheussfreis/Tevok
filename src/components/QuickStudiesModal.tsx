@@ -29,6 +29,8 @@ import {
 import type { SaveContentInput } from '../utils/savedItems';
 import { RichBibleText } from './RichBibleText';
 import { ShareStudyButton } from './ShareStudyModal';
+import { ModalShell } from './ui/ModalShell';
+import { InteractiveIconButton } from './ui/InteractiveIconButton';
 
 interface QuickStudiesModalProps {
   testament: QuickStudyTestament;
@@ -177,17 +179,15 @@ export const QuickStudiesModal: React.FC<QuickStudiesModalProps> = ({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Estudos rápidos do ${testamentLabel}`}
-      data-testid="quick-studies-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/70 backdrop-blur-xs p-2.5 sm:p-5"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <ModalShell
+      open
+      onClose={onClose}
+      bare
+      maxWidthClass="max-w-2xl"
+      testId="quick-studies-modal"
+      ariaLabel={`Estudos rápidos do ${testamentLabel}`}
     >
-      <div className="w-full max-w-2xl max-h-[92dvh] overflow-y-auto overscroll-contain rounded-2xl bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col">
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col">
         {/* Top Header */}
         <header className="sticky top-0 z-10 bg-[#0C1829] text-white px-4 sm:px-5 py-3.5 border-b border-white/10 space-y-2.5">
           <div className="flex items-start justify-between gap-3">
@@ -201,12 +201,12 @@ export const QuickStudiesModal: React.FC<QuickStudiesModalProps> = ({
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
               {onToggleSaveContent && (
-                <button
-                  type="button"
+                <InteractiveIconButton
+                  label={isSaved ? 'Remover dos salvos' : 'Salvar estudo rápido'}
+                  description={isSaved ? 'Salvo em Meus Salvos' : 'Guardar para revisar depois'}
+                  tooltipPlacement="bottom"
                   onClick={handleToggleSave}
                   aria-pressed={isSaved}
-                  aria-label={isSaved ? 'Remover dos salvos' : 'Salvar estudo rápido'}
-                  title={isSaved ? 'Salvo em Meus Salvos' : 'Salvar estudo rápido'}
                   data-testid="quick-study-save-btn"
                   className={`w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer transition-colors ${
                     isSaved
@@ -215,7 +215,7 @@ export const QuickStudiesModal: React.FC<QuickStudiesModalProps> = ({
                   }`}
                 >
                   <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-current' : ''}`} />
-                </button>
+                </InteractiveIconButton>
               )}
               <ShareStudyButton
                 variant="icon"
@@ -234,14 +234,14 @@ export const QuickStudiesModal: React.FC<QuickStudiesModalProps> = ({
                   extraLabel: 'Aplicação prática',
                 }}
               />
-              <button
-                type="button"
+              <InteractiveIconButton
+                label="Fechar estudos rápidos"
+                tooltipPlacement="bottom"
                 onClick={onClose}
-                aria-label="Fechar estudos rápidos"
                 className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/15 flex items-center justify-center text-white cursor-pointer transition-colors"
               >
                 <X className="w-4 h-4" />
-              </button>
+              </InteractiveIconButton>
             </div>
           </div>
 
@@ -615,6 +615,6 @@ export const QuickStudiesModal: React.FC<QuickStudiesModalProps> = ({
           </footer>
         )}
       </div>
-    </div>
+    </ModalShell>
   );
 };

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { ArrowRight, Search, X } from 'lucide-react';
+import { ModalShell } from '../ui/ModalShell';
+import { InteractiveIconButton } from '../ui/InteractiveIconButton';
 import { MANAGED_MODULES } from '../../config/adminModules';
 import { ALL_ACHIEVEMENTS } from '../../data/achievementsData';
 import { ALL_COLLECTIBLES } from '../../data/collectiblesRegistry';
@@ -243,21 +244,16 @@ export const AdminGlobalSearchModal: React.FC<AdminGlobalSearchModalProps> = ({
     return out.slice(0, 20);
   }, [query, users, auditLogs]);
 
-  if (!open || typeof document === 'undefined') return null;
-
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 bg-[#08101C]/75 backdrop-blur-xs flex items-start justify-center pt-14 p-4"
-      onClick={onClose}
+  return (
+    <ModalShell
+      open={open}
+      onClose={onClose}
+      bare
+      maxWidthClass="max-w-2xl"
+      ariaLabel="Busca Global Administrativa"
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Busca Global Administrativa"
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl rounded-2xl bg-white dark:bg-[#0E1D33] border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden"
-      >
-        <div className="flex items-center gap-3 px-4 py-3 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0C1829]">
+      <div className="w-full rounded-2xl bg-white dark:bg-[#0E1D33] border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden max-h-[84dvh] flex flex-col">
+        <div className="flex items-center gap-3 px-4 py-3 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0C1829] shrink-0">
           <Search className="w-4 h-4 text-[#C89E3C] shrink-0" />
           <input
             autoFocus
@@ -267,14 +263,13 @@ export const AdminGlobalSearchModal: React.FC<AdminGlobalSearchModalProps> = ({
             placeholder="Buscar usuários, módulos, 340 conquistas, 66 livros, colecionáveis, logs ou relatórios..."
             className="flex-1 bg-transparent text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none"
           />
-          <button
-            type="button"
+          <InteractiveIconButton
+            icon={<X className="w-4 h-4" />}
+            label="Fechar busca"
+            tooltip="Fechar busca"
             onClick={onClose}
-            aria-label="Fechar busca"
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white shrink-0"
+          />
         </div>
 
         <div className="max-h-[62dvh] overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
@@ -312,7 +307,6 @@ export const AdminGlobalSearchModal: React.FC<AdminGlobalSearchModalProps> = ({
           )}
         </div>
       </div>
-    </div>,
-    document.body,
+    </ModalShell>
   );
 };

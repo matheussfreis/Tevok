@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { ModalShell } from './ui/ModalShell';
+import { InteractiveIconButton } from './ui/InteractiveIconButton';
 import {
   Check,
   ChevronLeft,
@@ -381,43 +382,37 @@ export const ShareStudyModal: React.FC<ShareStudyModalProps> = ({ open, input, o
     </div>
   );
 
-  return createPortal(
-    <div
-      data-testid="share-studio-modal"
-      className="fixed inset-0 z-[1000] bg-slate-950/75 backdrop-blur-sm flex items-end md:items-center justify-center p-0 md:p-4 animate-fade-in"
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Editor de compartilhamento — ${draft.moduleLabel}`}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+  return (
+    <ModalShell
+      open={open}
+      onClose={onClose}
+      bare
+      testId="share-studio-modal"
+      ariaLabel={`Editor de compartilhamento — ${draft.moduleLabel}`}
+      maxWidthClass="max-w-4xl"
+      minZIndex={120}
+      panelClassName="bg-white dark:bg-[#0D1729] rounded-2xl md:rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl pb-safe"
     >
-      <div className="bg-white dark:bg-[#0D1729] w-full md:max-w-4xl rounded-t-3xl md:rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[94dvh] md:max-h-[90dvh] pb-safe">
-        {/* Mobile drag handle affordance */}
-        <div className="md:hidden pt-2.5 pb-1 flex justify-center shrink-0">
-          <div className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700" />
+      {/* Top Studio Bar */}
+      <header className="px-4 sm:px-6 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+        <div className="min-w-0">
+          <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-300 truncate">
+            Estúdio de Compartilhamento
+          </p>
+          <h2 className="font-editorial text-base sm:text-lg font-semibold text-slate-900 dark:text-white truncate">
+            {draft.kicker || draft.moduleLabel}
+          </h2>
         </div>
 
-        {/* Top Studio Bar */}
-        <header className="px-4 sm:px-6 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
-          <div className="min-w-0">
-            <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-300 truncate">
-              Estúdio de Compartilhamento
-            </p>
-            <h2 className="font-editorial text-base sm:text-lg font-semibold text-slate-900 dark:text-white truncate">
-              {draft.kicker || draft.moduleLabel}
-            </h2>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fechar editor de compartilhamento"
-            className="w-11 h-11 rounded-xl flex items-center justify-center text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </header>
+        <InteractiveIconButton
+          label="Fechar editor de compartilhamento"
+          tooltipPlacement="bottom"
+          onClick={onClose}
+          className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
+        >
+          <X className="w-5 h-5" />
+        </InteractiveIconButton>
+      </header>
 
         {/* Progressive Step Bar (3 clean steps — never dumping all controls at once) */}
         <nav
@@ -1235,9 +1230,7 @@ export const ShareStudyModal: React.FC<ShareStudyModalProps> = ({ open, input, o
             </>
           )}
         </footer>
-      </div>
-    </div>,
-    document.body,
+    </ModalShell>
   );
 };
 
@@ -1245,6 +1238,7 @@ interface ShareStudyButtonProps {
   input: ShareCardInput;
   variant?: 'ghost' | 'dark' | 'outline' | 'icon';
   label?: string;
+  description?: string;
   className?: string;
   testId?: string;
 }
@@ -1253,6 +1247,7 @@ export const ShareStudyButton: React.FC<ShareStudyButtonProps> = ({
   input,
   variant = 'outline',
   label = 'Compartilhar',
+  description,
   className = '',
   testId,
 }) => {
@@ -1271,20 +1266,35 @@ export const ShareStudyButton: React.FC<ShareStudyButtonProps> = ({
 
   return (
     <>
-      <button
-        type="button"
-        data-testid={testId}
-        onClick={(e) => {
-          e.stopPropagation();
-          setOpen(true);
-        }}
-        title={label}
-        aria-label={label}
-        className={`inline-flex items-center gap-1.5 transition-colors shrink-0 cursor-pointer ${variantClasses[variant]} ${className}`}
-      >
-        <Share2 className="w-4 h-4 shrink-0" />
-        {variant !== 'icon' && <span>{label}</span>}
-      </button>
+      {variant === 'icon' ? (
+        <InteractiveIconButton
+          data-testid={testId}
+          label={label}
+          description={description}
+          onClick={(e) => {
+            e.stopPropagation();
+            setOpen(true);
+          }}
+          className={`inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer ${variantClasses.icon} ${className}`}
+        >
+          <Share2 className="w-4 h-4 shrink-0" />
+        </InteractiveIconButton>
+      ) : (
+        <button
+          type="button"
+          data-testid={testId}
+          onClick={(e) => {
+            e.stopPropagation();
+            setOpen(true);
+          }}
+          title={label}
+          aria-label={label}
+          className={`inline-flex items-center gap-1.5 transition-colors shrink-0 cursor-pointer ${variantClasses[variant]} ${className}`}
+        >
+          <Share2 className="w-4 h-4 shrink-0" />
+          <span>{label}</span>
+        </button>
+      )}
       <ShareStudyModal open={open} input={input} onClose={() => setOpen(false)} />
     </>
   );

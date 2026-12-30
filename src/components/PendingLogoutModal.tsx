@@ -1,5 +1,7 @@
 import React from 'react';
 import { Loader2, Lock, LogOut, RefreshCw, ShieldAlert, X } from 'lucide-react';
+import { ModalShell } from './ui/ModalShell';
+import { InteractiveIconButton } from './ui/InteractiveIconButton';
 
 interface PendingLogoutModalProps {
   open: boolean;
@@ -20,17 +22,20 @@ export const PendingLogoutModal: React.FC<PendingLogoutModalProps> = ({
   onSignOutKeepEncrypted,
   onCancel,
 }) => {
-  if (!open) return null;
-
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="pending-logout-title"
-      data-testid="pending-logout-modal"
-      className="fixed inset-0 z-[140] bg-navy-950/85 backdrop-blur-sm flex items-center justify-center p-4"
+    <ModalShell
+      open={open}
+      onClose={onCancel}
+      bare
+      tone="navy"
+      maxWidthClass="max-w-md"
+      minZIndex={140}
+      dismissDisabled={isSyncing}
+      closeOnBackdrop={!isSyncing}
+      testId="pending-logout-modal"
+      ariaLabel="Alterações pendentes de sincronização"
     >
-      <div className="w-full max-w-md rounded-3xl bg-[#112238] border border-amber-400/35 p-6 text-white shadow-2xl space-y-4">
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-6 space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-amber-400/20 text-amber-300 flex items-center justify-center shrink-0">
@@ -48,15 +53,15 @@ export const PendingLogoutModal: React.FC<PendingLogoutModalProps> = ({
               </p>
             </div>
           </div>
-          <button
-            type="button"
+          <InteractiveIconButton
+            label="Cancelar saída"
+            tooltipPlacement="bottom"
             disabled={isSyncing}
             onClick={onCancel}
-            aria-label="Cancelar saída"
-            className="w-8 h-8 rounded-lg border border-white/15 flex items-center justify-center text-slate-300 hover:text-white cursor-pointer disabled:opacity-50"
+            className="w-9 h-9 rounded-xl border border-white/15 flex items-center justify-center text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer disabled:opacity-50 shrink-0"
           >
             <X className="w-4 h-4" />
-          </button>
+          </InteractiveIconButton>
         </div>
 
         <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
@@ -118,6 +123,6 @@ export const PendingLogoutModal: React.FC<PendingLogoutModalProps> = ({
           </button>
         </div>
       </div>
-    </div>
+    </ModalShell>
   );
 };

@@ -22,6 +22,8 @@ import { ProfileAvatar } from './ProfileAvatar';
 import { ProfilePhotoEditor } from './ProfilePhotoEditor';
 import { ReligiousPreferenceSelector } from './ReligiousPreferenceSelector';
 import { TranslationDescriptionExpander } from './TranslationDescriptionExpander';
+import { ModalShell } from './ui/ModalShell';
+import { InteractiveIconButton } from './ui/InteractiveIconButton';
 
 interface ProfileCreationWizardProps {
   initialName?: string;
@@ -153,51 +155,55 @@ export const ProfileCreationWizard: React.FC<ProfileCreationWizardProps> = ({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="wizard-step-title"
-      data-testid="create-profile-wizard"
-      className="fixed inset-0 z-[115] bg-[#070F1B]/85 backdrop-blur-sm flex items-center justify-center p-4"
+    <ModalShell
+      open
+      onClose={canClose ? onClose : () => {}}
+      bare
+      tone="navy"
+      maxWidthClass="max-w-lg"
+      minZIndex={115}
+      dismissDisabled={!canClose || busy}
+      closeOnBackdrop={canClose && !busy}
+      testId="create-profile-wizard"
+      ariaLabel={migrateMode ? 'Migrar perfil' : 'Novo perfil'}
     >
-      <div className="w-full max-w-lg rounded-2xl bg-[#111C30] border border-white/12 shadow-2xl overflow-hidden flex flex-col max-h-[90dvh] animate-teolearn-modal text-white">
-        {/* Top Progress Bar & Header */}
-        <div className="px-5 pt-4 pb-3 border-b border-white/10 space-y-3 shrink-0">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-xs text-slate-300">
-              <UserPlus className="w-4 h-4 text-amber-400 shrink-0" />
-              <span className="font-medium tabular-nums">
-                {migrateMode ? 'Migrar perfil' : 'Novo perfil'} · Etapa {step} de {TOTAL_STEPS}
-              </span>
-            </div>
-            {canClose && (
-              <button
-                type="button"
-                aria-label="Fechar criação de perfil"
-                onClick={onClose}
-                disabled={busy}
-                className="w-8 h-8 rounded-lg hover:bg-white/10 flex items-center justify-center text-slate-400 hover:text-white transition-colors cursor-pointer disabled:opacity-40"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
+      {/* Top Progress Bar & Header */}
+      <div className="px-5 pt-4 pb-3 border-b border-white/10 space-y-3 shrink-0">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs text-slate-300">
+            <UserPlus className="w-4 h-4 text-amber-400 shrink-0" />
+            <span className="font-medium tabular-nums">
+              {migrateMode ? 'Migrar perfil' : 'Novo perfil'} · Etapa {step} de {TOTAL_STEPS}
+            </span>
           </div>
-
-          {/* Discreet 5-step segmented indicator */}
-          <div className="grid grid-cols-5 gap-1.5" aria-hidden="true">
-            {STEP_META.map((item) => (
-              <div
-                key={item.step}
-                className={`h-1 rounded-full transition-all duration-300 ${
-                  item.step <= step ? 'bg-amber-400' : 'bg-white/12'
-                }`}
-              />
-            ))}
-          </div>
+          {canClose && (
+            <InteractiveIconButton
+              label="Fechar criação de perfil"
+              tooltipPlacement="bottom"
+              onClick={onClose}
+              disabled={busy}
+              className="w-8 h-8 rounded-lg hover:bg-white/10 flex items-center justify-center text-slate-400 hover:text-white transition-colors cursor-pointer disabled:opacity-40"
+            >
+              <X className="w-4 h-4" />
+            </InteractiveIconButton>
+          )}
         </div>
 
-        {/* Focused Step Body */}
-        <div className="flex-1 overflow-y-auto px-5 py-5">
+        {/* Discreet 5-step segmented indicator */}
+        <div className="grid grid-cols-5 gap-1.5" aria-hidden="true">
+          {STEP_META.map((item) => (
+            <div
+              key={item.step}
+              className={`h-1 rounded-full transition-all duration-300 ${
+                item.step <= step ? 'bg-amber-400' : 'bg-white/12'
+              }`}
+            />
+          ))}
+        </div>
+      </div>
+
+      {/* Focused Step Body */}
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 py-5">
           <div key={step} className="space-y-4 animate-teolearn-fade">
             <div className="space-y-1">
               <h2
@@ -504,7 +510,6 @@ export const ProfileCreationWizard: React.FC<ProfileCreationWizardProps> = ({
             )}
           </div>
         </div>
-      </div>
-    </div>
+    </ModalShell>
   );
 };

@@ -32,7 +32,8 @@ import {
   Type,
   X,
 } from 'lucide-react';
-import { createPortal } from 'react-dom';
+import { ModalShell } from './ui/ModalShell';
+import { InteractiveIconButton } from './ui/InteractiveIconButton';
 import { getPlacesForChapter } from '../engine/bibleLocationMap';
 import { getDailyReadingPlan } from '../engine/dailyReadingPlan';
 import { playSoundCue } from '../engine/soundEffects';
@@ -1983,19 +1984,15 @@ export const BibleModule: React.FC<BibleModuleProps> = ({
       )}
 
       {/* ==================== MODAL: SELETOR DE TRADUÇÃO (ZERO OVERFLOW) ==================== */}
-      {translationPickerTarget &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
-            onClick={() => setTranslationPickerTarget(null)}
-          >
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-label="Escolher tradução da Bíblia"
-              onClick={(e) => e.stopPropagation()}
-              className="w-full sm:max-w-lg max-h-[85vh] bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-700 rounded-t-2xl sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden"
-            >
+      <ModalShell
+        open={Boolean(translationPickerTarget)}
+        onClose={() => setTranslationPickerTarget(null)}
+        bare
+        maxWidthClass="max-w-lg"
+        ariaLabel="Escolher tradução da Bíblia"
+      >
+        {translationPickerTarget && (
+            <div className="w-full max-h-[85dvh] bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
               <header className="shrink-0 flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-200 dark:border-slate-800">
                 <div>
                   <h2 className="font-editorial text-xl font-semibold">
@@ -2005,14 +2002,13 @@ export const BibleModule: React.FC<BibleModuleProps> = ({
                     {ALL_TRANSLATIONS.length} traduções · {cachedIds.length} salvas no aparelho
                   </p>
                 </div>
-                <button
-                  type="button"
+                <InteractiveIconButton
+                  icon={<X className="w-4 h-4" />}
+                  label="Fechar seletor de tradução"
+                  tooltip="Fechar"
                   onClick={() => setTranslationPickerTarget(null)}
-                  aria-label="Fechar seletor de tradução"
-                  className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-white/10 shrink-0 cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+                  className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-white/10 shrink-0"
+                />
               </header>
 
               <div className="shrink-0 px-5 pt-3 pb-2 border-b border-slate-100 dark:border-slate-800">
@@ -2080,24 +2076,18 @@ export const BibleModule: React.FC<BibleModuleProps> = ({
                 })}
               </div>
             </div>
-          </div>,
-          document.body
         )}
+      </ModalShell>
 
       {/* ==================== MODAL: MARCADORES SALVOS ==================== */}
-      {bookmarksModalOpen &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
-            onClick={() => setBookmarksModalOpen(false)}
-          >
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-label="Seus marcadores da Bíblia"
-              onClick={(e) => e.stopPropagation()}
-              className="w-full sm:max-w-lg max-h-[85vh] bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-700 rounded-t-2xl sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden"
-            >
+      <ModalShell
+        open={bookmarksModalOpen}
+        onClose={() => setBookmarksModalOpen(false)}
+        bare
+        maxWidthClass="max-w-lg"
+        ariaLabel="Seus marcadores da Bíblia"
+      >
+            <div className="w-full max-h-[85dvh] bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
               <header className="shrink-0 flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-200 dark:border-slate-800">
                 <div>
                   <h2 className="font-editorial text-xl font-semibold flex items-center gap-2">
@@ -2108,14 +2098,13 @@ export const BibleModule: React.FC<BibleModuleProps> = ({
                     Retome exatamente o versículo onde você parou.
                   </p>
                 </div>
-                <button
-                  type="button"
+                <InteractiveIconButton
+                  icon={<X className="w-4 h-4" />}
+                  label="Fechar marcadores"
+                  tooltip="Fechar"
                   onClick={() => setBookmarksModalOpen(false)}
-                  aria-label="Fechar marcadores"
-                  className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-white/10 shrink-0 cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+                  className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-white/10 shrink-0"
+                />
               </header>
 
               <div className="shrink-0 flex flex-wrap gap-1.5 px-5 py-3 border-b border-slate-100 dark:border-slate-800">
@@ -2197,35 +2186,29 @@ export const BibleModule: React.FC<BibleModuleProps> = ({
                 )}
               </div>
             </div>
-          </div>,
-          document.body
-        )}
+      </ModalShell>
 
       {/* ==================== MODAL: AÇÕES DO VERSÍCULO (SEM EMPURRAR A LEITURA) ==================== */}
-      {activeVerseMenu !== null &&
-        verses[activeVerseMenu - 1] &&
-        typeof document !== 'undefined' &&
-        (() => {
-          const vNum = activeVerseMenu;
-          const vText = verses[vNum - 1];
-          const vKey = `${activeChapterId}:${vNum}`;
-          const hl = state.highlights.find((h) => h.key === vKey);
-          const isFav = state.favorites.some((f) => f.key === vKey);
-          const vBookmark = bookmarks.find((bm) => bm.chapterId === activeChapterId && bm.verseNumber === vNum);
-          const vNotes = chapterNotes.filter((n) => n.verseNumber === vNum);
+      <ModalShell
+        open={activeVerseMenu !== null && Boolean(verses[activeVerseMenu - 1])}
+        onClose={() => setActiveVerseMenu(null)}
+        bare
+        maxWidthClass="max-w-lg"
+        ariaLabel={activeVerseMenu !== null ? `Ações para ${book.name} ${chapter}:${activeVerseMenu}` : undefined}
+      >
+        {activeVerseMenu !== null &&
+          verses[activeVerseMenu - 1] &&
+          (() => {
+            const vNum = activeVerseMenu;
+            const vText = verses[vNum - 1];
+            const vKey = `${activeChapterId}:${vNum}`;
+            const hl = state.highlights.find((h) => h.key === vKey);
+            const isFav = state.favorites.some((f) => f.key === vKey);
+            const vBookmark = bookmarks.find((bm) => bm.chapterId === activeChapterId && bm.verseNumber === vNum);
+            const vNotes = chapterNotes.filter((n) => n.verseNumber === vNum);
 
-          return createPortal(
-            <div
-              className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-teolearn-backdrop"
-              onClick={() => setActiveVerseMenu(null)}
-            >
-              <div
-                role="dialog"
-                aria-modal="true"
-                aria-label={`Ações para ${book.name} ${chapter}:${vNum}`}
-                onClick={(e) => e.stopPropagation()}
-                className="w-full sm:max-w-lg max-h-[85vh] bg-white dark:bg-[#0F1B2E] text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-t-2xl sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden animate-teolearn-modal"
-              >
+            return (
+              <div className="w-full max-h-[85dvh] bg-white dark:bg-[#0F1B2E] text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
                 <header className="shrink-0 flex items-center justify-between gap-3 px-5 py-3.5 border-b border-slate-200 dark:border-slate-800">
                   <div className="min-w-0">
                     <div className="font-editorial text-lg font-semibold">
@@ -2235,14 +2218,13 @@ export const BibleModule: React.FC<BibleModuleProps> = ({
                       {primaryMeta.short} · “{vText}”
                     </p>
                   </div>
-                  <button
-                    type="button"
+                  <InteractiveIconButton
+                    icon={<X className="w-4 h-4" />}
+                    label="Fechar ações do versículo"
+                    tooltip="Fechar"
                     onClick={() => setActiveVerseMenu(null)}
-                    aria-label="Fechar ações do versículo"
-                    className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-white/10 shrink-0 cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
+                    className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-white/10 shrink-0"
+                  />
                 </header>
 
                 <div className="flex-1 overflow-y-auto p-5 space-y-4">
@@ -2451,27 +2433,19 @@ export const BibleModule: React.FC<BibleModuleProps> = ({
                   </div>
                 </div>
               </div>
-            </div>,
-            document.body
-          );
-        })()}
+            );
+          })()}
+      </ModalShell>
 
       {/* ==================== MODAL: PULAR DIRETO PARA VERSÍCULO ==================== */}
-      {versePickerOpen &&
-        verses.length > 0 &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-teolearn-backdrop"
-            onClick={() => setVersePickerOpen(false)}
-          >
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-label={`Ir para versículo em ${book.name} ${chapter}`}
-              onClick={(e) => e.stopPropagation()}
-              className="w-full sm:max-w-md max-h-[84dvh] bg-white dark:bg-[#0F1B2E] text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-t-2xl sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden animate-teolearn-modal"
-            >
+      <ModalShell
+        open={versePickerOpen && verses.length > 0}
+        onClose={() => setVersePickerOpen(false)}
+        bare
+        maxWidthClass="max-w-md"
+        ariaLabel={`Ir para versículo em ${book.name} ${chapter}`}
+      >
+            <div className="w-full max-h-[84dvh] bg-white dark:bg-[#0F1B2E] text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
               <header className="shrink-0 flex items-center justify-between gap-3 px-5 py-3.5 border-b border-slate-200 dark:border-slate-800">
                 <div>
                   <h2 className="font-editorial text-lg font-semibold">
@@ -2481,14 +2455,13 @@ export const BibleModule: React.FC<BibleModuleProps> = ({
                     Escolha o versículo ({verses.length} no capítulo)
                   </p>
                 </div>
-                <button
-                  type="button"
+                <InteractiveIconButton
+                  icon={<X className="w-4 h-4" />}
+                  label="Fechar seletor de versículo"
+                  tooltip="Fechar"
                   onClick={() => setVersePickerOpen(false)}
-                  aria-label="Fechar seletor de versículo"
-                  className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-white/10 shrink-0 cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+                  className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-white/10 shrink-0"
+                />
               </header>
 
               <div className="flex-1 overflow-y-auto p-4">
@@ -2524,9 +2497,7 @@ export const BibleModule: React.FC<BibleModuleProps> = ({
                 </div>
               </div>
             </div>
-          </div>,
-          document.body
-        )}
+      </ModalShell>
 
       <BibleGospelsIntroModal
         open={showGospelsIntro}

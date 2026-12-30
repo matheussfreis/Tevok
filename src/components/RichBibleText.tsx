@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { ArrowLeft, ArrowRight, Bookmark, BookMarked, BookOpen, CheckCircle2, Languages, Loader2, MapPin, Users, X } from 'lucide-react';
 import { MatchedEntity } from '../data/entityLexicon';
 import { GLOSSARY_TERMS, GlossaryEntry } from '../data/glossaryData';
@@ -22,6 +21,7 @@ import {
 } from '../utils/studyXp';
 import { useEntityNavigation } from './EntityNavigationContext';
 import { StudyVerificationBar } from './StudyVerificationBar';
+import { ModalShell } from './ui/ModalShell';
 
 type ModalEntry =
   | { kind: 'scripture'; scripture: ParsedScriptureRef }
@@ -258,30 +258,25 @@ export const RichBibleText: React.FC<RichBibleTextProps> = ({
     <>
       <span className={className}>{renderTokenSequence(tokens, 'main')}</span>
 
-      {current &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-3 sm:p-4 bg-navy-950/55 backdrop-blur-[2px] animate-teolearn-backdrop"
-            onClick={(e) => {
-              e.stopPropagation();
-              closeAll();
-            }}
-          >
+      <ModalShell
+        open={Boolean(current)}
+        onClose={closeAll}
+        bare
+        maxWidthClass={expanded ? 'max-w-xl' : 'max-w-md'}
+        ariaLabel={
+          activeScripture
+            ? activeScripture.label
+            : activeGlossary
+            ? activeGlossary.term
+            : activeEntity?.label
+        }
+      >
+        {current && (
             <div
               key={`${stack.length}-${current.kind}`}
-              role="dialog"
-              aria-modal="true"
-              aria-label={
-                activeScripture
-                  ? activeScripture.label
-                  : activeGlossary
-                  ? activeGlossary.term
-                  : activeEntity?.label
-              }
               onClick={(e) => e.stopPropagation()}
-              className={`w-full rounded-2xl bg-white dark:bg-[#132036] text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 shadow-2xl flex flex-col overflow-hidden animate-teolearn-modal ${
-                expanded ? 'sm:max-w-xl max-h-[88vh]' : 'sm:max-w-md max-h-[82vh]'
+              className={`w-full rounded-2xl bg-white dark:bg-[#132036] text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 shadow-2xl flex flex-col overflow-hidden ${
+                expanded ? 'max-h-[88dvh]' : 'max-h-[82dvh]'
               }`}
             >
               {stack.length > 1 && (
@@ -860,9 +855,8 @@ export const RichBibleText: React.FC<RichBibleTextProps> = ({
                 </>
               )}
             </div>
-          </div>,
-          document.body
         )}
+      </ModalShell>
     </>
   );
 };

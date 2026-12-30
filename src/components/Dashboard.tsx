@@ -58,9 +58,21 @@ import { useUiPref } from '../engine/uiPrefs';
 import { computeAccumulatedStudyDays } from '../utils/profileStats';
 import { recommendEssentialStudy } from '../utils/schoolRecommendations';
 import { InfoPopover } from './InfoPopover';
+import { ProfileAvatar } from './ProfileAvatar';
+import { InteractiveIconButton } from './ui/InteractiveIconButton';
+import {
+  normalizeProfilePhotoMeta,
+  resolveEffectiveProfilePhoto,
+} from '../utils/profilePhoto';
+import {
+  resolveEffectiveProfileFrame,
+  resolveProfileFrameInventory,
+} from '../utils/profileFrames';
 
 interface DashboardProps {
   state: TeolearnState;
+  activeProfilePhotoUrl?: string | null;
+  accountGooglePhotoUrl?: string | null;
   onNavigateTab: (tab: MainTab) => void;
   onOpenModule: (mod: ModuleId, targetId?: string) => void;
   onOpenBibleChapter: (chapterId: string) => void;
@@ -79,6 +91,8 @@ interface DashboardProps {
 
 export const Dashboard: React.FC<DashboardProps> = ({
   state,
+  activeProfilePhotoUrl = null,
+  accountGooglePhotoUrl = null,
   onNavigateTab,
   onOpenModule,
   onOpenBibleChapter,
@@ -124,6 +138,36 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const displayRank = levelInfo.fullTitle;
   const displayRankBadge = levelInfo.badgeLabel;
   const todayStr = useLocalDateKey();
+
+  const effectivePhoto = useMemo(
+    () =>
+      resolveEffectiveProfilePhoto({
+        photoMeta: normalizeProfilePhotoMeta(state.profile.photoMeta),
+        customPhotoDataUrl: activeProfilePhotoUrl,
+        accountGooglePhotoUrl,
+      }),
+    [state.profile.photoMeta, activeProfilePhotoUrl, accountGooglePhotoUrl],
+  );
+
+  const effectiveFrame = useMemo(() => {
+    const inventory = resolveProfileFrameInventory({
+      xp: state.xp,
+      unlockedAchievementIds: state.unlockedAchievementIds,
+      specialRecognitionIds: state.specialRecognitionIds,
+      currentRankingPosition: null,
+    });
+    return resolveEffectiveProfileFrame({
+      equippedFrameId: state.profile.equippedFrameId,
+      fallbackPermanentFrameId: state.profile.fallbackPermanentFrameId,
+      inventory,
+    });
+  }, [
+    state.xp,
+    state.unlockedAchievementIds,
+    state.specialRecognitionIds,
+    state.profile.equippedFrameId,
+    state.profile.fallbackPermanentFrameId,
+  ]);
 
   const dailyPlan = useMemo(() => getDailyReadingPlan(state, todayStr), [state, todayStr]);
   const dailyGoals = useMemo(
@@ -313,34 +357,54 @@ export const Dashboard: React.FC<DashboardProps> = ({
         data-testid="dashboard-user-card"
         className="bg-[#0C1829] text-white border border-white/10 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3.5"
       >
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0 space-y-1">
-            <h1 className="font-editorial text-xl sm:text-2xl font-semibold leading-tight text-white break-words">
-              Paz, {greetingName}
-            </h1>
-            <button
-              type="button"
-              onClick={() => onOpenModule('gamificacao')}
-              className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#DFB858] hover:text-[#F0CF77] transition-colors cursor-pointer text-left"
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <InteractiveIconButton
+              label="Abrir seu perfil"
+              description="Ver estatísticas, conquistas e molduras"
+              tooltipPlacement="bottom"
+              onClick={() => onNavigateTab('perfil')}
+              data-testid="dashboard-profile-avatar-btn"
+              className="shrink-0 rounded-full cursor-pointer"
             >
-              <Award className="w-4 h-4 shrink-0" />
-              <span>{displayRank}</span>
-              <ArrowRight className="w-3.5 h-3.5 opacity-80 shrink-0" />
-            </button>
+              <ProfileAvatar
+                photoUrl={effectivePhoto.url}
+                displayName={greetingName}
+                size="lg"
+                shape="circle"
+                frameId={effectiveFrame.activeFrameId}
+                ring
+              />
+            </InteractiveIconButton>
+            <div className="min-w-0 space-y-1">
+              <h1 className="font-editorial text-xl sm:text-2xl font-semibold leading-tight text-white break-words">
+                Paz, {greetingName}
+              </h1>
+              <button
+                type="button"
+                onClick={() => onOpenModule('gamificacao')}
+                className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#DFB858] hover:text-[#F0CF77] transition-colors cursor-pointer text-left"
+              >
+                <Award className="w-4 h-4 shrink-0" />
+                <span>{displayRank}</span>
+                <ArrowRight className="w-3.5 h-3.5 opacity-80 shrink-0" />
+              </button>
+            </div>
           </div>
 
-          <div className="flex items-center gap-1 shrink-0 pt-0.5">
+          <div className="flex items-center gap-1 shrink-0 self-start pt-0.5">
             <InfoPopover
               title="Como funciona seu rank?"
               body={`${state.profile.algorithmRankReason} As 8 categorias evoluem de Ferro V até Mestre I: Ferro a Líder possuem 5 divisões (V → I) e Mestre possui 3 divisões (III → II → I), com base no seu XP acumulado em estudos reais.`}
               footer={`Ritmo: ${retention.label} · Tradução padrão: ${transMeta.short}`}
               align="right"
             />
-            <button
-              type="button"
+            <InteractiveIconButton
+              label={showIdentityDetails ? 'Ocultar detalhes da jornada' : 'Ver detalhes da jornada'}
+              description="Sequência atual e tradução bíblica"
+              tooltipPlacement="bottom"
               onClick={() => setShowIdentityDetails((v) => !v)}
               aria-expanded={showIdentityDetails}
-              aria-label="Alternar detalhes da jornada"
               className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
             >
               {showIdentityDetails ? (
@@ -348,7 +412,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
               ) : (
                 <ChevronDown className="w-4 h-4" />
               )}
-            </button>
+            </InteractiveIconButton>
           </div>
         </div>
 

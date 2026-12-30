@@ -36,6 +36,8 @@ import {
   normalizeProfilePhotoMeta,
   type ProfilePhotoDraft,
 } from '../utils/profilePhoto';
+import { ModalShell } from './ui/ModalShell';
+import { InteractiveIconButton } from './ui/InteractiveIconButton';
 
 interface ProfileSelectorScreenProps {
   user: User;
@@ -380,7 +382,8 @@ export const ProfileSelectorScreen: React.FC<ProfileSelectorScreenProps> = ({
                       photoUrl={p.profilePhotoUrl}
                       displayName={p.displayName}
                       size="md"
-                      shape="rounded"
+                      shape="circle"
+                      frameId={p.equippedFrameId ?? null}
                       ring
                     />
                     <div className="min-w-0 space-y-0.5">
@@ -528,28 +531,32 @@ export const ProfileSelectorScreen: React.FC<ProfileSelectorScreenProps> = ({
       )}
 
       {/* Edit Profile Modal */}
-      {editingProfile && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-[110] bg-[#070F1B]/80 backdrop-blur-sm flex items-center justify-center p-4"
-        >
+      <ModalShell
+        open={Boolean(editingProfile)}
+        onClose={() => setEditingProfile(null)}
+        bare
+        tone="navy"
+        maxWidthClass="max-w-md"
+        minZIndex={110}
+        ariaLabel="Editar perfil"
+      >
+        {editingProfile && (
           <form
             onSubmit={(e) => void handleSubmitEdit(e)}
-            className="w-full max-w-md rounded-2xl bg-[#111C30] border border-white/12 p-5 sm:p-6 space-y-4 shadow-2xl animate-teolearn-modal"
+            className="flex flex-col flex-1 min-h-0 p-5 sm:p-6 space-y-4"
           >
-            <div className="flex items-center justify-between">
+            <div className="shrink-0 flex items-center justify-between">
               <h2 className="font-editorial text-lg font-bold text-white">Editar perfil</h2>
-              <button
-                type="button"
-                aria-label="Fechar edição"
+              <InteractiveIconButton
+                label="Fechar edição"
+                tooltipPlacement="bottom"
                 onClick={() => setEditingProfile(null)}
                 className="w-8 h-8 rounded-lg hover:bg-white/10 flex items-center justify-center text-slate-400 hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
-              </button>
+              </InteractiveIconButton>
             </div>
-            <div className="max-h-[60dvh] overflow-y-auto pr-0.5 space-y-4">
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain pr-0.5 space-y-4">
               <div className="space-y-1.5">
                 <label htmlFor="edit-profile-name" className="text-xs font-semibold text-slate-200 block">
                   Nome
@@ -568,12 +575,13 @@ export const ProfileSelectorScreen: React.FC<ProfileSelectorScreenProps> = ({
                 draft={editPhotoDraft}
                 displayName={editName}
                 accountGooglePhotoUrl={user.photoURL}
+                frameId={editingProfile.equippedFrameId ?? null}
                 onChange={setEditPhotoDraft}
                 showRankingToggle
                 compact
               />
             </div>
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="shrink-0 flex justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => setEditingProfile(null)}
@@ -590,18 +598,22 @@ export const ProfileSelectorScreen: React.FC<ProfileSelectorScreenProps> = ({
               </button>
             </div>
           </form>
-        </div>
-      )}
+        )}
+      </ModalShell>
 
       {/* Secure Profile Deletion Modal */}
-      {deletingProfile && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          data-testid="delete-profile-modal"
-          className="fixed inset-0 z-[110] bg-[#070F1B]/85 backdrop-blur-sm flex items-center justify-center p-4"
-        >
-          <div className="w-full max-w-md rounded-2xl bg-[#111C30] border border-rose-500/40 p-5 sm:p-6 space-y-4 shadow-2xl animate-teolearn-modal">
+      <ModalShell
+        open={Boolean(deletingProfile)}
+        onClose={() => setDeletingProfile(null)}
+        bare
+        tone="navy"
+        maxWidthClass="max-w-md"
+        minZIndex={110}
+        testId="delete-profile-modal"
+        ariaLabel="Excluir perfil"
+      >
+        {deletingProfile && (
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 sm:p-6 space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-rose-500/20 text-rose-400 flex items-center justify-center shrink-0">
@@ -614,14 +626,14 @@ export const ProfileSelectorScreen: React.FC<ProfileSelectorScreenProps> = ({
                   <p className="text-xs text-rose-300">{deletingProfile.displayName}</p>
                 </div>
               </div>
-              <button
-                type="button"
-                aria-label="Fechar exclusão"
+              <InteractiveIconButton
+                label="Fechar exclusão"
+                tooltipPlacement="bottom"
                 onClick={() => setDeletingProfile(null)}
                 className="w-8 h-8 rounded-lg hover:bg-white/10 flex items-center justify-center text-slate-400 cursor-pointer"
               >
                 <X className="w-4 h-4" />
-              </button>
+              </InteractiveIconButton>
             </div>
 
             <div className="rounded-xl bg-rose-950/50 border border-rose-500/35 p-3.5 text-xs text-rose-200 leading-relaxed">
@@ -675,92 +687,94 @@ export const ProfileSelectorScreen: React.FC<ProfileSelectorScreenProps> = ({
               </button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </ModalShell>
 
       {/* Secure Full Account Deletion Modal */}
-      {showDeleteAccountModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          data-testid="delete-account-modal"
-          className="fixed inset-0 z-[110] bg-[#070F1B]/85 backdrop-blur-sm flex items-center justify-center p-4"
-        >
-          <div className="w-full max-w-md rounded-2xl bg-[#111C30] border border-rose-500/45 p-5 sm:p-6 space-y-4 shadow-2xl animate-teolearn-modal">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-rose-500/20 text-rose-400 flex items-center justify-center shrink-0">
-                  <ShieldAlert className="w-5 h-5" />
-                </div>
-                <div>
-                  <h2 className="font-editorial text-lg font-bold text-white">
-                    Excluir conta no {APP_NAME}
-                  </h2>
-                  <p className="text-xs text-rose-300">{user.email}</p>
-                </div>
+      <ModalShell
+        open={showDeleteAccountModal}
+        onClose={() => setShowDeleteAccountModal(false)}
+        bare
+        tone="navy"
+        maxWidthClass="max-w-md"
+        minZIndex={110}
+        testId="delete-account-modal"
+        ariaLabel={`Excluir conta no ${APP_NAME}`}
+      >
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 sm:p-6 space-y-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-rose-500/20 text-rose-400 flex items-center justify-center shrink-0">
+                <ShieldAlert className="w-5 h-5" />
               </div>
-              <button
-                type="button"
-                aria-label="Fechar exclusão de conta"
-                onClick={() => setShowDeleteAccountModal(false)}
-                className="w-8 h-8 rounded-lg hover:bg-white/10 flex items-center justify-center text-slate-400 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div>
+                <h2 className="font-editorial text-lg font-bold text-white">
+                  Excluir conta no {APP_NAME}
+                </h2>
+                <p className="text-xs text-rose-300">{user.email}</p>
+              </div>
             </div>
+            <InteractiveIconButton
+              label="Fechar exclusão de conta"
+              tooltipPlacement="bottom"
+              onClick={() => setShowDeleteAccountModal(false)}
+              className="w-8 h-8 rounded-lg hover:bg-white/10 flex items-center justify-center text-slate-400 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </InteractiveIconButton>
+          </div>
 
-            <div className="rounded-xl bg-rose-950/60 border border-rose-500/40 p-3.5 text-xs text-rose-200 leading-relaxed">
-              Solicitará reautenticação no Google e excluirá permanentemente{' '}
-              <strong>todos os perfis ({profiles.length})</strong> e dados vinculados ao {APP_NAME}.
-            </div>
+          <div className="rounded-xl bg-rose-950/60 border border-rose-500/40 p-3.5 text-xs text-rose-200 leading-relaxed">
+            Solicitará reautenticação no Google e excluirá permanentemente{' '}
+            <strong>todos os perfis ({profiles.length})</strong> e dados vinculados ao {APP_NAME}.
+          </div>
 
-            <label className="flex items-start gap-2.5 text-xs text-slate-200 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={deleteAccountAck}
-                onChange={(e) => setDeleteAccountAck(e.target.checked)}
-                className="mt-0.5 w-4 h-4 accent-rose-500 cursor-pointer"
-              />
-              <span>Confirmo que desejo excluir permanentemente minha conta no {APP_NAME}.</span>
+          <label className="flex items-start gap-2.5 text-xs text-slate-200 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={deleteAccountAck}
+              onChange={(e) => setDeleteAccountAck(e.target.checked)}
+              className="mt-0.5 w-4 h-4 accent-rose-500 cursor-pointer"
+            />
+            <span>Confirmo que desejo excluir permanentemente minha conta no {APP_NAME}.</span>
+          </label>
+
+          <div className="space-y-1.5">
+            <label className="text-xs text-slate-300 block">
+              Digite <strong className="text-white">EXCLUIR CONTA</strong> para confirmar:
             </label>
+            <input
+              type="text"
+              value={deleteAccountPhrase}
+              onChange={(e) => setDeleteAccountPhrase(e.target.value)}
+              placeholder="EXCLUIR CONTA"
+              className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#0B1424] border border-rose-500/40 text-sm text-white outline-none"
+            />
+          </div>
 
-            <div className="space-y-1.5">
-              <label className="text-xs text-slate-300 block">
-                Digite <strong className="text-white">EXCLUIR CONTA</strong> para confirmar:
-              </label>
-              <input
-                type="text"
-                value={deleteAccountPhrase}
-                onChange={(e) => setDeleteAccountPhrase(e.target.value)}
-                placeholder="EXCLUIR CONTA"
-                className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#0B1424] border border-rose-500/40 text-sm text-white outline-none"
-              />
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setShowDeleteAccountModal(false)}
-                className="px-4 py-2 rounded-xl border border-white/15 text-xs font-semibold text-slate-200 cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                disabled={!canConfirmAccountDelete || Boolean(busyAction)}
-                onClick={async () => {
-                  await onDeleteAccount();
-                  setShowDeleteAccountModal(false);
-                }}
-                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Confirmar exclusão</span>
-              </button>
-            </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setShowDeleteAccountModal(false)}
+              className="px-4 py-2 rounded-xl border border-white/15 text-xs font-semibold text-slate-200 cursor-pointer"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={!canConfirmAccountDelete || Boolean(busyAction)}
+              onClick={async () => {
+                await onDeleteAccount();
+                setShowDeleteAccountModal(false);
+              }}
+              className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Confirmar exclusão</span>
+            </button>
           </div>
         </div>
-      )}
+      </ModalShell>
 
       {/* Discreet Footer */}
       <footer className="w-full max-w-3xl mx-auto px-5 sm:px-6 py-4 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-slate-400">

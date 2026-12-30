@@ -51,9 +51,21 @@ import {
 } from '../services/adminConfigService';
 
 import type { StudyReturnOrigin } from '../services/studyReturnContext';
+import { ProfileAvatar } from './ProfileAvatar';
+import { InteractiveIconButton } from './ui/InteractiveIconButton';
+import {
+  normalizeProfilePhotoMeta,
+  resolveEffectiveProfilePhoto,
+} from '../utils/profilePhoto';
+import {
+  resolveEffectiveProfileFrame,
+  resolveProfileFrameInventory,
+} from '../utils/profileFrames';
 
 interface LayoutProps {
   state: TeolearnState;
+  activeProfilePhotoUrl?: string | null;
+  accountGooglePhotoUrl?: string | null;
   activeTab: MainTab;
   activeModule: ModuleId;
   notifications: SmartNotification[];
@@ -119,6 +131,8 @@ const SCHOOL_MODULES: Array<{ id: ModuleId; label: string; icon: React.Component
 
 export const Layout: React.FC<LayoutProps> = ({
   state,
+  activeProfilePhotoUrl = null,
+  accountGooglePhotoUrl = null,
   activeTab,
   activeModule,
   notifications,
@@ -165,6 +179,21 @@ export const Layout: React.FC<LayoutProps> = ({
 
   const levelInfo = evaluateRankProgress(state);
   const pendingWeakCount = state.reviews.filter((r) => !r.mastered && r.itemType === 'question').length;
+  const effectivePhoto = resolveEffectiveProfilePhoto({
+    photoMeta: normalizeProfilePhotoMeta(state.profile.photoMeta),
+    customPhotoDataUrl: activeProfilePhotoUrl,
+    accountGooglePhotoUrl,
+  });
+  const effectiveFrame = resolveEffectiveProfileFrame({
+    equippedFrameId: state.profile.equippedFrameId,
+    fallbackPermanentFrameId: state.profile.fallbackPermanentFrameId,
+    inventory: resolveProfileFrameInventory({
+      xp: state.xp,
+      unlockedAchievementIds: state.unlockedAchievementIds,
+      specialRecognitionIds: state.specialRecognitionIds,
+      currentRankingPosition: null,
+    }),
+  });
   const densityPadding =
     state.preferences.density === 'compacta'
       ? 'px-3 sm:px-5 lg:px-7 py-4 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] lg:py-5 lg:pb-10'
@@ -292,17 +321,35 @@ export const Layout: React.FC<LayoutProps> = ({
             </div>
           </nav>
 
-          {/* Footer: Rank + Sub-level + XP Bar + Streak + Theme */}
+          {/* Footer: Profile Mini + Rank + Sub-level + XP Bar + Streak + Theme */}
           <div className="p-4 border-t border-white/10 space-y-3">
-            <div className="space-y-1.5">
-              <div className="flex flex-wrap items-center justify-between gap-x-2 text-[11px]">
-                <span className="text-gold-300 font-medium leading-snug">
+            <button
+              type="button"
+              onClick={() => onNavigateTab('perfil')}
+              className="w-full flex items-center gap-2.5 p-1.5 -m-1.5 rounded-xl hover:bg-white/[0.06] transition-colors text-left cursor-pointer"
+              aria-label={`Abrir perfil de ${state.profile.name || 'Estudante'}`}
+            >
+              <ProfileAvatar
+                photoUrl={effectivePhoto.url}
+                displayName={state.profile.name || 'Estudante'}
+                size="sm"
+                shape="circle"
+                frameId={effectiveFrame.activeFrameId}
+                ring
+              />
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-semibold text-white truncate">
+                  {state.profile.name?.trim() || 'Estudante'}
+                </div>
+                <div className="text-[11px] text-gold-300 font-medium truncate">
                   {levelInfo.fullTitle}
-                </span>
-                <span className="font-mono tabular-nums text-slate-300 shrink-0">
-                  {state.xp} XP
-                </span>
+                </div>
               </div>
+              <span className="font-mono text-[11px] tabular-nums text-slate-300 shrink-0">
+                {state.xp} XP
+              </span>
+            </button>
+            <div className="space-y-1.5">
               <div className="h-1.5 bg-white/10 rounded-full overflow-hidden">
                 <div
                   className="h-full bg-gold-400 transition-transform duration-300 origin-left"
@@ -443,31 +490,34 @@ export const Layout: React.FC<LayoutProps> = ({
             {(activeTab === 'biblia' ||
               (activeTab === 'aprender' &&
                 (activeModule === 'escola' || activeModule === 'escola_at' || activeModule === 'escola_nt'))) && (
-              <button
-                type="button"
+              <InteractiveIconButton
+                label={isConcentration ? 'Sair do modo concentração' : 'Modo concentração'}
+                description="Oculta distrações durante a leitura"
+                tooltipPlacement="bottom"
                 onClick={onToggleConcentration}
-                className="min-h-[38px] min-w-[36px] sm:min-w-[38px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10"
-                aria-label={isConcentration ? 'Sair do modo concentração' : 'Ativar modo concentração'}
+                className="min-h-[38px] min-w-[36px] sm:min-w-[38px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
               >
                 {isConcentration ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-              </button>
+              </InteractiveIconButton>
             )}
-            <button
-              type="button"
+            <InteractiveIconButton
+              label="Configurações"
+              description="Preferências, tradução, suporte e privacidade"
+              tooltipPlacement="bottom"
               onClick={() => onOpenModule('configuracoes')}
-              className="min-h-[38px] min-w-[36px] sm:min-w-[38px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10"
-              aria-label="Abrir Configurações"
+              className="min-h-[38px] min-w-[36px] sm:min-w-[38px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
             >
               <Settings className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
+            </InteractiveIconButton>
+            <InteractiveIconButton
+              label={state.preferences.theme === 'dark' ? 'Ativar modo claro' : 'Ativar modo escuro'}
+              description="Alternar aparência visual"
+              tooltipPlacement="bottom"
               onClick={onToggleTheme}
-              className="min-h-[38px] min-w-[36px] sm:min-w-[38px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10"
-              aria-label={state.preferences.theme === 'dark' ? 'Ativar modo claro' : 'Ativar modo escuro'}
+              className="min-h-[38px] min-w-[36px] sm:min-w-[38px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
             >
               {state.preferences.theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-            </button>
+            </InteractiveIconButton>
           </div>
         </header>
 
@@ -529,22 +579,24 @@ export const Layout: React.FC<LayoutProps> = ({
                 onOpenNotification={onOpenNotification}
                 onMarkAllRead={onMarkAllNotificationsRead}
               />
-              <button
-                type="button"
+              <InteractiveIconButton
+                label="Conquistas"
+                description="Ver troféus desbloqueados e destaques"
+                tooltipPlacement="bottom"
                 onClick={() => onOpenModule('conquistas')}
-                aria-label="Abrir Conquistas"
                 className="h-9 w-9 inline-flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
               >
                 <Trophy className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
+              </InteractiveIconButton>
+              <InteractiveIconButton
+                label="Configurações"
+                description="Preferências, tradução, suporte e privacidade"
+                tooltipPlacement="bottom"
                 onClick={() => onOpenModule('configuracoes')}
-                aria-label="Abrir Configurações"
                 className="h-9 w-9 inline-flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
               >
                 <Settings className="w-4 h-4" />
-              </button>
+              </InteractiveIconButton>
             </div>
           </header>
         )}

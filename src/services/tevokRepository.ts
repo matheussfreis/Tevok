@@ -88,6 +88,7 @@ export interface ProfileSummaryCard {
   photoMeta?: ProfilePhotoMeta;
   profilePhotoUrl?: string | null;
   rankingThumbDataUrl?: string | null;
+  equippedFrameId?: string | null;
   xp: number;
   rankTitle: string;
   streakDays: number;
@@ -794,6 +795,15 @@ export async function listUserProfiles(
         if (!PROFILE_SLOTS.includes(slot)) return;
         const d = docSnap.data();
         const photoMeta = normalizeProfilePhotoMeta(d.profile?.photoMeta);
+        const rawFrameId = d.profile?.equippedFrameId;
+        const rawFallbackFrameId = d.profile?.fallbackPermanentFrameId;
+        const selectorFrameId =
+          isSafeEquippedFrameId(rawFrameId) && !rawFrameId.startsWith('frame:ranking:')
+            ? rawFrameId
+            : isSafeEquippedFrameId(rawFallbackFrameId) &&
+                !rawFallbackFrameId.startsWith('frame:ranking:')
+              ? rawFallbackFrameId
+              : null;
         items.push({
           slot,
           displayName: String(d.displayName || d.profile?.name || 'Perfil'),
@@ -802,6 +812,7 @@ export async function listUserProfiles(
           profilePhotoUrl:
             photoMeta.source === 'google' ? (photoMeta.googlePhotoUrl ?? null) : null,
           rankingThumbDataUrl: null,
+          equippedFrameId: selectorFrameId,
           xp: typeof d.xp === 'number' ? d.xp : 0,
           rankTitle: String(d.profile?.algorithmRankTitle || 'Ferro V'),
           streakDays: typeof d.streakDays === 'number' ? d.streakDays : 1,

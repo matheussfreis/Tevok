@@ -33,23 +33,50 @@ export interface StructuredChangelogEntry {
  * Padrão obrigatório: MAJOR.MINOR.PATCH, onde cada posição assume valores de 0 a 9.
  * Incremento único por ciclo de atualização concluído.
  */
-export const PREVIOUS_APP_VERSION = '0.6.2';
-export const APP_VERSION = '0.6.3';
+export const PREVIOUS_APP_VERSION = '0.6.3';
+export const APP_VERSION = '0.6.4';
 export const APP_RELEASE_DATE = '30/12/2026';
 export const APP_VERSION_COMPATIBILITY =
-  'Compatível retroativamente com 100% dos perfis, contas, XP, ranks de 38 faixas, conquistas, colecionáveis, documentos de analytics e todas as 20 áreas administrativas anteriores: inaugura o sistema de molduras ornamentais para fotos de perfil (38 molduras permanentes por divisão de rank Ferro V–Mestre I, 7 conquistas de maior raridade, 5 reconhecimentos verificados de comunidade Alpha/Beta/Colaborador/Apoiador/Pioneiro sem vantagem em XP/ranking, estrutura futura de assinante sem cobrança ativa e 5 molduras dinâmicas de Ranking Global Top 100/50/10/3/#1 com selo proporcional e desativação automática limpa ao perder a posição), adiciona Reporte de Bugs em Configurações com metadados técnicos seguros e notas internas isoladas, Central de Suporte estritamente assíncrona com avaliação 0–5 liberada apenas após resposta e conclusão + papel RBAC Atendente de Suporte (7 papéis / 29 permissões), Avaliação Geral do Aplicativo discreta e equilibrada em contexto calmo (0–5 estrelas, até 3 motivos positivos/críticos, zero recompensas) e amplia a Central Administrativa de 20 para 23 áreas com o grupo Qualidade & Suporte (Reportes de Bugs, Central de Suporte e Avaliações do App), preservando integralmente a doutrina central e zero cobranças/pagamentos.';
+  'Compatível retroativamente com 100% dos perfis, contas, XP, ranks de 38 faixas, conquistas, colecionáveis, molduras ornamentais, reportes de bugs, suporte assíncrono, avaliações e todas as 23 áreas administrativas anteriores: atualiza a experiência global de interface com botões de ação por ícones interativos no cartão de perfil e cabeçalhos (toque executa a ação; toque longo >= 460ms, hover desktop ou foco de teclado exibe tooltip explicativo sem acionar clique acidental), corrige e audita a centralização e o empilhamento de todos os modais do aplicativo via ModalShell com portal em document.body + bloqueio de viewport seguro + pilha z-index ascendente + Escape somente no modal do topo, redesenha artisticamente as molduras ornamentais com camadas metálicas, filigranas, arabescos, louros, prismas facetados e coroas heráldicas sem obstruir o rosto, e aplica a moldura equipada de forma consistente em Perfil, Início, Barra Lateral, Cartões Compartilháveis PNG, Ranking, Configurações, Seletor e Editor de Foto — preservando integralmente a doutrina central, conteúdos bíblicos e regras de XP/ranks/conquistas.';
 
 /**
  * Versão interna de esquema de cache do PWA (Workbox/Cache Storage).
  * Mantida separada de APP_VERSION para nunca confundir a versão oficial do aplicativo
  * com a versão interna do armazenamento de cache.
  */
-export const PWA_CACHE_SCHEMA_VERSION = 'v23';
+export const PWA_CACHE_SCHEMA_VERSION = 'v24';
 
 /**
  * Histórico estruturado recente (categorias padronizadas) para consulta no Painel Admin.
  */
 export const STRUCTURED_CHANGELOG_ENTRIES: readonly StructuredChangelogEntry[] = [
+  {
+    version: '0.6.4',
+    date: '30/12/2026',
+    category: 'Improved',
+    module: 'Interface Global — Ícones Interativos com Tooltip por Toque Longo & Perfil Limpo',
+    description:
+      'Criados src/components/ui/InteractiveIconButton.tsx e src/utils/interactiveIconTooltip.ts: substitui rótulos permanentes nos botões de ação do card principal do Perfil (Molduras com badge numérico, Compartilhar, Editar perfil, Trocar perfil e câmera do avatar) e controles de barra/fechamento de modais por ícones interativos limpos e acessíveis. Toque rápido executa a ação imediatamente; pressionar e segurar (>= 460ms, cancelado ao arrastar > 10px) exibe tooltip flutuante explicativo em portal sem disparar a ação ao soltar; hover no desktop e foco de teclado (:focus-visible) exibem o mesmo tooltip com acessibilidade ARIA completa, sem tornar ícones decorativos clicáveis.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.6.4',
+    date: '30/12/2026',
+    category: 'Fixed',
+    module: 'Auditoria Global & Centralização de Modais (ModalShell + modalStack)',
+    description:
+      'Criado src/utils/modalStack.ts e evoluído src/components/ui/ModalShell.tsx (portal direto em document.body + useModalViewportLock + .teolearn-modal-viewport + z-index ascendente automático + Escape exclusivo do modal superior + cabeçalho/botão fechar fixos e rolagem interna segura). Corrigidos os deslocamentos laterais/verticais dos modais da v0.6.3 (Estúdio de Molduras, Reporte de Bugs, Central de Suporte, Avaliação do App e Compartilhamento) e migrados todos os demais modais do aplicativo (Perfil, Ranking, Bíblia, Conquistas, Personagens, Teologia, Glossário, RichBibleText, Legal, Cookies, Sincronização, Guias, Tutorial, Estudos Rápidos, Recompensas, Seletor de Perfis e Busca/Simulação Admin).',
+    impact: 'Alto',
+  },
+  {
+    version: '0.6.4',
+    date: '30/12/2026',
+    category: 'Improved',
+    module: 'Redesenho Artístico das Molduras Ornamentais & Aplicação Consistente em Todo o App',
+    description:
+      'Redesenho completo em SVG de alta fidelidade (ProfileAvatar.tsx com React.memo e níveis de detalhe adaptativos por escala) e novo motor Canvas 2D (src/utils/frameCanvasRenderer.ts): biséis metálicos multicamadas, brilho especular, filigranas, louros clássicos, prismas octagonais, cristas heráldicas e coroas soberanas de 5 pontas estritamente fora da máscara interna (r >= 43.6) sem jamais obstruir o rosto. Propagação global consistente para Início (Dashboard), Barra Lateral Desktop (Layout), Cartões Compartilháveis PNG (Perfil e Ranking em shareCardCanvas.ts), Ranking Global e modal de perfil, Configurações, Seletor de Perfis, Editor de Foto e Estúdio de Molduras.',
+    impact: 'Alto',
+  },
   {
     version: '0.6.3',
     date: '30/12/2026',
@@ -875,6 +902,12 @@ export const STRUCTURED_CHANGELOG_ENTRIES: readonly StructuredChangelogEntry[] =
  * Histórico resumido das versões oficiais concluídas (mais recente primeiro).
  */
 export const OFFICIAL_RELEASE_HISTORY: readonly VersionReleaseMeta[] = [
+  {
+    version: '0.6.4',
+    date: '30/12/2026',
+    summary:
+      'Atualização Global de Interface & Experiência — Ícones Interativos com Toque Longo, Auditoria Total de Modais & Molduras Ornamentais Artísticas (+0.0.1, esquema PWA v24): substituição de textos de ação no card principal do Perfil e controles de cabeçalho por ícones interativos padronizados (InteractiveIconButton + tooltip explicativo em portal via toque longo >= 460ms sem disparo acidental, hover desktop e foco de teclado); correção definitiva de centralização e empilhamento de todos os modais do aplicativo (ModalShell com portal em document.body, bloqueio de viewport seguro, z-index ascendente em modalStack e Escape exclusivo do topo); redesenho artístico multicamadas das 57 molduras ornamentais em SVG e Canvas 2D (biséis metálicos, filigranas, louros, prismas e coroas fora da área do rosto) com aplicação consistente em Perfil, Início, Barra Lateral, Cartões Compartilháveis PNG, Ranking, Configurações, Seletor e Editor de Foto.',
+  },
   {
     version: '0.6.3',
     date: '30/12/2026',

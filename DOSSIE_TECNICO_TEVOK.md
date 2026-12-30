@@ -1,8 +1,8 @@
 # DOSSIÊ GERAL EDUCACIONAL E TÉCNICO — TEVOK
 
-**Versão oficial:** `0.6.3` (Alpha)  
+**Versão oficial:** `0.6.4` (Alpha)  
 **Última atualização:** `30/12/2026`  
-**Esquema de cache PWA:** `v23`  
+**Esquema de cache PWA:** `v24`  
 **Identidade editorial e teológica:** Batista Pentecostal (com apresentação respeitosa e honesta de outras tradições cristãs — **preservada integralmente**)  
 **Aviso de escopo:** Este documento representa fielmente o código real e a estrutura educacional do Tevok em `30/12/2026`. Nenhum segredo ou valor confidencial está registrado aqui.
 
@@ -502,4 +502,19 @@ O **Tevok** (`Te` · Teologia, `Vo` · Voz e Vida, `K` · Foco e Rocha) é um am
 - **Avaliação Pós-Conclusão do Atendimento (`0–5`):** bloqueada tanto em `canRateSupportTicket()` quanto em `firestore.rules` até o chamado atingir `status == 'concluido'` e `staffReplyCount >= 1`.
 - **Avaliação Geral do Aplicativo (`/app_reviews/{uid}`, `/app_review_prompts/{uid}`):** convite discreto exclusivamente em contexto calmo na tela inicial (respeita `Avaliar depois`, `Não perguntar novamente`, já avaliados e uso mínimo orgânico), nota `0–5`, até `3` motivos equilibrados (positivos, neutros e críticos), zero recompensas.
 
+---
 
+## 15. Atualização Global de Interface, Auditoria de Modais e Molduras Artísticas (v0.6.4)
+
+### 15.1. Sistema Global de Ícones Interativos & Tooltip por Toque Longo (`InteractiveIconButton.tsx`, `interactiveIconTooltip.ts`)
+- **Perfil limpo sem textos permanentes redundantes:** ações do card principal do Perfil (`Molduras`, `Compartilhar perfil`, `Editar perfil`, `Trocar perfil` e câmera do avatar) e botões de ação/fechamento em cabeçalhos e modais agora usam `<InteractiveIconButton>`.
+- **Interação dupla sem conflito:** toque curto executa a ação imediatamente; pressionar e segurar (`>= 460ms`, cancelado se houver arraste `> 10px`) exibe um tooltip flutuante explicativo em portal `document.body` com posicionamento inteligente anti-recorte (`computeInteractiveTooltipPosition`) e suprime o clique acidental ao soltar o dedo.
+- **Desktop e Acessibilidade:** hover no mouse e foco via teclado (`:focus-visible`) apresentam o mesmo tooltip com `aria-label`, `aria-describedby` e `role="tooltip"`. Ícones meramente decorativos nunca se tornam clicáveis.
+
+### 15.2. Correção Global de Centralização e Empilhamento de Modais (`ModalShell.tsx`, `modalStack.ts`)
+- **Causa raiz corrigida:** modais renderizados dentro de containers com transform/animação (`animate-teolearn-fade`) ou barra lateral desktop ficavam deslocados ou recortados.
+- **Arquitetura unificada:** todos os modais do aplicativo (incluindo Estúdio de Molduras, Reporte de Bugs, Central de Suporte, Avaliação do App, Compartilhamento, Edição de Perfil, Ranking, Bíblia, Conquistas, Personagens, Teologia, Glossário, `RichBibleText`, Legal, Cookies, Sincronização, Seletor de Perfis e Busca/Simulação Admin) montam em `document.body` via `ModalShell` com `.teolearn-modal-viewport`, `useModalViewportLock` (`visualViewport` + safe-area), pilha de `z-index` ascendente (`modalStack.ts`), `Escape` exclusivo do modal no topo, cabeçalho/botão fechar sempre acessíveis e rolagem interna com `overscroll-contain`.
+
+### 15.3. Redesenho Artístico das Molduras Ornamentais & Propagação Global (`ProfileAvatar.tsx`, `frameCanvasRenderer.ts`, `shareCardCanvas.ts`)
+- **Acabamento artesanal em camadas:** molduras redesenhadas em SVG (com `React.memo` e níveis de detalhe adaptativos `compact | medium | full`) e replicadas em Canvas 2D para exportação PNG com biséis metálicos chanfrados, brilho especular, filigranas, louros clássicos, prismas octagonais facetados, cristas heráldicas e coroas soberanas de 5 pontas estritamente fora da máscara da foto (`r >= 43.6`).
+- **Consistência em todo o aplicativo:** a moldura equipada aparece de forma coerente no Perfil, na Tela Inicial (`Dashboard.tsx`), na Barra Lateral Desktop (`Layout.tsx`), nos Cartões Compartilháveis PNG (Perfil e Ranking), no Ranking Global e modal de perfil, em Configurações, no Seletor de Perfis, no Editor de Foto e no Estúdio de Molduras.

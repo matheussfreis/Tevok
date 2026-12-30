@@ -1,5 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import React, { useState } from 'react';
 import {
   AlertTriangle,
   CloudCheck,
@@ -11,6 +10,8 @@ import {
 } from 'lucide-react';
 import { SyncUiSnapshot } from '../services/syncEngine';
 import { ConnectivityState } from '../services/connectivityMonitor';
+import { ModalShell } from './ui/ModalShell';
+import { InteractiveIconButton } from './ui/InteractiveIconButton';
 
 interface SyncStatusIndicatorProps {
   syncSnapshot: SyncUiSnapshot;
@@ -50,8 +51,6 @@ export const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({
   onManualSync,
 }) => {
   const [open, setOpen] = useState(false);
-  const triggerRef = useRef<HTMLButtonElement | null>(null);
-  const popoverRef = useRef<HTMLDivElement | null>(null);
 
   const isOffline =
     connectivityState === 'disconnected' ||
@@ -127,37 +126,9 @@ export const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({
   const lastSyncFormatted = formatLastSync(syncSnapshot.lastSyncedAt);
   const canRetryNow = Boolean(onManualSync) && !isSyncing;
 
-  useEffect(() => {
-    if (!open) return;
-    const handleOutside = (e: MouseEvent) => {
-      const target = e.target as Node | null;
-      if (
-        popoverRef.current &&
-        !popoverRef.current.contains(target) &&
-        triggerRef.current &&
-        !triggerRef.current.contains(target)
-      ) {
-        setOpen(false);
-      }
-    };
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setOpen(false);
-        triggerRef.current?.focus();
-      }
-    };
-    document.addEventListener('mousedown', handleOutside);
-    document.addEventListener('keydown', handleKey);
-    return () => {
-      document.removeEventListener('mousedown', handleOutside);
-      document.removeEventListener('keydown', handleKey);
-    };
-  }, [open]);
-
   return (
     <div className="relative inline-flex items-center">
       <button
-        ref={triggerRef}
         type="button"
         data-testid="sync-status-indicator"
         data-sync-status={syncSnapshot.status}
@@ -186,45 +157,38 @@ export const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({
         )}
       </button>
 
-      {open &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-[120] bg-navy-950/35 dark:bg-black/45 backdrop-blur-[1px] flex items-start justify-center sm:items-center p-4 pt-16 sm:pt-4 animate-teolearn-backdrop"
-            onClick={() => setOpen(false)}
-          >
-            <div
-              ref={popoverRef}
-              role="dialog"
-              aria-modal="true"
-              aria-label="Status de conexão e sincronização"
-              data-testid="sync-status-popover"
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#111C30] border border-slate-200 dark:border-white/12 shadow-2xl p-4 sm:p-5 space-y-3.5 animate-teolearn-modal"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-start gap-2.5 min-w-0">
-                  <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${badgeTone}`}>
-                    <Icon className={`w-4.5 h-4.5 ${animateIcon ? 'animate-spin' : ''}`} />
-                  </div>
-                  <div className="space-y-0.5 min-w-0">
-                    <h3 className="text-sm font-semibold text-slate-900 dark:text-white leading-snug">
-                      {statusTitle}
-                    </h3>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
-                      {connectionLabel}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  aria-label="Fechar detalhes de conexão"
-                  onClick={() => setOpen(false)}
-                  className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+      <ModalShell
+        open={open}
+        onClose={() => setOpen(false)}
+        bare
+        maxWidthClass="max-w-sm"
+        minZIndex={120}
+        ariaLabel="Status de conexão e sincronização"
+        testId="sync-status-popover"
+      >
+        <div className="w-full rounded-2xl bg-white dark:bg-[#111C30] border border-slate-200 dark:border-white/12 shadow-2xl p-4 sm:p-5 space-y-3.5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${badgeTone}`}>
+                <Icon className={`w-4.5 h-4.5 ${animateIcon ? 'animate-spin' : ''}`} />
               </div>
+              <div className="space-y-0.5 min-w-0">
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-white leading-snug">
+                  {statusTitle}
+                </h3>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                  {connectionLabel}
+                </p>
+              </div>
+            </div>
+            <InteractiveIconButton
+              icon={<X className="w-4 h-4" />}
+              label="Fechar detalhes de conexão"
+              tooltip="Fechar"
+              onClick={() => setOpen(false)}
+              className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 shrink-0"
+            />
+          </div>
 
               <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                 {explanation}
@@ -260,10 +224,8 @@ export const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({
                   <span>{hasError || isOffline || hasPendingLocal ? 'Tentar sincronizar agora' : 'Verificar sincronização'}</span>
                 </button>
               )}
-            </div>
-          </div>,
-          document.body,
-        )}
+        </div>
+      </ModalShell>
     </div>
   );
 };

@@ -53,6 +53,7 @@ import { BugReportModal } from './BugReportModal';
 import { SupportCenterModal } from './SupportCenterModal';
 import { AppReviewModal } from './AppReviewModal';
 import { ProfileAvatar } from './ProfileAvatar';
+import { InteractiveIconButton } from './ui/InteractiveIconButton';
 import { PWAInstallButton } from './PWAInstallButton';
 import { createDefaultPwaSnapshot } from '../utils/pwaManager';
 import { LegalTabId } from './LegalModal';
@@ -337,14 +338,15 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
       {/* Compact Header */}
       <header className="flex items-center justify-between gap-2.5">
         <div className="flex items-center gap-2.5 min-w-0">
-          <button
-            type="button"
+          <InteractiveIconButton
+            label="Voltar"
+            description="Retornar à tela anterior"
+            tooltipPlacement="bottom"
             onClick={onBack}
-            aria-label="Voltar"
             className="w-10 h-10 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0E1A2E] flex items-center justify-center hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer shrink-0"
           >
             <ArrowLeft className="w-4 h-4" />
-          </button>
+          </InteractiveIconButton>
           <div className="min-w-0">
             <h1 className="font-editorial text-xl sm:text-2xl font-semibold leading-tight text-slate-900 dark:text-white truncate">
               Configurações
@@ -375,7 +377,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
             photoUrl={effectivePhoto.url}
             displayName={activeName}
             size="md"
-            shape="rounded"
+            shape="circle"
             ring
             frameId={effectiveFrame?.id ?? null}
           />
@@ -1658,6 +1660,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
         activeProfilePhotoUrl={activeProfilePhotoUrl}
         activeRankingThumbDataUrl={activeRankingThumbDataUrl}
         accountGooglePhotoUrl={accountGooglePhotoUrl}
+        equippedFrameId={effectiveFrame?.id ?? null}
         onUpdateProfileIdentity={onUpdateProfileIdentity}
         onUpdateProfile={onUpdateProfile}
         onUpdateReligiousPreference={onUpdateReligiousPreference}

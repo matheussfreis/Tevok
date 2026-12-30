@@ -20,8 +20,15 @@ import {
   type ProfilePhotoDraft,
 } from '../utils/profilePhoto';
 import { areReligiousPreferencesEqual } from '../data/religiousTraditionsData';
+import {
+  getModalStackZIndex,
+  isTopMostModal,
+  registerModalInStack,
+  unregisterModalFromStack,
+} from '../utils/modalStack';
 import { ProfilePhotoEditor } from './ProfilePhotoEditor';
 import { ReligiousPreferenceSelector } from './ReligiousPreferenceSelector';
+import { InteractiveIconButton } from './ui/InteractiveIconButton';
 
 export const EDIT_AVATAR_SURFACE_CLASS: Record<string, string> = {
   'scroll-gold': 'bg-[#C89E3C]/15 border-[#C89E3C]/40 text-[#E2C16B]',
@@ -50,6 +57,7 @@ export interface EditProfileModalProps {
   activeProfilePhotoUrl?: string | null;
   activeRankingThumbDataUrl?: string | null;
   accountGooglePhotoUrl?: string | null;
+  equippedFrameId?: string | null;
   initialSection?: 'general' | 'photo' | 'tradition';
   onUpdateProfileIdentity?: (
     slot: ProfileSlot,
@@ -73,6 +81,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
   activeProfilePhotoUrl = null,
   activeRankingThumbDataUrl = null,
   accountGooglePhotoUrl = null,
+  equippedFrameId = null,
   initialSection = 'general',
   onUpdateProfileIdentity,
   onUpdateProfile,
@@ -81,6 +90,8 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
 }) => {
   const todayLocalKey = useLocalDateKey();
   const viewportBounds = useModalViewportLock(open);
+  const modalLayerIdRef = useRef(`edit-profile-${Math.random().toString(36).slice(2, 8)}`);
+  const [layerZIndex, setLayerZIndex] = useState(90);
   const traditionSectionRef = useRef<HTMLDivElement | null>(null);
   const photoSectionRef = useRef<HTMLDivElement | null>(null);
 
@@ -140,13 +151,21 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
 
   useEffect(() => {
     if (!open) return;
+    const layerId = modalLayerIdRef.current;
+    registerModalInStack(layerId, () => {
+      if (!saving) onClose();
+    });
+    setLayerZIndex(getModalStackZIndex(layerId, 90));
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !saving) {
+      if (e.key === 'Escape' && !saving && isTopMostModal(layerId)) {
         onClose();
       }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      unregisterModalFromStack(layerId);
+    };
   }, [open, saving, onClose]);
 
   const birthDateValidation = useMemo(() => {
@@ -258,13 +277,14 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
     onClose();
   };
 
-  const backdropStyle: React.CSSProperties | undefined = viewportBounds
+  const backdropStyle: React.CSSProperties = viewportBounds
     ? {
         top: `${viewportBounds.top}px`,
         height: `${viewportBounds.height}px`,
         bottom: 'auto',
+        zIndex: layerZIndex,
       }
-    : undefined;
+    : { zIndex: layerZIndex };
 
   const dialogStyle: React.CSSProperties | undefined = viewportBounds
     ? { maxHeight: `${viewportBounds.maxDialogHeight}px` }
@@ -307,15 +327,15 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
               Personalize foto, nome, tradição cristã e preferências de privacidade.
             </p>
           </div>
-          <button
-            type="button"
+          <InteractiveIconButton
+            label="Fechar edição"
+            tooltipPlacement="bottom"
             disabled={saving}
             onClick={onClose}
-            aria-label="Fechar janela de edição"
             className="min-w-[40px] min-h-[40px] rounded-xl bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-slate-300 cursor-pointer shrink-0 disabled:opacity-50"
           >
             <X className="w-4 h-4" />
-          </button>
+          </InteractiveIconButton>
         </div>
 
         {/* Scrollable Internal Content Body */}
@@ -327,6 +347,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
               draft={photoDraft}
               displayName={editName}
               accountGooglePhotoUrl={accountGooglePhotoUrl}
+              frameId={equippedFrameId ?? profile.equippedFrameId ?? null}
               onChange={setPhotoDraft}
               showRankingToggle
               compact

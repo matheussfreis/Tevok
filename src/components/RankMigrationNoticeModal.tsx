@@ -1,12 +1,12 @@
-import React, { useEffect, useRef } from 'react';
-import { createPortal } from 'react-dom';
+import React from 'react';
 import { ArrowRight, CheckCircle2, Sparkles, X } from 'lucide-react';
-import { useModalViewportLock } from '../hooks/useModalViewportLock';
 import {
   RANK_MIGRATION_NOTICE_BODY,
   RANK_MIGRATION_NOTICE_TITLE,
 } from '../utils/rankMigration';
 import { RankEmblem } from './RankEmblem';
+import { ModalShell } from './ui/ModalShell';
+import { InteractiveIconButton } from './ui/InteractiveIconButton';
 
 interface RankMigrationNoticeModalProps {
   open: boolean;
@@ -23,70 +23,31 @@ export const RankMigrationNoticeModal: React.FC<RankMigrationNoticeModalProps> =
   onDismiss,
   onOpenRanks,
 }) => {
-  const viewportBounds = useModalViewportLock(open);
-  const mouseDownOnBackdropRef = useRef(false);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onDismiss();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onDismiss]);
-
-  if (!open || typeof document === 'undefined') return null;
-
-  const backdropStyle: React.CSSProperties | undefined = viewportBounds
-    ? {
-        top: `${viewportBounds.top}px`,
-        height: `${viewportBounds.height}px`,
-        bottom: 'auto',
-      }
-    : undefined;
-
-  const dialogStyle: React.CSSProperties | undefined = viewportBounds
-    ? { maxHeight: `${viewportBounds.maxDialogHeight}px` }
-    : undefined;
-
-  return createPortal(
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="rank-migration-notice-title"
-      data-testid="rank-migration-notice-modal"
-      style={backdropStyle}
-      className="teolearn-modal-viewport bg-black/75 backdrop-blur-sm animate-teolearn-backdrop"
-      onMouseDown={(e) => {
-        mouseDownOnBackdropRef.current = e.target === e.currentTarget;
-      }}
-      onClick={(e) => {
-        if (mouseDownOnBackdropRef.current && e.target === e.currentTarget) {
-          onDismiss();
-        }
-        mouseDownOnBackdropRef.current = false;
-      }}
+  return (
+    <ModalShell
+      open={open}
+      onClose={onDismiss}
+      bare
+      tone="navy"
+      maxWidthClass="max-w-md"
+      testId="rank-migration-notice-modal"
+      ariaLabel={RANK_MIGRATION_NOTICE_TITLE}
     >
-      <div
-        style={dialogStyle}
-        className="w-full max-w-md max-h-[88dvh] flex flex-col overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-b from-[#10203A] via-[#0C1829] to-[#08101D] border border-[#DFB858]/40 text-white shadow-2xl animate-teolearn-modal"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="shrink-0 flex items-center justify-between px-5 pt-5 pb-3 border-b border-white/10">
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#F2D078]">
-            <Sparkles className="w-4 h-4 shrink-0" />
-            Novidade na progressão
-          </span>
-          <button
-            type="button"
-            onClick={onDismiss}
-            aria-label="Fechar aviso"
-            data-testid="rank-migration-notice-close"
-            className="w-9 h-9 rounded-xl border border-white/15 bg-white/5 hover:bg-white/15 flex items-center justify-center cursor-pointer transition-colors"
-          >
-            <X className="w-4 h-4 text-slate-200" />
-          </button>
-        </div>
+      <div className="shrink-0 flex items-center justify-between px-5 pt-5 pb-3 border-b border-white/10">
+        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#F2D078]">
+          <Sparkles className="w-4 h-4 shrink-0" />
+          Novidade na progressão
+        </span>
+        <InteractiveIconButton
+          label="Fechar aviso"
+          tooltipPlacement="bottom"
+          onClick={onDismiss}
+          data-testid="rank-migration-notice-close"
+          className="w-9 h-9 rounded-xl border border-white/15 bg-white/5 hover:bg-white/15 flex items-center justify-center cursor-pointer transition-colors"
+        >
+          <X className="w-4 h-4 text-slate-200" />
+        </InteractiveIconButton>
+      </div>
 
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 sm:p-6 space-y-5">
           <div className="flex flex-col items-center text-center space-y-3">
@@ -152,8 +113,6 @@ export const RankMigrationNoticeModal: React.FC<RankMigrationNoticeModalProps> =
             </button>
           </div>
         </div>
-      </div>
-    </div>,
-    document.body,
+    </ModalShell>
   );
 };

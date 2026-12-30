@@ -5,6 +5,8 @@ import {
   CookiePreferences,
 } from '../services/cookieConsent';
 import { LegalTabId } from './LegalModal';
+import { ModalShell } from './ui/ModalShell';
+import { InteractiveIconButton } from './ui/InteractiveIconButton';
 
 interface CookieConsentBannerProps {
   visible: boolean;
@@ -76,41 +78,45 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
   return (
     <>
       {/* Customization Modal */}
-      {isModalOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="cookie-custom-title"
-          data-testid="cookie-customize-modal"
-          className="fixed inset-0 z-[115] bg-navy-950/75 backdrop-blur-sm flex items-center justify-center p-4"
-        >
-          <div className="w-full max-w-lg rounded-3xl bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-2xl space-y-4 animate-teolearn-modal max-h-[92dvh] overflow-y-auto">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-[#0C1829] text-amber-400 flex items-center justify-center shrink-0">
-                  <Cookie className="w-4 h-4" />
-                </div>
-                <div>
-                  <h2 id="cookie-custom-title" className="font-editorial text-lg font-bold text-slate-900 dark:text-white">
-                    Preferências de Cookies
-                  </h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Consulte, altere ou revogue sua escolha a qualquer momento.
-                  </p>
-                </div>
+      <ModalShell
+        open={isModalOpen}
+        onClose={() => {
+          setShowCustomize(false);
+          onCloseCustomize();
+        }}
+        bare
+        maxWidthClass="max-w-lg"
+        minZIndex={115}
+        testId="cookie-customize-modal"
+        ariaLabel="Preferências de Cookies"
+      >
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 sm:p-6 space-y-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-[#0C1829] text-amber-400 flex items-center justify-center shrink-0">
+                <Cookie className="w-4 h-4" />
               </div>
-              <button
-                type="button"
-                aria-label="Fechar preferências de cookies"
-                onClick={() => {
-                  setShowCustomize(false);
-                  onCloseCustomize();
-                }}
-                className="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div>
+                <h2 id="cookie-custom-title" className="font-editorial text-lg font-bold text-slate-900 dark:text-white">
+                  Preferências de Cookies
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Consulte, altere ou revogue sua escolha a qualquer momento.
+                </p>
+              </div>
             </div>
+            <InteractiveIconButton
+              label="Fechar preferências de cookies"
+              tooltipPlacement="bottom"
+              onClick={() => {
+                setShowCustomize(false);
+                onCloseCustomize();
+              }}
+              className="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </InteractiveIconButton>
+          </div>
 
             <div className="space-y-2.5 text-xs">
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3">
@@ -203,9 +209,8 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
                 </button>
               </div>
             </div>
-          </div>
         </div>
-      )}
+      </ModalShell>
 
       {/* Non-blocking Cookie Consent Banner */}
       {visible && !isModalOpen && (

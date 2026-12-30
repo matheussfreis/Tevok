@@ -24,6 +24,8 @@ import {
   listMyBugReports,
 } from '../services/qualityFeedbackService';
 import { APP_VERSION } from '../config/versioning';
+import { ModalShell } from './ui/ModalShell';
+import { InteractiveIconButton } from './ui/InteractiveIconButton';
 
 interface BugReportModalProps {
   open: boolean;
@@ -149,44 +151,44 @@ export const BugReportModal: React.FC<BugReportModalProps> = ({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="bug-report-modal-title"
-      data-testid="bug-report-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-3 sm:p-5"
+    <ModalShell
+      open={open}
+      onClose={onClose}
+      bare
+      maxWidthClass="max-w-2xl"
+      testId="bug-report-modal"
+      ariaLabel="Reportar um problema"
     >
-      <div className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-2xl bg-white dark:bg-[#0B1626] border border-slate-200 dark:border-[#C89E3C]/25 shadow-2xl overflow-hidden">
-        {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-white/10 flex items-start justify-between gap-3 bg-slate-50/80 dark:bg-[#091220]">
-          <div className="flex items-start gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-[#C89E3C]/15 border border-[#C89E3C]/35 text-[#9A7116] dark:text-[#DFB858] flex items-center justify-center shrink-0">
-              <Bug className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <h2
-                id="bug-report-modal-title"
-                className="text-base font-bold text-slate-900 dark:text-white tracking-tight"
-              >
-                Reportar um problema
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Envie falhas técnicas para análise da equipe do Tevok e acompanhe o andamento.
-              </p>
-            </div>
+      {/* Header */}
+      <div className="shrink-0 px-5 py-4 border-b border-slate-200 dark:border-white/10 flex items-start justify-between gap-3 bg-slate-50/80 dark:bg-[#091220]">
+        <div className="flex items-start gap-3 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-[#C89E3C]/15 border border-[#C89E3C]/35 text-[#9A7116] dark:text-[#DFB858] flex items-center justify-center shrink-0">
+            <Bug className="w-4 h-4" />
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fechar janela de reporte"
-            className="w-8 h-8 rounded-lg border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="min-w-0">
+            <h2
+              id="bug-report-modal-title"
+              className="text-base font-bold text-slate-900 dark:text-white tracking-tight"
+            >
+              Reportar um problema
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Envie falhas técnicas para análise da equipe do Tevok e acompanhe o andamento.
+            </p>
+          </div>
         </div>
+        <InteractiveIconButton
+          label="Fechar janela de reporte"
+          tooltipPlacement="bottom"
+          onClick={onClose}
+          className="w-9 h-9 rounded-xl border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer shrink-0"
+        >
+          <X className="w-4 h-4" />
+        </InteractiveIconButton>
+      </div>
 
-        {/* Navigation tabs */}
-        <div className="px-5 pt-3 border-b border-slate-200 dark:border-white/10 flex items-center gap-2 bg-white dark:bg-[#0B1626]">
+      {/* Navigation tabs */}
+      <div className="shrink-0 px-5 pt-3 border-b border-slate-200 dark:border-white/10 flex items-center gap-2 bg-white dark:bg-[#0D1A2E]">
           <button
             type="button"
             onClick={() => setActiveTab('new')}
@@ -218,7 +220,7 @@ export const BugReportModal: React.FC<BugReportModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-4">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 space-y-4">
           {activeTab === 'new' ? (
             submittedRecord ? (
               <div
@@ -471,7 +473,6 @@ export const BugReportModal: React.FC<BugReportModalProps> = ({
             </div>
           )}
         </div>
-      </div>
-    </div>
+    </ModalShell>
   );
 };

@@ -25,6 +25,7 @@ interface ProfilePhotoEditorProps {
   draft: ProfilePhotoDraft;
   displayName?: string | null;
   accountGooglePhotoUrl?: string | null;
+  frameId?: string | null;
   onChange: (next: ProfilePhotoDraft) => void;
   showRankingToggle?: boolean;
   compact?: boolean;
@@ -36,6 +37,7 @@ export const ProfilePhotoEditor: React.FC<ProfilePhotoEditorProps> = ({
   draft,
   displayName,
   accountGooglePhotoUrl,
+  frameId = null,
   onChange,
   showRankingToggle = false,
   compact = false,
@@ -294,6 +296,7 @@ export const ProfilePhotoEditor: React.FC<ProfilePhotoEditorProps> = ({
               photoUrl={currentPreviewUrl}
               displayName={displayName}
               size={compact ? 'lg' : 'xl'}
+              frameId={frameId}
               ring
             />
 

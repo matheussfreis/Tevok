@@ -1,5 +1,4 @@
 import React, { useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
   BookOpen,
@@ -37,6 +36,8 @@ import { InfoPopover } from './InfoPopover';
 import { ShareStudyButton } from './ShareStudyModal';
 import { RichBibleText } from './RichBibleText';
 import { TraditionContextPanel } from './TraditionContextPanel';
+import { ModalShell } from './ui/ModalShell';
+import { InteractiveIconButton } from './ui/InteractiveIconButton';
 
 function resolveDoctrinalContextTopic(item: ComparativePerspective): DoctrinalContextTopicId {
   const hay = `${item.category} ${item.topic} ${item.id}`.toLowerCase();
@@ -662,20 +663,18 @@ export const TheologyModule: React.FC<TheologyModuleProps> = ({
       )}
 
       {/* Expanded Reading Modal — STICKY HEADER & FOOTER so X is ALWAYS visible */}
-      {modalItem &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <>
-            <div
-              className="fixed inset-0 z-50 bg-navy-950/60 backdrop-blur-[2px]"
-              onClick={() => setModalItem(null)}
-            />
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-label={modalItem.topic}
-              className="fixed z-50 inset-x-3 bottom-4 sm:inset-auto sm:left-1/2 sm:top-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 sm:w-full sm:max-w-2xl max-h-[88vh] flex flex-col rounded-2xl bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden"
-            >
+      <ModalShell
+        open={Boolean(modalItem)}
+        onClose={() => {
+          setModalQuizPick(null);
+          setModalItem(null);
+        }}
+        bare
+        maxWidthClass="max-w-2xl"
+        ariaLabel={modalItem?.topic}
+      >
+        {modalItem && (
+            <div className="w-full max-h-[88dvh] flex flex-col rounded-2xl bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden">
               <div className="shrink-0 flex items-start justify-between gap-3 px-5 sm:px-6 pt-5 pb-3 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111C30]">
                 <div className="min-w-0">
                   <span className="text-[11px] font-semibold text-gold-700 dark:text-gold-300">
@@ -692,14 +691,16 @@ export const TheologyModule: React.FC<TheologyModuleProps> = ({
                     {modalItem.topic}
                   </h3>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setModalItem(null)}
-                  aria-label="Fechar modal"
-                  className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 shrink-0 cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+                <InteractiveIconButton
+                  icon={<X className="w-4 h-4" />}
+                  label="Fechar modal"
+                  tooltip="Fechar"
+                  onClick={() => {
+                    setModalQuizPick(null);
+                    setModalItem(null);
+                  }}
+                  className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 shrink-0"
+                />
               </div>
 
               <div className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-6 py-4 space-y-3.5 text-xs sm:text-sm leading-relaxed">
@@ -987,9 +988,8 @@ export const TheologyModule: React.FC<TheologyModuleProps> = ({
                 </button>
               </div>
             </div>
-          </>,
-          document.body
         )}
+      </ModalShell>
     </div>
   );
 };

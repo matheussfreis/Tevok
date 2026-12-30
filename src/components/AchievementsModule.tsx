@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
   Award,
@@ -37,6 +36,8 @@ import {
   buildAchievementShareInput,
 } from '../utils/shareBuilders';
 import type { ShareCardInput } from '../utils/shareCardModel';
+import { ModalShell } from './ui/ModalShell';
+import { InteractiveIconButton } from './ui/InteractiveIconButton';
 
 interface AchievementsModuleProps {
   state: TeolearnState;
@@ -807,71 +808,65 @@ export const AchievementsModule: React.FC<AchievementsModuleProps> = ({
       )}
 
       {/* Achievement Detail Modal */}
-      {selectedAchievement &&
-        createPortal(
-          <>
-            <div
-              className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs"
-              onClick={() => setSelectedAchievement(null)}
-              aria-hidden="true"
-            />
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="achievement-modal-title"
-              data-testid="achievement-detail-modal"
-              className="fixed inset-x-4 top-1/2 -translate-y-1/2 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:w-full sm:max-w-md z-50 rounded-2xl bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden animate-teolearn-fade"
-            >
-              {(() => {
-                const ach = selectedAchievement;
-                const unlocked = unlockedSet.has(ach.id);
-                const isFeatured = featuredIdSet.has(ach.id);
-                const rarity: AchievementRarity = ach.rarity ?? 'Comum';
-                const prog = getAchievementProgress(ach.id, state);
-                const unlockDateLabel = unlocked
-                  ? formatUnlockDate(state.achievementUnlockDates?.[ach.id])
-                  : null;
-                return (
-                  <div className="flex flex-col">
-                    <div className="bg-[#0C1829] text-white px-5 py-4 flex items-start justify-between gap-3">
-                      <div className="flex items-start gap-3 min-w-0">
-                        <div
-                          className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                            unlocked
-                              ? 'bg-gold-400/20 text-[#DFB858]'
-                              : 'bg-white/10 text-slate-300'
-                          }`}
-                        >
-                          {unlocked ? <Award className="w-5 h-5" /> : <Lock className="w-4 h-4" />}
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
-                            <span className="px-2 py-0.5 rounded bg-white/10 text-slate-200 font-semibold">
-                              {ach.category}
-                            </span>
-                            <span className={`px-2 py-0.5 rounded font-semibold ${RARITY_STYLES[rarity]}`}>
-                              {rarity}
-                            </span>
-                          </div>
-                          <h2
-                            id="achievement-modal-title"
-                            className="font-editorial text-lg font-semibold leading-snug mt-1"
-                          >
-                            {ach.title}
-                          </h2>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedAchievement(null)}
-                        aria-label="Fechar detalhes da conquista"
-                        className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer shrink-0"
+      <ModalShell
+        open={Boolean(selectedAchievement)}
+        onClose={() => setSelectedAchievement(null)}
+        bare
+        maxWidthClass="max-w-md"
+        ariaLabelledBy="achievement-modal-title"
+        testId="achievement-detail-modal"
+      >
+        {selectedAchievement && (
+          <div className="w-full rounded-2xl bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden max-h-[86dvh] flex flex-col">
+            {(() => {
+              const ach = selectedAchievement;
+              const unlocked = unlockedSet.has(ach.id);
+              const isFeatured = featuredIdSet.has(ach.id);
+              const rarity: AchievementRarity = ach.rarity ?? 'Comum';
+              const prog = getAchievementProgress(ach.id, state);
+              const unlockDateLabel = unlocked
+                ? formatUnlockDate(state.achievementUnlockDates?.[ach.id])
+                : null;
+              return (
+                <div className="flex flex-col min-h-0">
+                  <div className="bg-[#0C1829] text-white px-5 py-4 flex items-start justify-between gap-3 shrink-0">
+                    <div className="flex items-start gap-3 min-w-0">
+                      <div
+                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                          unlocked
+                            ? 'bg-gold-400/20 text-[#DFB858]'
+                            : 'bg-white/10 text-slate-300'
+                        }`}
                       >
-                        <X className="w-4 h-4" />
-                      </button>
+                        {unlocked ? <Award className="w-5 h-5" /> : <Lock className="w-4 h-4" />}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                          <span className="px-2 py-0.5 rounded bg-white/10 text-slate-200 font-semibold">
+                            {ach.category}
+                          </span>
+                          <span className={`px-2 py-0.5 rounded font-semibold ${RARITY_STYLES[rarity]}`}>
+                            {rarity}
+                          </span>
+                        </div>
+                        <h2
+                          id="achievement-modal-title"
+                          className="font-editorial text-lg font-semibold leading-snug mt-1"
+                        >
+                          {ach.title}
+                        </h2>
+                      </div>
                     </div>
+                    <InteractiveIconButton
+                      icon={<X className="w-4 h-4" />}
+                      label="Fechar detalhes da conquista"
+                      tooltip="Fechar"
+                      onClick={() => setSelectedAchievement(null)}
+                      className="w-8 h-8 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 shrink-0"
+                    />
+                  </div>
 
-                    <div className="p-5 space-y-4 text-xs sm:text-sm">
+                    <div className="p-5 space-y-4 text-xs sm:text-sm overflow-y-auto overscroll-contain flex-1 min-h-0">
                       <p className="text-slate-700 dark:text-slate-200 leading-relaxed">
                         {ach.description}
                       </p>
@@ -976,10 +971,9 @@ export const AchievementsModule: React.FC<AchievementsModuleProps> = ({
                   </div>
                 );
               })()}
-            </div>
-          </>,
-          document.body,
+          </div>
         )}
+      </ModalShell>
 
       {/* Unified Share Studio Modal (Individual Unlocked Achievement or Curated Collection) */}
       {shareInput && (

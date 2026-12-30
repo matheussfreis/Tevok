@@ -11,6 +11,8 @@ import {
   recordAppReviewPromptEvent,
   saveMyAppReview,
 } from '../services/qualityFeedbackService';
+import { ModalShell } from './ui/ModalShell';
+import { InteractiveIconButton } from './ui/InteractiveIconButton';
 
 interface AppReviewModalProps {
   open: boolean;
@@ -128,37 +130,37 @@ export const AppReviewModal: React.FC<AppReviewModalProps> = ({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="app-review-modal-title"
-      data-testid="app-review-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-sm p-3 sm:p-5"
+    <ModalShell
+      open={open}
+      onClose={mode === 'prompt' ? handleSnooze : onClose}
+      bare
+      maxWidthClass="max-w-lg"
+      testId="app-review-modal"
+      ariaLabel="Avalie sua experiência no Tevok"
     >
-      <div className="w-full max-w-lg max-h-[90vh] flex flex-col rounded-2xl bg-white dark:bg-[#0B1626] border border-slate-200 dark:border-[#C89E3C]/25 shadow-2xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-white/10 flex items-start justify-between gap-3 bg-slate-50/80 dark:bg-[#091220]">
-          <div>
-            <h2
-              id="app-review-modal-title"
-              className="text-base font-bold text-slate-900 dark:text-white tracking-tight"
-            >
-              Avalie sua experiência no Tevok
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Sua opinião honesta ajuda a priorizar melhorias reais — sem pressão e sem recompensas vinculadas.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={mode === 'prompt' ? handleSnooze : onClose}
-            aria-label="Fechar avaliação do aplicativo"
-            className="w-8 h-8 rounded-lg border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer shrink-0"
+      <div className="shrink-0 px-5 py-4 border-b border-slate-200 dark:border-white/10 flex items-start justify-between gap-3 bg-slate-50/80 dark:bg-[#091220]">
+        <div>
+          <h2
+            id="app-review-modal-title"
+            className="text-base font-bold text-slate-900 dark:text-white tracking-tight"
           >
-            <X className="w-4 h-4" />
-          </button>
+            Avalie sua experiência no Tevok
+          </h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            Sua opinião honesta ajuda a priorizar melhorias reais — sem pressão e sem recompensas vinculadas.
+          </p>
         </div>
+        <InteractiveIconButton
+          label="Fechar avaliação"
+          tooltipPlacement="bottom"
+          onClick={mode === 'prompt' ? handleSnooze : onClose}
+          className="w-9 h-9 rounded-xl border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer shrink-0"
+        >
+          <X className="w-4 h-4" />
+        </InteractiveIconButton>
+      </div>
 
-        <div className="flex-1 overflow-y-auto p-5">
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5">
           {savedDone ? (
             <div className="py-4 text-center space-y-3" data-testid="app-review-success">
               <CheckCircle2 className="w-9 h-9 mx-auto text-emerald-600 dark:text-emerald-400" />
@@ -324,8 +326,7 @@ export const AppReviewModal: React.FC<AppReviewModalProps> = ({
               </div>
             </form>
           )}
-        </div>
       </div>
-    </div>
+    </ModalShell>
   );
 };

@@ -1,5 +1,4 @@
-import React, { useEffect } from 'react';
-import { createPortal } from 'react-dom';
+import React from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -16,6 +15,8 @@ import { AnswerOutcome, QuizQuestion, TranslationId } from '../types/teolearn';
 import { RichBibleText } from './RichBibleText';
 import { ShareStudyButton } from './ShareStudyModal';
 import { buildQuizResultShareInput } from '../utils/shareBuilders';
+import { ModalShell } from './ui/ModalShell';
+import { InteractiveIconButton } from './ui/InteractiveIconButton';
 
 export interface QuizSessionItem {
   question: QuizQuestion;
@@ -53,20 +54,7 @@ export const QuizResultModal: React.FC<QuizResultModalProps> = ({
   onReviewErrors,
   onGoWeakPoints,
 }) => {
-  useEffect(() => {
-    if (!open) return;
-    document.body.classList.add('teolearn-modal-open');
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.body.classList.remove('teolearn-modal-open');
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open, onClose]);
-
-  if (!open || typeof document === 'undefined') return null;
+  if (!open) return null;
 
   const total = items.length;
   const correct = items.filter((i) => i.outcome === 'correct').length;
@@ -103,59 +91,55 @@ export const QuizResultModal: React.FC<QuizResultModalProps> = ({
       ? `Suas ${idk} marcação(ões) "Não sei" foram separadas de erros e estão prontas para estudo orientado.`
       : 'Nenhum erro nesta sessão! Você pode avançar para um novo livro ou subir o nível no Quiz Automático.';
 
-  return createPortal(
-    <>
-      <div
-        className="fixed inset-0 z-50 bg-navy-950/60 backdrop-blur-[2px]"
-        onClick={onClose}
-      />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className="fixed z-50 inset-x-3 bottom-3 sm:inset-auto sm:left-1/2 sm:top-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 sm:w-full sm:max-w-lg rounded-2xl bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-700 shadow-2xl max-h-[88dvh] flex flex-col overflow-hidden pb-safe"
-      >
-        <div className="shrink-0 px-4 sm:px-5 pt-4 pb-3 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between gap-2.5">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-[#0C1829] dark:bg-gold-400/20 text-gold-300 flex items-center justify-center shrink-0">
-              <Award className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-[11px] font-medium text-gold-700 dark:text-gold-300">
-                {title}
-              </p>
-              <h3 className="font-editorial text-lg sm:text-xl font-semibold leading-tight">
-                {accuracy}% · {verdict}
-              </h3>
-            </div>
+  return (
+    <ModalShell
+      open={open}
+      onClose={onClose}
+      bare
+      maxWidthClass="max-w-lg"
+      ariaLabel={title}
+    >
+      <div className="shrink-0 px-4 sm:px-5 pt-4 pb-3 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between gap-2.5">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-[#0C1829] dark:bg-gold-400/20 text-gold-300 flex items-center justify-center shrink-0">
+            <Award className="w-5 h-5" />
           </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            <ShareStudyButton
-              input={buildQuizResultShareInput({
-                title,
-                correct,
-                total,
-                idk,
-                xpEarned,
-                verdict,
-              })}
-              variant="icon"
-              label="Compartilhar resultado do desafio"
-              testId="quiz-result-share-btn"
-              className="!w-10 !h-10 border border-slate-200 dark:border-slate-700"
-            />
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Fechar resultado"
-              className="shrink-0 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
+          <div className="min-w-0">
+            <p className="text-[11px] font-medium text-gold-700 dark:text-gold-300">
+              {title}
+            </p>
+            <h3 className="font-editorial text-lg sm:text-xl font-semibold leading-tight">
+              {accuracy}% · {verdict}
+            </h3>
           </div>
         </div>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <ShareStudyButton
+            input={buildQuizResultShareInput({
+              title,
+              correct,
+              total,
+              idk,
+              xpEarned,
+              verdict,
+            })}
+            variant="icon"
+            label="Compartilhar resultado do desafio"
+            testId="quiz-result-share-btn"
+            className="!w-10 !h-10 border border-slate-200 dark:border-slate-700"
+          />
+          <InteractiveIconButton
+            label="Fechar resultado"
+            tooltipPlacement="bottom"
+            onClick={onClose}
+            className="shrink-0 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </InteractiveIconButton>
+        </div>
+      </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-3.5">
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 py-4 space-y-3.5">
           {/* Honest 3-way split */}
           <div className="grid grid-cols-3 gap-2">
             <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800/70 p-2 sm:p-3 text-center">
@@ -289,8 +273,6 @@ export const QuizResultModal: React.FC<QuizResultModalProps> = ({
             </button>
           )}
         </div>
-      </div>
-    </>,
-    document.body
+    </ModalShell>
   );
 };

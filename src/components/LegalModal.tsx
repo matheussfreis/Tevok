@@ -10,6 +10,8 @@ import {
 } from 'lucide-react';
 import { APP_COPYRIGHT_FULL, APP_INSTITUTIONAL_DESCRIPTION, APP_NAME } from '../config/appMeta';
 import { CONSENT_VERSION, SERVICE_CONSENT_CLASSIFICATION } from '../services/cookieConsent';
+import { ModalShell } from './ui/ModalShell';
+import { InteractiveIconButton } from './ui/InteractiveIconButton';
 
 export type LegalTabId = 'termos' | 'privacidade' | 'cookies' | 'exclusao' | 'transparencia';
 
@@ -44,30 +46,17 @@ export const LegalModal: React.FC<LegalModalProps> = ({
     setActiveTab(initialTab);
   }, [initialTab, open]);
 
-  useEffect(() => {
-    if (!open) return;
-    document.body.classList.add('teolearn-modal-open');
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.body.classList.remove('teolearn-modal-open');
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open, onClose]);
-
-  if (!open) return null;
-
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="legal-modal-title"
-      data-testid="legal-modal"
-      className="fixed inset-0 z-[120] bg-navy-950/80 backdrop-blur-md flex items-center justify-center p-2.5 sm:p-5 overflow-y-auto"
+    <ModalShell
+      open={open}
+      onClose={onClose}
+      bare
+      maxWidthClass="max-w-3xl"
+      minZIndex={120}
+      ariaLabelledBy="legal-modal-title"
+      testId="legal-modal"
     >
-      <div className="bg-white dark:bg-[#111C30] text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl max-w-3xl w-full max-h-[92dvh] flex flex-col shadow-2xl overflow-hidden animate-teolearn-modal">
+      <div className="bg-white dark:bg-[#111C30] text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl w-full max-h-[88dvh] flex flex-col shadow-2xl overflow-hidden">
         {/* Header */}
         <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2.5 bg-white/95 dark:bg-[#111C30]/95 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -83,14 +72,13 @@ export const LegalModal: React.FC<LegalModalProps> = ({
               </p>
             </div>
           </div>
-          <button
-            type="button"
+          <InteractiveIconButton
+            icon={<X className="w-4 h-4" />}
+            label="Fechar documentos legais"
+            tooltip="Fechar documentos legais"
             onClick={onClose}
-            aria-label="Fechar documentos legais"
-            className="min-w-[40px] min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
+            className="min-w-[40px] min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white shrink-0"
+          />
         </div>
 
         {/* Navigation Tabs */}
@@ -348,6 +336,6 @@ export const LegalModal: React.FC<LegalModalProps> = ({
           </button>
         </div>
       </div>
-    </div>
+    </ModalShell>
   );
 };

@@ -1,5 +1,4 @@
-import React, { useEffect } from 'react';
-import { createPortal } from 'react-dom';
+import React from 'react';
 import {
   ArrowRight,
   BookOpen,
@@ -8,26 +7,13 @@ import {
   Star,
   X,
 } from 'lucide-react';
+import { ModalShell } from './ui/ModalShell';
+import { InteractiveIconButton } from './ui/InteractiveIconButton';
 
 interface GuidedIntroModalProps {
   open: boolean;
   onClose: () => void;
   onOpenSecondaryGuide?: () => void;
-}
-
-function useModalLifecycle(open: boolean, onClose: () => void) {
-  useEffect(() => {
-    if (!open) return;
-    document.body.classList.add('teolearn-modal-open');
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.body.classList.remove('teolearn-modal-open');
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [open, onClose]);
 }
 
 /**
@@ -39,49 +25,42 @@ export const BibleGospelsIntroModal: React.FC<GuidedIntroModalProps> = ({
   onClose,
   onOpenSecondaryGuide,
 }) => {
-  useModalLifecycle(open, onClose);
-
-  if (!open || typeof document === 'undefined') return null;
-
-  return createPortal(
-    <div
-      data-testid="bible-gospels-intro-modal"
-      className="fixed inset-0 z-[125] bg-navy-950/75 dark:bg-[#060D18]/85 backdrop-blur-sm flex items-center justify-center p-4 animate-teolearn-backdrop"
-      onClick={onClose}
+  return (
+    <ModalShell
+      open={open}
+      onClose={onClose}
+      bare
+      maxWidthClass="max-w-md"
+      minZIndex={125}
+      testId="bible-gospels-intro-modal"
+      ariaLabel="Por que começamos pelos 4 Evangelhos?"
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="bible-gospels-intro-title"
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-2xl bg-white dark:bg-[#111C30] border border-slate-200 dark:border-white/12 shadow-2xl overflow-hidden flex flex-col max-h-[88dvh] animate-teolearn-modal"
-      >
-        <div className="px-5 pt-5 pb-3.5 border-b border-slate-100 dark:border-white/10 flex items-start justify-between gap-3">
-          <div className="flex items-start gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-400/15 text-amber-800 dark:text-amber-300 flex items-center justify-center shrink-0">
-              <BookOpen className="w-5 h-5" />
-            </div>
-            <div className="space-y-0.5 min-w-0">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-amber-700 dark:text-amber-300 block">
-                Guia de leitura
-              </span>
-              <h2
-                id="bible-gospels-intro-title"
-                className="font-editorial text-lg sm:text-xl font-bold text-slate-900 dark:text-white leading-snug"
-              >
-                Por que começamos pelos 4 Evangelhos?
-              </h2>
-            </div>
+      <div className="shrink-0 px-5 pt-5 pb-3.5 border-b border-slate-100 dark:border-white/10 flex items-start justify-between gap-3">
+        <div className="flex items-start gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-400/15 text-amber-800 dark:text-amber-300 flex items-center justify-center shrink-0">
+            <BookOpen className="w-5 h-5" />
           </div>
-          <button
-            type="button"
-            aria-label="Fechar guia de leitura"
-            onClick={onClose}
-            className="w-9 h-9 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="space-y-0.5 min-w-0">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-amber-700 dark:text-amber-300 block">
+              Guia de leitura
+            </span>
+            <h2
+              id="bible-gospels-intro-title"
+              className="font-editorial text-lg sm:text-xl font-bold text-slate-900 dark:text-white leading-snug"
+            >
+              Por que começamos pelos 4 Evangelhos?
+            </h2>
+          </div>
         </div>
+        <InteractiveIconButton
+          label="Fechar guia de leitura"
+          tooltipPlacement="bottom"
+          onClick={onClose}
+          className="w-9 h-9 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+        >
+          <X className="w-4 h-4" />
+        </InteractiveIconButton>
+      </div>
 
         <div className="px-5 py-4 space-y-3.5 overflow-y-auto text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
           <p>
@@ -134,9 +113,7 @@ export const BibleGospelsIntroModal: React.FC<GuidedIntroModalProps> = ({
             </button>
           )}
         </div>
-      </div>
-    </div>,
-    document.body,
+    </ModalShell>
   );
 };
 
@@ -148,49 +125,42 @@ export const SchoolFavoritesIntroModal: React.FC<GuidedIntroModalProps> = ({
   open,
   onClose,
 }) => {
-  useModalLifecycle(open, onClose);
-
-  if (!open || typeof document === 'undefined') return null;
-
-  return createPortal(
-    <div
-      data-testid="school-favorites-intro-modal"
-      className="fixed inset-0 z-[125] bg-navy-950/75 dark:bg-[#060D18]/85 backdrop-blur-sm flex items-center justify-center p-4 animate-teolearn-backdrop"
-      onClick={onClose}
+  return (
+    <ModalShell
+      open={open}
+      onClose={onClose}
+      bare
+      maxWidthClass="max-w-md"
+      minZIndex={125}
+      testId="school-favorites-intro-modal"
+      ariaLabel="Página padrão e módulos favoritos"
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="school-favorites-intro-title"
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-2xl bg-white dark:bg-[#111C30] border border-slate-200 dark:border-white/12 shadow-2xl overflow-hidden flex flex-col max-h-[88dvh] animate-teolearn-modal"
-      >
-        <div className="px-5 pt-5 pb-3.5 border-b border-slate-100 dark:border-white/10 flex items-start justify-between gap-3">
-          <div className="flex items-start gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-400/15 text-amber-800 dark:text-amber-300 flex items-center justify-center shrink-0">
-              <LayoutGrid className="w-5 h-5" />
-            </div>
-            <div className="space-y-0.5 min-w-0">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-amber-700 dark:text-amber-300 block">
-                Organização e atalhos
-              </span>
-              <h2
-                id="school-favorites-intro-title"
-                className="font-editorial text-lg sm:text-xl font-bold text-slate-900 dark:text-white leading-snug"
-              >
-                Página padrão e módulos favoritos
-              </h2>
-            </div>
+      <div className="shrink-0 px-5 pt-5 pb-3.5 border-b border-slate-100 dark:border-white/10 flex items-start justify-between gap-3">
+        <div className="flex items-start gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-400/15 text-amber-800 dark:text-amber-300 flex items-center justify-center shrink-0">
+            <LayoutGrid className="w-5 h-5" />
           </div>
-          <button
-            type="button"
-            aria-label="Fechar guia de módulos e favoritos"
-            onClick={onClose}
-            className="w-9 h-9 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="space-y-0.5 min-w-0">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-amber-700 dark:text-amber-300 block">
+              Organização e atalhos
+            </span>
+            <h2
+              id="school-favorites-intro-title"
+              className="font-editorial text-lg sm:text-xl font-bold text-slate-900 dark:text-white leading-snug"
+            >
+              Página padrão e módulos favoritos
+            </h2>
+          </div>
         </div>
+        <InteractiveIconButton
+          label="Fechar guia de módulos"
+          tooltipPlacement="bottom"
+          onClick={onClose}
+          className="w-9 h-9 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+        >
+          <X className="w-4 h-4" />
+        </InteractiveIconButton>
+      </div>
 
         <div className="px-5 py-4 space-y-4 overflow-y-auto text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
           {/* A. Default page */}
@@ -265,8 +235,6 @@ export const SchoolFavoritesIntroModal: React.FC<GuidedIntroModalProps> = ({
             Entendi
           </button>
         </div>
-      </div>
-    </div>,
-    document.body,
+    </ModalShell>
   );
 };

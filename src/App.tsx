@@ -5043,6 +5043,8 @@ export default function App() {
     >
       <Layout
         state={state}
+        activeProfilePhotoUrl={activeProfileMeta?.profilePhotoUrl ?? null}
+        accountGooglePhotoUrl={firebaseUser?.photoURL ?? null}
         activeTab={activeTab}
         activeModule={activeModule}
         notifications={smartNotifications}
@@ -5254,6 +5256,8 @@ export default function App() {
         {activeTab === 'inicio' && (
           <Dashboard
             state={state}
+            activeProfilePhotoUrl={activeProfileMeta?.profilePhotoUrl ?? null}
+            accountGooglePhotoUrl={firebaseUser?.photoURL ?? null}
             onNavigateTab={handleNavigateTab}
             onOpenModule={handleOpenModule}
             onOpenBibleChapter={handleOpenBibleChapter}

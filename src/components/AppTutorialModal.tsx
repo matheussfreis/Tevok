@@ -14,6 +14,8 @@ import {
 } from 'lucide-react';
 import { MainTab, ModuleId } from '../types/teolearn';
 import { ArrowCarousel } from './ArrowCarousel';
+import { ModalShell } from './ui/ModalShell';
+import { InteractiveIconButton } from './ui/InteractiveIconButton';
 
 interface TutorialStep {
   id: string;
@@ -150,37 +152,37 @@ export const AppTutorialModal: React.FC<AppTutorialModalProps> = ({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="app-tutorial-title"
-      className="fixed inset-0 z-50 bg-navy-950/80 backdrop-blur-md flex items-center justify-center p-2.5 sm:p-5 overflow-y-auto"
+    <ModalShell
+      open={open}
+      onClose={handleClose}
+      bare
+      maxWidthClass="max-w-lg"
+      ariaLabel="Aprenda a usar o app em 1 minuto"
     >
-      <div className="bg-white dark:bg-[#111C30] text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl max-w-lg w-full max-h-[92dvh] flex flex-col shadow-2xl overflow-hidden animate-teolearn-modal">
-        {/* Sticky always-visible header with X close button */}
-        <div className="sticky top-0 z-10 flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#111C30]/95 backdrop-blur-sm shrink-0">
-          <div className="min-w-0">
-            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-gold-700 dark:text-gold-300">
-              <Compass className="w-4 h-4 shrink-0" />
-              <span>Guia visual simples</span>
-            </div>
-            <h2 id="app-tutorial-title" className="font-editorial text-xl font-semibold leading-tight mt-0.5">
-              Aprenda a usar o app em 1 minuto
-            </h2>
+      {/* Sticky always-visible header with X close button */}
+      <div className="shrink-0 flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#0D1A2E]/95">
+        <div className="min-w-0">
+          <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-gold-700 dark:text-gold-300">
+            <Compass className="w-4 h-4 shrink-0" />
+            <span>Guia visual simples</span>
           </div>
-
-          <button
-            type="button"
-            onClick={handleClose}
-            aria-label="Fechar tutorial"
-            className="w-10 h-10 rounded-xl border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 shrink-0 cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <h2 id="app-tutorial-title" className="font-editorial text-xl font-semibold leading-tight mt-0.5">
+            Aprenda a usar o app em 1 minuto
+          </h2>
         </div>
 
-        {/* Scrollable body */}
-        <div className="overflow-y-auto px-5 py-4 space-y-4">
+        <InteractiveIconButton
+          label="Fechar tutorial"
+          tooltipPlacement="bottom"
+          onClick={handleClose}
+          className="w-10 h-10 rounded-xl border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 shrink-0 cursor-pointer"
+        >
+          <X className="w-5 h-5" />
+        </InteractiveIconButton>
+      </div>
+
+      {/* Scrollable body */}
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 py-4 space-y-4">
           {/* Progress indicator */}
           <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
             <span>Passo {stepIdx + 1} de {TUTORIAL_STEPS.length} · Toque nas setas ou arraste</span>
@@ -347,7 +349,6 @@ export const AppTutorialModal: React.FC<AppTutorialModalProps> = ({
             </button>
           )}
         </div>
-      </div>
-    </div>
+    </ModalShell>
   );
 };

@@ -83,6 +83,7 @@ import { RankingMedalBadge } from './RankingMedalBadge';
 import { RankIndividualCard, RankPill } from './RankEmblem';
 import { SavedLibrarySection } from './SavedLibrarySection';
 import { ShareStudyButton } from './ShareStudyModal';
+import { InteractiveIconButton } from './ui/InteractiveIconButton';
 import { globalLeaderboardLoader } from '../services/leaderboardService';
 import {
   getRankingMedalById,
@@ -560,11 +561,11 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
         <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-5">
           <div className="flex items-start sm:items-center gap-4 min-w-0">
             {/* Foto real do perfil ou avatar neutro com iniciais */}
-            <button
-              type="button"
+            <InteractiveIconButton
+              label="Alterar foto de perfil"
+              description="Carregar, recortar ou usar foto da conta"
+              tooltipPlacement="bottom"
               onClick={() => openEditModal('photo')}
-              aria-label="Editar foto de perfil"
-              title="Alterar foto de perfil"
               className="relative group shrink-0 rounded-full focus:outline-none focus:ring-2 focus:ring-[#DFB858] cursor-pointer"
             >
               <ProfileAvatar
@@ -580,7 +581,7 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
               <span className="absolute -top-0.5 -right-0.5 w-7 h-7 rounded-full bg-[#0B1628]/90 border border-[#C89E3C]/60 text-[#F0CF77] flex items-center justify-center shadow-md group-hover:bg-[#C89E3C] group-hover:text-[#0B1628] transition-colors">
                 <Camera className="w-3.5 h-3.5" />
               </span>
-            </button>
+            </InteractiveIconButton>
 
             <div className="min-w-0 space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
@@ -697,39 +698,51 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0 md:self-center">
-            <button
-              type="button"
+          <div
+            data-testid="profile-hero-actions"
+            className="flex items-center gap-2.5 shrink-0 md:self-center"
+          >
+            <InteractiveIconButton
               data-testid="profile-frames-studio-btn"
+              label="Molduras do perfil"
+              description={`${frameInventory.totalUnlocked} desbloqueadas · Personalize sua foto`}
+              badgeCount={frameInventory.totalUnlocked}
+              tooltipPlacement="top"
               onClick={() => setFramesStudioOpen(true)}
-              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-[#C89E3C]/45 text-xs sm:text-sm font-semibold text-[#F5DC8E] cursor-pointer transition whitespace-nowrap"
+              className="w-11 h-11 inline-flex items-center justify-center rounded-xl bg-white/[0.08] hover:bg-white/[0.15] border border-[#C89E3C]/50 text-[#F5DC8E] cursor-pointer shadow-sm"
             >
-              <Sparkles className="w-4 h-4 shrink-0" />
-              <span>Molduras ({frameInventory.totalUnlocked})</span>
-            </button>
+              <Sparkles className="w-[18px] h-[18px]" />
+            </InteractiveIconButton>
+
             <ShareStudyButton
               input={profileShareInput}
-              variant="dark"
+              variant="icon"
               label="Compartilhar perfil"
               testId="profile-share-btn"
-              className="!min-h-[44px] !px-3.5 !text-xs sm:!text-sm"
+              className="!w-11 !h-11 !min-w-[44px] !min-h-[44px] !rounded-xl !bg-white/[0.08] hover:!bg-white/[0.15] !border !border-white/15 !text-white"
             />
-            <button
-              type="button"
+
+            <InteractiveIconButton
+              data-testid="profile-edit-btn"
+              label="Editar perfil"
+              description="Alterar nome, foto, tradição cristã e privacidade"
+              tooltipPlacement="top"
               onClick={() => openEditModal('general')}
-              className="flex-1 sm:flex-none min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#C89E3C] text-[#0B1628] hover:brightness-105 text-xs sm:text-sm font-bold cursor-pointer transition whitespace-nowrap"
+              className="w-11 h-11 inline-flex items-center justify-center rounded-xl bg-[#C89E3C] text-[#0B1628] hover:brightness-105 cursor-pointer shadow-sm"
             >
-              <Pencil className="w-4 h-4 shrink-0" />
-              Editar perfil
-            </button>
-            <button
-              type="button"
+              <Pencil className="w-[18px] h-[18px]" />
+            </InteractiveIconButton>
+
+            <InteractiveIconButton
+              data-testid="profile-switch-btn"
+              label="Trocar perfil"
+              description="Alternar entre os perfis desta conta"
+              tooltipPlacement="top"
               onClick={onResetAll}
-              className="flex-1 sm:flex-none min-h-[44px] inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-xs sm:text-sm font-semibold text-white cursor-pointer transition whitespace-nowrap"
+              className="w-11 h-11 inline-flex items-center justify-center rounded-xl bg-white/[0.08] hover:bg-white/[0.15] border border-white/15 text-white cursor-pointer shadow-sm"
             >
-              <Users className="w-4 h-4 shrink-0" />
-              Trocar perfil
-            </button>
+              <Users className="w-[18px] h-[18px]" />
+            </InteractiveIconButton>
           </div>
         </div>
       </section>
@@ -1830,6 +1843,7 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
         activeProfilePhotoUrl={activeProfilePhotoUrl}
         activeRankingThumbDataUrl={activeRankingThumbDataUrl}
         accountGooglePhotoUrl={activeAccountPhotoUrl}
+        equippedFrameId={effectiveFrame.activeFrameId}
         initialSection={editInitialSection}
         onUpdateProfileIdentity={onUpdateProfileIdentity}
         onUpdateProfile={onUpdateProfile}

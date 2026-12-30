@@ -1,8 +1,8 @@
 # DOSSIÊ FUNCIONAL — TEVOK
 
-**Versão oficial:** `0.6.3` (Alpha)  
+**Versão oficial:** `0.6.4` (Alpha)  
 **Última atualização:** `30/12/2026`  
-**Esquema de cache PWA:** `v23`  
+**Esquema de cache PWA:** `v24`  
 **Identidade doutrinária central:** Batista Pentecostal (integralmente preservada, com contextualização histórica respeitosa de outras tradições cristãs quando relevante)
 
 ---
@@ -14,7 +14,7 @@ O **Tevok** (*Te · Teologia, Vo · Voz e Vida, K · Foco e Rocha*) é uma plata
 ### 1.1. Garantias Inegociáveis da Plataforma
 - **Integridade doutrinária:** nenhum fluxo administrativo, preferência religiosa do usuário ou atualização analítica altera a doutrina central Batista Pentecostal ou reescreve conteúdos bíblicos.
 - **Privacidade e LGPD:** diários pessoais (`christianFormationDiary`), notas/favoritos privados, preferência religiosa opcional (`religiousPreference`) e dados de identificação pessoal (`/users/{uid}/private/*`) permanecem estritamente restritos ao próprio titular (`isOwner(uid)`), jamais sendo expostos em rankings, compartilhamentos automáticos, analytics ou exportações administrativas.
-- **Modelo gratuito e sem cobranças ativas:** a versão `0.6.3` **não possui** pagamentos, assinaturas, checkout, gateways ou cobranças. Qualquer área financeira ou de monetização na Central Administrativa — assim como a estrutura de catálogo de futuras molduras de assinante — é estritamente voltada a **planejamento interno e preparação arquitetural**.
+- **Modelo gratuito e sem cobranças ativas:** a versão `0.6.4` **não possui** pagamentos, assinaturas, checkout, gateways ou cobranças. Qualquer área financeira ou de monetização na Central Administrativa — assim como a estrutura de catálogo de futuras molduras de assinante — é estritamente voltada a **planejamento interno e preparação arquitetural**.
 
 ---
 
@@ -66,9 +66,9 @@ O **Tevok** (*Te · Teologia, Vo · Voz e Vida, K · Foco e Rocha*) é uma plata
 
 ## 5. Estado Funcional Real: O Que Existe Hoje vs. O Que Está Planejado
 
-| Capacidade | Estado Real na v0.6.3 | Observação Objetiva |
+| Capacidade | Estado Real na v0.6.4 | Observação Objetiva |
 | :--- | :--- | :--- |
-| Estudo bíblico, cursos, quizzes, dons, ranks, perfil, molduras ornamentais e compartilhamento | **Ativo e funcional** | Operando 100% no plano gratuito (Firebase Spark + Vercel Hobby). Inclui 38 molduras de rank, conquistas raras, reconhecimentos verificados e molduras dinâmicas Top 100–#1. |
+| Estudo bíblico, cursos, quizzes, dons, ranks, perfil, molduras ornamentais artísticas e compartilhamento | **Ativo e funcional** | Operando 100% no plano gratuito (Firebase Spark + Vercel Hobby). Inclui 38 molduras de rank, conquistas raras, reconhecimentos verificados e molduras dinâmicas Top 100–#1 renderizadas de forma consistente em todo o app (inclusive Cartões PNG), botões por ícones interativos com tooltip por toque longo e modais globalmente centralizados. |
 | Reporte de Bugs, Central de Suporte Assíncrono e Avaliação Geral do Aplicativo | **Ativo e funcional** | Disponíveis em Configurações (e convite calmo discreto na tela inicial para avaliação 0–5), sem chatbot e sem recompensas por avaliar. |
 | Central Administrativa (23 áreas, RBAC 7 papéis / 29 permissões, 24 relatórios, Pacote ChatGPT) | **Ativo e funcional** | Inclui grupo Qualidade & Suporte (Bugs, Suporte multi-atendente com notas internas isoladas, Avaliações do App), Telemetria v2 e Confiabilidade em 7 dimensões. |
 | Firebase App Check Web (reCAPTCHA v3) | **SDK integrado — ativação gratuita pendente no Console (P0)** | Não exige plano pago; depende apenas do cadastro da chave `VITE_FIREBASE_APPCHECK_SITE_KEY`. |

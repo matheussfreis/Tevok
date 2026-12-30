@@ -1,5 +1,4 @@
 import React, { useEffect } from 'react';
-import { createPortal } from 'react-dom';
 import {
   ArrowRight,
   Award,
@@ -18,6 +17,8 @@ import {
 import { RewardNotification } from '../types/teolearn';
 import { ShareStudyButton } from './ShareStudyModal';
 import { buildMilestoneShareInput } from '../utils/shareBuilders';
+import { ModalShell } from './ui/ModalShell';
+import { InteractiveIconButton } from './ui/InteractiveIconButton';
 
 interface RewardModalProps {
   notification: RewardNotification | null;
@@ -118,18 +119,16 @@ export const RewardModal: React.FC<RewardModalProps> = ({
 }) => {
   useEffect(() => {
     if (!notification) return;
-    document.body.classList.add('teolearn-modal-open');
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' || e.key === 'Enter') onDismiss();
+      if (e.key === 'Enter') onDismiss();
     };
     document.addEventListener('keydown', onKey);
     return () => {
-      document.body.classList.remove('teolearn-modal-open');
       document.removeEventListener('keydown', onKey);
     };
   }, [notification, onDismiss]);
 
-  if (!notification || typeof document === 'undefined') return null;
+  if (!notification) return null;
 
   const meta = KIND_META[notification.kind] ?? {
     label: 'Conquista realizada!',
@@ -142,18 +141,16 @@ export const RewardModal: React.FC<RewardModalProps> = ({
     typeof notification.progressPercent === 'number' &&
     Boolean(notification.rankTitle);
 
-  return createPortal(
-    <>
-      <div
-        className="fixed inset-0 z-50 bg-[#0C1829]/70 backdrop-blur-[3px] animate-teolearn-backdrop"
-        onClick={onDismiss}
-      />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={meta.label}
-        className="fixed z-50 inset-x-3 top-1/2 -translate-y-1/2 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:w-full sm:max-w-md max-h-[90dvh] flex flex-col rounded-2xl sm:rounded-3xl bg-[#0C1829] text-white border border-gold-400/50 shadow-2xl overflow-hidden animate-teolearn-modal"
-      >
+  return (
+    <ModalShell
+      open={Boolean(notification)}
+      onClose={onDismiss}
+      bare
+      tone="navy"
+      maxWidthClass="max-w-md"
+      ariaLabel={meta.label}
+    >
+      <div className="relative flex flex-col flex-1 min-h-0 overflow-hidden">
         {/* Subtle radial celebration halo */}
         <div
           aria-hidden="true"
@@ -164,22 +161,22 @@ export const RewardModal: React.FC<RewardModalProps> = ({
         <div className="relative shrink-0 flex items-center justify-between gap-2 px-4 pt-3 pb-1">
           <ShareStudyButton
             input={buildMilestoneShareInput(notification)}
-            variant="dark"
-            label="Compartilhar"
+            variant="icon"
+            label="Compartilhar conquista"
             testId="reward-modal-share-btn"
-            className="!min-h-[38px] !px-3"
+            className="!w-10 !h-10 !rounded-xl !bg-white/5 hover:!bg-white/15 !border !border-white/15 !text-gold-300"
           />
-          <button
-            type="button"
+          <InteractiveIconButton
+            label="Fechar recompensa"
+            tooltipPlacement="bottom"
             onClick={onDismiss}
-            aria-label="Fechar modal de recompensa"
             className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl text-slate-300 hover:text-white bg-white/5 hover:bg-white/15 transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
-          </button>
+          </InteractiveIconButton>
         </div>
 
-        <div className="relative flex-1 min-h-0 overflow-y-auto px-6 sm:px-7 pb-6 sm:pb-7 pt-1 flex flex-col items-center text-center space-y-4">
+        <div className="relative flex-1 min-h-0 overflow-y-auto overscroll-contain px-6 sm:px-7 pb-6 sm:pb-7 pt-1 flex flex-col items-center text-center space-y-4">
           <div className="w-16 h-16 shrink-0 rounded-2xl bg-gradient-to-br from-gold-300 to-gold-500 text-navy-950 flex items-center justify-center shadow-lg shadow-gold-500/25">
             <Icon className="w-8 h-8" />
           </div>
@@ -257,7 +254,6 @@ export const RewardModal: React.FC<RewardModalProps> = ({
           </button>
         </div>
       </div>
-    </>,
-    document.body
+    </ModalShell>
   );
 };

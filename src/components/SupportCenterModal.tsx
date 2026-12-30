@@ -31,6 +31,8 @@ import {
   postUserSupportReply,
   submitSupportTicketRating,
 } from '../services/qualityFeedbackService';
+import { ModalShell } from './ui/ModalShell';
+import { InteractiveIconButton } from './ui/InteractiveIconButton';
 
 interface SupportCenterModalProps {
   open: boolean;
@@ -264,53 +266,53 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
   const unreadCount = tickets.filter((t) => t.userUnreadUpdate).length;
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="support-center-modal-title"
-      data-testid="support-center-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-3 sm:p-5"
+    <ModalShell
+      open={open}
+      onClose={onClose}
+      bare
+      maxWidthClass="max-w-2xl"
+      testId="support-center-modal"
+      ariaLabel="Central de Suporte"
     >
-      <div className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-2xl bg-white dark:bg-[#0B1626] border border-slate-200 dark:border-[#C89E3C]/25 shadow-2xl overflow-hidden">
-        {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-white/10 flex items-start justify-between gap-3 bg-slate-50/80 dark:bg-[#091220]">
-          <div className="flex items-start gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-[#C89E3C]/15 border border-[#C89E3C]/35 text-[#9A7116] dark:text-[#DFB858] flex items-center justify-center shrink-0">
-              <Headphones className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <h2
-                id="support-center-modal-title"
-                className="text-base font-bold text-slate-900 dark:text-white tracking-tight"
-              >
-                Central de Suporte
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Atendimento assíncrono feito pela equipe do Tevok — envie dúvidas e acompanhe o retorno por aqui.
-              </p>
-            </div>
+      {/* Header */}
+      <div className="shrink-0 px-5 py-4 border-b border-slate-200 dark:border-white/10 flex items-start justify-between gap-3 bg-slate-50/80 dark:bg-[#091220]">
+        <div className="flex items-start gap-3 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-[#C89E3C]/15 border border-[#C89E3C]/35 text-[#9A7116] dark:text-[#DFB858] flex items-center justify-center shrink-0">
+            <Headphones className="w-4 h-4" />
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fechar central de suporte"
-            className="w-8 h-8 rounded-lg border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="min-w-0">
+            <h2
+              id="support-center-modal-title"
+              className="text-base font-bold text-slate-900 dark:text-white tracking-tight"
+            >
+              Central de Suporte
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Atendimento assíncrono feito pela equipe do Tevok — envie dúvidas e acompanhe o retorno por aqui.
+            </p>
+          </div>
         </div>
+        <InteractiveIconButton
+          label="Fechar central de suporte"
+          tooltipPlacement="bottom"
+          onClick={onClose}
+          className="w-9 h-9 rounded-xl border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer shrink-0"
+        >
+          <X className="w-4 h-4" />
+        </InteractiveIconButton>
+      </div>
 
-        {/* Asynchronous notice */}
-        <div className="px-5 py-2.5 bg-slate-100/80 dark:bg-[#0E1C30] border-b border-slate-200 dark:border-white/10 flex items-start gap-2 text-[11px] text-slate-600 dark:text-slate-300">
-          <Info className="w-3.5 h-3.5 text-[#C89E3C] shrink-0 mt-0.5" />
-          <span>
-            Este canal funciona de forma assíncrona, sem robôs automáticos nem promessa de resposta imediata em tempo real. Suas solicitações ficam salvas e organizadas por protocolo.
-          </span>
-        </div>
+      {/* Asynchronous notice */}
+      <div className="shrink-0 px-5 py-2.5 bg-slate-100/80 dark:bg-[#0E1C30] border-b border-slate-200 dark:border-white/10 flex items-start gap-2 text-[11px] text-slate-600 dark:text-slate-300">
+        <Info className="w-3.5 h-3.5 text-[#C89E3C] shrink-0 mt-0.5" />
+        <span>
+          Este canal funciona de forma assíncrona, sem robôs automáticos nem promessa de resposta imediata em tempo real. Suas solicitações ficam salvas e organizadas por protocolo.
+        </span>
+      </div>
 
-        {/* Tabs */}
-        {!selectedTicket && (
-          <div className="px-5 pt-2.5 border-b border-slate-200 dark:border-white/10 flex items-center gap-2 bg-white dark:bg-[#0B1626]">
+      {/* Tabs */}
+      {!selectedTicket && (
+        <div className="shrink-0 px-5 pt-2.5 border-b border-slate-200 dark:border-white/10 flex items-center gap-2 bg-white dark:bg-[#0D1A2E]">
             <button
               type="button"
               onClick={() => setActiveTab('tickets')}
@@ -348,7 +350,7 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
         )}
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-4">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 space-y-4">
           {createdNotice && (
             <div className="flex items-start gap-2.5 rounded-xl border border-emerald-300/70 dark:border-emerald-700/60 bg-emerald-50/70 dark:bg-emerald-950/30 px-3.5 py-2.5 text-xs text-emerald-900 dark:text-emerald-100">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
@@ -751,7 +753,6 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
             </div>
           )}
         </div>
-      </div>
-    </div>
+    </ModalShell>
   );
 };

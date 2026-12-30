@@ -22,6 +22,11 @@ import { evaluateRankProgress } from '../engine/adaptiveEngine';
 import type { AchievementDef, RewardNotification, TeolearnState } from '../types/teolearn';
 import { RANKING_TIERS, type PublicLeaderboardEntry } from './leaderboard';
 import { resolveProfileAvatar, resolveProfileCreationDateLabel } from './profileIdentity';
+import {
+  resolveEffectiveProfileFrame,
+  resolveProfileFrameInventory,
+  resolvePublicLeaderboardFrame,
+} from './profileFrames';
 import { buildRealProfileStats } from './profileStats';
 import type {
   ShareBadgeIconKind,
@@ -250,6 +255,21 @@ export function buildProfileShareInput(opts: ProfileShareOptions): ShareCardInpu
   const positionLabel =
     allowRankingBadge && rankingEntry ? `#${rankingEntry.position} no Ranking Global` : '';
 
+  const frameInventory = resolveProfileFrameInventory({
+    xp: safeXp,
+    unlockedAchievementIds: state.unlockedAchievementIds,
+    specialRecognitionIds: state.specialRecognitionIds,
+    persistedUnlockedFrameIds: state.unlockedFrameIds,
+    currentRankingPosition: allowRankingBadge && rankingEntry ? rankingEntry.position : null,
+  });
+  const effectiveShareFrame = resolveEffectiveProfileFrame({
+    equippedFrameId: state.profile.equippedFrameId ?? null,
+    fallbackPermanentFrameId: state.profile.fallbackPermanentFrameId ?? null,
+    inventory: frameInventory,
+    currentRankingPosition: allowRankingBadge && rankingEntry ? rankingEntry.position : null,
+    hideRankingBadge: !allowRankingBadge,
+  });
+
   return {
     origin: 'perfil',
     visualKind: 'profile',
@@ -267,6 +287,8 @@ export function buildProfileShareInput(opts: ProfileShareOptions): ShareCardInpu
       badgeLabel: rank.badgeLabel,
       avatarSymbol: '',
       avatarPhotoUrl: avatarPhotoUrl ?? null,
+      avatarFrameId: effectiveShareFrame.activeFrameId,
+      avatarRankingPosition: allowRankingBadge && rankingEntry ? rankingEntry.position : null,
       avatarLabel: avatar.label,
       rankTitle: rank.fullTitle,
       rankBadge: `Cat. ${rank.level}/8`,
@@ -336,6 +358,13 @@ export function buildRankingShareInput(entry: PublicLeaderboardEntry): ShareCard
     );
   }
 
+  const publicRankingFrame = resolvePublicLeaderboardFrame({
+    equippedFrameId: entry.equippedFrameId ?? null,
+    xp: entry.xp,
+    position: entry.position,
+    isAnonymous: entry.isAnonymous,
+  });
+
   return {
     origin: 'ranking',
     visualKind: 'ranking',
@@ -355,6 +384,8 @@ export function buildRankingShareInput(entry: PublicLeaderboardEntry): ShareCard
       badgeLabel: entry.currentMedal.label,
       avatarSymbol: '',
       avatarPhotoUrl: entry.isAnonymous ? null : (entry.photoUrl ?? null),
+      avatarFrameId: publicRankingFrame?.id ?? null,
+      avatarRankingPosition: entry.isAnonymous ? null : entry.position,
       avatarLabel: entry.avatar.label,
       rankTitle: entry.rankTitle,
       rankBadge: entry.rankTitle,

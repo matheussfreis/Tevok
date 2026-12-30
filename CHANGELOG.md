@@ -1,9 +1,28 @@
 # Tevok — CHANGELOG
 
-Versão atual: 0.6.3
+Versão atual: 0.6.4
 
 Registro oficial, permanente e cronológico das alterações concluídas no Tevok.
 Padrão de versionamento: `MAJOR.MINOR.PATCH` (dígitos de `0` a `9` em cada posição, incremento único por ciclo concluído).
+
+---
+
+## [0.6.4] — 30/12/2026
+
+### Improved
+- **Ícones Interativos no Card de Perfil & Padrão Global de Tooltip por Toque Longo** (`src/components/ui/InteractiveIconButton.tsx`, `src/utils/interactiveIconTooltip.ts`, `src/components/ProfileModule.tsx`, `src/components/Layout.tsx`, `src/components/Dashboard.tsx`, `src/components/SettingsModule.tsx`):
+  - Substituição dos botões textuais do card de informações do perfil (*Molduras*, *Compartilhar perfil*, *Editar perfil*, *Trocar perfil* e botão da câmera) por botões de ícone limpos, alinhados e com espaçamento consistente (mantendo contador numérico discreto nas molduras).
+  - Padrão global de interação: **toque rápido** executa imediatamente a ação; **pressionar e segurar** (`>= 460ms`, cancelado automaticamente ao arrastar `> 10px`) exibe um tooltip flutuante explicativo em portal sem disparar a ação ao soltar; **hover** no desktop e **foco via teclado** (`:focus-visible`) exibem o mesmo tooltip com acessibilidade ARIA completa (`aria-label`, `aria-describedby`, `role="tooltip"`). Ícones meramente decorativos permanecem não clicáveis.
+- **Redesenho Artístico das Molduras Ornamentais (SVG + Canvas 2D) & Aplicação Global Consistente** (`src/components/ProfileAvatar.tsx`, `src/utils/frameCanvasRenderer.ts`, `src/utils/shareCardCanvas.ts`, `src/utils/shareBuilders.ts`, `src/utils/shareCardModel.ts`, `src/services/tevokRepository.ts`):
+  - Nova composição artística em múltiplas camadas para todas as categorias e raridades (biséis metálicos chanfrados, brilho especular, filigranas gravadas, arabescos, louros clássicos, prismas octagonais facetados, cristas heráldicas e coroas soberanas de 5 pontas) posicionadas estritamente fora da máscara interna (`r >= 43.6`) para nunca obstruir a foto ou as iniciais, com otimização `React.memo` e níveis de detalhe adaptativos conforme o tamanho do avatar.
+  - Aplicação consistente da moldura equipada em **todo o aplicativo**: Perfil, Início (`Dashboard.tsx`), Barra Lateral Desktop (`Layout.tsx`), Cartões Compartilháveis PNG de Perfil e Ranking (`shareCardCanvas.ts`), Ranking Global (`LeaderboardSection.tsx`), Modal de Perfil no Ranking (`LeaderboardProfileModal.tsx`), Configurações (`SettingsModule.tsx`), Seletor de Perfis (`ProfileSelectorScreen.tsx`), Editor de Foto (`ProfilePhotoEditor.tsx`) e Estúdio de Molduras (`ProfileFramesStudioModal.tsx`).
+
+### Fixed
+- **Correção Definitiva de Centralização e Auditoria Completa de Modais** (`src/utils/modalStack.ts`, `src/components/ui/ModalShell.tsx`, `src/components/ProfileFramesStudioModal.tsx`, `src/components/BugReportModal.tsx`, `src/components/SupportCenterModal.tsx`, `src/components/AppReviewModal.tsx`, `src/components/ShareStudyModal.tsx`, `src/components/EditProfileModal.tsx`, `src/components/LeaderboardProfileModal.tsx`, `src/components/LegalModal.tsx`, `src/components/BibleModule.tsx`, `src/components/AchievementsModule.tsx`, `src/components/CharactersModule.tsx`, `src/components/TheologyModule.tsx`, `src/components/TermsModule.tsx`, `src/components/RichBibleText.tsx`, `src/components/SyncStatusIndicator.tsx`, `src/components/ProfileSelectorScreen.tsx`, `src/components/ProfileCreationWizard.tsx`, `src/components/RewardModal.tsx`, `src/components/QuizResultModal.tsx`, `src/components/RankMigrationNoticeModal.tsx`, `src/components/GuidedIntroModals.tsx`, `src/components/SectionIntroModal.tsx`, `src/components/PendingLogoutModal.tsx`, `src/components/AppTutorialModal.tsx`, `src/components/QuickStudiesModal.tsx`, `src/components/PWAInstallButton.tsx`, `src/components/CookieConsentBanner.tsx`, `src/components/admin/AdminGlobalSearchModal.tsx`, `src/components/admin/AdminSimulationModal.tsx`):
+  - Eliminada a causa raiz de desalinhamento de modais (renderização dentro de containers com animação/transform ou barra lateral fixa): todos os modais do aplicativo agora montam via `createPortal(..., document.body)` dentro de `.teolearn-modal-viewport` com bloqueio seguro de viewport (`useModalViewportLock`), pilha centralizada de `z-index` ascendente (`modalStack.ts`), fechamento por `Escape` restrito exclusivamente ao modal do topo, cabeçalho/fechar sempre acessíveis e rolagem interna com `overscroll-contain` em Desktop e Mobile.
+
+### Quality
+- **Suíte de Testes v0.6.4, Zero Mutação Doutrinária & Versão `0.6.4`** (`src/utils/v064UiFramesAndModals.test.ts`, `src/config/versioning.ts`, `DOSSIE_TECNICO_TEVOK.md`, `DOSSIE_FUNCIONAL_TEVOK.md`): cobertura automatizada para posicionamento/tolerância de arraste do tooltip por toque longo, empilhamento e Escape de `modalStack`, integridade artística das 57 molduras e propagação segura de molduras em cartões compartilháveis (bloqueando molduras de assinante/inválidas e respeitando anonimato); preservação integral da doutrina central, conteúdos bíblicos e regras de XP/ranks/conquistas; atualização oficial para `0.6.4` (esquema PWA `v24`). — *Módulo: Interface Global / Modais / Molduras · Impacto: Alto*
 
 ---
 

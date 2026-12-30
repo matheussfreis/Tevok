@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { AlertTriangle, CheckCircle2, Eye, Loader2, ShieldCheck, X } from 'lucide-react';
+import { ModalShell } from '../ui/ModalShell';
+import { InteractiveIconButton } from '../ui/InteractiveIconButton';
 
 export interface AdminSimulationModalProps {
   open: boolean;
@@ -47,32 +48,20 @@ export const AdminSimulationModal: React.FC<AdminSimulationModalProps> = ({
     if (open) setReason(defaultReason);
   }, [open, defaultReason]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !busy) onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, busy, onClose]);
-
-  if (!open || typeof document === 'undefined') return null;
-
   const canSubmit = !busy && (!requireReason || reason.trim().length >= 4);
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 bg-[#08101C]/75 backdrop-blur-xs flex items-center justify-center p-4"
-      onClick={() => !busy && onClose()}
+  return (
+    <ModalShell
+      open={open}
+      onClose={onClose}
+      bare
+      closeOnBackdrop={!busy}
+      closeOnEscape={!busy}
+      maxWidthClass="max-w-lg"
+      ariaLabel={title}
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg rounded-2xl bg-white dark:bg-[#0E1D33] border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden flex flex-col max-h-[90dvh]"
-      >
-        <div className="px-5 py-4 bg-[#0C1829] text-white flex items-center justify-between gap-3 border-b border-white/10">
+      <div className="w-full rounded-2xl bg-white dark:bg-[#0E1D33] border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden flex flex-col max-h-[88dvh]">
+        <div className="px-5 py-4 bg-[#0C1829] text-white flex items-center justify-between gap-3 border-b border-white/10 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-[#C89E3C]/20 border border-[#C89E3C]/40 flex items-center justify-center shrink-0">
               <Eye className="w-4 h-4 text-[#DFB858]" />
@@ -84,15 +73,14 @@ export const AdminSimulationModal: React.FC<AdminSimulationModalProps> = ({
               <h3 className="text-sm font-semibold text-white truncate">{title}</h3>
             </div>
           </div>
-          <button
-            type="button"
+          <InteractiveIconButton
+            icon={<X className="w-4 h-4" />}
+            label="Fechar simulação"
+            tooltip="Fechar"
             disabled={busy}
             onClick={onClose}
-            aria-label="Fechar simulação"
-            className="p-2 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+            className="p-2 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 shrink-0"
+          />
         </div>
 
         <div className="p-5 space-y-4 overflow-y-auto text-xs text-slate-700 dark:text-slate-200">
@@ -205,7 +193,6 @@ export const AdminSimulationModal: React.FC<AdminSimulationModalProps> = ({
           </button>
         </div>
       </div>
-    </div>,
-    document.body,
+    </ModalShell>
   );
 };

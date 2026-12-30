@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
   Bookmark,
@@ -28,6 +27,8 @@ import { InfoPopover } from './InfoPopover';
 import { KnowledgeNetworkPanel } from './KnowledgeNetworkPanel';
 import { RichBibleText } from './RichBibleText';
 import { ShareStudyButton } from './ShareStudyModal';
+import { ModalShell } from './ui/ModalShell';
+import { InteractiveIconButton } from './ui/InteractiveIconButton';
 
 interface TermsModuleProps {
   state: TeolearnState;
@@ -501,19 +502,15 @@ export const TermsModule: React.FC<TermsModuleProps> = ({
       )}
 
       {/* Detail Modal */}
-      {selected &&
-        createPortal(
-          <>
-            <div
-              className="fixed inset-0 z-50 bg-navy-950/65 backdrop-blur-[2px]"
-              onClick={() => setSelected(null)}
-            />
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-label={`Termo: ${selected.term}`}
-              className="fixed z-50 inset-x-3 bottom-4 sm:inset-auto sm:left-1/2 sm:top-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 sm:w-full sm:max-w-md rounded-3xl bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-700 shadow-2xl max-h-[85vh] flex flex-col overflow-hidden"
-            >
+      <ModalShell
+        open={Boolean(selected)}
+        onClose={() => setSelected(null)}
+        bare
+        maxWidthClass="max-w-md"
+        ariaLabel={selected ? `Termo: ${selected.term}` : undefined}
+      >
+        {selected && (
+            <div className="w-full rounded-3xl bg-white dark:bg-[#111C30] border border-slate-200 dark:border-slate-700 shadow-2xl max-h-[85dvh] flex flex-col overflow-hidden">
               <div className="shrink-0 px-5 pt-5 pb-3 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <span className="text-[11px] font-medium text-gold-700 dark:text-gold-300">
@@ -573,14 +570,13 @@ export const TermsModule: React.FC<TermsModuleProps> = ({
                       extraLabel: 'Detalhamento',
                     }}
                   />
-                  <button
-                    type="button"
+                  <InteractiveIconButton
+                    icon={<X className="w-4 h-4" />}
+                    label="Fechar termo"
+                    tooltip="Fechar"
                     onClick={() => setSelected(null)}
-                    aria-label="Fechar termo"
-                    className="shrink-0 p-1.5 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
+                    className="shrink-0 p-1.5 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10"
+                  />
                 </div>
               </div>
 
@@ -763,9 +759,8 @@ export const TermsModule: React.FC<TermsModuleProps> = ({
                 </button>
               </div>
             </div>
-          </>,
-          document.body
         )}
+      </ModalShell>
     </div>
   );
 };

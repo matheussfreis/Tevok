@@ -23,6 +23,7 @@ import {
   type PublicLinkContext,
 } from '../config/publicUrls';
 import { isSafeProfilePhotoUrl } from './profilePhoto';
+import { isSafeEquippedFrameId } from './profileFrames';
 
 export type ShareCardOrigin =
   | 'proverbios'
@@ -94,6 +95,8 @@ export interface ShareVisualDataInput {
   dateLabel?: string;
   avatarSymbol?: string;
   avatarPhotoUrl?: string | null;
+  avatarFrameId?: string | null;
+  avatarRankingPosition?: number | null;
   avatarLabel?: string;
   rankTitle?: string;
   rankBadge?: string;
@@ -126,6 +129,8 @@ export interface ShareVisualData {
   dateLabel: string;
   avatarSymbol: string;
   avatarPhotoUrl: string | null;
+  avatarFrameId: string | null;
+  avatarRankingPosition: number | null;
   avatarLabel: string;
   rankTitle: string;
   rankBadge: string;
@@ -1238,6 +1243,14 @@ function normalizeVisualData(
     typeof raw?.avatarPhotoUrl === 'string' && isSafeProfilePhotoUrl(raw.avatarPhotoUrl)
       ? raw.avatarPhotoUrl.trim()
       : null;
+  const frameId = isSafeEquippedFrameId(raw?.avatarFrameId) ? raw.avatarFrameId : null;
+  const avatarRankingPosition =
+    typeof raw?.avatarRankingPosition === 'number' &&
+    Number.isFinite(raw.avatarRankingPosition) &&
+    raw.avatarRankingPosition >= 1 &&
+    raw.avatarRankingPosition <= 100
+      ? Math.floor(raw.avatarRankingPosition)
+      : null;
 
   return {
     badgeIcon: raw?.badgeIcon ?? defaultIcon,
@@ -1246,6 +1259,8 @@ function normalizeVisualData(
     dateLabel: cleanText(raw?.dateLabel, 40),
     avatarSymbol: (raw?.avatarSymbol ?? '').trim().slice(0, 6),
     avatarPhotoUrl: photo,
+    avatarFrameId: frameId,
+    avatarRankingPosition,
     avatarLabel: cleanText(raw?.avatarLabel, 40),
     rankTitle: cleanText(raw?.rankTitle, 48),
     rankBadge: cleanText(raw?.rankBadge, 24),
@@ -1707,6 +1722,8 @@ export function composeShareCard(draft: ShareStudioDraft): ComposedShareCard {
   const effectiveVisualData: ShareVisualData = {
     ...draft.visualData,
     avatarPhotoUrl: draft.includeProfilePhoto ? draft.visualData.avatarPhotoUrl : null,
+    avatarFrameId: draft.visualData.avatarFrameId,
+    avatarRankingPosition: showRanking ? draft.visualData.avatarRankingPosition : null,
     xpLabel: showXp ? draft.visualData.xpLabel : '',
     xpValue: showXp ? draft.visualData.xpValue : null,
     nextLevelLabel: showXp ? draft.visualData.nextLevelLabel : '',
