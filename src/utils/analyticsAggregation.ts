@@ -1,24 +1,67 @@
 /**
- * TEVOK v0.6.1 — Motor Puro de Analytics Executivo e de Módulos
+ * TEVOK v0.6.2 — Motor Puro de Analytics Executivo, Integridade de Eventos e Retenção
  *
  * Princípios obrigatórios:
  * - Zero dados pessoais sensíveis (PII), zero texto de diário, zero respostas reflexivas,
  *   zero preferência religiosa sensível.
- * - Allowlist estrita de módulos e chaves de funcionalidades sanitizadas.
- * - Deduplicação de sessão para evitar contagem inflada por re-render ou reload rápido.
- * - Períodos completos: 24h, 7d, 30d, 90d, 12m (365d), all (todo o histórico) e custom (intervalo livre).
- * - Indicadores executivos reais: DAU, WAU, MAU, Retenção D1/D7/D30 (somente quando há coorte elegível),
- *   reativação, novos cadastros, funis de utilização e classificação explícita de confiabilidade:
- *   REAL | ESTIMADO | SIMULADO | INDISPONIVEL.
+ * - Eventos canônicos padronizados:
+ *   activity_started | activity_completed | activity_abandoned | module_opened |
+ *   session_started | session_ended | user_returned | feature_use
+ *   (com suporte retrocompatível a aliases v1 para não quebrar histórico legado).
+ * - NUNCA limita artificialmente taxas de conclusão a 100%: sinaliza inconsistências reais.
+ * - Separa explicitamente registros legados (v1, sem pareamento por activityId) dos registros v2.
+ * - Retenção D1/D7/D30 exibe sempre amostra, elegíveis, período e "Dados insuficientes" quando
+ *   não houver base mínima, nunca mascarando 1 usuário como retenção expressiva.
  */
 
-export type AnalyticsEventType =
+export type CanonicalAnalyticsEventType =
+  | 'module_opened'
+  | 'activity_started'
+  | 'activity_completed'
+  | 'activity_abandoned'
+  | 'session_started'
+  | 'session_ended'
+  | 'user_returned'
+  | 'feature_use';
+
+export type LegacyAnalyticsEventType =
   | 'module_open'
   | 'activity_start'
   | 'activity_complete'
   | 'activity_abandon'
-  | 'activity_return'
-  | 'feature_use';
+  | 'activity_return';
+
+export type AnalyticsEventType = CanonicalAnalyticsEventType | LegacyAnalyticsEventType;
+
+export const ANALYTICS_SCHEMA_VERSION = 2;
+export const MIN_SIGNIFICANT_COHORT_SAMPLE = 5;
+
+export function normalizeAnalyticsEventType(type: AnalyticsEventType): CanonicalAnalyticsEventType {
+  switch (type) {
+    case 'module_open':
+    case 'module_opened':
+      return 'module_opened';
+    case 'activity_start':
+    case 'activity_started':
+      return 'activity_started';
+    case 'activity_complete':
+    case 'activity_completed':
+      return 'activity_completed';
+    case 'activity_abandon':
+    case 'activity_abandoned':
+      return 'activity_abandoned';
+    case 'activity_return':
+    case 'user_returned':
+      return 'user_returned';
+    case 'session_started':
+      return 'session_started';
+    case 'session_ended':
+      return 'session_ended';
+    case 'feature_use':
+    default:
+      return 'feature_use';
+  }
+}
 
 export type AnalyticsPeriod = '24h' | '7d' | '30d' | '90d' | '12m' | 'all' | 'custom';
 
@@ -27,14 +70,23 @@ export interface AnalyticsCustomRange {
   endDateKey: string;   // YYYY-MM-DD
 }
 
-export type DataClassification = 'REAL' | 'ESTIMADO' | 'SIMULADO' | 'INDISPONIVEL';
+export type DataClassification =
+  | 'REAL'
+  | 'ESTIMADO'
+  | 'SIMULADO'
+  | 'INDISPONIVEL'
+  | 'INCONSISTENTE';
+
+export type ReliabilityStatus = 'confiavel' | 'limitado' | 'inconsistente' | 'indisponivel';
 
 export interface MetricProvenanceMeta {
   classification: DataClassification;
+  reliabilityStatus?: ReliabilityStatus;
   source: string;
   periodLabel: string;
   updatedAtIso: string;
   method: string;
+  sampleSize?: number;
   limitation?: string;
 }
 
@@ -109,6 +161,10 @@ export interface AnalyticsModuleCounters {
   abandons: number;
   returns: number;
   features: Record<string, number>;
+  /** v2: conclusões com activity_started correspondente (mesmo usuário + activityId). */
+  pairedCompletes?: number;
+  /** v2: conclusões recebidas sem início prévio rastreado (sinaliza falha de instrumentação). */
+  unpairedCompletes?: number;
 }
 
 export interface AnalyticsUserDailyDoc {
@@ -117,12 +173,21 @@ export interface AnalyticsUserDailyDoc {
   ownerUid: string;
   modules: Record<string, AnalyticsModuleCounters>;
   updatedAtIso: string;
+  /** Ausente ou 1 => registro legado v1; 2 => instrumentação padronizada v0.6.2+. */
+  schemaVersion?: number;
+  sessionsStarted?: number;
+  sessionsEnded?: number;
+  userReturnedCount?: number;
 }
 
 export interface AnalyticsEventInput {
   type: AnalyticsEventType;
-  moduleId: string;
+  moduleId?: string;
   featureKey?: string;
+  /** Identificador determinístico da atividade para parear início -> conclusão/abandono. */
+  activityId?: string;
+  /** Definido pelo analyticsService após verificar se houve activity_started correspondente. */
+  pairedWithStart?: boolean;
 }
 
 export function sanitizeAnalyticsModuleId(raw: string): string | null {
@@ -155,6 +220,8 @@ export function createEmptyModuleCounters(): AnalyticsModuleCounters {
     completes: 0,
     abandons: 0,
     returns: 0,
+    pairedCompletes: 0,
+    unpairedCompletes: 0,
     features: {},
   };
 }
@@ -193,14 +260,18 @@ export function mergeAnalyticsEventIntoDailyDoc(
   event: AnalyticsEventInput,
   nowIso = new Date().toISOString(),
 ): AnalyticsUserDailyDoc | null {
-  const modId = sanitizeAnalyticsModuleId(event.moduleId);
-  if (!modId || !ownerUid || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
+  if (!ownerUid || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
     return current;
   }
 
+  const canonicalType = normalizeAnalyticsEventType(event.type);
   const base: AnalyticsUserDailyDoc = current
     ? {
         ...current,
+        schemaVersion: Math.max(current.schemaVersion ?? 1, ANALYTICS_SCHEMA_VERSION),
+        sessionsStarted: current.sessionsStarted ?? 0,
+        sessionsEnded: current.sessionsEnded ?? 0,
+        userReturnedCount: current.userReturnedCount ?? 0,
         modules: { ...current.modules },
         updatedAtIso: nowIso,
       }
@@ -208,35 +279,69 @@ export function mergeAnalyticsEventIntoDailyDoc(
         docId: `${dateKey}_${ownerUid}`,
         dateKey,
         ownerUid,
+        schemaVersion: ANALYTICS_SCHEMA_VERSION,
+        sessionsStarted: 0,
+        sessionsEnded: 0,
+        userReturnedCount: 0,
         modules: {},
         updatedAtIso: nowIso,
       };
 
+  // Session-level events do not require a moduleId
+  if (canonicalType === 'session_started') {
+    base.sessionsStarted = Math.min(MAX_COUNTER_PER_DAY, (base.sessionsStarted ?? 0) + 1);
+    return base;
+  }
+  if (canonicalType === 'session_ended') {
+    base.sessionsEnded = Math.min(MAX_COUNTER_PER_DAY, (base.sessionsEnded ?? 0) + 1);
+    return base;
+  }
+
+  const modId = event.moduleId ? sanitizeAnalyticsModuleId(event.moduleId) : null;
+  if (canonicalType === 'user_returned' && !modId) {
+    base.userReturnedCount = Math.min(MAX_COUNTER_PER_DAY, (base.userReturnedCount ?? 0) + 1);
+    return base;
+  }
+  if (!modId) {
+    return current;
+  }
+
   const prevMod = base.modules[modId] ?? createEmptyModuleCounters();
   const nextMod: AnalyticsModuleCounters = {
-    opens: prevMod.opens,
-    starts: prevMod.starts,
-    completes: prevMod.completes,
-    abandons: prevMod.abandons,
-    returns: prevMod.returns,
-    features: { ...prevMod.features },
+    opens: prevMod.opens ?? 0,
+    starts: prevMod.starts ?? 0,
+    completes: prevMod.completes ?? 0,
+    abandons: prevMod.abandons ?? 0,
+    returns: prevMod.returns ?? 0,
+    pairedCompletes: prevMod.pairedCompletes ?? 0,
+    unpairedCompletes: prevMod.unpairedCompletes ?? 0,
+    features: { ...(prevMod.features ?? {}) },
   };
 
-  switch (event.type) {
-    case 'module_open':
+  switch (canonicalType) {
+    case 'module_opened':
       nextMod.opens = Math.min(MAX_COUNTER_PER_DAY, nextMod.opens + 1);
       break;
-    case 'activity_start':
+    case 'activity_started':
       nextMod.starts = Math.min(MAX_COUNTER_PER_DAY, nextMod.starts + 1);
       break;
-    case 'activity_complete':
+    case 'activity_completed':
       nextMod.completes = Math.min(MAX_COUNTER_PER_DAY, nextMod.completes + 1);
+      if (event.pairedWithStart === true) {
+        nextMod.pairedCompletes = Math.min(MAX_COUNTER_PER_DAY, (nextMod.pairedCompletes ?? 0) + 1);
+      } else if (event.pairedWithStart === false) {
+        nextMod.unpairedCompletes = Math.min(
+          MAX_COUNTER_PER_DAY,
+          (nextMod.unpairedCompletes ?? 0) + 1,
+        );
+      }
       break;
-    case 'activity_abandon':
+    case 'activity_abandoned':
       nextMod.abandons = Math.min(MAX_COUNTER_PER_DAY, nextMod.abandons + 1);
       break;
-    case 'activity_return':
+    case 'user_returned':
       nextMod.returns = Math.min(MAX_COUNTER_PER_DAY, nextMod.returns + 1);
+      base.userReturnedCount = Math.min(MAX_COUNTER_PER_DAY, (base.userReturnedCount ?? 0) + 1);
       break;
     case 'feature_use': {
       const fKey = sanitizeAnalyticsFeatureKey(event.featureKey);
@@ -304,6 +409,8 @@ export interface PlatformTimelinePoint {
   opens: number;
   starts: number;
   completes: number;
+  abandons: number;
+  sessionsStarted: number;
 }
 
 export interface AnalyticsCategoryBreakdown {
@@ -323,10 +430,21 @@ export interface AggregatedModuleMetrics {
   uniqueUsers: number;
   starts: number;
   completes: number;
+  pairedCompletes: number;
+  unpairedCompletes: number;
   abandons: number;
   returns: number;
-  completionRate: number; // 0..100
-  returnRate: number; // 0..100 (% of unique users with >= 2 active days or returns)
+  /** Taxa bruta (completes / starts * 100), NUNCA limitada artificialmente a 100%. */
+  rawCompletionRatePct: number | null;
+  /** Taxa pareada v2 (pairedCompletes / v2Starts * 100), considera apenas conclusões com início válido. */
+  pairedCompletionRatePct: number | null;
+  /** Valor numérico principal para ordenação/tabelas (sem clamping artificial a 100%). */
+  completionRate: number;
+  hasCompletionInconsistency: boolean;
+  inconsistencyReason?: string;
+  returningUsersCount: number;
+  returnRate: number; // 0..100 (% of unique users with >= 2 active days)
+  returnReliability: ReliabilityStatus;
   featureCounts: Array<{ key: string; count: number }>;
   dailySeries: ModuleDailyPoint[];
   previousOpens: number;
@@ -341,13 +459,36 @@ export interface AnalyticsOverviewSummary {
   previousActiveUsers: number;
   availableModulesCount: number;
   modulesWithActivity: number;
+  /** Total de eventos registrados no período (aberturas + inícios + conclusões + abandonos + retornos + sessões). */
+  totalEventsRegistered: number;
+  /** Total de aberturas de módulos (alias legado: totalSessions). */
+  totalModuleOpens: number;
+  /** Alias mantido para retrocompatibilidade com UI/exportações v0.6.1 (= totalModuleOpens). */
   totalSessions: number;
   previousTotalSessions: number;
+  /** Sessões reais registradas via session_started / session_ended (instrumentação v2). */
+  realSessionsStarted: number;
+  realSessionsEnded: number;
   totalStarts: number;
   totalCompletes: number;
+  totalPairedCompletes: number;
+  totalUnpairedCompletes: number;
   totalAbandons: number;
+  totalReturns: number;
+  /** Taxa bruta (totalCompletes / totalStarts * 100), sem clamping a 100%. */
+  rawCompletionRatePct: number | null;
+  /** Taxa válida pareada v2 (totalPairedCompletes / v2Starts * 100). */
+  pairedCompletionRatePct: number | null;
+  /** Taxa numérica principal (sem limitar artificialmente acima de 100%). */
   overallCompletionRate: number;
   overallReturnRate: number;
+  hasCompletionInconsistency: boolean;
+  inconsistentModulesCount: number;
+  inconsistentRecordsCount: number;
+  legacyRowsCount: number;
+  v2RowsCount: number;
+  hasLegacyData: boolean;
+  legacyComparisonWarning?: string;
   modules: AggregatedModuleMetrics[];
   dailyTimeline: PlatformTimelinePoint[];
   categoryDistribution: AnalyticsCategoryBreakdown[];
@@ -414,7 +555,14 @@ export function aggregateAnalyticsByPeriod(
 
   const timelineMap = new Map<
     string,
-    { users: Set<string>; opens: number; starts: number; completes: number }
+    {
+      users: Set<string>;
+      opens: number;
+      starts: number;
+      completes: number;
+      abandons: number;
+      sessionsStarted: number;
+    }
   >();
 
   const modStats = new Map<
@@ -422,7 +570,10 @@ export function aggregateAnalyticsByPeriod(
     {
       opens: number;
       starts: number;
+      v2Starts: number;
       completes: number;
+      pairedCompletes: number;
+      unpairedCompletes: number;
       abandons: number;
       returns: number;
       users: Set<string>;
@@ -436,7 +587,10 @@ export function aggregateAnalyticsByPeriod(
     modStats.set(meta.id, {
       opens: 0,
       starts: 0,
+      v2Starts: 0,
       completes: 0,
+      pairedCompletes: 0,
+      unpairedCompletes: 0,
       abandons: 0,
       returns: 0,
       users: new Set<string>(),
@@ -446,7 +600,25 @@ export function aggregateAnalyticsByPeriod(
     });
   }
 
+  let legacyRowsCount = 0;
+  let v2RowsCount = 0;
+  let realSessionsStarted = 0;
+  let realSessionsEnded = 0;
+  let docUserReturnedCount = 0;
+  let inconsistentRecordsCount = 0;
+
   for (const row of currentRows) {
+    const isV2 = typeof row.schemaVersion === 'number' && row.schemaVersion >= 2;
+    if (isV2) v2RowsCount += 1;
+    else legacyRowsCount += 1;
+
+    const rowSessionsStart = Math.max(0, Number(row.sessionsStarted) || 0);
+    const rowSessionsEnd = Math.max(0, Number(row.sessionsEnded) || 0);
+    const rowReturns = Math.max(0, Number(row.userReturnedCount) || 0);
+    realSessionsStarted += rowSessionsStart;
+    realSessionsEnded += rowSessionsEnd;
+    docUserReturnedCount += rowReturns;
+
     allActiveUsers.add(row.ownerUid);
     let uDays = userActiveDays.get(row.ownerUid);
     if (!uDays) {
@@ -457,10 +629,20 @@ export function aggregateAnalyticsByPeriod(
 
     let dayTimeline = timelineMap.get(row.dateKey);
     if (!dayTimeline) {
-      dayTimeline = { users: new Set<string>(), opens: 0, starts: 0, completes: 0 };
+      dayTimeline = {
+        users: new Set<string>(),
+        opens: 0,
+        starts: 0,
+        completes: 0,
+        abandons: 0,
+        sessionsStarted: 0,
+      };
       timelineMap.set(row.dateKey, dayTimeline);
     }
     dayTimeline.users.add(row.ownerUid);
+    dayTimeline.sessionsStarted += rowSessionsStart;
+
+    let rowHasInconsistency = false;
 
     for (const [rawModId, counters] of Object.entries(row.modules ?? {})) {
       const modId = sanitizeAnalyticsModuleId(rawModId);
@@ -473,6 +655,14 @@ export function aggregateAnalyticsByPeriod(
       const completes = Math.max(0, Number(counters.completes) || 0);
       const abandons = Math.max(0, Number(counters.abandons) || 0);
       const returns = Math.max(0, Number(counters.returns) || 0);
+      const pairedCompletes = isV2 ? Math.max(0, Number(counters.pairedCompletes) || 0) : 0;
+      const unpairedCompletes = isV2
+        ? Math.max(0, Number(counters.unpairedCompletes) || 0)
+        : Math.max(0, completes - starts);
+
+      if (completes > starts || unpairedCompletes > 0) {
+        rowHasInconsistency = true;
+      }
 
       if (opens + starts + completes + abandons + returns > 0) {
         acc.users.add(row.ownerUid);
@@ -486,13 +676,17 @@ export function aggregateAnalyticsByPeriod(
 
       acc.opens += opens;
       acc.starts += starts;
+      if (isV2) acc.v2Starts += starts;
       acc.completes += completes;
+      acc.pairedCompletes += pairedCompletes;
+      acc.unpairedCompletes += unpairedCompletes;
       acc.abandons += abandons;
       acc.returns += returns;
 
       dayTimeline.opens += opens;
       dayTimeline.starts += starts;
       dayTimeline.completes += completes;
+      dayTimeline.abandons += abandons;
 
       const dayEntry = acc.daily.get(row.dateKey) ?? { opens: 0, completes: 0 };
       dayEntry.opens += opens;
@@ -506,6 +700,10 @@ export function aggregateAnalyticsByPeriod(
           acc.features.set(cleanF, (acc.features.get(cleanF) ?? 0) + safeVal);
         }
       }
+    }
+
+    if (rowHasInconsistency) {
+      inconsistentRecordsCount += 1;
     }
   }
 
@@ -522,11 +720,16 @@ export function aggregateAnalyticsByPeriod(
     }
   }
 
-  let totalSessions = 0;
+  let totalModuleOpens = 0;
   let totalStarts = 0;
+  let totalV2Starts = 0;
   let totalCompletes = 0;
+  let totalPairedCompletes = 0;
+  let totalUnpairedCompletes = 0;
   let totalAbandons = 0;
+  let totalModuleReturns = 0;
   let modulesWithActivity = 0;
+  let inconsistentModulesCount = 0;
 
   const catAccumulator = new Map<
     string,
@@ -536,14 +739,18 @@ export function aggregateAnalyticsByPeriod(
   const modules: AggregatedModuleMetrics[] = ANALYTICS_TRACKED_MODULES.map((meta) => {
     const acc = modStats.get(meta.id)!;
     const uniqueUsers = acc.users.size;
-    if (acc.opens > 0 || acc.starts > 0 || acc.completes > 0) {
+    if (acc.opens > 0 || acc.starts > 0 || acc.completes > 0 || acc.abandons > 0) {
       modulesWithActivity += 1;
     }
 
-    totalSessions += acc.opens;
+    totalModuleOpens += acc.opens;
     totalStarts += acc.starts;
+    totalV2Starts += acc.v2Starts;
     totalCompletes += acc.completes;
+    totalPairedCompletes += acc.pairedCompletes;
+    totalUnpairedCompletes += acc.unpairedCompletes;
     totalAbandons += acc.abandons;
+    totalModuleReturns += acc.returns;
 
     const catEntry = catAccumulator.get(meta.category) ?? {
       opens: 0,
@@ -557,17 +764,40 @@ export function aggregateAnalyticsByPeriod(
     catEntry.modulesCount += 1;
     catAccumulator.set(meta.category, catEntry);
 
-    const returningUsers = Array.from(acc.userDays.values()).filter((d) => d.size >= 2).length;
+    const returningUsersCount = Array.from(acc.userDays.values()).filter((d) => d.size >= 2).length;
     const returnRate =
-      uniqueUsers > 0
-        ? Math.min(100, Math.round((Math.max(returningUsers, acc.returns > 0 ? 1 : 0) / uniqueUsers) * 100))
-        : 0;
-    const completionRate =
-      acc.starts > 0
-        ? Math.min(100, Math.round((acc.completes / acc.starts) * 100))
-        : acc.completes > 0
-          ? 100
-          : 0;
+      uniqueUsers > 0 ? Math.round((returningUsersCount / uniqueUsers) * 100) : 0;
+    const returnReliability: ReliabilityStatus =
+      uniqueUsers === 0
+        ? 'indisponivel'
+        : uniqueUsers < MIN_SIGNIFICANT_COHORT_SAMPLE
+          ? 'limitado'
+          : 'confiavel';
+
+    // NEVER clamp completion rate artificially to 100%!
+    const rawCompletionRatePct =
+      acc.starts > 0 ? Math.round((acc.completes / acc.starts) * 100) : null;
+    const pairedCompletionRatePct =
+      acc.v2Starts > 0 ? Math.round((acc.pairedCompletes / acc.v2Starts) * 100) : null;
+
+    const hasCompletionInconsistency =
+      acc.completes > acc.starts ||
+      acc.unpairedCompletes > 0 ||
+      (acc.starts === 0 && acc.completes > 0);
+    if (hasCompletionInconsistency) {
+      inconsistentModulesCount += 1;
+    }
+
+    let inconsistencyReason: string | undefined;
+    if (acc.starts === 0 && acc.completes > 0) {
+      inconsistencyReason = `${acc.completes} conclusão(ões) sem nenhum início registrado (dados legados v1 ou evento activity_started ausente).`;
+    } else if (acc.completes > acc.starts) {
+      inconsistencyReason = `${acc.completes} conclusões excedem ${acc.starts} inícios (${rawCompletionRatePct}% bruto — não limitado a 100%).`;
+    } else if (acc.unpairedCompletes > 0) {
+      inconsistencyReason = `${acc.unpairedCompletes} conclusão(ões) sem pareamento com activity_started correspondente.`;
+    }
+
+    const completionRate = pairedCompletionRatePct ?? rawCompletionRatePct ?? 0;
 
     const previousOpens = prevOpensByMod.get(meta.id) ?? 0;
     const opensDeltaPercent =
@@ -600,10 +830,18 @@ export function aggregateAnalyticsByPeriod(
       uniqueUsers,
       starts: acc.starts,
       completes: acc.completes,
+      pairedCompletes: acc.pairedCompletes,
+      unpairedCompletes: acc.unpairedCompletes,
       abandons: acc.abandons,
       returns: acc.returns,
+      rawCompletionRatePct,
+      pairedCompletionRatePct,
       completionRate,
+      hasCompletionInconsistency,
+      inconsistencyReason,
+      returningUsersCount,
       returnRate,
+      returnReliability,
       featureCounts,
       dailySeries,
       previousOpens,
@@ -614,8 +852,36 @@ export function aggregateAnalyticsByPeriod(
   const overallReturningUsers = Array.from(userActiveDays.values()).filter((s) => s.size >= 2).length;
   const overallReturnRate =
     allActiveUsers.size > 0 ? Math.round((overallReturningUsers / allActiveUsers.size) * 100) : 0;
-  const overallCompletionRate =
-    totalStarts > 0 ? Math.min(100, Math.round((totalCompletes / totalStarts) * 100)) : 0;
+
+  // NEVER clamp global completion rate to 100%!
+  const rawCompletionRatePct =
+    totalStarts > 0 ? Math.round((totalCompletes / totalStarts) * 100) : null;
+  const pairedCompletionRatePct =
+    totalV2Starts > 0 ? Math.round((totalPairedCompletes / totalV2Starts) * 100) : null;
+  const overallCompletionRate = pairedCompletionRatePct ?? rawCompletionRatePct ?? 0;
+
+  const hasCompletionInconsistency =
+    totalCompletes > totalStarts ||
+    totalUnpairedCompletes > 0 ||
+    (totalStarts === 0 && totalCompletes > 0);
+
+  const totalReturns = Math.max(totalModuleReturns, docUserReturnedCount);
+  const totalEventsRegistered =
+    totalModuleOpens +
+    totalStarts +
+    totalCompletes +
+    totalAbandons +
+    totalReturns +
+    realSessionsStarted +
+    realSessionsEnded;
+
+  const hasLegacyData = legacyRowsCount > 0;
+  const legacyComparisonWarning =
+    legacyRowsCount > 0 && v2RowsCount > 0
+      ? `Período contém ${legacyRowsCount} registro(s) legado(s) v1 e ${v2RowsCount} registro(s) v2. Registros legados preservados sem alteração; comparações de taxa de conclusão entre v1 e v2 não são equivalentes.`
+      : legacyRowsCount > 0
+        ? `Período composto exclusivamente por ${legacyRowsCount} registro(s) legado(s) v1 (anteriores ao pareamento activity_started → activity_completed da v0.6.2). Histórico preservado sem mutação silenciosa.`
+        : undefined;
 
   const dailyTimeline: PlatformTimelinePoint[] = Array.from(timelineMap.entries())
     .sort(([a], [b]) => a.localeCompare(b))
@@ -625,6 +891,8 @@ export function aggregateAnalyticsByPeriod(
       opens: val.opens,
       starts: val.starts,
       completes: val.completes,
+      abandons: val.abandons,
+      sessionsStarted: val.sessionsStarted,
     }));
 
   const categoryDistribution: AnalyticsCategoryBreakdown[] = Array.from(catAccumulator.entries())
@@ -634,7 +902,7 @@ export function aggregateAnalyticsByPeriod(
       starts: vals.starts,
       completes: vals.completes,
       modulesCount: vals.modulesCount,
-      sharePercent: totalSessions > 0 ? Math.round((vals.opens / totalSessions) * 100) : 0,
+      sharePercent: totalModuleOpens > 0 ? Math.round((vals.opens / totalModuleOpens) * 100) : 0,
     }))
     .sort((a, b) => b.opens - a.opens);
 
@@ -646,13 +914,29 @@ export function aggregateAnalyticsByPeriod(
     previousActiveUsers: prevActiveUsers.size,
     availableModulesCount: ANALYTICS_TRACKED_MODULES.length,
     modulesWithActivity,
-    totalSessions,
+    totalEventsRegistered,
+    totalModuleOpens,
+    totalSessions: totalModuleOpens,
     previousTotalSessions,
+    realSessionsStarted,
+    realSessionsEnded,
     totalStarts,
     totalCompletes,
+    totalPairedCompletes,
+    totalUnpairedCompletes,
     totalAbandons,
+    totalReturns,
+    rawCompletionRatePct,
+    pairedCompletionRatePct,
     overallCompletionRate,
     overallReturnRate,
+    hasCompletionInconsistency,
+    inconsistentModulesCount,
+    inconsistentRecordsCount,
+    legacyRowsCount,
+    v2RowsCount,
+    hasLegacyData,
+    legacyComparisonWarning,
     modules,
     dailyTimeline,
     categoryDistribution,
@@ -672,17 +956,32 @@ export function sortAggregatedModules(
   });
 }
 
-// ── Executive Intelligence Engine (v0.6.1) ──────────────────────────────────
+// ── Executive Intelligence Engine (v0.6.1 → v0.6.2) ─────────────────────────
 
 export interface CohortRetentionMetric {
   dayOffset: 1 | 7 | 30;
   label: string;
   eligibleUsers: number;
   retainedUsers: number;
-  ratePercent: number | null; // null => INDISPONIVEL
+  sampleSize: number;
+  periodObserved: string;
+  ratePercent: number | null; // null => INDISPONIVEL (zero eligible users)
+  displayValue: string; // Never headline 100% as expressive when sampleSize < MIN_SIGNIFICANT_COHORT_SAMPLE
+  isStatisticallyLimited: boolean;
+  reliabilityStatus: ReliabilityStatus;
   classification: DataClassification;
   method: string;
   limitation?: string;
+}
+
+export interface ModuleRetentionSummary {
+  moduleId: string;
+  label: string;
+  uniqueUsers: number;
+  returningUsers: number;
+  returnRatePct: number | null;
+  reliabilityStatus: ReliabilityStatus;
+  displayValue: string;
 }
 
 export interface FunnelStepMetric {
@@ -692,6 +991,8 @@ export interface FunnelStepMetric {
   conversionFromPreviousPct: number | null;
   conversionFromStartPct: number | null;
   classification: DataClassification;
+  hasInconsistency?: boolean;
+  note?: string;
 }
 
 export interface ExecutiveUserInput {
@@ -732,11 +1033,14 @@ export interface ExecutiveAnalyticsSnapshot {
   periodEnd: string;
   periodLabel: string;
   historySpanDays: number;
+  earliestObservedDateKey: string | null;
   // Core engagement
   dau: number;
   wau: number;
   mau: number;
   stickinessDauMauPct: number | null;
+  recurringUsersInPeriod: number;
+  abandonsInPeriod: number;
   // Growth & Accounts
   loadedAccountsCount: number;
   activeAccountsCount: number;
@@ -750,6 +1054,7 @@ export interface ExecutiveAnalyticsSnapshot {
   retentionD30: CohortRetentionMetric;
   reactivatedUsers: number | null;
   reactivationClassification: DataClassification;
+  moduleRetention: ModuleRetentionSummary[];
   // Learning & Gamification
   christianFormationOpens: number;
   christianFormationCompletes: number;
@@ -786,11 +1091,12 @@ function extractRankCategoryName(rankTitle: string): string {
   return firstWord || 'Sem rank';
 }
 
-function computeCohortRetention(
+export function computeCohortRetention(
   userDatesMap: Map<string, Set<string>>,
   referenceDateKey: string,
   dayOffset: 1 | 7 | 30,
   windowToleranceDays: number,
+  earliestDateKey: string | null = null,
 ): CohortRetentionMetric {
   const cutoffDateKey = shiftDateKey(referenceDateKey, -dayOffset);
   let eligibleUsers = 0;
@@ -815,6 +1121,9 @@ function computeCohortRetention(
     windowToleranceDays === 0
       ? `D+${dayOffset}`
       : `D+${dayOffset} a D+${dayOffset + windowToleranceDays}`;
+  const periodObserved = earliestDateKey
+    ? `${earliestDateKey} a ${referenceDateKey} (corte <= ${cutoffDateKey})`
+    : `Ref. ${referenceDateKey} (corte <= ${cutoffDateKey})`;
 
   if (eligibleUsers === 0) {
     return {
@@ -822,24 +1131,43 @@ function computeCohortRetention(
       label: `Retenção D${dayOffset}`,
       eligibleUsers: 0,
       retainedUsers: 0,
+      sampleSize: 0,
+      periodObserved,
       ratePercent: null,
+      displayValue: 'Dados insuficientes',
+      isStatisticallyLimited: true,
+      reliabilityStatus: 'indisponivel',
       classification: 'INDISPONIVEL',
       method: `Usuários com primeiro uso em <= ${cutoffDateKey} que retornaram em ${windowDesc} (/analytics_user_daily).`,
-      limitation: `Sem coorte elegível com pelo menos ${dayOffset} dia(s) de histórico observado.`,
+      limitation: `Dados insuficientes: 0 usuários elegíveis com pelo menos ${dayOffset} dia(s) de histórico observado.`,
     };
   }
+
+  const ratePercent = Math.round((retainedUsers / eligibleUsers) * 100);
+  const isStatisticallyLimited = eligibleUsers < MIN_SIGNIFICANT_COHORT_SAMPLE;
+
+  // Never headline "100%" as an expressive metric when only 1..4 users are eligible.
+  const displayValue = isStatisticallyLimited
+    ? `${retainedUsers}/${eligibleUsers} (${ratePercent}% · amostra reduzida)`
+    : `${ratePercent}%`;
 
   return {
     dayOffset,
     label: `Retenção D${dayOffset}`,
     eligibleUsers,
     retainedUsers,
-    ratePercent: Math.round((retainedUsers / eligibleUsers) * 100),
+    sampleSize: eligibleUsers,
+    periodObserved,
+    ratePercent,
+    displayValue,
+    isStatisticallyLimited,
+    reliabilityStatus: isStatisticallyLimited ? 'limitado' : 'confiavel',
     classification: 'REAL',
     method: `${retainedUsers} de ${eligibleUsers} usuários elegíveis (primeiro acesso <= ${cutoffDateKey}) ativos novamente em ${windowDesc}.`,
-    limitation:
-      eligibleUsers < 10
-        ? `Amostra estatística reduzida (${eligibleUsers} usuário(s) elegível(is)).`
+    limitation: isStatisticallyLimited
+      ? `Amostra insuficiente para leitura estatística expressiva (${eligibleUsers} usuário(s) elegível(is); mínimo recomendado: ${MIN_SIGNIFICANT_COHORT_SAMPLE}).`
+      : eligibleUsers < 10
+        ? `Amostra estatística em consolidação (${eligibleUsers} usuários elegíveis).`
         : undefined,
   };
 }
@@ -865,6 +1193,7 @@ export function computeExecutiveAnalyticsSnapshot(params: {
 
   // Build full user -> active dates map across all loaded analytics rows
   const userAllDates = new Map<string, Set<string>>();
+  const userPeriodDates = new Map<string, Set<string>>();
   let earliestDateKey: string | null = null;
   const dauSet = new Set<string>();
   const wauSet = new Set<string>();
@@ -872,6 +1201,8 @@ export function computeExecutiveAnalyticsSnapshot(params: {
 
   const wauStart = shiftDateKey(referenceDateKey, -6);
   const mauStart = shiftDateKey(referenceDateKey, -29);
+  const currentPeriodStart = analyticsOverview.periodStart;
+  const currentPeriodEnd = analyticsOverview.periodEnd;
 
   for (const row of params.rows) {
     if (!row?.ownerUid || !isValidDateKey(row.dateKey)) continue;
@@ -886,6 +1217,18 @@ export function computeExecutiveAnalyticsSnapshot(params: {
     }
     set.add(row.dateKey);
 
+    if (
+      (!currentPeriodStart || row.dateKey >= currentPeriodStart) &&
+      row.dateKey <= currentPeriodEnd
+    ) {
+      let pSet = userPeriodDates.get(row.ownerUid);
+      if (!pSet) {
+        pSet = new Set<string>();
+        userPeriodDates.set(row.ownerUid, pSet);
+      }
+      pSet.add(row.dateKey);
+    }
+
     if (row.dateKey === referenceDateKey) dauSet.add(row.ownerUid);
     if (row.dateKey >= wauStart) wauSet.add(row.ownerUid);
     if (row.dateKey >= mauStart) mauSet.add(row.ownerUid);
@@ -899,11 +1242,54 @@ export function computeExecutiveAnalyticsSnapshot(params: {
   const wau = wauSet.size;
   const mau = mauSet.size;
   const stickinessDauMauPct = mau > 0 ? Math.round((dau / mau) * 100) : null;
+  const recurringUsersInPeriod = Array.from(userPeriodDates.values()).filter(
+    (dates) => dates.size >= 2,
+  ).length;
 
-  // Cohort retention (D1 exact day, D7 [D+7..D+8], D30 [D+28..D+32])
-  const retentionD1 = computeCohortRetention(userAllDates, referenceDateKey, 1, 0);
-  const retentionD7 = computeCohortRetention(userAllDates, referenceDateKey, 7, 1);
-  const retentionD30 = computeCohortRetention(userAllDates, referenceDateKey, 30, 2);
+  // Cohort retention (D1 exact day, D7 [D+7..D+8], D30 [D+30..D+32]) with minimum sample guard
+  const retentionD1 = computeCohortRetention(
+    userAllDates,
+    referenceDateKey,
+    1,
+    0,
+    earliestDateKey,
+  );
+  const retentionD7 = computeCohortRetention(
+    userAllDates,
+    referenceDateKey,
+    7,
+    1,
+    earliestDateKey,
+  );
+  const retentionD30 = computeCohortRetention(
+    userAllDates,
+    referenceDateKey,
+    30,
+    2,
+    earliestDateKey,
+  );
+
+  // Per-module retention (users active on >= 2 distinct days in the module within the period)
+  const moduleRetention: ModuleRetentionSummary[] = analyticsOverview.modules
+    .filter((m) => m.uniqueUsers > 0)
+    .map((m) => {
+      const displayValue =
+        m.uniqueUsers === 0
+          ? 'Dados insuficientes'
+          : m.uniqueUsers < MIN_SIGNIFICANT_COHORT_SAMPLE
+            ? `${m.returningUsersCount}/${m.uniqueUsers} (${m.returnRate}% · amostra reduzida)`
+            : `${m.returnRate}%`;
+      return {
+        moduleId: m.moduleId,
+        label: m.label,
+        uniqueUsers: m.uniqueUsers,
+        returningUsers: m.returningUsersCount,
+        returnRatePct: m.uniqueUsers > 0 ? m.returnRate : null,
+        reliabilityStatus: m.returnReliability,
+        displayValue,
+      };
+    })
+    .sort((a, b) => b.uniqueUsers - a.uniqueUsers || (b.returnRatePct ?? -1) - (a.returnRatePct ?? -1));
 
   // Reactivation: active in current window, absent for >= 14 days before their current-period activity, yet had prior activity
   let reactivatedUsers: number | null = null;
@@ -934,8 +1320,6 @@ export function computeExecutiveAnalyticsSnapshot(params: {
   const suspendedAccountsCount = loadedAccountsCount - activeAccountsCount;
   const profilesWithSlot = params.users.filter((u) => Boolean(u.activeProfileSlot?.trim())).length;
 
-  const currentPeriodStart = analyticsOverview.periodStart;
-  const currentPeriodEnd = analyticsOverview.periodEnd;
   const spanDaysForPrev = currentPeriodStart
     ? Math.max(1, diffDateKeysDays(currentPeriodStart, currentPeriodEnd) + 1)
     : null;
@@ -994,14 +1378,19 @@ export function computeExecutiveAnalyticsSnapshot(params: {
     }))
     .sort((a, b) => b.count - a.count);
 
-  // Funnels
-  const opens = analyticsOverview.totalSessions;
+  // Funnels — NEVER clamp artificially to 100%; expose inconsistencies honestly!
+  const opens = analyticsOverview.totalModuleOpens;
   const starts = analyticsOverview.totalStarts;
   const completes = analyticsOverview.totalCompletes;
+  const rawStartOverOpen = opens > 0 ? Math.round((starts / opens) * 100) : null;
+  const rawCompleteOverStart = starts > 0 ? Math.round((completes / starts) * 100) : null;
+  const rawCompleteOverOpen = opens > 0 ? Math.round((completes / opens) * 100) : null;
+  const funnelInconsistent = analyticsOverview.hasCompletionInconsistency;
+
   const primaryStudyFunnel: FunnelStepMetric[] = [
     {
       id: 'active_users',
-      label: 'Usuários ativos no período',
+      label: 'Usuários únicos ativos',
       count: analyticsOverview.activeUsers,
       conversionFromPreviousPct: null,
       conversionFromStartPct: analyticsOverview.activeUsers > 0 ? 100 : null,
@@ -1009,7 +1398,7 @@ export function computeExecutiveAnalyticsSnapshot(params: {
     },
     {
       id: 'module_opens',
-      label: 'Aberturas de módulos',
+      label: 'Aberturas de módulos (module_opened)',
       count: opens,
       conversionFromPreviousPct: null,
       conversionFromStartPct: opens > 0 ? 100 : null,
@@ -1017,20 +1406,39 @@ export function computeExecutiveAnalyticsSnapshot(params: {
     },
     {
       id: 'activity_starts',
-      label: 'Atividades iniciadas',
+      label: 'Atividades iniciadas (activity_started)',
       count: starts,
-      conversionFromPreviousPct: opens > 0 ? Math.min(100, Math.round((starts / opens) * 100)) : null,
-      conversionFromStartPct: opens > 0 ? Math.min(100, Math.round((starts / opens) * 100)) : null,
-      classification: 'REAL',
+      conversionFromPreviousPct: rawStartOverOpen,
+      conversionFromStartPct: rawStartOverOpen,
+      classification: starts === 0 && completes > 0 ? 'INCONSISTENTE' : 'REAL',
+      hasInconsistency: starts === 0 && completes > 0,
+      note:
+        starts === 0 && completes > 0
+          ? 'Sem inícios registrados para conclusões existentes (eventos legados v1).'
+          : undefined,
     },
     {
       id: 'activity_completes',
-      label: 'Atividades concluídas',
+      label: 'Atividades concluídas (activity_completed)',
       count: completes,
+      conversionFromPreviousPct: rawCompleteOverStart,
+      conversionFromStartPct: rawCompleteOverOpen,
+      classification: funnelInconsistent ? 'INCONSISTENTE' : 'REAL',
+      hasInconsistency: funnelInconsistent,
+      note: funnelInconsistent
+        ? `Razão bruta ${rawCompleteOverStart !== null ? `${rawCompleteOverStart}%` : 'sem denominador'} (${completes} conclusões / ${starts} inícios; ${analyticsOverview.totalUnpairedCompletes} não pareada(s)). Não limitada artificialmente a 100%.`
+        : analyticsOverview.pairedCompletionRatePct !== null
+          ? `Pareamento v2 validado: ${analyticsOverview.totalPairedCompletes} conclusões pareadas.`
+          : undefined,
+    },
+    {
+      id: 'activity_abandons',
+      label: 'Atividades abandonadas (activity_abandoned)',
+      count: analyticsOverview.totalAbandons,
       conversionFromPreviousPct:
-        starts > 0 ? Math.min(100, Math.round((completes / starts) * 100)) : null,
+        starts > 0 ? Math.round((analyticsOverview.totalAbandons / starts) * 100) : null,
       conversionFromStartPct:
-        opens > 0 ? Math.min(100, Math.round((completes / opens) * 100)) : null,
+        opens > 0 ? Math.round((analyticsOverview.totalAbandons / opens) * 100) : null,
       classification: 'REAL',
     },
   ];
@@ -1078,10 +1486,29 @@ export function computeExecutiveAnalyticsSnapshot(params: {
     ? 'Amostra paginada carregada na sessão; carregue mais páginas em Usuários para contagem integral.'
     : undefined;
 
+  const completionKpiClassification: DataClassification =
+    analyticsOverview.totalStarts === 0 && analyticsOverview.totalCompletes === 0
+      ? 'INDISPONIVEL'
+      : analyticsOverview.hasCompletionInconsistency &&
+          analyticsOverview.pairedCompletionRatePct === null
+        ? 'INCONSISTENTE'
+        : 'REAL';
+
+  const completionKpiValueDisplay =
+    analyticsOverview.pairedCompletionRatePct !== null
+      ? `${analyticsOverview.pairedCompletionRatePct}% (pareado v2)`
+      : analyticsOverview.rawCompletionRatePct !== null
+        ? analyticsOverview.hasCompletionInconsistency
+          ? `${analyticsOverview.rawCompletionRatePct}% (inconsistente)`
+          : `${analyticsOverview.rawCompletionRatePct}%`
+        : analyticsOverview.totalCompletes > 0
+          ? 'Inconsistente (0 inícios)'
+          : 'Dados insuficientes';
+
   const kpis: ExecutiveKpiIndicator[] = [
     {
       id: 'accounts_total',
-      label: 'Contas carregadas',
+      label: 'Contas registradas',
       valueDisplay: `${loadedAccountsCount}${params.usersHasMore ? '+' : ''}`,
       numericValue: loadedAccountsCount,
       deltaPercent: null,
@@ -1111,7 +1538,7 @@ export function computeExecutiveAnalyticsSnapshot(params: {
     },
     {
       id: 'new_signups',
-      label: 'Novos cadastros',
+      label: 'Novos usuários',
       valueDisplay: String(newSignupsInPeriod),
       numericValue: newSignupsInPeriod,
       deltaPercent: signupDelta,
@@ -1149,7 +1576,7 @@ export function computeExecutiveAnalyticsSnapshot(params: {
         source: 'Firestore /analytics_user_daily',
         periodLabel: `${wauStart} a ${referenceDateKey}`,
         updatedAtIso: nowIso,
-        method: 'UIDs distintos com pelo menos 1 sessão nos últimos 7 dias.',
+        method: 'UIDs distintos com pelo menos 1 registro nos últimos 7 dias.',
       },
     },
     {
@@ -1163,13 +1590,27 @@ export function computeExecutiveAnalyticsSnapshot(params: {
         source: 'Firestore /analytics_user_daily',
         periodLabel: `${mauStart} a ${referenceDateKey}`,
         updatedAtIso: nowIso,
-        method: 'UIDs distintos com pelo menos 1 sessão nos últimos 30 dias.',
+        method: 'UIDs distintos com pelo menos 1 registro nos últimos 30 dias.',
+      },
+    },
+    {
+      id: 'recurring_users',
+      label: 'Usuários recorrentes',
+      valueDisplay: String(recurringUsersInPeriod),
+      numericValue: recurringUsersInPeriod,
+      deltaPercent: null,
+      provenance: {
+        classification: 'REAL',
+        source: 'Firestore /analytics_user_daily',
+        periodLabel,
+        updatedAtIso: nowIso,
+        method: 'UIDs distintos ativos em pelo menos 2 dias diferentes dentro do período selecionado.',
       },
     },
     {
       id: 'stickiness',
       label: 'Stickiness (DAU/MAU)',
-      valueDisplay: stickinessDauMauPct !== null ? `${stickinessDauMauPct}%` : 'INDISPONÍVEL',
+      valueDisplay: stickinessDauMauPct !== null ? `${stickinessDauMauPct}%` : 'Dados insuficientes',
       numericValue: stickinessDauMauPct,
       deltaPercent: null,
       provenance: {
@@ -1178,19 +1619,24 @@ export function computeExecutiveAnalyticsSnapshot(params: {
         periodLabel: `Ref. ${referenceDateKey}`,
         updatedAtIso: nowIso,
         method: 'Fórmula (DAU / MAU) × 100.',
-        limitation: stickinessDauMauPct === null ? 'Necessário MAU > 0 para calcular aderência.' : undefined,
+        limitation:
+          stickinessDauMauPct === null
+            ? 'Necessário MAU > 0 para calcular aderência.'
+            : mau < MIN_SIGNIFICANT_COHORT_SAMPLE
+              ? `Amostra reduzida (MAU = ${mau}; mínimo recomendado: ${MIN_SIGNIFICANT_COHORT_SAMPLE}).`
+              : undefined,
       },
     },
     {
       id: 'retention_d1',
       label: 'Retenção D1',
-      valueDisplay: retentionD1.ratePercent !== null ? `${retentionD1.ratePercent}%` : 'INDISPONÍVEL',
+      valueDisplay: retentionD1.displayValue,
       numericValue: retentionD1.ratePercent,
       deltaPercent: null,
       provenance: {
         classification: retentionD1.classification,
         source: 'Firestore /analytics_user_daily',
-        periodLabel: `Coorte até ${shiftDateKey(referenceDateKey, -1)}`,
+        periodLabel: retentionD1.periodObserved,
         updatedAtIso: nowIso,
         method: retentionD1.method,
         limitation: retentionD1.limitation,
@@ -1199,13 +1645,13 @@ export function computeExecutiveAnalyticsSnapshot(params: {
     {
       id: 'retention_d7',
       label: 'Retenção D7',
-      valueDisplay: retentionD7.ratePercent !== null ? `${retentionD7.ratePercent}%` : 'INDISPONÍVEL',
+      valueDisplay: retentionD7.displayValue,
       numericValue: retentionD7.ratePercent,
       deltaPercent: null,
       provenance: {
         classification: retentionD7.classification,
         source: 'Firestore /analytics_user_daily',
-        periodLabel: `Coorte até ${shiftDateKey(referenceDateKey, -7)}`,
+        periodLabel: retentionD7.periodObserved,
         updatedAtIso: nowIso,
         method: retentionD7.method,
         limitation: retentionD7.limitation,
@@ -1214,13 +1660,13 @@ export function computeExecutiveAnalyticsSnapshot(params: {
     {
       id: 'retention_d30',
       label: 'Retenção D30',
-      valueDisplay: retentionD30.ratePercent !== null ? `${retentionD30.ratePercent}%` : 'INDISPONÍVEL',
+      valueDisplay: retentionD30.displayValue,
       numericValue: retentionD30.ratePercent,
       deltaPercent: null,
       provenance: {
         classification: retentionD30.classification,
         source: 'Firestore /analytics_user_daily',
-        periodLabel: `Coorte até ${shiftDateKey(referenceDateKey, -30)}`,
+        periodLabel: retentionD30.periodObserved,
         updatedAtIso: nowIso,
         method: retentionD30.method,
         limitation: retentionD30.limitation,
@@ -1229,7 +1675,7 @@ export function computeExecutiveAnalyticsSnapshot(params: {
     {
       id: 'reactivation',
       label: 'Reativações (14d+ inativo)',
-      valueDisplay: reactivatedUsers !== null ? String(reactivatedUsers) : 'INDISPONÍVEL',
+      valueDisplay: reactivatedUsers !== null ? String(reactivatedUsers) : 'Dados insuficientes',
       numericValue: reactivatedUsers,
       deltaPercent: null,
       provenance: {
@@ -1246,26 +1692,43 @@ export function computeExecutiveAnalyticsSnapshot(params: {
     },
     {
       id: 'completion_rate',
-      label: 'Taxa global de conclusão',
-      valueDisplay: analyticsOverview.totalStarts > 0 ? `${analyticsOverview.overallCompletionRate}%` : 'INDISPONÍVEL',
-      numericValue: analyticsOverview.totalStarts > 0 ? analyticsOverview.overallCompletionRate : null,
+      label: 'Taxa real de conclusão',
+      valueDisplay: completionKpiValueDisplay,
+      numericValue:
+        analyticsOverview.pairedCompletionRatePct ?? analyticsOverview.rawCompletionRatePct,
       deltaPercent: null,
       provenance: {
-        classification: analyticsOverview.totalStarts > 0 ? 'REAL' : 'INDISPONIVEL',
+        classification: completionKpiClassification,
         source: 'Firestore /analytics_user_daily',
         periodLabel,
         updatedAtIso: nowIso,
-        method: '(Atividades concluídas / Atividades iniciadas) × 100.',
-        limitation:
-          analyticsOverview.totalStarts === 0
-            ? 'Nenhuma atividade iniciada registrada no período.'
-            : undefined,
+        method:
+          analyticsOverview.pairedCompletionRatePct !== null
+            ? 'Pareamento v2: (Conclusões pareadas com activity_started / Inícios v2) × 100. Sem corte artificial em 100%.'
+            : 'Razão bruta: (Atividades concluídas / Atividades iniciadas) × 100. Sem corte artificial em 100%.',
+        limitation: analyticsOverview.hasCompletionInconsistency
+          ? `Inconsistência detectada: ${analyticsOverview.totalCompletes} conclusões vs ${analyticsOverview.totalStarts} inícios (${analyticsOverview.totalUnpairedCompletes} conclusão(ões) sem início pareado).`
+          : analyticsOverview.legacyComparisonWarning,
+      },
+    },
+    {
+      id: 'abandons_period',
+      label: 'Abandonos de atividade',
+      valueDisplay: String(analyticsOverview.totalAbandons),
+      numericValue: analyticsOverview.totalAbandons,
+      deltaPercent: null,
+      provenance: {
+        classification: 'REAL',
+        source: 'Firestore /analytics_user_daily (activity_abandoned)',
+        periodLabel,
+        updatedAtIso: nowIso,
+        method: 'Atividades iniciadas encerradas sem conclusão ao trocar de módulo ou encerrar o fluxo.',
       },
     },
     {
       id: 'xp_avg_ranking',
       label: 'XP médio (Ranking Top 100)',
-      valueDisplay: averageLeaderboardXp !== null ? `${averageLeaderboardXp.toLocaleString('pt-BR')} XP` : 'INDISPONÍVEL',
+      valueDisplay: averageLeaderboardXp !== null ? `${averageLeaderboardXp.toLocaleString('pt-BR')} XP` : 'Dados insuficientes',
       numericValue: averageLeaderboardXp,
       deltaPercent: null,
       provenance: {
@@ -1300,10 +1763,13 @@ export function computeExecutiveAnalyticsSnapshot(params: {
     periodEnd: analyticsOverview.periodEnd,
     periodLabel,
     historySpanDays,
+    earliestObservedDateKey: earliestDateKey,
     dau,
     wau,
     mau,
     stickinessDauMauPct,
+    recurringUsersInPeriod,
+    abandonsInPeriod: analyticsOverview.totalAbandons,
     loadedAccountsCount,
     activeAccountsCount,
     suspendedAccountsCount,
@@ -1315,6 +1781,7 @@ export function computeExecutiveAnalyticsSnapshot(params: {
     retentionD30,
     reactivatedUsers,
     reactivationClassification,
+    moduleRetention,
     christianFormationOpens: formacaoMod?.opens ?? 0,
     christianFormationCompletes: formacaoMod?.completes ?? 0,
     dailyTasksOpens: tarefasMod?.opens ?? 0,
@@ -1335,3 +1802,4 @@ export function computeExecutiveAnalyticsSnapshot(params: {
     kpis,
   };
 }
+

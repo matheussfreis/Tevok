@@ -314,8 +314,8 @@ test('Roadmap covers all 9 strategic domains and never auto-completes default ta
   assert.equal(summary.completionPercent, 0);
 });
 
-test('All 22 reports build valid datasets and ChatGPT .zip package generates synchronized LGPD-safe bundle', () => {
-  assert.equal(ADMIN_REPORT_CATALOG.length, 22);
+test('All 24 reports build valid datasets and ChatGPT .zip package generates synchronized LGPD-safe bundle', () => {
+  assert.equal(ADMIN_REPORT_CATALOG.length, 24);
 
   const ref = '2026-12-30';
   const rows = [makeDailyDoc('2026-12-30', 'u1', { biblia: { opens: 3, starts: 2, completes: 2 } })];
@@ -475,12 +475,12 @@ test('All 22 reports build valid datasets and ChatGPT .zip package generates syn
   assert.ok(jsonText.includes('2026-12-30T12:00:00.000Z'));
 });
 
-test('RBAC preserves all 6 roles and enforces granular access to Health, Finance, Simulators, and Roadmap', () => {
+test('RBAC preserves all 7 roles and enforces granular access to Health, Finance, Simulators, Quality/Support, and Roadmap', () => {
   const roleKeys = Object.keys(ADMIN_ROLE_DEFINITIONS);
-  assert.equal(roleKeys.length, 6);
+  assert.equal(roleKeys.length, 7);
 
   const superPerms = [...ADMIN_ROLE_DEFINITIONS.super_admin.permissions];
-  assert.equal(superPerms.length, 24);
+  assert.equal(superPerms.length, 29);
 
   const opsState = {
     isAdmin: true,

@@ -1,9 +1,9 @@
 # DOSSIÊ GERAL EDUCACIONAL E TÉCNICO — TEVOK
 
-**Versão oficial:** `0.6.1` (Alpha)  
+**Versão oficial:** `0.6.3` (Alpha)  
 **Última atualização:** `30/12/2026`  
-**Esquema de cache PWA:** `v21`  
-**Identidade editorial e teológica:** Batista Pentecostal (com apresentação respeitosa e honesta de outras tradições cristãs)  
+**Esquema de cache PWA:** `v23`  
+**Identidade editorial e teológica:** Batista Pentecostal (com apresentação respeitosa e honesta de outras tradições cristãs — **preservada integralmente**)  
 **Aviso de escopo:** Este documento representa fielmente o código real e a estrutura educacional do Tevok em `30/12/2026`. Nenhum segredo ou valor confidencial está registrado aqui.
 
 ---
@@ -33,12 +33,12 @@
 ### 1.2. Estrutura de diretórios
 
 - `src/App.tsx`: Orquestrador principal de navegação, sessão, estado do perfil, sincronização, registro de atividades diárias, modais e configurações globais.
-- `src/components/`: Componentes React (módulos de estudo, `ChristianFormationModule.tsx` incluindo aba `Afinidades`, `CollectiblesModule.tsx`, `GiftsModule.tsx` em 4 jornadas e 24 páginas individuais, `NotificationsCenter.tsx`, `AchievementsModule.tsx` com modal individual, autenticação, perfis, modais legais, rede contextual e Central Administrativa em `AdminPanelModule.tsx` + `src/components/admin/` cobrindo **19 áreas integradas** incluindo Saúde & Firebase, Central Financeira, Simuladores, Monetização e Roadmap Estratégico).
+- `src/components/`: Componentes React (módulos de estudo, `ChristianFormationModule.tsx` incluindo aba `Afinidades`, `CollectiblesModule.tsx`, `GiftsModule.tsx` em 4 jornadas e 24 páginas individuais, `NotificationsCenter.tsx`, `AchievementsModule.tsx` com modal individual, autenticação, perfis, modais legais, rede contextual e Central Administrativa em `AdminPanelModule.tsx` + `src/components/admin/` cobrindo **20 áreas integradas** incluindo **Confiabilidade de Dados**, Saúde & Firebase com auditoria em 7 colunas, Central Financeira de planejamento em 7 categorias, Simuladores, Monetização e Roadmap Estratégico P0–P4).
 - `src/config/`: Fontes únicas de metadados (`versioning.ts`, `appMeta.ts`, `adminModules.ts`, `technicalDossierData.ts`, `xpRewardMatrix.ts`, `publicUrls.ts`).
 - `src/data/`: Catálogos bíblicos (39 livros AT em `otStudies/` com 298 estudos, 27 livros NT com 170 estudos orgânicos + `ntLessonMigration.ts`, 100 Estudos Rápidos em 5 etapas, Formação Cristã em `christianFormationData*.ts` com 10 jornadas e 49 temas em 6 categorias, `collectiblesRegistry.ts` centralizando 203 flashcards, 120 personagens, 161 termos, Atlas 118/28 com precisão explícita Confirmada/Tradicional/Hipotética, 42 Perspectivas comparativas, 102 estudos únicos do Laboratório, Mundo Bíblico com 12 dossiês culturais em 10 domínios epistêmicos, Dons estruturado em 4 jornadas × 24 páginas individuais × 7 etapas, Provérbios com 93 perspectivas aprofundadas sem sobreposição de versículos, Bibliomancia com exatamente 400 versículos distintos em todos os 66 livros e 20 temas com contexto histórico-literário, 10 trilhas estruturadas adaptáveis por interesse, 356 conquistas incluindo 10 verificadas de comunidade e 16 de Formação Cristã, orações e 3.155 questões em quizzes).
 - `src/engine/`: Motores puros (biblioteca bíblica, retenção adaptativa, desafios, `dailyGoals.ts` iniciando com 3 metas essenciais e expansível para 14 módulos configuráveis com interesses `focusInterests` e política `module_only`, `notificationPrefs.ts` e `notificationsEngine.ts`, 20 modalidades de quiz, parser bíblico, sons, storage sanitizado).
-- `src/services/`: Firebase, repositório Firestore, `adminAccess.ts` (RBAC em 6 papéis e 24 permissões), `adminConfigService.ts`, `adminManagementService.ts`, `adminPlanningService.ts` (financeiro, simulações isoladas e roadmap sob demanda), `communityRecognitionService.ts`, `analyticsService.ts`, `runtimeLogger.ts` (incluindo telemetria de operações Firestore da sessão), fila criptografada, conectividade, consentimento de cookies e ranking.
-- `src/utils/`: Referências cruzadas, integridade administrativa (`adminIntegrity.ts` e `adminIntegrityRepair.ts`), exportações em 4 formatos + 22 relatórios (`adminExports.ts`, `xlsxGenerator.ts` com `createZipArchive`) e gerador sincronizado do Pacote ChatGPT `.zip` (`chatgptExportPackage.ts`), motores puros de inteligência administrativa (`adminIntelligence.ts`, `adminFinance.ts`, `adminSimulators.ts`, `adminRoadmap.ts`), agregação executiva de analytics (`analyticsAggregation.ts` com DAU/WAU/MAU, coortes D1/D7/D30, reativação e 12m/custom), reconciliação idempotente, migração segura, sistema de ranks (`rankSystem.ts`, `rankMigration.ts`), compartilhamento visual Canvas 2D e geração de PDF.
+- `src/services/`: Firebase, repositório Firestore, `adminAccess.ts` (RBAC em 6 papéis e 24 permissões), `adminConfigService.ts`, `adminManagementService.ts`, `adminPlanningService.ts` (planejamento financeiro em 7 categorias, simulações isoladas e roadmap P0–P4 com bloqueio duro sem `validationEvidence`), `communityRecognitionService.ts`, `analyticsService.ts` (telemetria canônica v2 com pareamento determinístico e deduplicação), `runtimeLogger.ts` (incluindo telemetria de operações Firestore da sessão), fila criptografada, conectividade, consentimento de cookies e ranking.
+- `src/utils/`: Referências cruzadas, integridade administrativa (`adminIntegrity.ts` e `adminIntegrityRepair.ts`), exportações em 4 formatos + **24 relatórios auditáveis** (`adminExports.ts`, `xlsxGenerator.ts` com `createZipArchive` e aba `Auditoria_Calculos`) e gerador sincronizado do Pacote ChatGPT `.zip` (`chatgptExportPackage.ts`), motores puros de inteligência administrativa (`adminDataReliability.ts`, `adminIntelligence.ts`, `adminFinance.ts`, `adminSimulators.ts`, `adminRoadmap.ts`), agregação executiva de analytics (`analyticsAggregation.ts` com v2 sem clamp em 100%, DAU/WAU/MAU, coortes D1/D7/D30 com guarda de amostra `MIN = 5`, retenção por módulo e 12m/custom), reconciliação idempotente, migração segura, sistema de ranks (`rankSystem.ts`, `rankMigration.ts`), compartilhamento visual Canvas 2D e geração de PDF.
 - `public/`: Ícones PWA, `icon.svg` e sonda anti-cache `connectivity.json`.
 - `functions/`: Scaffold TypeScript de Cloud Functions v2 (não ativo no plano Spark).
 
@@ -66,13 +66,13 @@
 - `/admin_error_logs/{errorId}`: Ocorrências técnicas sanitizadas (tokens/e-mails redigidos) com triagem administrativa (`open` | `analyzing` | `resolved`).
 - `/user_recognitions/{uid}`: Conquistas especiais de comunidade/desenvolvimento auditadas por administradores.
 - `/public_meta/app_config`: Configuração global única (documento estritamente travado para `app_config`, sem `list`/`delete`: manutenção, banner, bloqueio de traduções e escopos, `moduleStates`, `contentStatusOverrides`, `platformSettings`, diagnósticos).
-- `/analytics_user_daily/{YYYY-MM-DD}_{uid}`: Resumo diário compacto de analytics por módulo (zero PII, sem diário privado; listagem restrita a `isAdmin()` com `limit <= 200`).
+- `/analytics_user_daily/{YYYY-MM-DD}_{uid}`: Resumo diário compacto de analytics por módulo (zero PII, sem diário privado; `schemaVersion: 2` com `sessionsStarted`, `sessionsEnded`, `userReturnedCount` e preservação sem mutação de docs legados `v1`; listagem restrita a `isAdmin()` com `limit <= 200`).
 - `/admin_logs/{docId}`: Logs administrativos append-only com snapshots reversíveis e justificativa (leitura/criação apenas para `isAdmin()`, ID validado).
 - `/admin_reports/{docId}`: Histórico append-only de relatórios exportados (PDF, XLSX, CSV, JSON e pacote ChatGPT ZIP) com schema validado (`limit <= 50`, sem `update`).
-- `/admin_expenses/{expenseId}`: Lançamentos manuais de despesas operacionais (BRL/USD, categoria, periodicidade, status), leitura para `super_admin`/`operations_admin`/`analytics_admin` e escrita apenas para `super_admin`/`operations_admin` (`limit <= 150`).
-- `/admin_finance_config/budget_settings`: Documento único travado com orçamento mensal/anual configurado e taxa de câmbio USD/BRL (sempre separado de gasto real).
-- `/admin_simulations/{simulationId}`: Simulações estratégicas 100% isoladas de produção (crescimento/infra, cenários financeiros e monetização), acessíveis apenas por papéis autorizados (`limit <= 50`).
-- `/admin_roadmap/{taskId}`: Tarefas do roadmap estratégico nas 9 frentes (infraestrutura, firebase, android, seguranca, lgpd, monetizacao, ux, marketing, lancamento), com `limit <= 100` e escrita restrita a `super_admin`/`operations_admin`.
+- `/admin_expenses/{expenseId}`: Lançamentos manuais de planejamento financeiro (`entryKind`: `despesa` | `investimento` | `receita`, BRL/USD, categoria, periodicidade, status), sem cobrança/pagamento real, leitura para `super_admin`/`operations_admin`/`analytics_admin` e escrita apenas para `super_admin`/`operations_admin` (`limit <= 150`).
+- `/admin_finance_config/budget_settings`: Documento único travado com orçamento mensal/anual configurado, taxa de câmbio USD/BRL e confirmações explícitas `noExpensesConfirmed`, `noRevenueConfirmed` e `recordsVerifiedUpToIso` (impedindo exibir `R$ 0` como `REAL` sem confirmação).
+- `/admin_simulations/{simulationId}`: Simulações estratégicas 100% isoladas de produção (crescimento/infra, cenários financeiros `conservador`/`moderado`/`otimista`/`personalizado` e monetização futura), acessíveis apenas por papéis autorizados (`limit <= 50`).
+- `/admin_roadmap/{taskId}`: Tarefas do roadmap estratégico em prioridades `P0`–`P4` nas 9 frentes com `justification`, `completionCriteria` e `validationEvidence` obrigatória (bloqueio duro em UI, serviço e `firestore.rules` impedindo `status == 'concluida'` sem evidência validada; `limit <= 100`).
 - `/admin_data/{docId}`: Dados administrativos internos restritos a Super Admin com schema validado (`limit <= 20`).
 - `/leaderboard_entries/{entryId}`: Ranking público Top 100 sem PII com exigência de e-mail verificado e validação anti-fraude de XP em leitura única.
 - `/test/connection`: Sonda leve de conectividade para usuários autenticados.
@@ -448,4 +448,58 @@ O **Tevok** (`Te` · Teologia, `Vo` · Voz e Vida, `K` · Foco e Rocha) é um am
 - **Rank individual × Ranking geral (`src/components/RankEmblem.tsx`):** `RankEmblem`, `RankPill` e `RankIndividualCard` aplicam estética progressiva Navy & Gold com separação clara entre o estágio individual do estudante e sua posição competitiva no Ranking Global.
 - **Correção definitiva do pódio (`src/components/LeaderboardSection.tsx`):** o DOM agora preserva a ordem canônica **`[1º, 2º, 3º]`** (corrigindo a inversão mobile que exibia `2º` acima de `1º`). Em telas `sm+`, classes CSS `order-*` posicionam **`2º | 1º (elevado ao centro) | 3º`**.
 - **Performance preservada:** `leaderboardService.ts` mantém a arquitetura existente com fila sincronizada em IndexedDB (zero polling/timers) e normaliza rótulos legados do ranking a partir do `xp` em tempo de leitura, sem escritas extras no Firestore.
+
+---
+
+## 13. Expansão e Atualização Estratégica da Central Administrativa (v0.6.0 → v0.6.2)
+
+### 13.1. Correção Definitiva de Telemetria & Rigor Estatístico de Retenção (v0.6.2)
+- **Problema corrigido (`8 inícios / 52 conclusões / 100%`):** o pareamento incompleto da v0.6.1 permitia registrar conclusões sem `start` correspondente e truncava (`Math.min(100, ...)`) taxas acima de `100%`, ocultando inconsistências reais.
+- **Telemetria Canônica v2 (`src/utils/analyticsAggregation.ts`, `src/services/analyticsService.ts`):**
+  - Eventos canônicos: `activity_started`, `activity_completed`, `activity_abandoned`, `module_opened`, `session_started`, `session_ended`, `user_returned`, `feature_use`.
+  - Pareamento determinístico por `activityId`, deduplicação automática contra disparo duplo e registro automático de sessão/retorno.
+  - Taxas **nunca truncadas em 100%**: `rawCompletionRatePct` e `pairedCompletionRatePct` convivem com flag `hasCompletionInconsistency` e classificação explícita `INCONSISTENTE` quando `completes > starts`.
+  - **Preservação do legado v1:** documentos antigos no Firestore não sofrem mutação silenciosa; quando há mistura `v1 + v2`, o painel exibe alerta explícito de não comparabilidade entre períodos.
+- **Retenção D1 / D7 / D30 com Guarda Estatística (`MIN_SIGNIFICANT_COHORT_SAMPLE = 5`):**
+  - `0` elegíveis → `"Dados insuficientes"` (`INDISPONIVEL`).
+  - `1–4` elegíveis → status `limitado` com `displayValue` exibindo amostra reduzida e período observado (jamais manchete seco `"100%"` para `1` usuário).
+  - `>= 5` elegíveis → status `confiavel` (`REAL`).
+  - Adicionados usuários recorrentes no período (`recurringUsersInPeriod`), retenção por módulo (`moduleRetention`) e taxa de abandono por módulo.
+
+### 13.2. Confiabilidade de Dados (7 Dimensões) & Auditoria de Infraestrutura (7 Colunas)
+- **20ª Área Administrativa — Confiabilidade (`src/utils/adminDataReliability.ts`, `AdminDataReliabilityTab.tsx`):** avalia 7 dimensões objetivas (*Integridade de eventos, Consistência de métricas, Cobertura histórica, Atualidade dos dados, Disponibilidade de integrações, Registros inconsistentes e Indicadores sem amostra suficiente*), atribuindo `confiavel | limitado | inconsistente | indisponivel`, causa objetiva e ação corretiva.
+- **Auditoria de Infraestrutura & Segurança (`src/utils/adminIntelligence.ts`, `AdminTechnicalHealthTab.tsx`):** matriz de 10 serviços em **7 colunas** (*Serviço, Estado real, Configuração necessária, Dependências, Custo conhecido ou não confirmado, Necessidade de contratação, Prioridade P0–P4*), diferenciando explicitamente o scaffold local `/functions` de um deploy ativo (não implantado) e oferecendo **guia gratuito em 4 etapas** para ativação do **Firebase App Check Web (reCAPTCHA v3)** sem exigir upgrade para o plano Blaze.
+
+### 13.3. Financeiro de Planejamento (7 Categorias), Simuladores & Roadmap P0–P4
+- **Planejamento Financeiro Estritamente Interno (`src/utils/adminFinance.ts`, `AdminFinanceTab.tsx`):** zero pagamentos, checkout, gateways ou cobranças no app. Separação rígida em **7 categorias** (*1. Despesas pagas, 2. Despesas pendentes, 3. Despesas recorrentes confirmadas, 4. Orçamento disponível, 5. Investimentos planejados, 6. Projeções hipotéticas, 7. Receitas recebidas*), proibindo apresentar `R$ 0` como `REAL` sem confirmação explícita (`noExpensesConfirmed` / `noRevenueConfirmed`) ou registros auditados.
+- **Simuladores Futuros (`src/utils/adminSimulators.ts`, `AdminSimulatorsTab.tsx`):** cenários **Conservador**, **Moderado** e **Otimista** (+ Personalizado) 100% isolados de produção, com cálculo explícito de **break-even** (`breakEvenMonth`) e **capital necessário estimado** (`estimatedCapitalNeededBrl`).
+- **Roadmap P0–P4 com Validação Obrigatória (`src/utils/adminRoadmap.ts`, `adminPlanningService.ts`, `firestore.rules`):** prioridades `P0`–`P4` com `justification`, `completionCriteria` e `validationEvidence` obrigatória — bloqueio duro em **UI, serviço e regras Firestore** impedindo concluir tarefa sem evidência de validação.
+
+### 13.4. Exportações Auditáveis (24 Relatórios + Pacote ChatGPT `.zip`) & Documentação Sincronizada
+- **24 Relatórios Oficiais (`adminExports.ts`):** adicionados `confiabilidade_dados` (#23) e `seguranca_governanca` (#24), aba `Auditoria_Calculos` nos arquivos `.xlsx`, e marcação explícita `REAL` / `ESTIMADO` / `SIMULADO` / `INDISPONÍVEL` / `INCONSISTENTE` em todos os formatos (PDF, XLSX, CSV, JSON).
+- **Pacote ChatGPT `.zip` (`chatgptExportPackage.ts`):** atualizado para `0.6.2` incluindo `Confiabilidade_Dados`, `Infra_Auditoria_7Col`, `Financeiro_7_Categorias` e `05_metodologia_e_formulas.md` revisado sob estrito isolamento LGPD.
+- **Documentação Complementar:** criados `DOSSIE_FUNCIONAL_TEVOK.md` e `DOCUMENTACAO_ADMINISTRATIVA_TEVOK.md` na raiz do projeto, mantendo sincronização total com `package.json`, `versioning.ts`, `CHANGELOG.md` e `firebase-blueprint.json`.
+
+---
+
+## 14. Personalização Visual, Qualidade, Suporte Assíncrono e Avaliações (v0.6.3)
+
+### 14.1. Sistema de Molduras Ornamentais (`src/utils/profileFrames.ts`, `ProfileAvatar.tsx`, `ProfileFramesStudioModal.tsx`)
+- **Desbloqueio e Permanência:**
+  - **Ranks (`38` molduras permanentes):** todas as divisões de `Ferro V` até `Mestre I` (sem `Mestre IV/V`) desbloqueiam sua moldura ornamental exclusiva de forma permanente conforme o XP acumulado.
+  - **Conquistas especiais (`7` molduras permanentes):** vinculadas a conquistas de maior raridade e marcos profundos; permanecem bloqueadas até a conquista constar em `unlockedAchievements`.
+  - **Reconhecimentos de comunidade (`5` molduras permanentes extensíveis):** `Alpha`, `Beta`, `Colaborador`, `Apoiador de Fase Especial` e `Pioneiro`, concedidas exclusivamente via `/user_recognitions/{uid}` pela administração, nunca auto-concedidas no cadastro e sem vantagem em XP ou ranking.
+  - **Assinantes futuros (`2` entradas de catálogo preparadas):** marcadas com `isFutureSubscriber: true` e bloqueadas no cliente (`isSafeEquippedFrameId`) e em `firestore.rules` (sem cobrança, checkout ou gateway).
+- **Molduras Dinâmicas de Ranking & Expiração Limpa:**
+  - `Top 100`, `Top 50`, `Top 10`, `Top 3` e `1º Lugar (#1)` ficam elegíveis **somente enquanto** o estudante ocupar aquela posição real no Ranking Global.
+  - Ao perder a posição, `resolveEffectiveProfileFrame()` desativa automaticamente a moldura dinâmica e restaura `fallbackPermanentFrameId` (ou sem moldura), sem jamais revogar molduras permanentes.
+  - Selo discreto e proporcional (`#1`..`#100`) na borda inferior do avatar sem cobrir o rosto.
+  - Validação pública (`resolvePublicLeaderboardFrame`) impede renderização de molduras forjadas por clientes mal-intencionados.
+
+### 14.2. Reporte de Bugs, Central de Suporte Assíncrono & Avaliações (`src/utils/qualityFeedback.ts`, `qualityFeedbackService.ts`)
+- **Reportes de Bugs (`/bug_reports/{reportId}`):** usuário cria e acompanha apenas seus próprios reportes com metadados técnicos seguros (`appVersion`, `viewport`, `platformSummary`, `online`); **notas internas** ficam isoladas em `/bug_reports/{reportId}/internal_notes/{noteId}` (exclusivas de admin/suporte em `firestore.rules`).
+- **Central de Suporte Assíncrona (`/support_tickets/{ticketId}`):** zero chatbot e zero promessa de tempo real; thread em `/messages`, notas internas isoladas em `/internal_notes`, novo papel RBAC **`support_attendant` (Atendente de Suporte — 7 papéis / 29 permissões)** com autoria registrada.
+- **Avaliação Pós-Conclusão do Atendimento (`0–5`):** bloqueada tanto em `canRateSupportTicket()` quanto em `firestore.rules` até o chamado atingir `status == 'concluido'` e `staffReplyCount >= 1`.
+- **Avaliação Geral do Aplicativo (`/app_reviews/{uid}`, `/app_review_prompts/{uid}`):** convite discreto exclusivamente em contexto calmo na tela inicial (respeita `Avaliar depois`, `Não perguntar novamente`, já avaliados e uso mínimo orgânico), nota `0–5`, até `3` motivos equilibrados (positivos, neutros e críticos), zero recompensas.
+
 

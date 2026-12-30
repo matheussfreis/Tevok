@@ -20,6 +20,7 @@ import { RankingMedalBadge } from './RankingMedalBadge';
 import { RankPill } from './RankEmblem';
 import { ShareStudyButton } from './ShareStudyModal';
 import { buildRankingShareInput } from '../utils/shareBuilders';
+import { resolvePublicLeaderboardFrame } from '../utils/profileFrames';
 
 interface LeaderboardProfileModalProps {
   entry: PublicLeaderboardEntry | null;
@@ -128,8 +129,18 @@ export const LeaderboardProfileModal: React.FC<LeaderboardProfileModalProps> = (
               photoUrl={entry.photoUrl}
               displayName={entry.displayName}
               anonymous={entry.isAnonymous}
+              frameId={
+                resolvePublicLeaderboardFrame({
+                  equippedFrameId: entry.equippedFrameId,
+                  xp: entry.xp,
+                  position: entry.position,
+                  isAnonymous: entry.isAnonymous,
+                })?.id ?? null
+              }
+              rankingPosition={entry.position}
+              showRankingBadge={!entry.isAnonymous}
               size="xl"
-              shape="rounded"
+              shape="circle"
               ring
             />
 

@@ -27,6 +27,10 @@ import {
   saveUserRecognitionsAdmin,
   UserRecognitionRecord,
 } from '../../services/communityRecognitionService';
+import {
+  COMMUNITY_PROFILE_FRAMES,
+  COMMUNITY_RECOGNITION_CATEGORIES,
+} from '../../utils/profileFrames';
 import { AdminSimulationModal } from './AdminSimulationModal';
 
 interface AdminGamificationTabProps {
@@ -430,11 +434,34 @@ export const AdminGamificationTab: React.FC<AdminGamificationTabProps> = ({
               </select>
             </div>
 
-            <div className="space-y-1.5">
-              <span className="font-semibold block">Selos de reconhecimento</span>
+            <div className="space-y-2">
+              <span className="font-semibold block">
+                Selos de reconhecimento &amp; molduras permanentes vinculadas
+              </span>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Reconhecimentos cosméticos verificados (Alpha, Beta, Colaborador, Apoiador de Fase Especial e Pioneiro) desbloqueiam molduras ornamentais permanentes sem conceder vantagem indevida em XP ou ranking.
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {COMMUNITY_RECOGNITION_CATEGORIES.map((cat) => {
+                  const frame = COMMUNITY_PROFILE_FRAMES.find((f) => f.id === cat.frameId);
+                  return (
+                    <span
+                      key={cat.id}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-[#0A1424] border border-slate-200 dark:border-slate-800 text-[10px] text-slate-600 dark:text-slate-300"
+                    >
+                      <Sparkles className="w-3 h-3 text-[#C89E3C]" />
+                      <span>{cat.label}</span>
+                      {frame && <span className="text-slate-400">→ {frame.shortLabel}</span>}
+                    </span>
+                  );
+                })}
+              </div>
               <div className="grid sm:grid-cols-2 gap-2">
                 {devAchievements.map((a) => {
                   const checked = recAwardIds.includes(a.id);
+                  const linkedFrame = COMMUNITY_PROFILE_FRAMES.find((f) =>
+                    f.requiredRecognitionIds?.includes(a.id),
+                  );
                   return (
                     <label
                       key={a.id}
@@ -458,7 +485,11 @@ export const AdminGamificationTab: React.FC<AdminGamificationTabProps> = ({
                       />
                       <span>
                         <strong className="block">{a.title}</strong>
-                        <span className="text-[10px] text-slate-500">+{a.xpReward} XP</span>
+                        <span className="text-[10px] text-slate-500 block">
+                          {linkedFrame
+                            ? `Desbloqueia moldura: ${linkedFrame.name}`
+                            : 'Reconhecimento verificado'}
+                        </span>
                       </span>
                     </label>
                   );

@@ -22,7 +22,10 @@ import {
   ExpenseCurrency,
   ExpensePeriodicity,
   ExpenseStatus,
+  FINANCE_ENTRY_KIND_LABELS,
+  FinanceEntryKind,
   FinanceSummarySnapshot,
+  normalizeFinanceEntryKind,
 } from '../../utils/adminFinance';
 import { AdminHorizontalBarChart } from './AdminCharts';
 
@@ -36,6 +39,7 @@ interface AdminFinanceTabProps {
   onSaveExpense: (payload: {
     id?: string;
     title: string;
+    entryKind?: FinanceEntryKind;
     category: ExpenseCategory;
     amount: number;
     currency: ExpenseCurrency;
@@ -51,6 +55,9 @@ interface AdminFinanceTabProps {
     annualBudgetBrl: number;
     usdToBrlRate: number;
     notes: string;
+    noExpensesConfirmed?: boolean;
+    noRevenueConfirmed?: boolean;
+    recordsVerifiedUpToIso?: string;
   }) => Promise<{ ok: boolean; error?: string }>;
 }
 
@@ -70,6 +77,7 @@ export const AdminFinanceTab: React.FC<AdminFinanceTabProps> = ({
   onSaveBudgetConfig,
 }) => {
   const [title, setTitle] = useState('');
+  const [entryKind, setEntryKind] = useState<FinanceEntryKind>('despesa');
   const [category, setCategory] = useState<ExpenseCategory>('infraestrutura');
   const [amount, setAmount] = useState('');
   const [currency, setCurrency] = useState<ExpenseCurrency>('BRL');
@@ -84,17 +92,23 @@ export const AdminFinanceTab: React.FC<AdminFinanceTabProps> = ({
   const [annualBudget, setAnnualBudget] = useState(() => String(budgetConfig.annualBudgetBrl || 0));
   const [usdRate, setUsdRate] = useState(() => String(budgetConfig.usdToBrlRate || 5.8));
   const [budgetNotes, setBudgetNotes] = useState(() => budgetConfig.notes || '');
+  const [noExpensesConfirmed, setNoExpensesConfirmed] = useState(() => Boolean(budgetConfig.noExpensesConfirmed));
+  const [noRevenueConfirmed, setNoRevenueConfirmed] = useState(() => Boolean(budgetConfig.noRevenueConfirmed));
 
   useEffect(() => {
     setMonthlyBudget(String(budgetConfig.monthlyBudgetBrl || 0));
     setAnnualBudget(String(budgetConfig.annualBudgetBrl || 0));
     setUsdRate(String(budgetConfig.usdToBrlRate || 5.8));
     setBudgetNotes(budgetConfig.notes || '');
+    setNoExpensesConfirmed(Boolean(budgetConfig.noExpensesConfirmed));
+    setNoRevenueConfirmed(Boolean(budgetConfig.noRevenueConfirmed));
   }, [
     budgetConfig.monthlyBudgetBrl,
     budgetConfig.annualBudgetBrl,
     budgetConfig.usdToBrlRate,
     budgetConfig.notes,
+    budgetConfig.noExpensesConfirmed,
+    budgetConfig.noRevenueConfirmed,
   ]);
 
   const [statusFilter, setStatusFilter] = useState<ExpenseStatus | 'all'>('all');
@@ -109,6 +123,7 @@ export const AdminFinanceTab: React.FC<AdminFinanceTabProps> = ({
     setEditingId(undefined);
     setEditingCreatedAt(undefined);
     setTitle('');
+    setEntryKind('despesa');
     setCategory('infraestrutura');
     setAmount('');
     setCurrency('BRL');
@@ -126,6 +141,7 @@ export const AdminFinanceTab: React.FC<AdminFinanceTabProps> = ({
     const res = await onSaveExpense({
       id: editingId,
       title,
+      entryKind,
       category,
       amount: Number(amount.replace(',', '.')) || 0,
       currency,
@@ -137,10 +153,10 @@ export const AdminFinanceTab: React.FC<AdminFinanceTabProps> = ({
     });
     setSaving(false);
     if (res.ok) {
-      setFeedback({ type: 'ok', text: editingId ? 'Despesa atualizada com auditoria.' : 'Despesa registrada no Firestore.' });
+      setFeedback({ type: 'ok', text: editingId ? 'Lançamento atualizado com auditoria.' : 'Lançamento registrado no Firestore.' });
       resetForm();
     } else {
-      setFeedback({ type: 'err', text: res.error || 'Falha ao salvar despesa.' });
+      setFeedback({ type: 'err', text: res.error || 'Falha ao salvar lançamento.' });
     }
   };
 
@@ -154,10 +170,14 @@ export const AdminFinanceTab: React.FC<AdminFinanceTabProps> = ({
       annualBudgetBrl: Number(annualBudget.replace(',', '.')) || 0,
       usdToBrlRate: Number(usdRate.replace(',', '.')) || 5.8,
       notes: budgetNotes,
+      noExpensesConfirmed,
+      noRevenueConfirmed,
+      recordsVerifiedUpToIso:
+        noExpensesConfirmed || noRevenueConfirmed ? new Date().toISOString().slice(0, 10) : '',
     });
     setSaving(false);
     if (res.ok) {
-      setFeedback({ type: 'ok', text: 'Parâmetros de orçamento e câmbio atualizados.' });
+      setFeedback({ type: 'ok', text: 'Parâmetros de orçamento, câmbio e confirmações atualizados.' });
     } else {
       setFeedback({ type: 'err', text: res.error || 'Falha ao salvar orçamento.' });
     }
@@ -166,6 +186,7 @@ export const AdminFinanceTab: React.FC<AdminFinanceTabProps> = ({
   const applyTemplate = (tpl: (typeof EXPENSE_REFERENCE_TEMPLATES)[number]) => {
     setEditingId(undefined);
     setTitle(tpl.title);
+    setEntryKind(tpl.entryKind);
     setCategory(tpl.category);
     setAmount(String(tpl.amount));
     setCurrency(tpl.currency);
@@ -178,6 +199,7 @@ export const AdminFinanceTab: React.FC<AdminFinanceTabProps> = ({
     setEditingId(item.id);
     setEditingCreatedAt(item.createdAtIso);
     setTitle(item.title);
+    setEntryKind(normalizeFinanceEntryKind(item.entryKind));
     setCategory(item.category);
     setAmount(String(item.amount));
     setCurrency(item.currency);
@@ -232,80 +254,71 @@ export const AdminFinanceTab: React.FC<AdminFinanceTabProps> = ({
         </div>
       )}
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-              Pago no Mês ({summary.referenceMonthKey})
-            </span>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded border bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800">
-              REAL
-            </span>
-          </div>
-          <p className="text-2xl font-mono tabular-nums font-bold text-slate-900 dark:text-white mt-2">
-            {fmtBrl(summary.paidCurrentMonthBrl)}
-          </p>
-          <p className="text-[11px] text-slate-500 mt-1">
-            Pendente: {fmtBrl(summary.pendingCurrentMonthBrl)} · Planejado: {fmtBrl(summary.plannedCurrentMonthBrl)}
-          </p>
+      {/* Strict 7-Category Financial Separation (Section 6 — Planning Only, Zero Payment Gateways) */}
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+            Separação Financeira Obrigatória em 7 Categorias (Somente Planejamento · Zero Cobrança)
+          </h3>
+          <span className="text-[11px] text-slate-500">
+            {summary.recordsVerifiedUpToIso
+              ? `Registros verificados até ${summary.recordsVerifiedUpToIso}`
+              : 'R$ 0,00 só aparece como REAL mediante confirmação explícita ou lançamentos'}
+          </span>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-              Acumulado Pago & Recorrente
-            </span>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded border bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800">
-              {summary.hasUsdConvertedItems ? 'ESTIMADO (USD)' : 'REAL'}
-            </span>
-          </div>
-          <p className="text-2xl font-mono tabular-nums font-bold text-slate-900 dark:text-white mt-2">
-            {fmtBrl(summary.accumulatedPaidBrl)}
-          </p>
-          <p className="text-[11px] text-slate-500 mt-1">
-            Recorrente: {fmtBrl(summary.monthlyRecurringRunRateBrl)}/mês · Pontuais: {fmtBrl(summary.oneTimePaidOrPendingBrl)}
-          </p>
-        </div>
-
-        <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-              Orçamento Mensal Configurado
-            </span>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded border bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700">
-              TETO
-            </span>
-          </div>
-          <p className="text-2xl font-mono tabular-nums font-bold text-slate-900 dark:text-white mt-2">
-            {fmtBrl(summary.configuredMonthlyBudgetBrl)}
-          </p>
-          <p className="text-[11px] text-slate-500 mt-1">
-            {summary.budgetUtilizationPct !== null
-              ? `Uso real+pendente: ${summary.budgetUtilizationPct}% · Saldo: ${fmtBrl(summary.budgetRemainingCurrentMonthBrl ?? 0)}`
-              : 'Orçamento ainda não definido (não representa gasto).'}
-          </p>
-        </div>
-
-        <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-              Custo por Usuário Ativo
-            </span>
-            <span
-              className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
-                summary.costPerActiveUserClassification === 'INDISPONIVEL'
-                  ? 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
-                  : 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800'
-              }`}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {summary.sevenCategories.map((bucket) => (
+            <div
+              key={bucket.id}
+              className="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 space-y-1.5"
             >
-              {summary.costPerActiveUserClassification}
-            </span>
+              <div className="flex items-start justify-between gap-2">
+                <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                  {bucket.label}
+                </span>
+                <span
+                  className={`text-[9px] font-bold px-1.5 py-0.5 rounded border shrink-0 ${
+                    bucket.classification === 'REAL'
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
+                      : bucket.classification === 'ESTIMADO'
+                        ? 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800'
+                        : bucket.classification === 'SIMULADO'
+                          ? 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800'
+                          : 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
+                  }`}
+                >
+                  {bucket.classification}
+                </span>
+              </div>
+              <p className="text-base sm:text-lg font-mono tabular-nums font-bold text-slate-900 dark:text-white leading-snug">
+                {bucket.displayValue}
+              </p>
+              <p className="text-[11px] text-slate-500 leading-relaxed">{bucket.note}</p>
+            </div>
+          ))}
+
+          {/* 8th complementary unit economics card */}
+          <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 space-y-1.5">
+            <div className="flex items-start justify-between gap-2">
+              <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                Custo por Usuário Ativo (MAU)
+              </span>
+              <span
+                className={`text-[9px] font-bold px-1.5 py-0.5 rounded border shrink-0 ${
+                  summary.costPerActiveUserClassification === 'INDISPONIVEL'
+                    ? 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
+                    : 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800'
+                }`}
+              >
+                {summary.costPerActiveUserClassification}
+              </span>
+            </div>
+            <p className="text-base sm:text-lg font-mono tabular-nums font-bold text-slate-900 dark:text-white leading-snug">
+              {summary.costPerActiveUserBrl !== null ? fmtBrl(summary.costPerActiveUserBrl) : 'INDISPONÍVEL'}
+            </p>
+            <p className="text-[11px] text-slate-500 leading-relaxed">{summary.costPerActiveUserNote}</p>
           </div>
-          <p className="text-2xl font-mono tabular-nums font-bold text-slate-900 dark:text-white mt-2">
-            {summary.costPerActiveUserBrl !== null ? fmtBrl(summary.costPerActiveUserBrl) : 'INDISPONÍVEL'}
-          </p>
-          <p className="text-[11px] text-slate-500 mt-1 line-clamp-2">{summary.costPerActiveUserNote}</p>
         </div>
       </div>
 
@@ -399,6 +412,24 @@ export const AdminFinanceTab: React.FC<AdminFinanceTabProps> = ({
                 placeholder="Ex.: Registro domínio tevok.com.br ou Vercel Pro"
                 className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
               />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                Tipo de lançamento
+              </label>
+              <select
+                value={entryKind}
+                onChange={(e) => setEntryKind(e.target.value as FinanceEntryKind)}
+                disabled={!canManage}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
+              >
+                {(Object.keys(FINANCE_ENTRY_KIND_LABELS) as FinanceEntryKind[]).map((k) => (
+                  <option key={k} value={k}>
+                    {FINANCE_ENTRY_KIND_LABELS[k]}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div>
@@ -601,6 +632,32 @@ export const AdminFinanceTab: React.FC<AdminFinanceTabProps> = ({
               className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
             />
           </div>
+          <div className="space-y-2 pt-1 border-t border-slate-100 dark:border-slate-800">
+            <label className="flex items-start gap-2 text-[11px] text-slate-700 dark:text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={noExpensesConfirmed}
+                onChange={(e) => setNoExpensesConfirmed(e.target.checked)}
+                disabled={!canManage}
+                className="mt-0.5 rounded border-slate-300"
+              />
+              <span>
+                Confirmar explicitamente R$ 0,00 em despesas (sem contas ocultas; plano Spark gratuito)
+              </span>
+            </label>
+            <label className="flex items-start gap-2 text-[11px] text-slate-700 dark:text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={noRevenueConfirmed}
+                onChange={(e) => setNoRevenueConfirmed(e.target.checked)}
+                disabled={!canManage}
+                className="mt-0.5 rounded border-slate-300"
+              />
+              <span>
+                Confirmar explicitamente R$ 0,00 em receitas (app 100% gratuito sem cobranças)
+              </span>
+            </label>
+          </div>
           {canManage && (
             <button
               type="submit"
@@ -608,7 +665,7 @@ export const AdminFinanceTab: React.FC<AdminFinanceTabProps> = ({
               className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#C89E3C] hover:bg-[#b58b2d] text-[#0C1829] text-xs font-bold transition-colors disabled:opacity-50"
             >
               <Save className="w-3.5 h-3.5" />
-              Salvar orçamento
+              Salvar orçamento e confirmações
             </button>
           )}
         </form>

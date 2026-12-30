@@ -270,19 +270,45 @@ service cloud.firestore {
         && (!('dismissedAtIso' in notice) || isBoundedString(notice.dismissedAtIso, 40));
     }
 
+    function isValidAppReviewPromptState(promptState) {
+      return promptState is map
+        && promptState.size() <= 7
+        && promptState.keys().hasOnly([
+          'status', 'snoozedUntilIso', 'dismissedAtIso', 'ratedAtIso', 'lastPromptedAtIso', 'promptCount'
+        ])
+        && promptState.status in ['eligible', 'snoozed', 'dismissed', 'rated']
+        && (!('snoozedUntilIso' in promptState) || isBoundedString(promptState.snoozedUntilIso, 40))
+        && (!('dismissedAtIso' in promptState) || isBoundedString(promptState.dismissedAtIso, 40))
+        && (!('ratedAtIso' in promptState) || isBoundedString(promptState.ratedAtIso, 40))
+        && (!('lastPromptedAtIso' in promptState) || isBoundedString(promptState.lastPromptedAtIso, 40))
+        && (!('promptCount' in promptState) || isBoundedInt(promptState.promptCount, 0, 20));
+    }
+
+    function isValidFrameId(val) {
+      return val == null || (
+        val is string
+        && val.size() >= 4
+        && val.size() <= 64
+        && val.matches('^[a-z0-9:_-]+$')
+        && !val.matches('^frame:subscriber:.*')
+      );
+    }
+
     function isValidProfileFields(data, uid, profileId) {
       return data.ownerUid == uid
         && data.slot == profileId
         && isNonEmptyString(data.displayName, 60)
         && isNonEmptyString(data.avatarId, 40)
         && data.profile is map
-        && data.profile.size() <= 35
+        && data.profile.size() <= 40
         && isBoundedString(data.profile.name, 60)
         && (!('birthDate' in data.profile) || (data.profile.birthDate is string && data.profile.birthDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
         && (!('createdLocalDate' in data.profile) || (data.profile.createdLocalDate is string && data.profile.createdLocalDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
         && (!('photoMeta' in data.profile) || isValidPhotoMeta(data.profile.photoMeta))
         && (!('rankMigrationVersion' in data.profile) || isBoundedInt(data.profile.rankMigrationVersion, 0, 100))
         && (!('rankMigrationNotice' in data.profile) || isValidRankMigrationNotice(data.profile.rankMigrationNotice))
+        && (!('equippedFrameId' in data.profile) || isValidFrameId(data.profile.equippedFrameId))
+        && (!('fallbackPermanentFrameId' in data.profile) || isValidFrameId(data.profile.fallbackPermanentFrameId))
         && data.preferences is map
         && data.preferences.size() <= 35
         && isBoundedInt(data.xp, 0, 1000000)
@@ -412,7 +438,7 @@ service cloud.firestore {
           'dailyGoalConfig', 'featuredAchievementIds', 'specialRecognitionIds',
           'collectedFlashcardIds', 'savedFlashcardIds', 'quickStudyReconciliations',
           'christianFormationProgress', 'dailyActivityCounts', 'dailyTaskHistory', 'collectiblesData',
-          'achievementUnlockDates', 'learningEvents'
+          'achievementUnlockDates', 'learningEvents', 'unlockedFrameIds'
         ])
         && data.completedUnitIds is list && data.completedUnitIds.size() <= 500
         && data.readChapterIds is list && data.readChapterIds.size() <= 1500
@@ -448,7 +474,8 @@ service cloud.firestore {
         && (!('dailyTaskHistory' in data) || (data.dailyTaskHistory is list && data.dailyTaskHistory.size() <= 35))
         && (!('collectiblesData' in data) || (data.collectiblesData is map && data.collectiblesData.size() <= 10))
         && (!('achievementUnlockDates' in data) || (data.achievementUnlockDates is map && data.achievementUnlockDates.size() <= 400))
-        && (!('learningEvents' in data) || (data.learningEvents is list && data.learningEvents.size() <= 120));
+        && (!('learningEvents' in data) || (data.learningEvents is list && data.learningEvents.size() <= 120))
+        && (!('unlockedFrameIds' in data) || (data.unlockedFrameIds is list && data.unlockedFrameIds.size() <= 120));
     }
 
     function isValidStudyBucketPayload(bucketId, data) {
@@ -479,7 +506,7 @@ service cloud.firestore {
           'ownerUid', 'profileSlot', 'bucket', 'revision', 'schemaVersion', 'updatedAt',
           'favorites', 'highlights', 'notes', 'bookmarks', 'journal',
           'savedDiscoveries', 'bibliomancySavedIds', 'bibliomancyAppliedIds', 'savedItems',
-          'christianFormationDiary', 'religiousPreference', 'religiousPromptState'
+          'christianFormationDiary', 'religiousPreference', 'religiousPromptState', 'appReviewPromptState'
         ])
         && data.favorites is list && data.favorites.size() <= 1000
         && data.highlights is list && data.highlights.size() <= 2000
@@ -492,7 +519,8 @@ service cloud.firestore {
         && (!('savedItems' in data) || (data.savedItems is list && data.savedItems.size() <= 500))
         && (!('christianFormationDiary' in data) || (data.christianFormationDiary is list && data.christianFormationDiary.size() <= 500))
         && (!('religiousPreference' in data) || isValidReligiousPreference(data.religiousPreference))
-        && (!('religiousPromptState' in data) || isValidReligiousPromptState(data.religiousPromptState)))
+        && (!('religiousPromptState' in data) || isValidReligiousPromptState(data.religiousPromptState))
+        && (!('appReviewPromptState' in data) || isValidAppReviewPromptState(data.appReviewPromptState)))
       ||
       (bucketId == 'ministry'
         && data.keys().hasOnly([
@@ -650,8 +678,8 @@ service cloud.firestore {
           'updatedAt'
         ])
         && data.isAdmin == true
-        && data.role in ['super_admin', 'users_admin', 'content_admin', 'analytics_admin', 'support_admin', 'operations_admin']
-        && data.permissions is list && data.permissions.size() <= 35
+        && data.role in ['super_admin', 'users_admin', 'content_admin', 'analytics_admin', 'support_admin', 'support_attendant', 'operations_admin']
+        && data.permissions is list && data.permissions.size() <= 40
         && isBoundedString(data.displayName, 80)
         && data.grantedByUid == request.auth.uid
         && isBoundedString(data.grantedAtIso, 40)
@@ -992,6 +1020,7 @@ service cloud.firestore {
           'bestRankingMedalId',
           'publicStats',
           'featuredAchievementIds',
+          'equippedFrameId',
           'schemaVersion',
           'updatedAt'
         ])
@@ -1001,13 +1030,14 @@ service cloud.firestore {
         && data.isAnonymous is bool
         && isNonEmptyString(data.displayName, 60)
         && isNonEmptyString(data.avatarId, 40)
-        && (!data.isAnonymous || (data.displayName == 'Perfil anônimo' && data.avatarId == 'anonymous' && !('photoUrl' in data)))
+        && (!data.isAnonymous || (data.displayName == 'Perfil anônimo' && data.avatarId == 'anonymous' && !('photoUrl' in data) && !('equippedFrameId' in data)))
         && (!('photoUrl' in data) || (
           !data.isAnonymous
           && isValidRankingPhotoUrl(data.photoUrl)
           && 'photoMeta' in ownerProfileDoc.profile
           && ownerProfileDoc.profile.photoMeta.showPhotoInRanking == true
         ))
+        && (!('equippedFrameId' in data) || (!data.isAnonymous && isValidFrameId(data.equippedFrameId)))
         && isBoundedInt(data.xp, 0, 1000000)
         && isNonEmptyString(data.rankBadgeLabel, 32)
         && isNonEmptyString(data.rankTitle, 60)
@@ -1044,15 +1074,28 @@ service cloud.firestore {
     }
 
     // -------------------------------------------------------------------------
-    // /analytics_user_daily/{docId} — Resumo diário compacto de analytics (sem PII)
+    // /analytics_user_daily/{docId} — Resumo diário compacto de analytics (v1/v2 sem PII)
     // -------------------------------------------------------------------------
     function isValidAnalyticsUserDaily(data, docId) {
       return data.keys().hasAll(['dateKey', 'ownerUid', 'modules', 'updatedAtIso'])
-        && data.keys().hasOnly(['dateKey', 'ownerUid', 'modules', 'updatedAtIso'])
+        && data.keys().hasOnly([
+          'dateKey',
+          'ownerUid',
+          'schemaVersion',
+          'sessionsStarted',
+          'sessionsEnded',
+          'userReturnedCount',
+          'modules',
+          'updatedAtIso'
+        ])
         && data.dateKey is string
         && data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
         && data.ownerUid == request.auth.uid
         && docId == data.dateKey + '_' + request.auth.uid
+        && (!('schemaVersion' in data) || isBoundedInt(data.schemaVersion, 1, 10))
+        && (!('sessionsStarted' in data) || isBoundedInt(data.sessionsStarted, 0, 200))
+        && (!('sessionsEnded' in data) || isBoundedInt(data.sessionsEnded, 0, 200))
+        && (!('userReturnedCount' in data) || isBoundedInt(data.userReturnedCount, 0, 200))
         && data.modules is map
         && data.modules.size() <= 40
         && isBoundedString(data.updatedAtIso, 40);
@@ -1078,7 +1121,7 @@ service cloud.firestore {
     }
 
     // -------------------------------------------------------------------------
-    // /admin_expenses/{expenseId} — Central Financeira (despesas manuais)
+    // /admin_expenses/{expenseId} — Central Financeira (despesas/investimentos/receitas manuais)
     // -------------------------------------------------------------------------
     function isValidAdminExpense(data) {
       return data.keys().hasAll([
@@ -1087,11 +1130,12 @@ service cloud.firestore {
           'updatedAtIso', 'createdByUid', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'title', 'category', 'amount', 'currency', 'dateIso',
+          'title', 'entryKind', 'category', 'amount', 'currency', 'dateIso',
           'periodicity', 'status', 'notes', 'createdAtIso',
           'updatedAtIso', 'createdByUid', 'updatedAt'
         ])
         && isNonEmptyString(data.title, 120)
+        && (!('entryKind' in data) || data.entryKind in ['despesa', 'investimento', 'receita'])
         && data.category in [
           'dominio', 'infraestrutura', 'firebase', 'ferramentas',
           'servicos_externos', 'publicacao_lojas', 'marketing',
@@ -1119,7 +1163,7 @@ service cloud.firestore {
     }
 
     // -------------------------------------------------------------------------
-    // /admin_finance_config/{docId} — Orçamento configurado e taxa USD/BRL
+    // /admin_finance_config/{docId} — Orçamento configurado, câmbio e confirmações
     // -------------------------------------------------------------------------
     function isValidAdminFinanceConfig(data) {
       return data.keys().hasAll([
@@ -1128,12 +1172,16 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'monthlyBudgetBrl', 'annualBudgetBrl', 'usdToBrlRate',
-          'notes', 'updatedAtIso', 'updatedByUid', 'updatedAt'
+          'notes', 'noExpensesConfirmed', 'noRevenueConfirmed',
+          'recordsVerifiedUpToIso', 'updatedAtIso', 'updatedByUid', 'updatedAt'
         ])
         && isBoundedNumber(data.monthlyBudgetBrl, 0, 10000000)
         && isBoundedNumber(data.annualBudgetBrl, 0, 100000000)
         && isBoundedNumber(data.usdToBrlRate, 1, 20)
         && isBoundedString(data.notes, 400)
+        && (!('noExpensesConfirmed' in data) || data.noExpensesConfirmed is bool)
+        && (!('noRevenueConfirmed' in data) || data.noRevenueConfirmed is bool)
+        && (!('recordsVerifiedUpToIso' in data) || isBoundedString(data.recordsVerifiedUpToIso, 40))
         && isBoundedString(data.updatedAtIso, 40)
         && data.updatedByUid == request.auth.uid
         && data.updatedAt == request.time;
@@ -1164,7 +1212,7 @@ service cloud.firestore {
         ])
         && isNonEmptyString(data.name, 120)
         && data.kind in ['growth_infra', 'financial', 'monetization']
-        && data.scenarioPreset in ['conservador', 'moderado', 'acelerado', 'personalizado']
+        && data.scenarioPreset in ['conservador', 'moderado', 'otimista', 'acelerado', 'personalizado']
         && isBoundedString(data.notes, 400)
         && isBoundedString(data.assumptionsJson, 8000)
         && isBoundedString(data.summaryJson, 12000)
@@ -1187,7 +1235,7 @@ service cloud.firestore {
     }
 
     // -------------------------------------------------------------------------
-    // /admin_roadmap/{taskId} — Planejamento Estratégico & Roadmap
+    // /admin_roadmap/{taskId} — Planejamento Estratégico & Roadmap (P0–P4)
     // -------------------------------------------------------------------------
     function isValidAdminRoadmapTask(data) {
       return data.keys().hasAll([
@@ -1198,24 +1246,27 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'title', 'category', 'priority', 'status',
-          'description', 'dependencies', 'dueDateIso', 'owner',
+          'description', 'justification', 'dependencies', 'dueDateIso', 'owner',
           'plannedCostBrl', 'actualCostBrl', 'completionCriteria',
-          'updatedAtIso', 'updatedByUid', 'updatedAt'
+          'validationEvidence', 'updatedAtIso', 'updatedByUid', 'updatedAt'
         ])
         && isNonEmptyString(data.title, 140)
         && data.category in [
           'infraestrutura', 'firebase', 'android', 'seguranca',
           'lgpd', 'monetizacao', 'ux', 'marketing', 'lancamento'
         ]
-        && data.priority in ['critica', 'alta', 'media', 'baixa']
+        && data.priority in ['P0', 'P1', 'P2', 'P3', 'P4', 'critica', 'alta', 'media', 'baixa']
         && data.status in ['planejada', 'em_andamento', 'bloqueada', 'concluida']
         && isBoundedString(data.description, 600)
+        && (!('justification' in data) || isBoundedString(data.justification, 500))
         && isBoundedString(data.dependencies, 300)
         && (data.dueDateIso == '' || (data.dueDateIso is string && data.dueDateIso.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
         && isBoundedString(data.owner, 80)
         && isBoundedNumber(data.plannedCostBrl, 0, 10000000)
         && isBoundedNumber(data.actualCostBrl, 0, 10000000)
         && isBoundedString(data.completionCriteria, 400)
+        && (!('validationEvidence' in data) || isBoundedString(data.validationEvidence, 500))
+        && (data.status != 'concluida' || ('validationEvidence' in data && data.validationEvidence is string && data.validationEvidence.size() >= 5))
         && isBoundedString(data.updatedAtIso, 40)
         && data.updatedByUid == request.auth.uid
         && data.updatedAt == request.time;
@@ -1230,6 +1281,320 @@ service cloud.firestore {
         && hasAdminRole(['operations_admin', 'content_admin'])
         && isValidAdminRoadmapTask(request.resource.data);
       allow delete: if isValidId(taskId) && hasAdminRole(['operations_admin']);
+    }
+
+    // -------------------------------------------------------------------------
+    // /bug_reports/{reportId} — Reportes de bugs pelos usuários (v0.6.3)
+    // Observações internas ficam estritamente em /internal_notes (admin-only)
+    // -------------------------------------------------------------------------
+    function isValidBugTechnicalMeta(meta) {
+      return meta is map
+        && meta.size() <= 7
+        && meta.keys().hasOnly([
+          'appVersion', 'module', 'viewport', 'platformSummary', 'online', 'capturedAtIso'
+        ])
+        && isBoundedString(meta.appVersion, 24)
+        && isBoundedString(meta.module, 60)
+        && isBoundedString(meta.viewport, 24)
+        && isBoundedString(meta.platformSummary, 60)
+        && meta.online is bool
+        && isBoundedString(meta.capturedAtIso, 40);
+    }
+
+    function isValidBugReportCreate(data) {
+      return data.keys().hasAll([
+          'ownerUid', 'reporterName', 'module', 'category', 'title', 'description',
+          'evidenceNote', 'status', 'priority', 'technicalMeta', 'publicResolutionNote',
+          'createdAtIso', 'updatedAtIso', 'resolvedAtIso', 'lastUpdatedByUid',
+          'lastUpdatedByName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid', 'reporterName', 'module', 'category', 'title', 'description',
+          'evidenceNote', 'status', 'priority', 'technicalMeta', 'publicResolutionNote',
+          'createdAtIso', 'updatedAtIso', 'resolvedAtIso', 'lastUpdatedByUid',
+          'lastUpdatedByName', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerUid == request.auth.uid
+        && isNonEmptyString(data.reporterName, 60)
+        && isNonEmptyString(data.module, 60)
+        && data.category in ['travamento', 'erro_visual', 'dados_progresso', 'audio_midia', 'ranking_conquistas', 'perfil_conta', 'outro']
+        && isNonEmptyString(data.title, 140)
+        && isNonEmptyString(data.description, 1600)
+        && isBoundedString(data.evidenceNote, 600)
+        && data.status == 'novo'
+        && data.priority == 'media'
+        && isValidBugTechnicalMeta(data.technicalMeta)
+        && data.publicResolutionNote == ''
+        && isBoundedString(data.createdAtIso, 40)
+        && isBoundedString(data.updatedAtIso, 40)
+        && data.resolvedAtIso == ''
+        && data.lastUpdatedByUid == ''
+        && data.lastUpdatedByName == ''
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    function isValidBugReportAdminUpdate(data, existing) {
+      let changed = data.diff(existing).affectedKeys();
+      return changed.hasOnly([
+          'status', 'priority', 'publicResolutionNote', 'updatedAtIso',
+          'resolvedAtIso', 'lastUpdatedByUid', 'lastUpdatedByName', 'updatedAt'
+        ])
+        && data.status in ['novo', 'em_analise', 'em_correcao', 'resolvido', 'nao_reproduzido']
+        && data.priority in ['baixa', 'media', 'alta', 'critica']
+        && isBoundedString(data.publicResolutionNote, 600)
+        && isBoundedString(data.updatedAtIso, 40)
+        && isBoundedString(data.resolvedAtIso, 40)
+        && data.lastUpdatedByUid == request.auth.uid
+        && isBoundedString(data.lastUpdatedByName, 60)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidInternalNoteCreate(data) {
+      return data.keys().hasAll(['authorUid', 'authorName', 'body', 'createdAtIso', 'createdAt'])
+        && data.keys().hasOnly(['authorUid', 'authorName', 'body', 'createdAtIso', 'createdAt'])
+        && data.authorUid == request.auth.uid
+        && isNonEmptyString(data.authorName, 60)
+        && isNonEmptyString(data.body, 1200)
+        && isBoundedString(data.createdAtIso, 40)
+        && data.createdAt == request.time;
+    }
+
+    match /bug_reports/{reportId} {
+      allow get: if isValidId(reportId) && (
+        isOwner(resource.data.ownerUid)
+        || hasAdminRole(['support_admin', 'support_attendant', 'operations_admin', 'analytics_admin'])
+      );
+      allow list: if (
+        isVerifiedEmail()
+        && resource.data.ownerUid == request.auth.uid
+        && request.query.limit <= 50
+      ) || (
+        hasAdminRole(['support_admin', 'support_attendant', 'operations_admin', 'analytics_admin'])
+        && request.query.limit <= 100
+      );
+      allow create: if isValidId(reportId) && isVerifiedEmail() && isValidBugReportCreate(request.resource.data);
+      allow update: if isValidId(reportId)
+        && hasAdminRole(['support_admin', 'support_attendant', 'operations_admin'])
+        && isValidBugReportAdminUpdate(request.resource.data, resource.data);
+      allow delete: if isValidId(reportId) && isSuperAdmin();
+
+      // Notas internas estritamente administrativas — inacessíveis a usuários comuns
+      match /internal_notes/{noteId} {
+        allow get: if isValidId(noteId) && hasAdminRole(['support_admin', 'support_attendant', 'operations_admin']);
+        allow list: if hasAdminRole(['support_admin', 'support_attendant', 'operations_admin']) && request.query.limit <= 50;
+        allow create: if isValidId(noteId)
+          && hasAdminRole(['support_admin', 'support_attendant', 'operations_admin'])
+          && isValidInternalNoteCreate(request.resource.data);
+        allow update: if false;
+        allow delete: if isValidId(noteId) && isSuperAdmin();
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // /support_tickets/{ticketId} — Central de Suporte Assíncrona (v0.6.3)
+    // -------------------------------------------------------------------------
+    function isValidSupportRating(rating) {
+      return rating is map
+        && rating.keys().hasAll(['stars', 'comment', 'reasonTags', 'ratedAtIso', 'updatedAtIso'])
+        && rating.keys().hasOnly(['stars', 'comment', 'reasonTags', 'ratedAtIso', 'updatedAtIso'])
+        && isBoundedInt(rating.stars, 0, 5)
+        && isBoundedString(rating.comment, 600)
+        && rating.reasonTags is list && rating.reasonTags.size() <= 4
+        && isBoundedString(rating.ratedAtIso, 40)
+        && isBoundedString(rating.updatedAtIso, 40);
+    }
+
+    function isValidSupportTicketCreate(data) {
+      return data.keys().hasAll([
+          'ownerUid', 'requesterName', 'category', 'subject', 'message', 'status',
+          'priority', 'appVersion', 'staffReplyCount', 'userReplyCount',
+          'lastReplyRole', 'lastReplyAtIso', 'firstStaffReplyAtIso', 'resolvedAtIso',
+          'assignedStaffUid', 'assignedStaffName', 'userUnreadUpdate',
+          'createdAtIso', 'updatedAtIso', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid', 'requesterName', 'category', 'subject', 'message', 'status',
+          'priority', 'appVersion', 'staffReplyCount', 'userReplyCount',
+          'lastReplyRole', 'lastReplyAtIso', 'firstStaffReplyAtIso', 'resolvedAtIso',
+          'assignedStaffUid', 'assignedStaffName', 'userUnreadUpdate',
+          'createdAtIso', 'updatedAtIso', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerUid == request.auth.uid
+        && isNonEmptyString(data.requesterName, 60)
+        && data.category in ['conta_perfil', 'funcionalidades', 'estudos', 'conquistas_rankings', 'problemas_tecnicos', 'outros']
+        && isNonEmptyString(data.subject, 140)
+        && isNonEmptyString(data.message, 2000)
+        && data.status == 'recebido'
+        && data.priority == 'media'
+        && isBoundedString(data.appVersion, 24)
+        && data.staffReplyCount == 0
+        && data.userReplyCount == 0
+        && data.lastReplyRole == 'user'
+        && isBoundedString(data.lastReplyAtIso, 40)
+        && data.firstStaffReplyAtIso == ''
+        && data.resolvedAtIso == ''
+        && data.assignedStaffUid == ''
+        && data.assignedStaffName == ''
+        && data.userUnreadUpdate == false
+        && isBoundedString(data.createdAtIso, 40)
+        && isBoundedString(data.updatedAtIso, 40)
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    function isValidSupportOwnerUpdate(data, existing) {
+      let changed = data.diff(existing).affectedKeys();
+      let isReplyOrRead = changed.hasOnly([
+          'userReplyCount', 'lastReplyRole', 'lastReplyAtIso',
+          'userUnreadUpdate', 'updatedAtIso', 'updatedAt'
+        ])
+        && data.userReplyCount >= existing.userReplyCount
+        && data.userReplyCount <= existing.userReplyCount + 1
+        && data.userUnreadUpdate == false
+        && data.updatedAt == request.time;
+      let isRatingConcluded = changed.hasOnly(['serviceRating', 'updatedAtIso', 'updatedAt'])
+        && existing.status == 'concluido'
+        && existing.staffReplyCount >= 1
+        && isValidSupportRating(data.serviceRating)
+        && isBoundedString(data.updatedAtIso, 40)
+        && data.updatedAt == request.time;
+      return isReplyOrRead || isRatingConcluded;
+    }
+
+    function isValidSupportStaffUpdate(data, existing) {
+      let changed = data.diff(existing).affectedKeys();
+      return changed.hasOnly([
+          'status', 'priority', 'staffReplyCount', 'lastReplyRole', 'lastReplyAtIso',
+          'firstStaffReplyAtIso', 'resolvedAtIso', 'assignedStaffUid', 'assignedStaffName',
+          'userUnreadUpdate', 'updatedAtIso', 'updatedAt'
+        ])
+        && data.status in ['recebido', 'aguardando_analise', 'em_atendimento', 'aguardando_usuario', 'concluido']
+        && data.priority in ['baixa', 'media', 'alta', 'critica']
+        && data.staffReplyCount >= existing.staffReplyCount
+        && data.staffReplyCount <= existing.staffReplyCount + 1
+        && data.assignedStaffUid == request.auth.uid
+        && isBoundedString(data.assignedStaffName, 60)
+        && isBoundedString(data.firstStaffReplyAtIso, 40)
+        && isBoundedString(data.resolvedAtIso, 40)
+        && isBoundedString(data.updatedAtIso, 40)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidSupportMessageCreate(data, expectedRole) {
+      return data.keys().hasAll(['authorRole', 'authorUid', 'authorName', 'body', 'createdAtIso', 'createdAt'])
+        && data.keys().hasOnly(['authorRole', 'authorUid', 'authorName', 'body', 'createdAtIso', 'createdAt'])
+        && data.authorRole == expectedRole
+        && data.authorUid == request.auth.uid
+        && isNonEmptyString(data.authorName, 60)
+        && isNonEmptyString(data.body, 2000)
+        && isBoundedString(data.createdAtIso, 40)
+        && data.createdAt == request.time;
+    }
+
+    match /support_tickets/{ticketId} {
+      allow get: if isValidId(ticketId) && (
+        isOwner(resource.data.ownerUid)
+        || hasAdminRole(['support_admin', 'support_attendant', 'operations_admin', 'analytics_admin'])
+      );
+      allow list: if (
+        isVerifiedEmail()
+        && resource.data.ownerUid == request.auth.uid
+        && request.query.limit <= 50
+      ) || (
+        hasAdminRole(['support_admin', 'support_attendant', 'operations_admin', 'analytics_admin'])
+        && request.query.limit <= 100
+      );
+      allow create: if isValidId(ticketId) && isVerifiedEmail() && isValidSupportTicketCreate(request.resource.data);
+      allow update: if isValidId(ticketId) && (
+        (isOwner(resource.data.ownerUid) && isValidSupportOwnerUpdate(request.resource.data, resource.data))
+        || (hasAdminRole(['support_admin', 'support_attendant', 'operations_admin']) && isValidSupportStaffUpdate(request.resource.data, resource.data))
+      );
+      allow delete: if isValidId(ticketId) && isSuperAdmin();
+
+      match /messages/{msgId} {
+        allow get, list: if isValidId(ticketId)
+          && (
+            isOwner(get(/databases/$(database)/documents/support_tickets/$(ticketId)).data.ownerUid)
+            || hasAdminRole(['support_admin', 'support_attendant', 'operations_admin', 'analytics_admin'])
+          )
+          && request.query.limit <= 100;
+        allow create: if isValidId(ticketId) && isValidId(msgId) && (
+          (
+            isOwner(get(/databases/$(database)/documents/support_tickets/$(ticketId)).data.ownerUid)
+            && isValidSupportMessageCreate(request.resource.data, 'user')
+          ) || (
+            hasAdminRole(['support_admin', 'support_attendant', 'operations_admin'])
+            && isValidSupportMessageCreate(request.resource.data, 'staff')
+          )
+        );
+        allow update, delete: if false;
+      }
+
+      // Notas internas estritamente administrativas — inacessíveis a usuários comuns
+      match /internal_notes/{noteId} {
+        allow get: if isValidId(noteId) && hasAdminRole(['support_admin', 'support_attendant', 'operations_admin']);
+        allow list: if hasAdminRole(['support_admin', 'support_attendant', 'operations_admin']) && request.query.limit <= 50;
+        allow create: if isValidId(noteId)
+          && hasAdminRole(['support_admin', 'support_attendant', 'operations_admin'])
+          && isValidInternalNoteCreate(request.resource.data);
+        allow update: if false;
+        allow delete: if isValidId(noteId) && isSuperAdmin();
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // /app_reviews/{uid} e /app_review_prompts/{uid} — Avaliação Geral do App
+    // -------------------------------------------------------------------------
+    function isValidAppReview(data, uid) {
+      return data.keys().hasAll([
+          'uid', 'reviewerName', 'stars', 'reasons', 'comment',
+          'appVersion', 'createdAtIso', 'updatedAtIso', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'reviewerName', 'stars', 'reasons', 'comment',
+          'appVersion', 'createdAtIso', 'updatedAtIso', 'updatedAt'
+        ])
+        && data.uid == uid
+        && isNonEmptyString(data.reviewerName, 60)
+        && isBoundedInt(data.stars, 0, 5)
+        && data.reasons is list && data.reasons.size() <= 3
+        && isBoundedString(data.comment, 800)
+        && isBoundedString(data.appVersion, 24)
+        && isBoundedString(data.createdAtIso, 40)
+        && isBoundedString(data.updatedAtIso, 40)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidAppReviewPromptEvent(data, uid) {
+      return data.keys().hasAll(['ownerUid', 'lastOutcome', 'lastEventAtIso', 'updatedAt'])
+        && data.keys().hasOnly(['ownerUid', 'lastOutcome', 'lastEventAtIso', 'updatedAt'])
+        && data.ownerUid == uid
+        && data.lastOutcome in ['shown', 'snoozed', 'dismissed', 'rated']
+        && isBoundedString(data.lastEventAtIso, 40)
+        && data.updatedAt == request.time;
+    }
+
+    match /app_reviews/{uid} {
+      allow get: if isValidId(uid) && (
+        isOwner(uid)
+        || hasAdminRole(['analytics_admin', 'support_admin', 'operations_admin'])
+      );
+      allow list: if hasAdminRole(['analytics_admin', 'support_admin', 'operations_admin'])
+        && request.query.limit <= 100;
+      allow create, update: if isValidId(uid) && isOwner(uid) && isValidAppReview(request.resource.data, uid);
+      allow delete: if isValidId(uid) && (isOwner(uid) || isSuperAdmin());
+    }
+
+    match /app_review_prompts/{uid} {
+      allow get: if isValidId(uid) && (
+        isOwner(uid)
+        || hasAdminRole(['analytics_admin', 'support_admin', 'operations_admin'])
+      );
+      allow list: if hasAdminRole(['analytics_admin', 'support_admin', 'operations_admin'])
+        && request.query.limit <= 200;
+      allow create, update: if isValidId(uid) && isOwner(uid) && isValidAppReviewPromptEvent(request.resource.data, uid);
+      allow delete: if isValidId(uid) && (isOwner(uid) || isSuperAdmin());
     }
 
     // -------------------------------------------------------------------------

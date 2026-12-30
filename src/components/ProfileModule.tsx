@@ -92,6 +92,12 @@ import {
   type PublicLeaderboardEntry,
 } from '../utils/leaderboard';
 import { buildProfileShareInput, buildProgressShareInput } from '../utils/shareBuilders';
+import {
+  getProfileFrameById,
+  resolveEffectiveProfileFrame,
+  resolveProfileFrameInventory,
+} from '../utils/profileFrames';
+import { ProfileFramesStudioModal } from './ProfileFramesStudioModal';
 
 const TOTAL_BIBLE_CHAPTERS = 1189;
 
@@ -206,8 +212,9 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
   const [showPreferences, setShowPreferences] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
 
-  // Edit profile modal state
+  // Edit profile modal & Frames Studio state
   const [editOpen, setEditOpen] = useState(false);
+  const [framesStudioOpen, setFramesStudioOpen] = useState(false);
   const [editInitialSection, setEditInitialSection] = useState<'general' | 'photo' | 'tradition'>(
     'general',
   );
@@ -332,6 +339,67 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
 
   const level = useMemo(() => evaluateRankProgress(state), [state]);
   const stats = useMemo(() => buildRealProfileStats(state), [state]);
+  const frameInventory = useMemo(
+    () =>
+      resolveProfileFrameInventory({
+        xp: state.xp,
+        unlockedAchievementIds: state.unlockedAchievementIds,
+        specialRecognitionIds: state.specialRecognitionIds,
+        persistedUnlockedFrameIds: state.unlockedFrameIds,
+        currentRankingPosition: cachedRankingEntry?.position ?? null,
+        isActiveSubscriber: false,
+      }),
+    [
+      state.xp,
+      state.unlockedAchievementIds,
+      state.specialRecognitionIds,
+      state.unlockedFrameIds,
+      cachedRankingEntry?.position,
+    ],
+  );
+  const effectiveFrame = useMemo(
+    () =>
+      resolveEffectiveProfileFrame({
+        equippedFrameId: state.profile.equippedFrameId ?? null,
+        fallbackPermanentFrameId: state.profile.fallbackPermanentFrameId ?? null,
+        inventory: frameInventory,
+        currentRankingPosition: cachedRankingEntry?.position ?? null,
+        hideRankingBadge: Boolean(state.profile.hideRankingBadgeOnProfile),
+      }),
+    [
+      state.profile.equippedFrameId,
+      state.profile.fallbackPermanentFrameId,
+      state.profile.hideRankingBadgeOnProfile,
+      frameInventory,
+      cachedRankingEntry?.position,
+    ],
+  );
+
+  // Auto-deactivate expired dynamic ranking frame cleanly without affecting permanent frames
+  useEffect(() => {
+    if (!effectiveFrame.dynamicFrameExpired) return;
+    onUpdateProfile({
+      equippedFrameId: effectiveFrame.activeFrameId,
+    });
+  }, [effectiveFrame.dynamicFrameExpired, effectiveFrame.activeFrameId, onUpdateProfile]);
+
+  const handleApplyFrame = (nextFrameId: string | null) => {
+    if (nextFrameId === null) {
+      onUpdateProfile({
+        equippedFrameId: null,
+        fallbackPermanentFrameId: null,
+      });
+      return;
+    }
+    const def = getProfileFrameById(nextFrameId);
+    if (!def) return;
+    const isUnlocked = frameInventory.unlockedFrameIds.includes(def.id);
+    if (!isUnlocked) return;
+    onUpdateProfile({
+      equippedFrameId: def.id,
+      ...(def.isPermanent ? { fallbackPermanentFrameId: def.id } : {}),
+    });
+  };
   const profileShareInput = useMemo(
     () =>
       buildProfileShareInput({
@@ -497,16 +565,19 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
               onClick={() => openEditModal('photo')}
               aria-label="Editar foto de perfil"
               title="Alterar foto de perfil"
-              className="relative group shrink-0 rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#DFB858] cursor-pointer"
+              className="relative group shrink-0 rounded-full focus:outline-none focus:ring-2 focus:ring-[#DFB858] cursor-pointer"
             >
               <ProfileAvatar
                 photoUrl={effectivePhoto.url}
                 displayName={displayName}
                 size="xl"
-                shape="rounded"
+                shape="circle"
+                frameId={effectiveFrame.activeFrameId}
+                rankingPosition={cachedRankingEntry?.position ?? null}
+                showRankingBadge={showCurrentRankingMedal}
                 ring
               />
-              <span className="absolute -bottom-1 -right-1 w-7 h-7 rounded-lg bg-[#0B1628]/90 border border-[#C89E3C]/60 text-[#F0CF77] flex items-center justify-center shadow-md group-hover:bg-[#C89E3C] group-hover:text-[#0B1628] transition-colors">
+              <span className="absolute -top-0.5 -right-0.5 w-7 h-7 rounded-full bg-[#0B1628]/90 border border-[#C89E3C]/60 text-[#F0CF77] flex items-center justify-center shadow-md group-hover:bg-[#C89E3C] group-hover:text-[#0B1628] transition-colors">
                 <Camera className="w-3.5 h-3.5" />
               </span>
             </button>
@@ -627,6 +698,15 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0 md:self-center">
+            <button
+              type="button"
+              data-testid="profile-frames-studio-btn"
+              onClick={() => setFramesStudioOpen(true)}
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-[#C89E3C]/45 text-xs sm:text-sm font-semibold text-[#F5DC8E] cursor-pointer transition whitespace-nowrap"
+            >
+              <Sparkles className="w-4 h-4 shrink-0" />
+              <span>Molduras ({frameInventory.totalUnlocked})</span>
+            </button>
             <ShareStudyButton
               input={profileShareInput}
               variant="dark"
@@ -1754,6 +1834,18 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
         onUpdateProfileIdentity={onUpdateProfileIdentity}
         onUpdateProfile={onUpdateProfile}
         onUpdateReligiousPreference={onUpdateReligiousPreference}
+      />
+
+      <ProfileFramesStudioModal
+        open={framesStudioOpen}
+        displayName={displayName}
+        photoUrl={effectivePhoto.url}
+        inventory={frameInventory}
+        equippedFrameId={effectiveFrame.activeFrameId}
+        currentRankingPosition={cachedRankingEntry?.position ?? null}
+        hideRankingBadgeOnProfile={Boolean(state.profile.hideRankingBadgeOnProfile)}
+        onApplyFrame={handleApplyFrame}
+        onClose={() => setFramesStudioOpen(false)}
       />
     </div>
   );

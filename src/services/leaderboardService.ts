@@ -51,6 +51,7 @@ import {
   MAX_RANKING_THUMB_DATA_URL_LEN,
   resolveRankingPhotoUrl,
 } from '../utils/profilePhoto';
+import { isSafeEquippedFrameId } from '../utils/profileFrames';
 import {
   localAppDb,
   type LocalLeaderboardCacheRecord,
@@ -183,6 +184,10 @@ async function fetchRemoteTop100FromFirestore(): Promise<RawLeaderboardEntry[]> 
             .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
             .slice(0, 4)
         : [],
+      equippedFrameId:
+        !d.isAnonymous && isSafeEquippedFrameId(d.equippedFrameId)
+          ? d.equippedFrameId
+          : undefined,
       updatedAtIso:
         d.updatedAt && typeof d.updatedAt.toDate === 'function'
           ? d.updatedAt.toDate().toISOString()
@@ -249,6 +254,11 @@ export function buildQueuedLeaderboardWrite(params: QueueLeaderboardWriteParams)
     isAnonymous,
   });
 
+  const safeFrameId =
+    !isAnonymous && isSafeEquippedFrameId(state.profile.equippedFrameId)
+      ? state.profile.equippedFrameId
+      : undefined;
+
   const fingerprint = computeLeaderboardSyncFingerprint({
     displayName: state.profile.name || displayName,
     avatarId,
@@ -261,6 +271,7 @@ export function buildQueuedLeaderboardWrite(params: QueueLeaderboardWriteParams)
     createdLocalDate,
     bestRankingPosition: bestPos,
     featuredAchievementIds,
+    equippedFrameId: safeFrameId,
     ...publicStats,
   });
 
@@ -285,6 +296,7 @@ export function buildQueuedLeaderboardWrite(params: QueueLeaderboardWriteParams)
     displayName: safeDisplayName,
     avatarId: safeAvatarId,
     ...(safePhotoUrl ? { photoUrl: safePhotoUrl } : {}),
+    ...(safeFrameId ? { equippedFrameId: safeFrameId } : {}),
     xp: effectiveXp,
     rankBadgeLabel: safeBadge,
     rankTitle: safeTitle,
@@ -309,6 +321,7 @@ export function buildQueuedLeaderboardWrite(params: QueueLeaderboardWriteParams)
     displayName: safeDisplayName,
     avatarId: safeAvatarId,
     ...(safePhotoUrl ? { photoUrl: safePhotoUrl } : {}),
+    ...(safeFrameId ? { equippedFrameId: safeFrameId } : {}),
     isAnonymous,
     xp: effectiveXp,
     rankBadgeLabel: safeBadge,

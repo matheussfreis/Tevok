@@ -117,9 +117,9 @@ function makeInspection(overrides?: Partial<AdminUserFullInspection>): AdminUser
   };
 }
 
-test('RBAC defines 6 distinct roles, preserves legacy isAdmin as super_admin, and enforces permissions', () => {
+test('RBAC defines 7 distinct roles, preserves legacy isAdmin as super_admin, and enforces permissions', () => {
   const roleKeys = Object.keys(ADMIN_ROLE_DEFINITIONS) as AdminRoleId[];
-  assert.equal(roleKeys.length, 6);
+  assert.equal(roleKeys.length, 7);
 
   // Legacy /users.isAdmin === true without /admins role must remain super_admin
   const legacy = resolveAdminRbacFromSources({

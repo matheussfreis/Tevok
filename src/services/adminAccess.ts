@@ -27,6 +27,7 @@ export type AdminRoleId =
   | 'content_admin'
   | 'analytics_admin'
   | 'support_admin'
+  | 'support_attendant'
   | 'operations_admin';
 
 export type AdminPermissionId =
@@ -53,7 +54,12 @@ export type AdminPermissionId =
   | 'finance:manage'
   | 'simulators:use'
   | 'roadmap:view'
-  | 'roadmap:manage';
+  | 'roadmap:manage'
+  | 'bugs:view'
+  | 'bugs:manage'
+  | 'support:view'
+  | 'support:manage'
+  | 'reviews:view';
 
 export interface AdminRoleMeta {
   id: AdminRoleId;
@@ -87,6 +93,11 @@ export const ALL_ADMIN_PERMISSIONS: readonly AdminPermissionId[] = [
   'simulators:use',
   'roadmap:view',
   'roadmap:manage',
+  'bugs:view',
+  'bugs:manage',
+  'support:view',
+  'support:manage',
+  'reviews:view',
 ];
 
 export const ADMIN_ROLE_DEFINITIONS: Record<AdminRoleId, AdminRoleMeta> = {
@@ -133,7 +144,7 @@ export const ADMIN_ROLE_DEFINITIONS: Record<AdminRoleId, AdminRoleMeta> = {
     id: 'analytics_admin',
     label: 'Analista de Dados',
     description:
-      'Acesso completo aos painéis de Analytics, saúde técnica, leitura financeira, simuladores, roadmap e exportação de pacotes.',
+      'Acesso completo aos painéis de Analytics, avaliações, saúde técnica, leitura financeira, simuladores, roadmap e exportação de pacotes.',
     permissions: [
       'overview:view',
       'analytics:view',
@@ -142,6 +153,9 @@ export const ADMIN_ROLE_DEFINITIONS: Record<AdminRoleId, AdminRoleMeta> = {
       'finance:view',
       'simulators:use',
       'roadmap:view',
+      'bugs:view',
+      'support:view',
+      'reviews:view',
       'exports:generate',
       'logs:view',
     ],
@@ -150,23 +164,40 @@ export const ADMIN_ROLE_DEFINITIONS: Record<AdminRoleId, AdminRoleMeta> = {
     id: 'support_admin',
     label: 'Suporte e Diagnóstico',
     description:
-      'Analisa saúde técnica, erros de sessão/persistência, verifica inconsistências de progresso sem acessar diários privados e executa reparos guiados.',
+      'Gerencia chamados da Central de Suporte, triagem de bugs, saúde técnica, avaliações e reparos guiados sem acessar diários privados.',
     permissions: [
       'overview:view',
       'users:view',
       'health:view',
       'diagnostics:view',
       'diagnostics:repair',
+      'bugs:view',
+      'bugs:manage',
+      'support:view',
+      'support:manage',
+      'reviews:view',
       'roadmap:view',
       'logs:view',
       'exports:generate',
+    ],
+  },
+  support_attendant: {
+    id: 'support_attendant',
+    label: 'Atendente de Suporte',
+    description:
+      'Perfil dedicado e restrito exclusivamente ao atendimento assíncrono de chamados e triagem de reportes de bugs, sem acesso a finanças, configurações críticas ou gestão de operadores.',
+    permissions: [
+      'support:view',
+      'support:manage',
+      'bugs:view',
+      'bugs:manage',
     ],
   },
   operations_admin: {
     id: 'operations_admin',
     label: 'Operações e Plataforma',
     description:
-      'Controla módulos, traduções, saúde técnica, central financeira, simuladores, roadmap estratégico, manutenção e parâmetros operacionais.',
+      'Controla módulos, traduções, bugs, suporte, saúde técnica, central financeira, simuladores, roadmap estratégico e parâmetros operacionais.',
     permissions: [
       'overview:view',
       'modules:manage',
@@ -178,6 +209,11 @@ export const ADMIN_ROLE_DEFINITIONS: Record<AdminRoleId, AdminRoleMeta> = {
       'simulators:use',
       'roadmap:view',
       'roadmap:manage',
+      'bugs:view',
+      'bugs:manage',
+      'support:view',
+      'support:manage',
+      'reviews:view',
       'diagnostics:view',
       'logs:view',
       'logs:revert',

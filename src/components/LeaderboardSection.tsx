@@ -35,6 +35,7 @@ import { ProfileAvatar } from './ProfileAvatar';
 import { RankingMedalBadge } from './RankingMedalBadge';
 import { ShareStudyButton } from './ShareStudyModal';
 import { buildRankingShareInput } from '../utils/shareBuilders';
+import { resolvePublicLeaderboardFrame } from '../utils/profileFrames';
 
 export interface CurrentUserLeaderboardMeta {
   joinedAt?: string;
@@ -486,6 +487,16 @@ export const LeaderboardSection: React.FC<LeaderboardSectionProps> = ({
                     photoUrl={entry.photoUrl}
                     displayName={entry.displayName}
                     anonymous={entry.isAnonymous}
+                    frameId={
+                      resolvePublicLeaderboardFrame({
+                        equippedFrameId: entry.equippedFrameId,
+                        xp: entry.xp,
+                        position: entry.position,
+                        isAnonymous: entry.isAnonymous,
+                      })?.id ?? null
+                    }
+                    rankingPosition={entry.position}
+                    showRankingBadge={!entry.isAnonymous}
                     size="sm"
                     ring
                   />
@@ -568,6 +579,14 @@ export const LeaderboardSection: React.FC<LeaderboardSectionProps> = ({
                           photoUrl={entry.photoUrl}
                           displayName={entry.displayName}
                           anonymous={entry.isAnonymous}
+                          frameId={
+                            resolvePublicLeaderboardFrame({
+                              equippedFrameId: entry.equippedFrameId,
+                              xp: entry.xp,
+                              position: entry.position,
+                              isAnonymous: entry.isAnonymous,
+                            })?.id ?? null
+                          }
                           size="xs"
                           ring={false}
                         />

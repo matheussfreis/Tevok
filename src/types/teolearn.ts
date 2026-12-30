@@ -10,8 +10,10 @@ import type {
   ReligiousPromptState,
 } from '../data/religiousTraditionsData';
 import type { ProfilePhotoMeta } from '../utils/profilePhoto';
+import type { AppReviewPromptState } from '../utils/qualityFeedback';
 
 export type {
+  AppReviewPromptState,
   ChristianFormationProgress,
   FormationDiaryEntry,
   FormationPersonalGoal,
@@ -394,6 +396,10 @@ export interface UserProfile {
   rankMigrationVersion?: number;
   /** One-time persisted evolution notification shown only to confirmed migrated legacy users. */
   rankMigrationNotice?: RankMigrationNotice;
+  /** Currently equipped cosmetic ornamental frame ID (validated against live eligibility at render). */
+  equippedFrameId?: string | null;
+  /** Last equipped permanent frame ID used as clean fallback if a dynamic ranking frame expires. */
+  fallbackPermanentFrameId?: string | null;
 }
 
 export type AchievementRarity = 'Comum' | 'Rara' | 'Épica' | 'Lendária';
@@ -592,6 +598,10 @@ export interface TeolearnState {
   religiousPreference?: ReligiousPreference | null;
   /** Lifecycle state for the discreet existing-user religious tradition update invite (stored in owner-only library bucket). */
   religiousPromptState?: ReligiousPromptState;
+  /** Permanent ornamental frame IDs unlocked across ranks, achievements and recognitions (progress bucket). */
+  unlockedFrameIds?: string[];
+  /** Non-intrusive general app rating prompt lifecycle state (owner-only library bucket). */
+  appReviewPromptState?: AppReviewPromptState;
 }
 
 export interface DailyTaskModulePreference {

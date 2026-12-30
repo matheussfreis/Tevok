@@ -50,9 +50,15 @@ export const AdminGlobalSearchModal: React.FC<AdminGlobalSearchModalProps> = ({
 
     const STRATEGIC_AREAS: AdminSearchTarget[] = [
       {
+        tabId: 'confiabilidade',
+        label: 'Confiabilidade de Dados (7 Dimensões)',
+        subtitle: 'Integridade de eventos v2, consistência, cobertura histórica, frescor e amostras',
+        kind: 'Auditoria',
+      },
+      {
         tabId: 'saude_firebase',
-        label: 'Saúde Técnica & Firebase',
-        subtitle: 'Telemetria de sessão, cotas Spark/Blaze, App Check e prontidão Android',
+        label: 'Saúde Técnica & Firebase (Auditoria 7 Colunas)',
+        subtitle: 'Telemetria de sessão, tabela 7 colunas P0-P4, guia App Check gratuito e Android',
         kind: 'Inteligência',
       },
       {
@@ -78,6 +84,24 @@ export const AdminGlobalSearchModal: React.FC<AdminGlobalSearchModalProps> = ({
         label: 'Roadmap Estratégico (9 Frentes)',
         subtitle: 'Infraestrutura, Firebase, Android, Segurança, LGPD, Monetização e Lançamento',
         kind: 'Planejamento',
+      },
+      {
+        tabId: 'gestao_bugs',
+        label: 'Reportes de Bugs & Triagem Técnica',
+        subtitle: 'Fila de problemas reportados, status, prioridades, notas internas e tempo médio de resolução',
+        kind: 'Qualidade',
+      },
+      {
+        tabId: 'central_suporte',
+        label: 'Central de Suporte Assíncrono',
+        subtitle: 'Chamados de usuários, atendimento multi-atendente, avaliação pós-conclusão e notas internas',
+        kind: 'Suporte',
+      },
+      {
+        tabId: 'avaliacoes_app',
+        label: 'Avaliações Gerais do Aplicativo (0–5)',
+        subtitle: 'Nota média, distribuição, motivos positivos/críticos, comentários e taxa de participação',
+        kind: 'Qualidade',
       },
       {
         tabId: 'relatorios_exportacoes',

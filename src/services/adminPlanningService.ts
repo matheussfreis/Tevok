@@ -1,12 +1,12 @@
 /**
- * TEVOK v0.6.1 — Serviço Firestore para Financeiro, Simulações Salvas e Roadmap Estratégico
+ * TEVOK v0.6.2 — Serviço Firestore para Financeiro, Simulações Salvas e Roadmap Estratégico (P0–P4)
  *
  * Princípios de segurança e economia de cota:
  * - Todas as coleções são estritamente administrativas (/admin_expenses, /admin_finance_config,
  *   /admin_simulations, /admin_roadmap), protegidas server-side por firestore.rules.
  * - Consultas sempre paginadas/limitadas (limit <= 150) e sob demanda (sem polling/onSnapshot).
+ * - Impede persistir tarefa do roadmap como "concluida" sem evidência de validação.
  * - Toda alteração grava trilha auditável em /admin_logs e atualiza telemetria local de sessão.
- * - Zero acesso a dados privados de usuários (/private, study_data/library).
  */
 
 import {
@@ -32,17 +32,22 @@ import {
   ExpenseCurrency,
   ExpensePeriodicity,
   ExpenseStatus,
+  FinanceEntryKind,
+  normalizeFinanceEntryKind,
 } from '../utils/adminFinance';
 import {
   SavedAdminSimulation,
   ScenarioPresetId,
   SimulationKind,
+  normalizeScenarioPresetId,
 } from '../utils/adminSimulators';
 import {
   AdminRoadmapTask,
   RoadmapCategory,
   RoadmapPriority,
   RoadmapStatus,
+  canMarkTaskCompleted,
+  normalizeRoadmapPriority,
 } from '../utils/adminRoadmap';
 
 function makeSafeDocId(prefix: string): string {
@@ -50,7 +55,7 @@ function makeSafeDocId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${rnd}`.replace(/[^a-zA-Z0-9_-]/g, '_');
 }
 
-// ── Financeiro: Despesas (/admin_expenses) & Orçamento (/admin_finance_config) ─
+// ── Financeiro: Lançamentos (/admin_expenses) & Configuração (/admin_finance_config) ─
 
 export async function fetchAdminExpenses(maxItems = 150): Promise<{
   expenses: AdminExpenseItem[];
@@ -66,6 +71,9 @@ export async function fetchAdminExpenses(maxItems = 150): Promise<{
       return {
         id: d.id,
         title: typeof data.title === 'string' ? data.title : 'Despesa',
+        entryKind: normalizeFinanceEntryKind(
+          typeof data.entryKind === 'string' ? data.entryKind : undefined,
+        ),
         category: (typeof data.category === 'string' ? data.category : 'outros') as ExpenseCategory,
         amount: typeof data.amount === 'number' && Number.isFinite(data.amount) ? data.amount : 0,
         currency: data.currency === 'USD' ? 'USD' : 'BRL',
@@ -98,6 +106,7 @@ export async function saveAdminExpense(params: {
   actorUid: string;
   id?: string;
   title: string;
+  entryKind?: FinanceEntryKind;
   category: ExpenseCategory;
   amount: number;
   currency: ExpenseCurrency;
@@ -108,7 +117,7 @@ export async function saveAdminExpense(params: {
   createdAtIso?: string;
 }): Promise<{ ok: boolean; item?: AdminExpenseItem; error?: string }> {
   const cleanTitle = params.title.trim().slice(0, 120);
-  if (!cleanTitle) return { ok: false, error: 'Informe a descrição da despesa.' };
+  if (!cleanTitle) return { ok: false, error: 'Informe a descrição do lançamento.' };
   const safeAmount = Number(params.amount);
   if (!Number.isFinite(safeAmount) || safeAmount < 0 || safeAmount > 10_000_000) {
     return { ok: false, error: 'Informe um valor numérico válido (>= 0).' };
@@ -121,10 +130,12 @@ export async function saveAdminExpense(params: {
   const nowIso = new Date().toISOString();
   const createdAtIso = params.createdAtIso || nowIso;
   const cleanNotes = params.notes.trim().slice(0, 400);
+  const entryKind = normalizeFinanceEntryKind(params.entryKind);
 
   try {
     await setDoc(doc(db, 'admin_expenses', docId), {
       title: cleanTitle,
+      entryKind,
       category: params.category,
       amount: Number(safeAmount.toFixed(2)),
       currency: params.currency,
@@ -147,9 +158,9 @@ export async function saveAdminExpense(params: {
       action: params.id ? 'update_expense' : 'create_expense',
       resourceType: 'admin_expense',
       resourceId: docId,
-      nextValue: `${params.currency} ${safeAmount.toFixed(2)} (${params.status})`,
+      nextValue: `${entryKind} · ${params.currency} ${safeAmount.toFixed(2)} (${params.status})`,
       result: 'success',
-      summary: `${params.id ? 'Atualizou' : 'Registrou'} despesa "${cleanTitle}" (${params.currency} ${safeAmount.toFixed(2)} · ${params.status}).`.slice(
+      summary: `${params.id ? 'Atualizou' : 'Registrou'} ${entryKind} "${cleanTitle}" (${params.currency} ${safeAmount.toFixed(2)} · ${params.status}).`.slice(
         0,
         400,
       ),
@@ -160,6 +171,7 @@ export async function saveAdminExpense(params: {
       item: {
         id: docId,
         title: cleanTitle,
+        entryKind,
         category: params.category,
         amount: Number(safeAmount.toFixed(2)),
         currency: params.currency,
@@ -195,7 +207,7 @@ export async function deleteAdminExpense(params: {
       resourceType: 'admin_expense',
       resourceId: params.expenseId,
       result: 'success',
-      summary: `Removeu despesa "${params.title.slice(0, 100)}".`,
+      summary: `Removeu lançamento financeiro "${params.title.slice(0, 100)}".`,
     });
     return { ok: true };
   } catch (err) {
@@ -230,6 +242,10 @@ export async function fetchAdminFinanceConfig(): Promise<{
             ? d.usdToBrlRate
             : DEFAULT_FINANCE_BUDGET_CONFIG.usdToBrlRate,
         notes: typeof d.notes === 'string' ? d.notes : '',
+        noExpensesConfirmed: d.noExpensesConfirmed === true,
+        noRevenueConfirmed: d.noRevenueConfirmed === true,
+        recordsVerifiedUpToIso:
+          typeof d.recordsVerifiedUpToIso === 'string' ? d.recordsVerifiedUpToIso : '',
         updatedAtIso: typeof d.updatedAtIso === 'string' ? d.updatedAtIso : '',
         updatedByUid: typeof d.updatedByUid === 'string' ? d.updatedByUid : '',
       },
@@ -249,12 +265,20 @@ export async function saveAdminFinanceConfig(params: {
   annualBudgetBrl: number;
   usdToBrlRate: number;
   notes: string;
+  noExpensesConfirmed?: boolean;
+  noRevenueConfirmed?: boolean;
+  recordsVerifiedUpToIso?: string;
 }): Promise<{ ok: boolean; config?: AdminFinanceBudgetConfig; error?: string }> {
   const monthlyBudgetBrl = Math.max(0, Math.min(10_000_000, Number(params.monthlyBudgetBrl) || 0));
   const annualBudgetBrl = Math.max(0, Math.min(100_000_000, Number(params.annualBudgetBrl) || 0));
   const usdToBrlRate = Math.max(1, Math.min(20, Number(params.usdToBrlRate) || 5.8));
   const cleanNotes = params.notes.trim().slice(0, 400);
   const nowIso = new Date().toISOString();
+  const noExpensesConfirmed = Boolean(params.noExpensesConfirmed);
+  const noRevenueConfirmed = Boolean(params.noRevenueConfirmed);
+  const recordsVerifiedUpToIso =
+    params.recordsVerifiedUpToIso?.trim().slice(0, 40) ||
+    (noExpensesConfirmed || noRevenueConfirmed ? nowIso.slice(0, 10) : '');
 
   try {
     await setDoc(doc(db, 'admin_finance_config', 'budget_settings'), {
@@ -262,6 +286,9 @@ export async function saveAdminFinanceConfig(params: {
       annualBudgetBrl: Number(annualBudgetBrl.toFixed(2)),
       usdToBrlRate: Number(usdToBrlRate.toFixed(2)),
       notes: cleanNotes,
+      noExpensesConfirmed,
+      noRevenueConfirmed,
+      recordsVerifiedUpToIso,
       updatedAtIso: nowIso,
       updatedByUid: params.actorUid,
       updatedAt: serverTimestamp(),
@@ -276,9 +303,9 @@ export async function saveAdminFinanceConfig(params: {
       action: 'update_budget_settings',
       resourceType: 'admin_finance_config',
       resourceId: 'budget_settings',
-      nextValue: `Mensal R$ ${monthlyBudgetBrl.toFixed(2)} · USD ${usdToBrlRate.toFixed(2)}`,
+      nextValue: `Mensal R$ ${monthlyBudgetBrl.toFixed(2)} · USD ${usdToBrlRate.toFixed(2)} · ZeroConf(${noExpensesConfirmed}/${noRevenueConfirmed})`,
       result: 'success',
-      summary: `Atualizou orçamento mensal (R$ ${monthlyBudgetBrl.toFixed(2)}) e câmbio USD/BRL (${usdToBrlRate.toFixed(2)}).`,
+      summary: `Atualizou orçamento mensal (R$ ${monthlyBudgetBrl.toFixed(2)}), câmbio USD/BRL (${usdToBrlRate.toFixed(2)}) e confirmações de registros.`,
     });
 
     return {
@@ -288,6 +315,9 @@ export async function saveAdminFinanceConfig(params: {
         annualBudgetBrl: Number(annualBudgetBrl.toFixed(2)),
         usdToBrlRate: Number(usdToBrlRate.toFixed(2)),
         notes: cleanNotes,
+        noExpensesConfirmed,
+        noRevenueConfirmed,
+        recordsVerifiedUpToIso,
         updatedAtIso: nowIso,
         updatedByUid: params.actorUid,
       },
@@ -321,13 +351,9 @@ export async function fetchSavedAdminSimulations(maxItems = 50): Promise<{
         kind: (
           data.kind === 'financial' || data.kind === 'monetization' ? data.kind : 'growth_infra'
         ) as SimulationKind,
-        scenarioPreset: (
-          data.scenarioPreset === 'conservador' ||
-          data.scenarioPreset === 'moderado' ||
-          data.scenarioPreset === 'acelerado'
-            ? data.scenarioPreset
-            : 'personalizado'
-        ) as ScenarioPresetId,
+        scenarioPreset: normalizeScenarioPresetId(
+          typeof data.scenarioPreset === 'string' ? data.scenarioPreset : undefined,
+        ),
         notes: typeof data.notes === 'string' ? data.notes : '',
         assumptionsJson: typeof data.assumptionsJson === 'string' ? data.assumptionsJson : '{}',
         summaryJson: typeof data.summaryJson === 'string' ? data.summaryJson : '{}',
@@ -365,12 +391,13 @@ export async function saveAdminSimulationRecord(params: {
   const summaryJson = JSON.stringify(params.summary ?? {}).slice(0, 12000);
   const cleanNotes = params.notes.trim().slice(0, 400);
   const cleanHeadline = params.headlineMetric.trim().slice(0, 180);
+  const scenarioPreset = normalizeScenarioPresetId(params.scenarioPreset);
 
   try {
     await setDoc(doc(db, 'admin_simulations', docId), {
       name: cleanName,
       kind: params.kind,
-      scenarioPreset: params.scenarioPreset,
+      scenarioPreset,
       notes: cleanNotes,
       assumptionsJson,
       summaryJson,
@@ -391,7 +418,7 @@ export async function saveAdminSimulationRecord(params: {
       resourceId: docId,
       simulationMode: true,
       result: 'success',
-      summary: `Salvou simulação isolada "${cleanName}" (${params.kind} · ${params.scenarioPreset}).`,
+      summary: `Salvou simulação isolada "${cleanName}" (${params.kind} · ${scenarioPreset}).`,
     });
 
     return {
@@ -400,7 +427,7 @@ export async function saveAdminSimulationRecord(params: {
         id: docId,
         name: cleanName,
         kind: params.kind,
-        scenarioPreset: params.scenarioPreset,
+        scenarioPreset,
         notes: cleanNotes,
         assumptionsJson,
         summaryJson,
@@ -442,7 +469,7 @@ export async function deleteAdminSimulationRecord(params: {
   }
 }
 
-// ── Roadmap Estratégico (/admin_roadmap) ─────────────────────────────────────
+// ── Roadmap Estratégico (/admin_roadmap) — Prioridades P0–P4 ─────────────────
 
 export async function fetchAdminRoadmapTasks(maxItems = 100): Promise<{
   tasks: AdminRoadmapTask[];
@@ -464,13 +491,9 @@ export async function fetchAdminRoadmapTasks(maxItems = 100): Promise<{
         id: d.id,
         title: typeof data.title === 'string' ? data.title : 'Tarefa',
         category: (typeof data.category === 'string' ? data.category : 'infraestrutura') as RoadmapCategory,
-        priority: (
-          data.priority === 'critica' ||
-          data.priority === 'alta' ||
-          data.priority === 'baixa'
-            ? data.priority
-            : 'media'
-        ) as RoadmapPriority,
+        priority: normalizeRoadmapPriority(
+          typeof data.priority === 'string' ? data.priority : undefined,
+        ),
         status: (
           data.status === 'em_andamento' ||
           data.status === 'bloqueada' ||
@@ -479,6 +502,7 @@ export async function fetchAdminRoadmapTasks(maxItems = 100): Promise<{
             : 'planejada'
         ) as RoadmapStatus,
         description: typeof data.description === 'string' ? data.description : '',
+        justification: typeof data.justification === 'string' ? data.justification : '',
         dependencies: typeof data.dependencies === 'string' ? data.dependencies : '',
         dueDateIso: typeof data.dueDateIso === 'string' ? data.dueDateIso : '',
         owner: typeof data.owner === 'string' ? data.owner : '',
@@ -492,6 +516,8 @@ export async function fetchAdminRoadmapTasks(maxItems = 100): Promise<{
             : 0,
         completionCriteria:
           typeof data.completionCriteria === 'string' ? data.completionCriteria : '',
+        validationEvidence:
+          typeof data.validationEvidence === 'string' ? data.validationEvidence : '',
         updatedAtIso: typeof data.updatedAtIso === 'string' ? data.updatedAtIso : '',
         updatedByUid: typeof data.updatedByUid === 'string' ? data.updatedByUid : '',
       };
@@ -515,15 +541,25 @@ export async function saveAdminRoadmapTask(params: {
   priority: RoadmapPriority;
   status: RoadmapStatus;
   description: string;
+  justification?: string;
   dependencies: string;
   dueDateIso: string;
   owner: string;
   plannedCostBrl: number;
   actualCostBrl: number;
   completionCriteria: string;
+  validationEvidence?: string;
 }): Promise<{ ok: boolean; task?: AdminRoadmapTask; error?: string }> {
   const cleanTitle = params.title.trim().slice(0, 140);
   if (!cleanTitle) return { ok: false, error: 'Informe o título da tarefa.' };
+
+  const cleanEvidence = (params.validationEvidence ?? '').trim().slice(0, 500);
+  if (params.status === 'concluida') {
+    const check = canMarkTaskCompleted({ validationEvidence: cleanEvidence });
+    if (!check.ok) {
+      return { ok: false, error: check.reason };
+    }
+  }
 
   const docId = params.id?.trim() || makeSafeDocId('road');
   const nowIso = new Date().toISOString();
@@ -534,19 +570,22 @@ export async function saveAdminRoadmapTask(params: {
     Math.max(0, Math.min(10_000_000, Number(params.actualCostBrl) || 0)).toFixed(2),
   );
   const dueDateIso = /^\d{4}-\d{2}-\d{2}$/.test(params.dueDateIso) ? params.dueDateIso : '';
+  const priority = normalizeRoadmapPriority(params.priority);
 
   const payload = {
     title: cleanTitle,
     category: params.category,
-    priority: params.priority,
+    priority,
     status: params.status,
     description: params.description.trim().slice(0, 600),
+    justification: (params.justification ?? '').trim().slice(0, 500),
     dependencies: params.dependencies.trim().slice(0, 300),
     dueDateIso,
     owner: params.owner.trim().slice(0, 80),
     plannedCostBrl,
     actualCostBrl,
     completionCriteria: params.completionCriteria.trim().slice(0, 400),
+    validationEvidence: cleanEvidence,
     updatedAtIso: nowIso,
     updatedByUid: params.actorUid,
     updatedAt: serverTimestamp(),
@@ -564,9 +603,9 @@ export async function saveAdminRoadmapTask(params: {
       action: params.id ? 'update_roadmap_task' : 'create_roadmap_task',
       resourceType: 'admin_roadmap',
       resourceId: docId,
-      nextValue: `${params.status} · ${params.priority}`,
+      nextValue: `${params.status} · ${priority}`,
       result: 'success',
-      summary: `${params.id ? 'Atualizou' : 'Criou'} item de roadmap "${cleanTitle}" (${params.category} · ${params.status}).`.slice(
+      summary: `${params.id ? 'Atualizou' : 'Criou'} item de roadmap "${cleanTitle}" (${priority} · ${params.status}).`.slice(
         0,
         400,
       ),
@@ -581,12 +620,14 @@ export async function saveAdminRoadmapTask(params: {
         priority: payload.priority,
         status: payload.status,
         description: payload.description,
+        justification: payload.justification,
         dependencies: payload.dependencies,
         dueDateIso: payload.dueDateIso,
         owner: payload.owner,
         plannedCostBrl: payload.plannedCostBrl,
         actualCostBrl: payload.actualCostBrl,
         completionCriteria: payload.completionCriteria,
+        validationEvidence: payload.validationEvidence,
         updatedAtIso: payload.updatedAtIso,
         updatedByUid: payload.updatedByUid,
       },

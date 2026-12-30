@@ -220,6 +220,157 @@ export const AdminTechnicalHealthTab: React.FC<AdminTechnicalHealthTabProps> = (
         </div>
       </div>
 
+      {/* 7-Column Infrastructure & Security Audit Table (Section 5) */}
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-[#C89E3C]" />
+              Tabela Completa de Auditoria de Infraestrutura &amp; Segurança (7 Colunas · P0–P4)
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Scaffolds locais (/functions/src/index.ts) nunca são tratados como ativos. Prioriza soluções gratuitas sem upgrade prematuro para plano Blaze.
+            </p>
+          </div>
+          <span className="text-[11px] font-mono text-slate-500">
+            {health.infrastructureAuditTable.length} serviços auditados
+          </span>
+        </div>
+
+        {/* Desktop 7-Column Table */}
+        <div className="hidden lg:block overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-slate-50 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
+              <tr>
+                <th className="py-2.5 px-3 font-semibold">Serviço</th>
+                <th className="py-2.5 px-3 font-semibold">Estado real</th>
+                <th className="py-2.5 px-3 font-semibold">Configuração necessária</th>
+                <th className="py-2.5 px-3 font-semibold">Dependências</th>
+                <th className="py-2.5 px-3 font-semibold">Custo conhecido / não confirmado</th>
+                <th className="py-2.5 px-3 font-semibold">Necessidade de contratação</th>
+                <th className="py-2.5 px-3 font-semibold">Prioridade</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              {health.infrastructureAuditTable.map((row) => (
+                <tr key={row.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30 align-top">
+                  <td className="py-3 px-3 font-semibold text-slate-900 dark:text-white min-w-[160px]">
+                    {row.service}
+                    {row.securityNote && (
+                      <span className="block text-[10px] font-normal text-slate-500 mt-0.5">
+                        {row.securityNote}
+                      </span>
+                    )}
+                  </td>
+                  <td className="py-3 px-3 whitespace-nowrap">
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
+                        row.realState === 'ativo'
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
+                          : row.realState === 'pendente_config_externa' || row.realState === 'parcial'
+                            ? 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800'
+                            : 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
+                      }`}
+                    >
+                      {row.realStateLabel}
+                    </span>
+                  </td>
+                  <td className="py-3 px-3 text-slate-600 dark:text-slate-300 max-w-[220px]">
+                    {row.requiredConfiguration}
+                  </td>
+                  <td className="py-3 px-3 text-slate-600 dark:text-slate-300 max-w-[190px]">
+                    {row.dependencies}
+                  </td>
+                  <td className="py-3 px-3 text-slate-700 dark:text-slate-200 max-w-[180px]">
+                    {row.costStatus}
+                  </td>
+                  <td className="py-3 px-3 text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                    {row.contractingNeedLabel}
+                  </td>
+                  <td className="py-3 px-3 whitespace-nowrap">
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded ${
+                        row.priority === 'P0'
+                          ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300'
+                          : row.priority === 'P1'
+                            ? 'bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300'
+                            : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                      }`}
+                    >
+                      {row.priority}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Mobile/Tablet Cards for 7-Column Audit */}
+        <div className="lg:hidden divide-y divide-slate-100 dark:divide-slate-800">
+          {health.infrastructureAuditTable.map((row) => (
+            <div key={row.id} className="p-4 space-y-1.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <strong className="text-slate-900 dark:text-white">{row.service}</strong>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+                    {row.realStateLabel}
+                  </span>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#0C1829] text-[#DFB858]">
+                    {row.priority}
+                  </span>
+                </div>
+              </div>
+              <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                <strong>Configuração:</strong> {row.requiredConfiguration}
+              </p>
+              <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                <strong>Dependências:</strong> {row.dependencies}
+              </p>
+              <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                <strong>Custo:</strong> {row.costStatus} · <strong>Contratação:</strong> {row.contractingNeedLabel}
+              </p>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Free 4-Step App Check Web (reCAPTCHA v3) Guide */}
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-[#C89E3C]/40 p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-[#C89E3C]" />
+              Guia Gratuito (P0) — Ativação do Firebase App Check Web (reCAPTCHA v3)
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Status atual nesta sessão: <strong className="font-mono">{health.appCheckStatus}</strong> · 100% compatível com o plano Spark gratuito.
+            </p>
+          </div>
+          <span className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+            CUSTO ZERO
+          </span>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {health.appCheckSetupSteps.map((step) => (
+            <div
+              key={step.step}
+              className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/30 space-y-1 text-xs"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <strong className="text-slate-900 dark:text-white">
+                  Etapa {step.step}: {step.title}
+                </strong>
+                <span className="text-[10px] font-mono text-emerald-700 dark:text-emerald-300 shrink-0">
+                  {step.cost}
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-600 dark:text-slate-300">{step.detail}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+
       {/* Firebase Quotas Reference Table */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800">

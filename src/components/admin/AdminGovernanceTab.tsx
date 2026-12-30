@@ -71,6 +71,7 @@ import {
   ExecutiveAnalyticsSnapshot,
 } from '../../utils/analyticsAggregation';
 import { TechnicalHealthSnapshot } from '../../utils/adminIntelligence';
+import { DataReliabilitySummary } from '../../utils/adminDataReliability';
 import {
   AdminExpenseItem,
   FinanceSummarySnapshot,
@@ -109,6 +110,7 @@ interface AdminGovernanceTabProps {
   periodLabelOverride?: string;
   executiveSnapshot?: ExecutiveAnalyticsSnapshot | null;
   technicalHealth?: TechnicalHealthSnapshot | null;
+  dataReliability?: DataReliabilitySummary | null;
   financeSummary?: FinanceSummarySnapshot | null;
   expenses?: readonly AdminExpenseItem[];
   growthSimulation?: GrowthInfraSimulationResult | null;
@@ -155,6 +157,7 @@ export const AdminGovernanceTab: React.FC<AdminGovernanceTabProps> = ({
   periodLabelOverride,
   executiveSnapshot,
   technicalHealth,
+  dataReliability,
   financeSummary,
   expenses = [],
   growthSimulation,
@@ -848,6 +851,7 @@ export const AdminGovernanceTab: React.FC<AdminGovernanceTabProps> = ({
         analyticsSummary,
         executiveSnapshot,
         technicalHealth,
+        dataReliability,
         financeSummary,
         expenses,
         growthSimulation,
@@ -871,6 +875,7 @@ export const AdminGovernanceTab: React.FC<AdminGovernanceTabProps> = ({
       analyticsSummary,
       executiveSnapshot,
       technicalHealth,
+      dataReliability,
       financeSummary,
       expenses,
       growthSimulation,
@@ -921,6 +926,7 @@ export const AdminGovernanceTab: React.FC<AdminGovernanceTabProps> = ({
         analyticsSummary,
         executiveSnapshot,
         technicalHealth,
+        dataReliability,
         financeSummary,
         expenses,
         growthSimulation,

@@ -33,23 +33,95 @@ export interface StructuredChangelogEntry {
  * Padrão obrigatório: MAJOR.MINOR.PATCH, onde cada posição assume valores de 0 a 9.
  * Incremento único por ciclo de atualização concluído.
  */
-export const PREVIOUS_APP_VERSION = '0.6.0';
-export const APP_VERSION = '0.6.1';
+export const PREVIOUS_APP_VERSION = '0.6.2';
+export const APP_VERSION = '0.6.3';
 export const APP_RELEASE_DATE = '30/12/2026';
 export const APP_VERSION_COMPATIBILITY =
-  'Compatível retroativamente com 100% dos perfis, contas, XP, ranks, conquistas, colecionáveis e as 14 áreas administrativas anteriores: expande a Central Administrativa de 14 para 19 áreas integradas (adicionando Saúde & Firebase, Central Financeira, Simuladores, Monetização e Roadmap Estratégico sob o mesmo RBAC de 6 papéis agora com 24 permissões), amplia Analytics para DAU/WAU/MAU, Retenção D1/D7/D30, reativação e períodos 12m/personalizado com classificação explícita (REAL/ESTIMADO/SIMULADO/INDISPONÍVEL), eleva a central de relatórios de 15 para 22 relatórios e cria o botão "Exportar Pacote para Análise com ChatGPT (.zip)" sincronizado em snapshot único com isolamento estrito LGPD.';
+  'Compatível retroativamente com 100% dos perfis, contas, XP, ranks de 38 faixas, conquistas, colecionáveis, documentos de analytics e todas as 20 áreas administrativas anteriores: inaugura o sistema de molduras ornamentais para fotos de perfil (38 molduras permanentes por divisão de rank Ferro V–Mestre I, 7 conquistas de maior raridade, 5 reconhecimentos verificados de comunidade Alpha/Beta/Colaborador/Apoiador/Pioneiro sem vantagem em XP/ranking, estrutura futura de assinante sem cobrança ativa e 5 molduras dinâmicas de Ranking Global Top 100/50/10/3/#1 com selo proporcional e desativação automática limpa ao perder a posição), adiciona Reporte de Bugs em Configurações com metadados técnicos seguros e notas internas isoladas, Central de Suporte estritamente assíncrona com avaliação 0–5 liberada apenas após resposta e conclusão + papel RBAC Atendente de Suporte (7 papéis / 29 permissões), Avaliação Geral do Aplicativo discreta e equilibrada em contexto calmo (0–5 estrelas, até 3 motivos positivos/críticos, zero recompensas) e amplia a Central Administrativa de 20 para 23 áreas com o grupo Qualidade & Suporte (Reportes de Bugs, Central de Suporte e Avaliações do App), preservando integralmente a doutrina central e zero cobranças/pagamentos.';
 
 /**
  * Versão interna de esquema de cache do PWA (Workbox/Cache Storage).
  * Mantida separada de APP_VERSION para nunca confundir a versão oficial do aplicativo
  * com a versão interna do armazenamento de cache.
  */
-export const PWA_CACHE_SCHEMA_VERSION = 'v21';
+export const PWA_CACHE_SCHEMA_VERSION = 'v23';
 
 /**
  * Histórico estruturado recente (categorias padronizadas) para consulta no Painel Admin.
  */
 export const STRUCTURED_CHANGELOG_ENTRIES: readonly StructuredChangelogEntry[] = [
+  {
+    version: '0.6.3',
+    date: '30/12/2026',
+    category: 'Added',
+    module: 'Personalização Visual — Sistema de Molduras Ornamentais (Ranks, Conquistas, Comunidade & Ranking Dinâmico)',
+    description:
+      'Novo motor src/utils/profileFrames.ts + ProfileAvatar.tsx + ProfileFramesStudioModal.tsx integrados ao Perfil, Configurações e Ranking Global: 38 molduras ornamentais permanentes para todas as divisões de rank (Ferro V–Mestre I), 7 molduras de conquistas raras/épicas/lendárias, 5 molduras de reconhecimento verificado de comunidade (Alpha, Beta, Colaborador, Apoiador de Fase Especial e Pioneiro via /user_recognitions, nunca auto-concedidas e sem vantagem em XP/ranking), estrutura preparada para futuras molduras de assinante (bloqueadas no cliente sem cobrança/checkout) e 5 molduras dinâmicas de Ranking Global (Top 100, Top 50, Top 10, Top 3 e #1) com selo proporcional discreto e desativação automática com retorno limpo à moldura permanente ao perder a posição.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.6.3',
+    date: '30/12/2026',
+    category: 'Added',
+    module: 'Reporte de Bugs, Central de Suporte Assíncrono & Avaliação Geral do Aplicativo',
+    description:
+      'Adicionados em Configurações (SettingsModule.tsx) e App.tsx: BugReportModal.tsx (envio de falhas por módulo/categoria, metadados técnicos seguros automáticos e acompanhamento pelo próprio usuário sem acesso a notas internas), SupportCenterModal.tsx (atendimento estritamente assíncrono sem chatbot nem promessa de resposta imediata, histórico de mensagens, status em tempo real e avaliação do atendimento 0–5 liberada exclusivamente após resposta da equipe e conclusão do chamado) e AppReviewModal.tsx (convite discreto em contexto calmo na tela inicial respeitando "Avaliar depois", "Não perguntar novamente" e já avaliados, com nota 0–5, até 3 motivos equilibrados positivos e críticos e zero recompensas).',
+    impact: 'Alto',
+  },
+  {
+    version: '0.6.3',
+    date: '30/12/2026',
+    category: 'Added',
+    module: 'Central Administrativa (23 Áreas) — Qualidade & Suporte + RBAC Atendente de Suporte',
+    description:
+      'Nova seção "Qualidade & Suporte" na Central Administrativa (AdminQualityBugsTab, AdminQualitySupportTab e AdminQualityReviewsTab) com contadores pendentes na barra lateral, filtros, exportação CSV/JSON, métricas reais honestas (INDISPONÍVEL quando sem amostra), notas internas estritamente restritas em subcoleções /internal_notes e novo papel RBAC "Atendente de Suporte" (support_attendant — 7 papéis / 29 permissões) com registro de autoria por atendente.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.6.3',
+    date: '30/12/2026',
+    category: 'Security',
+    module: 'Firestore Rules Implantadas, Isolamento de Notas Internas & Anti-Fraude de Molduras',
+    description:
+      'Novas regras endurecidas em firestore.rules (validadas via ESLint com 0 erros/avisos e implantadas) para /bug_reports, /support_tickets, subcoleções /internal_notes (exclusivas de admin/suporte), /app_reviews e /app_review_prompts; bloqueio de avaliação de suporte antes de status concluido + staffReplyCount >= 1; bloqueio de frame:subscriber:* no cliente; e preservação integral da doutrina e dos dados existentes.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.6.2',
+    date: '30/12/2026',
+    category: 'Fixed',
+    module: 'Telemetria Canônica v2, Integridade Analítica & Retenção com Guarda de Amostra',
+    description:
+      'Correção definitiva da distorção de funil (ex.: 8 inícios vs 52 conclusões exibidos como 100%): adoção de eventos canônicos v2 (activity_started, activity_completed, activity_abandoned, module_opened, session_started, session_ended, user_returned, feature_use) com pareamento determinístico por activityId e deduplicação; fim do clamp artificial em 100% (sinalização explícita de INCONSISTENTE quando conclusões excedem inícios); preservação sem mutação silenciosa dos documentos legados v1 com alerta de não comparabilidade; e retenção D1/D7/D30 com elegibilidade temporal + guarda estatística (MIN_SIGNIFICANT_COHORT_SAMPLE = 5), exibindo "Dados insuficientes" ou amostra reduzida sem mascarar 1 usuário como "100%" maduro.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.6.2',
+    date: '30/12/2026',
+    category: 'Added',
+    module: 'Central Administrativa (20 Áreas) — Confiabilidade de Dados, Auditoria 7 Colunas & App Check Gratuito',
+    description:
+      'Nova 20ª área administrativa "Confiabilidade" (adminDataReliability.ts + AdminDataReliabilityTab.tsx) avaliando 7 dimensões objetivas (integridade de eventos, consistência de métricas, cobertura histórica, atualidade, disponibilidade de integrações, registros inconsistentes e indicadores sem amostra suficiente) com estados confiavel/limitado/inconsistente/indisponivel, causa objetiva e correção sugerida; e tabela completa de Auditoria de Infraestrutura & Segurança em 7 colunas + guia gratuito de 4 etapas para ativação do Firebase App Check Web (reCAPTCHA v3) sem antecipar plano Blaze.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.6.2',
+    date: '30/12/2026',
+    category: 'Changed',
+    module: 'Financeiro de Planejamento (7 Categorias), Simuladores & Roadmap P0–P4 com Evidência Obrigatória',
+    description:
+      'Reformulação estrita do painel financeiro (exclusivo para planejamento interno, sem pagamentos/checkout) em 7 categorias independentes (despesas pagas, despesas pendentes, recorrentes confirmadas, orçamento disponível, investimentos planejados, projeções hipotéticas e receitas recebidas), proibindo exibir R$ 0 como REAL sem confirmação explícita (noExpensesConfirmed / noRevenueConfirmed); simuladores padronizados em Conservador, Moderado e Otimista (+ Personalizado) com ponto de equilíbrio e capital necessário estimado; Roadmap reorganizado em prioridades P0–P4 com justificativa, critérios e bloqueio duro impedindo status "concluida" sem validationEvidence (UI, serviço e firestore.rules implantadas).',
+    impact: 'Alto',
+  },
+  {
+    version: '0.6.2',
+    date: '30/12/2026',
+    category: 'Added',
+    module: '24 Relatórios Auditáveis, Pacote ChatGPT v0.6.2 & Documentação Completa',
+    description:
+      'Catálogo ampliado de 22 para 24 relatórios (adicionados Confiabilidade de Dados #23 e Segurança/Governança #24), aba Auditoria_Calculos nos exports XLSX, novas planilhas no Pacote ChatGPT (.zip) — Confiabilidade_Dados, Infra_Auditoria_7Col e Financeiro_7_Categorias — com classificação explícita REAL/ESTIMADO/SIMULADO/INDISPONÍVEL/INCONSISTENTE, criação do DOSSIE_FUNCIONAL_TEVOK.md e DOCUMENTACAO_ADMINISTRATIVA_TEVOK.md, e atualização completa do DOSSIE_TECNICO_TEVOK.md, CHANGELOG.md e firebase-blueprint.json.',
+    impact: 'Alto',
+  },
   {
     version: '0.6.1',
     date: '30/12/2026',
@@ -803,6 +875,18 @@ export const STRUCTURED_CHANGELOG_ENTRIES: readonly StructuredChangelogEntry[] =
  * Histórico resumido das versões oficiais concluídas (mais recente primeiro).
  */
 export const OFFICIAL_RELEASE_HISTORY: readonly VersionReleaseMeta[] = [
+  {
+    version: '0.6.3',
+    date: '30/12/2026',
+    summary:
+      'Personalização Visual de Perfis (Molduras Ornamentais), Reconhecimento de Comunidade, Reporte de Bugs, Central de Suporte Assíncrono & Avaliações (+0.0.1, esquema PWA v23): catálogo completo de molduras ornamentais permanentes (38 divisões de rank Ferro V–Mestre I, 7 conquistas raras/épicas/lendárias e 5 reconhecimentos verificados de comunidade Alpha/Beta/Colaborador/Apoiador/Pioneiro via /user_recognitions sem vantagem em XP/ranking), estrutura preparada para futuras molduras de assinante (bloqueadas no cliente sem cobranças) e 5 molduras dinâmicas de Ranking Global (Top 100/50/10/3/#1) com selo proporcional discreto e desativação automática limpa; Reporte de Bugs em Configurações com metadados técnicos seguros; Central de Suporte estritamente assíncrona (sem chatbot) com avaliação 0–5 liberada somente após resposta da equipe e conclusão; Avaliação Geral do Aplicativo discreta e equilibrada (0–5 estrelas, até 3 motivos positivos/críticos, sem recompensas); expansão da Central Administrativa para 23 áreas (novo grupo Qualidade & Suporte com notas internas isoladas e papel RBAC Atendente de Suporte — 7 papéis / 29 permissões); e regras Firestore validadas e implantadas.',
+  },
+  {
+    version: '0.6.2',
+    date: '30/12/2026',
+    summary:
+      'Atualização Estratégica da Central Administrativa — Confiabilidade, Telemetria v2, Auditoria 7 Colunas, Financeiro 7 Categorias & Roadmap P0–P4 (+0.0.1, esquema PWA v22): correção definitiva da inconsistência de funil (8 inícios vs 52 conclusões) via eventos canônicos v2 com pareamento determinístico sem truncar taxa em 100% e preservação sem mutação do legado v1; retenção D1/D7/D30 com guarda estatística de amostra (MIN = 5, nunca mascarando 1 usuário como 100% maduro); nova 20ª área "Confiabilidade de Dados" avaliando 7 dimensões objetivas; auditoria de infraestrutura e segurança em 7 colunas + guia gratuito App Check Web (reCAPTCHA v3) sem antecipar Blaze; painel financeiro de planejamento reformulado em 7 categorias sem zeros falsos e simuladores Conservador/Moderado/Otimista com break-even e capital necessário (zero cobranças/pagamentos); Roadmap P0–P4 com bloqueio duro de conclusão sem validationEvidence (UI, serviço e firestore.rules implantadas); 24 relatórios auditáveis com aba Auditoria_Calculos + Pacote ChatGPT atualizado; e documentação técnica, funcional e administrativa completa.',
+  },
   {
     version: '0.6.1',
     date: '30/12/2026',

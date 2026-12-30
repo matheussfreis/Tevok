@@ -42,6 +42,7 @@ import {
   ROADMAP_STATUS_LABELS,
   RoadmapSummarySnapshot,
 } from './adminRoadmap';
+import { DataReliabilitySummary } from './adminDataReliability';
 import { buildXlsxWorkbookBytes, XlsxSheetInput } from './xlsxGenerator';
 
 export type AdminReportTypeId =
@@ -66,7 +67,9 @@ export type AdminReportTypeId =
   | 'monetizacao'
   | 'escalabilidade'
   | 'roadmap_pendencias'
-  | 'auditoria_dados';
+  | 'auditoria_dados'
+  | 'confiabilidade_dados'
+  | 'seguranca_governanca';
 
 export type AdminExportFormat = 'pdf' | 'xlsx' | 'csv' | 'json';
 export type AdminReportDetailLevel = 'resumido' | 'padrao' | 'completo';
@@ -234,6 +237,20 @@ export const ADMIN_REPORT_CATALOG: readonly AdminReportCatalogDef[] = [
     category: 'Governança',
     defaultColumns: ['indicador', 'valor', 'classificacao', 'fonte', 'periodo', 'metodo', 'limitacao'],
   },
+  {
+    id: 'confiabilidade_dados',
+    title: '23. Confiabilidade de Dados (7 Dimensões)',
+    description: 'Diagnóstico objetivo de integridade de eventos, consistência, cobertura histórica, frescor, integrações, inconsistências e amostras insuficientes.',
+    category: 'Governança',
+    defaultColumns: ['dimensao', 'status', 'resumo', 'causa', 'correcaoSugerida'],
+  },
+  {
+    id: 'seguranca_governanca',
+    title: '24. Infraestrutura, Segurança e Governança (7 Colunas)',
+    description: 'Auditoria completa de serviços (Auth, Firestore, Rules, App Check, RBAC, Cloud Functions) com estado real, custo e prioridade P0–P4.',
+    category: 'Segurança',
+    defaultColumns: ['servico', 'estadoReal', 'configuracaoNecessaria', 'dependencias', 'custoConhecido', 'necessidadeContratacao', 'prioridade'],
+  },
 ];
 
 export interface ReportDataset {
@@ -259,6 +276,7 @@ export interface BuildReportInput {
   selectedFieldKeys?: string[];
   analyticsSummary: AnalyticsOverviewSummary | null;
   executiveSnapshot?: ExecutiveAnalyticsSnapshot | null;
+  dataReliability?: DataReliabilitySummary | null;
   technicalHealth?: TechnicalHealthSnapshot | null;
   financeSummary?: FinanceSummarySnapshot | null;
   expenses?: readonly AdminExpenseItem[];
@@ -834,18 +852,35 @@ export function buildAdminReportDataset(input: BuildReportInput): ReportDataset 
       const fin = input.financeSummary;
       const list = input.expenses ?? [];
       summaryKpis = [
-        { label: 'Pago mês atual (REAL)', value: fin ? `R$ ${fin.paidCurrentMonthBrl.toFixed(2)}` : 'R$ 0,00' },
-        { label: 'Acumulado pago (REAL)', value: fin ? `R$ ${fin.accumulatedPaidBrl.toFixed(2)}` : 'R$ 0,00' },
-        { label: 'Recorrente mensal', value: fin ? `R$ ${fin.monthlyRecurringRunRateBrl.toFixed(2)}` : 'R$ 0,00' },
-        { label: 'Orçamento mensal config.', value: fin ? `R$ ${fin.configuredMonthlyBudgetBrl.toFixed(2)}` : 'R$ 0,00' },
         {
-          label: 'Custo / usuário ativo',
-          value: fin && fin.costPerActiveUserBrl !== null ? `R$ ${fin.costPerActiveUserBrl.toFixed(2)} (${fin.costPerActiveUserClassification})` : 'INDISPONÍVEL',
+          label: '1. Despesas pagas',
+          value: fin?.sevenCategories[0]?.displayValue ?? 'Não informado / sem confirmação',
+        },
+        {
+          label: '2. Despesas pendentes',
+          value: fin?.sevenCategories[1]?.displayValue ?? 'Não informado / sem confirmação',
+        },
+        {
+          label: '3. Recorrentes confirmadas',
+          value: fin?.sevenCategories[2]?.displayValue ?? 'Não informado / sem confirmação',
+        },
+        {
+          label: '4. Orçamento disponível',
+          value: fin?.sevenCategories[3]?.displayValue ?? 'Não configurado',
+        },
+        {
+          label: '5. Investimentos planejados',
+          value: fin?.sevenCategories[4]?.displayValue ?? 'Nenhum lançado',
+        },
+        {
+          label: '7. Receitas recebidas',
+          value: fin?.sevenCategories[6]?.displayValue ?? 'Não informado / sem confirmação',
         },
       ];
       columns = [
         { key: 'data', label: 'Data' },
-        { key: 'titulo', label: 'Despesa' },
+        { key: 'titulo', label: 'Lançamento' },
+        { key: 'tipo', label: 'Tipo' },
         { key: 'categoria', label: 'Categoria' },
         { key: 'valorOriginal', label: 'Valor' },
         { key: 'moeda', label: 'Moeda' },
@@ -856,13 +891,27 @@ export function buildAdminReportDataset(input: BuildReportInput): ReportDataset 
       rows = list.slice(0, limitByDetail(list.length)).map((e) => ({
         data: e.dateIso,
         titulo: e.title,
+        tipo: e.entryKind ?? 'despesa',
         categoria: EXPENSE_CATEGORY_LABELS[e.category] ?? e.category,
         valorOriginal: e.amount,
         moeda: e.currency,
         periodicidade: EXPENSE_PERIODICITY_LABELS[e.periodicity] ?? e.periodicity,
         status: EXPENSE_STATUS_LABELS[e.status] ?? e.status,
-        classificacao: e.status === 'pago' ? 'REAL' : e.status === 'planejado' ? 'ESTIMADO' : 'REAL',
+        classificacao: e.status === 'planejado' ? 'ESTIMADO' : 'REAL',
       }));
+      if (fin?.sevenCategories) {
+        extraSheets.push({
+          name: 'Separacao_7_Categorias',
+          columns: ['Categoria Financeira', 'Valor Exibido', 'Classificação', 'Itens', 'Observação'],
+          rows: fin.sevenCategories.map((b) => [
+            b.label,
+            b.displayValue,
+            b.classification,
+            b.itemsCount,
+            b.note,
+          ]),
+        });
+      }
       break;
     }
 
@@ -1020,6 +1069,7 @@ export function buildAdminReportDataset(input: BuildReportInput): ReportDataset 
       summaryKpis = [
         { label: 'Indicadores auditados', value: String(kpis.length) },
         { label: 'Classificados REAL', value: String(kpis.filter((k) => k.provenance.classification === 'REAL').length) },
+        { label: 'INCONSISTENTE', value: String(kpis.filter((k) => k.provenance.classification === 'INCONSISTENTE').length) },
         { label: 'ESTIMADO', value: String(kpis.filter((k) => k.provenance.classification === 'ESTIMADO').length) },
         { label: 'INDISPONÍVEL', value: String(kpis.filter((k) => k.provenance.classification === 'INDISPONIVEL').length) },
       ];
@@ -1040,6 +1090,62 @@ export function buildAdminReportDataset(input: BuildReportInput): ReportDataset 
         periodo: k.provenance.periodLabel,
         metodo: k.provenance.method,
         limitacao: k.provenance.limitation ?? 'Sem limitações críticas conhecidas.',
+      }));
+      break;
+    }
+
+    case 'confiabilidade_dados': {
+      const rel = input.dataReliability;
+      summaryKpis = [
+        { label: 'Estado geral', value: rel?.overallLabel ?? 'INDISPONÍVEL' },
+        { label: 'Dimensões confiáveis', value: String(rel?.countsByStatus.confiavel ?? 0) },
+        { label: 'Dimensões limitadas', value: String(rel?.countsByStatus.limitado ?? 0) },
+        { label: 'Inconsistentes', value: String(rel?.countsByStatus.inconsistente ?? 0) },
+        { label: 'Registros inconsistentes', value: String(rel?.inconsistentRecordsCount ?? 0) },
+        { label: 'Amostra insuficiente', value: String(rel?.insufficientSampleIndicatorsCount ?? 0) },
+      ];
+      columns = [
+        { key: 'dimensao', label: 'Dimensão Avaliada' },
+        { key: 'status', label: 'Estado' },
+        { key: 'resumo', label: 'Resumo Quantitativo' },
+        { key: 'causa', label: 'Causa Objetiva' },
+        { key: 'correcaoSugerida', label: 'Ação de Correção Sugerida' },
+      ];
+      rows = (rel?.dimensions ?? []).map((d) => ({
+        dimensao: d.title,
+        status: d.statusLabel,
+        resumo: d.metricSummary,
+        causa: d.cause,
+        correcaoSugerida: d.suggestedFix,
+      }));
+      break;
+    }
+
+    case 'seguranca_governanca': {
+      const table = input.technicalHealth?.infrastructureAuditTable ?? [];
+      summaryKpis = [
+        { label: 'Serviços auditados', value: String(table.length) },
+        { label: 'Ativos', value: String(table.filter((r) => r.realState === 'ativo').length) },
+        { label: 'Pendentes / Scaffold', value: String(table.filter((r) => r.realState !== 'ativo').length) },
+        { label: 'Itens P0', value: String(table.filter((r) => r.priority === 'P0').length) },
+      ];
+      columns = [
+        { key: 'servico', label: 'Serviço' },
+        { key: 'estadoReal', label: 'Estado Real' },
+        { key: 'configuracaoNecessaria', label: 'Configuração Necessária' },
+        { key: 'dependencias', label: 'Dependências' },
+        { key: 'custoConhecido', label: 'Custo Conhecido ou Não Confirmado' },
+        { key: 'necessidadeContratacao', label: 'Necessidade de Contratação' },
+        { key: 'prioridade', label: 'Prioridade' },
+      ];
+      rows = table.map((r) => ({
+        servico: r.service,
+        estadoReal: r.realStateLabel,
+        configuracaoNecessaria: r.requiredConfiguration,
+        dependencias: r.dependencies,
+        custoConhecido: r.costStatus,
+        necessidadeContratacao: r.contractingNeedLabel,
+        prioridade: r.priority,
       }));
       break;
     }
@@ -1114,8 +1220,9 @@ export function buildReportXlsxBytes(dataset: ReportDataset): Uint8Array {
       rows: [
         ['Aplicativo', `${APP_NAME} v${APP_VERSION_LABEL}`],
         ['Relatório', dataset.title],
+        ['ID do Relatório', dataset.reportId],
         ['Período', dataset.periodLabel],
-        ['Gerado em', new Date(dataset.generatedAtIso).toLocaleString('pt-BR')],
+        ['Gerado em (ISO)', dataset.generatedAtIso],
         ['Total de registros', dataset.rows.length],
         ...dataset.summaryKpis.map((k) => [k.label, k.value]),
         ['Metodologia', dataset.methodologyNote],
@@ -1127,6 +1234,38 @@ export function buildReportXlsxBytes(dataset: ReportDataset): Uint8Array {
       name: 'Dados_Detalhados',
       columns: dataset.columns.map((c) => c.label),
       rows: dataset.rows.map((r) => dataset.columns.map((c) => r[c.key] ?? '')),
+      freezeHeader: true,
+      autoFilter: true,
+    },
+    {
+      name: 'Auditoria_Calculos',
+      columns: ['Campo / Regra', 'Definição Auditável', 'Classificação'],
+      rows: [
+        ['Versão do Aplicativo', `${APP_NAME} v${APP_VERSION_LABEL}`, 'REAL'],
+        ['Data/Hora de Geração', dataset.generatedAtIso, 'REAL'],
+        ['Período Selecionado', dataset.periodLabel, 'REAL'],
+        ['Registros Exportados', dataset.rows.length, 'REAL'],
+        [
+          'Taxa de Conclusão (v0.6.2+)',
+          'v2 pareado = (pairedCompletes / v2Starts) * 100; bruto = (completes / starts) * 100. Nunca cortada artificialmente em 100%.',
+          'REAL',
+        ],
+        [
+          'Retenção D1/D7/D30',
+          'Coorte por primeiro acesso <= (ref - offset). Amostra mínima recomendada n=5; quando n=0 exibe "Dados insuficientes".',
+          'REAL',
+        ],
+        [
+          'R$ 0,00 Financeiro',
+          'Exibido como REAL apenas com confirmação explícita ou lançamentos reais; ausência de integração = INDISPONÍVEL.',
+          'REAL',
+        ],
+        [
+          'Classificações Permitidas',
+          'REAL | ESTIMADO | SIMULADO | INDISPONIVEL | INCONSISTENTE',
+          'REAL',
+        ],
+      ],
       freezeHeader: true,
       autoFilter: true,
     },

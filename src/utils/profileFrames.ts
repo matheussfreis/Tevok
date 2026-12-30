@@ -1,0 +1,1020 @@
+/**
+ * TEVOK v0.6.3 — Centralized Ornamental Profile Frames & Inventory Engine
+ *
+ * Pure, side-effect-free source of truth for:
+ *  1. All 38 Rank Tier Ornamental Frames (Ferro V..I through Líder V..I + Mestre III..I)
+ *  2. Exclusive Rare/Epic/Legendary Achievement Frames
+ *  3. Verified Community & Recognition Frames (Alpha, Beta, Contributors, Supporters, Pioneers)
+ *  4. Dynamic Global Ranking Position Frames (Top 100, Top 50, Top 10, Top 3, #1)
+ *  5. Future Subscriber Frames (catalog prepared cleanly without billing/checkout)
+ *
+ * Governance & Integrity Rules:
+ *  - Every frame unlock is computed deterministically from real verified state:
+ *      • Rank frames: real XP / reached rank tier (permanently retained once earned)
+ *      • Achievement frames: real unlocked achievements
+ *      • Community frames: admin-verified `/user_recognitions/{uid}` only (never auto-granted)
+ *      • Dynamic ranking frames: strictly real live global ranking position (1..100);
+ *        automatically deactivated the moment the user loses that position, without
+ *        ever revoking permanent frames earned via ranks, achievements, or recognitions.
+ *      • Subscriber frames: future benefit only (`isPurchasableNow: false`), never unlockable
+ *        client-side in v0.6.3.
+ *  - Client tampering with `equippedFrameId` is neutralized by `resolveEffectiveProfileFrame`.
+ */
+
+import {
+  DIVISION_TO_ROMAN,
+  RANK_CATEGORY_SPECS,
+  resolveRankFromXp,
+  TOTAL_RANK_TIERS,
+  type RankCategorySpec,
+} from './rankSystem';
+import type { MinistryCategory, RankDivisionNumber, RankDivisionRoman } from '../types/teolearn';
+
+export type ProfileFrameCategory =
+  | 'rank'
+  | 'conquista'
+  | 'comunidade'
+  | 'ranking'
+  | 'assinante';
+
+export type ProfileFrameRarity =
+  | 'Comum'
+  | 'Incomum'
+  | 'Rara'
+  | 'Épica'
+  | 'Lendária'
+  | 'Mítica';
+
+export type FrameOrnamentStyle =
+  | 'classic_bezel'
+  | 'notched_crest'
+  | 'filigree_arch'
+  | 'imperial_laurel'
+  | 'faceted_prism'
+  | 'sovereign_halo'
+  | 'celestial_crown'
+  | 'achievement_seal'
+  | 'community_sigil'
+  | 'ranking_laurel'
+  | 'subscriber_velvet';
+
+export interface ProfileFramePalette {
+  readonly primary: string;
+  readonly secondary: string;
+  readonly accent: string;
+  readonly glow: string;
+  readonly innerTrack: string;
+}
+
+export interface ProfileFrameDefinition {
+  readonly id: string;
+  readonly name: string;
+  readonly shortLabel: string;
+  readonly category: ProfileFrameCategory;
+  readonly rarity: ProfileFrameRarity;
+  readonly description: string;
+  readonly unlockRequirement: string;
+  readonly isPermanent: boolean;
+  readonly isDynamic: boolean;
+  readonly isFutureSubscriber?: boolean;
+  readonly ornamentStyle: FrameOrnamentStyle;
+  /** Visual complexity tier 1..6 for progressive ring refinement */
+  readonly ornamentLevel: 1 | 2 | 3 | 4 | 5 | 6;
+  readonly palette: ProfileFramePalette;
+  /** Rank metadata (only for category === 'rank') */
+  readonly rankCategory?: MinistryCategory;
+  readonly rankDivision?: RankDivisionNumber;
+  readonly rankDivisionRoman?: RankDivisionRoman;
+  /** 1..38 ascending index across all rank tiers */
+  readonly rankTierIndex?: number;
+  readonly rankMinXp?: number;
+  /** Achievement unlock ID (only for category === 'conquista') */
+  readonly requiredAchievementId?: string;
+  /** Verified recognition IDs that unlock this frame (only for category === 'comunidade') */
+  readonly requiredRecognitionIds?: readonly string[];
+  /** Maximum real ranking position allowed for dynamic activation (1, 3, 10, 50, 100) */
+  readonly maxRankingPosition?: 1 | 3 | 10 | 50 | 100;
+  readonly sortOrder: number;
+}
+
+export interface CommunityRecognitionCategorySpec {
+  readonly id: string;
+  readonly label: string;
+  readonly description: string;
+  readonly awardIds: readonly string[];
+  readonly frameId: string;
+  readonly extensible?: boolean;
+}
+
+export const COMMUNITY_RECOGNITION_CATEGORIES: readonly CommunityRecognitionCategorySpec[] = [
+  {
+    id: 'alpha',
+    label: 'Alpha Tester & Fase Alpha',
+    description: 'Participantes verificados dos primeiros testes Alpha do Tevok.',
+    awardIds: ['ach-dev-alpha-tester', 'ach-dev-alpha-participant'],
+    frameId: 'frame:community:alpha',
+  },
+  {
+    id: 'beta',
+    label: 'Beta Tester & Fase Beta',
+    description: 'Testadores verificados que validaram recursos e estabilidade na fase Beta.',
+    awardIds: ['ach-dev-beta-tester', 'ach-dev-beta-participant'],
+    frameId: 'frame:community:beta',
+  },
+  {
+    id: 'contributor',
+    label: 'Colaborador da Evolução',
+    description: 'Membros que enviaram reportes úteis, sugestões ou melhorias verificadas.',
+    awardIds: ['ach-dev-test-collaborator', 'ach-dev-evolution-contributor'],
+    frameId: 'frame:community:contributor',
+  },
+  {
+    id: 'supporter',
+    label: 'Apoiador de Fase Especial & Fundador',
+    description: 'Apoiadores iniciais e membros fundadores reconhecidos pela equipe.',
+    awardIds: ['ach-dev-early-supporter', 'ach-dev-founding-member'],
+    frameId: 'frame:community:supporter',
+  },
+  {
+    id: 'pioneer',
+    label: 'Pioneiro & Explorador',
+    description: 'Usuários pioneiros que acompanharam marcos históricos do Tevok.',
+    awardIds: ['ach-dev-pioneer', 'ach-dev-feature-explorer'],
+    frameId: 'frame:community:pioneer',
+    extensible: true,
+  },
+];
+
+function deriveRankFrameRarity(rankNumber: number, division: RankDivisionNumber): ProfileFrameRarity {
+  if (rankNumber === 8) return division === 1 ? 'Mítica' : 'Lendária';
+  if (rankNumber === 7) return division <= 2 ? 'Lendária' : 'Épica';
+  if (rankNumber === 6) return division <= 2 ? 'Épica' : 'Rara';
+  if (rankNumber === 5) return division === 1 ? 'Épica' : 'Rara';
+  if (rankNumber === 4) return division <= 2 ? 'Rara' : 'Incomum';
+  if (rankNumber === 3) return division <= 2 ? 'Incomum' : 'Comum';
+  return 'Comum';
+}
+
+function deriveRankOrnamentStyle(spec: RankCategorySpec): FrameOrnamentStyle {
+  switch (spec.id) {
+    case 'ferro':
+      return 'classic_bezel';
+    case 'bronze':
+      return 'notched_crest';
+    case 'prata':
+      return 'filigree_arch';
+    case 'ouro':
+      return 'imperial_laurel';
+    case 'platina':
+      return 'faceted_prism';
+    case 'diamante':
+      return 'faceted_prism';
+    case 'lider':
+      return 'sovereign_halo';
+    case 'mestre':
+    default:
+      return 'celestial_crown';
+  }
+}
+
+function deriveRankOrnamentLevel(
+  spec: RankCategorySpec,
+  division: RankDivisionNumber,
+): 1 | 2 | 3 | 4 | 5 | 6 {
+  if (spec.id === 'mestre') {
+    if (division === 1) return 6;
+    if (division === 2) return 5;
+    return 4;
+  }
+  const step = 6 - division; // V=1, IV=2, III=3, II=4, I=5
+  return Math.max(1, Math.min(5, step)) as 1 | 2 | 3 | 4 | 5;
+}
+
+function buildAllRankFrames(): ProfileFrameDefinition[] {
+  const frames: ProfileFrameDefinition[] = [];
+  let tierIndex = 0;
+
+  for (const spec of RANK_CATEGORY_SPECS) {
+    for (let idx = 0; idx < spec.divisions.length; idx++) {
+      const division = spec.divisions[idx];
+      const roman = DIVISION_TO_ROMAN[division];
+      tierIndex += 1;
+      const minXp = spec.minXp + idx * spec.divisionStepXp;
+      const id = `frame:rank:${spec.id}_${division}`;
+      const fullRankName = `${spec.title} ${roman}`;
+
+      frames.push({
+        id,
+        name: `Moldura ${fullRankName}`,
+        shortLabel: fullRankName,
+        category: 'rank',
+        rarity: deriveRankFrameRarity(spec.rank, division),
+        description: `Moldura ornamental exclusiva concedida ao alcançar a divisão ${fullRankName}.`,
+        unlockRequirement: `Alcançar o rank ${fullRankName} (${minXp.toLocaleString('pt-BR')} XP)`,
+        isPermanent: true,
+        isDynamic: false,
+        ornamentStyle: deriveRankOrnamentStyle(spec),
+        ornamentLevel: deriveRankOrnamentLevel(spec, division),
+        palette: {
+          primary: spec.theme.accentHex,
+          secondary: spec.theme.highlightHex,
+          accent: spec.theme.borderHex,
+          glow: `${spec.theme.accentHex}44`,
+          innerTrack: spec.theme.tintHex,
+        },
+        rankCategory: spec.title,
+        rankDivision: division,
+        rankDivisionRoman: roman,
+        rankTierIndex: tierIndex,
+        rankMinXp: minXp,
+        sortOrder: 100 + tierIndex,
+      });
+    }
+  }
+  return frames;
+}
+
+export const RANK_PROFILE_FRAMES: readonly ProfileFrameDefinition[] = buildAllRankFrames();
+
+export const ACHIEVEMENT_PROFILE_FRAMES: readonly ProfileFrameDefinition[] = [
+  {
+    id: 'frame:ach:fidelidade_30',
+    name: 'Aliança de Constância',
+    shortLabel: 'Constância 30d',
+    category: 'conquista',
+    rarity: 'Rara',
+    description: 'Moldura de ouro fosco com detalhes em louro celebrando 30 dias seguidos de estudo.',
+    unlockRequirement: 'Conquista "Mês de fidelidade" (30 dias de sequência)',
+    isPermanent: true,
+    isDynamic: false,
+    ornamentStyle: 'achievement_seal',
+    ornamentLevel: 3,
+    palette: {
+      primary: '#C89E3C',
+      secondary: '#F5DC8E',
+      accent: '#9A7420',
+      glow: '#C89E3C40',
+      innerTrack: '#1A2438',
+    },
+    requiredAchievementId: 'ach-streak-30',
+    sortOrder: 301,
+  },
+  {
+    id: 'frame:ach:raizes_60',
+    name: 'Raízes Junto às Águas',
+    shortLabel: 'Raízes 60d',
+    category: 'conquista',
+    rarity: 'Épica',
+    description: 'Moldura esmeralda e ouro editorial inspirada no Salmo 1 para 60 dias firmes.',
+    unlockRequirement: 'Conquista "Sessenta dias de raiz" (60 dias de sequência)',
+    isPermanent: true,
+    isDynamic: false,
+    ornamentStyle: 'imperial_laurel',
+    ornamentLevel: 4,
+    palette: {
+      primary: '#10B981',
+      secondary: '#A7F3D0',
+      accent: '#DFB858',
+      glow: '#10B98140',
+      innerTrack: '#0F2421',
+    },
+    requiredAchievementId: 'ach-streak-60',
+    sortOrder: 302,
+  },
+  {
+    id: 'frame:ach:leitor_100',
+    name: 'Pergaminho Centenário',
+    shortLabel: '100 Capítulos',
+    category: 'conquista',
+    rarity: 'Rara',
+    description: 'Filigrana azul-marinho e pergaminho dourado por alcançar 100 capítulos lidos.',
+    unlockRequirement: 'Conquista de 100 capítulos bíblicos lidos',
+    isPermanent: true,
+    isDynamic: false,
+    ornamentStyle: 'filigree_arch',
+    ornamentLevel: 3,
+    palette: {
+      primary: '#3B82F6',
+      secondary: '#BFDBFE',
+      accent: '#DFB858',
+      glow: '#3B82F640',
+      innerTrack: '#0F1F3A',
+    },
+    requiredAchievementId: 'ach-cap-100',
+    sortOrder: 303,
+  },
+  {
+    id: 'frame:ach:evangelhos_4',
+    name: 'Harmonia dos Quatro Evangelhos',
+    shortLabel: '4 Evangelhos',
+    category: 'conquista',
+    rarity: 'Épica',
+    description: 'Quatro vértices iluminados representando Mateus, Marcos, Lucas e João.',
+    unlockRequirement: 'Conquista "Os Quatro Evangelhos"',
+    isPermanent: true,
+    isDynamic: false,
+    ornamentStyle: 'faceted_prism',
+    ornamentLevel: 4,
+    palette: {
+      primary: '#D4AF37',
+      secondary: '#FFF2C6',
+      accent: '#60A5FA',
+      glow: '#D4AF3745',
+      innerTrack: '#16243D',
+    },
+    requiredAchievementId: 'ach-4-evangelhos',
+    sortOrder: 304,
+  },
+  {
+    id: 'frame:ach:nt_27',
+    name: 'Selo do Novo Testamento',
+    shortLabel: 'NT Completo',
+    category: 'conquista',
+    rarity: 'Lendária',
+    description: 'Ornamento soberano reservado a quem concluiu os estudos dos 27 livros do NT.',
+    unlockRequirement: 'Concluir os estudos de todos os 27 livros do Novo Testamento',
+    isPermanent: true,
+    isDynamic: false,
+    ornamentStyle: 'sovereign_halo',
+    ornamentLevel: 5,
+    palette: {
+      primary: '#E5C158',
+      secondary: '#FFF8DC',
+      accent: '#A855F7',
+      glow: '#E5C15855',
+      innerTrack: '#1B1A33',
+    },
+    requiredAchievementId: 'ach-nt-27',
+    sortOrder: 305,
+  },
+  {
+    id: 'frame:ach:mordomo_dons',
+    name: 'Cálice da Multiforme Graça',
+    shortLabel: '24 Dons',
+    category: 'conquista',
+    rarity: 'Épica',
+    description: 'Moldura de safira e ouro celebrando o estudo completo dos 24 dons espirituais.',
+    unlockRequirement: 'Conquista "Mordomo da multiforme graça" (24 dons concluídos)',
+    isPermanent: true,
+    isDynamic: false,
+    ornamentStyle: 'achievement_seal',
+    ornamentLevel: 4,
+    palette: {
+      primary: '#6366F1',
+      secondary: '#E0E7FF',
+      accent: '#DFB858',
+      glow: '#6366F145',
+      innerTrack: '#151B38',
+    },
+    requiredAchievementId: 'ach-gift-study-24',
+    sortOrder: 306,
+  },
+  {
+    id: 'frame:ach:discernimento_pleno',
+    name: 'Coroa do Discernimento',
+    shortLabel: 'Discernimento',
+    category: 'conquista',
+    rarity: 'Lendária',
+    description: 'Aura refinada concedida pela conclusão integral das 4 jornadas de dons.',
+    unlockRequirement: 'Conquista "Discernimento completo das Escrituras"',
+    isPermanent: true,
+    isDynamic: false,
+    ornamentStyle: 'celestial_crown',
+    ornamentLevel: 5,
+    palette: {
+      primary: '#F59E0B',
+      secondary: '#FEF3C7',
+      accent: '#38BDF8',
+      glow: '#F59E0B50',
+      innerTrack: '#1E1A12',
+    },
+    requiredAchievementId: 'ach-gift-theme-4',
+    sortOrder: 307,
+  },
+];
+
+export const COMMUNITY_PROFILE_FRAMES: readonly ProfileFrameDefinition[] = [
+  {
+    id: 'frame:community:alpha',
+    name: 'Selo Alpha Tevok',
+    shortLabel: 'Alpha',
+    category: 'comunidade',
+    rarity: 'Lendária',
+    description: 'Reconhecimento permanente e exclusivo para participantes verificados da fase Alpha.',
+    unlockRequirement: 'Reconhecimento oficial de Tester ou Participante Alpha (verificado pela equipe)',
+    isPermanent: true,
+    isDynamic: false,
+    ornamentStyle: 'community_sigil',
+    ornamentLevel: 5,
+    palette: {
+      primary: '#D4AF37',
+      secondary: '#FFF3C4',
+      accent: '#38BDF8',
+      glow: '#D4AF3755',
+      innerTrack: '#111F38',
+    },
+    requiredRecognitionIds: ['ach-dev-alpha-tester', 'ach-dev-alpha-participant'],
+    sortOrder: 401,
+  },
+  {
+    id: 'frame:community:beta',
+    name: 'Selo Beta Tevok',
+    shortLabel: 'Beta',
+    category: 'comunidade',
+    rarity: 'Épica',
+    description: 'Moldura permanente dedicada aos testadores verificados da fase Beta do Tevok.',
+    unlockRequirement: 'Reconhecimento oficial de Tester ou Participante Beta (verificado pela equipe)',
+    isPermanent: true,
+    isDynamic: false,
+    ornamentStyle: 'community_sigil',
+    ornamentLevel: 4,
+    palette: {
+      primary: '#38BDF8',
+      secondary: '#E0F2FE',
+      accent: '#C89E3C',
+      glow: '#38BDF84A',
+      innerTrack: '#0F223A',
+    },
+    requiredRecognitionIds: ['ach-dev-beta-tester', 'ach-dev-beta-participant'],
+    sortOrder: 402,
+  },
+  {
+    id: 'frame:community:contributor',
+    name: 'Insígnia do Colaborador',
+    shortLabel: 'Colaborador',
+    category: 'comunidade',
+    rarity: 'Épica',
+    description: 'Homenagem permanente a quem contribuiu ativamente com testes, reportes e evolução.',
+    unlockRequirement: 'Reconhecimento oficial de Colaborador verificado pela equipe',
+    isPermanent: true,
+    isDynamic: false,
+    ornamentStyle: 'imperial_laurel',
+    ornamentLevel: 4,
+    palette: {
+      primary: '#14B8A6',
+      secondary: '#CCFBF1',
+      accent: '#DFB858',
+      glow: '#14B8A645',
+      innerTrack: '#0E2427',
+    },
+    requiredRecognitionIds: ['ach-dev-test-collaborator', 'ach-dev-evolution-contributor'],
+    sortOrder: 403,
+  },
+  {
+    id: 'frame:community:supporter',
+    name: 'Brasão de Apoiador Especial',
+    shortLabel: 'Apoiador',
+    category: 'comunidade',
+    rarity: 'Lendária',
+    description: 'Moldura comemorativa permanente para apoiadores de fases especiais e fundadores.',
+    unlockRequirement: 'Reconhecimento oficial de Apoiador Inicial ou Membro Fundador',
+    isPermanent: true,
+    isDynamic: false,
+    ornamentStyle: 'sovereign_halo',
+    ornamentLevel: 5,
+    palette: {
+      primary: '#E0A83E',
+      secondary: '#FEF3C7',
+      accent: '#F43F5E',
+      glow: '#E0A83E50',
+      innerTrack: '#221824',
+    },
+    requiredRecognitionIds: ['ach-dev-early-supporter', 'ach-dev-founding-member'],
+    sortOrder: 404,
+  },
+  {
+    id: 'frame:community:pioneer',
+    name: 'Estrela dos Pioneiros',
+    shortLabel: 'Pioneiro',
+    category: 'comunidade',
+    rarity: 'Rara',
+    description: 'Marca histórica permanente concedida a pioneiros e exploradores verificados.',
+    unlockRequirement: 'Reconhecimento oficial de Pioneiro ou Explorador de Recursos',
+    isPermanent: true,
+    isDynamic: false,
+    ornamentStyle: 'filigree_arch',
+    ornamentLevel: 3,
+    palette: {
+      primary: '#818CF8',
+      secondary: '#E0E7FF',
+      accent: '#DFB858',
+      glow: '#818CF845',
+      innerTrack: '#151B38',
+    },
+    requiredRecognitionIds: ['ach-dev-pioneer', 'ach-dev-feature-explorer'],
+    sortOrder: 405,
+  },
+];
+
+export const DYNAMIC_RANKING_PROFILE_FRAMES: readonly ProfileFrameDefinition[] = [
+  {
+    id: 'frame:ranking:top100',
+    name: 'Emblema Top 100 Global',
+    shortLabel: 'Top 100',
+    category: 'ranking',
+    rarity: 'Incomum',
+    description: 'Moldura dinâmica ativa exclusivamente enquanto seu perfil estiver entre os 100 melhores.',
+    unlockRequirement: 'Estar atualmente entre 1º e 100º no Ranking Global (ativa apenas enquanto mantiver a posição)',
+    isPermanent: false,
+    isDynamic: true,
+    ornamentStyle: 'ranking_laurel',
+    ornamentLevel: 2,
+    palette: {
+      primary: '#64748B',
+      secondary: '#E2E8F0',
+      accent: '#C89E3C',
+      glow: '#94A3B838',
+      innerTrack: '#121E33',
+    },
+    maxRankingPosition: 100,
+    sortOrder: 501,
+  },
+  {
+    id: 'frame:ranking:top50',
+    name: 'Emblema Top 50 Global',
+    shortLabel: 'Top 50',
+    category: 'ranking',
+    rarity: 'Rara',
+    description: 'Moldura dinâmica ativa exclusivamente enquanto seu perfil estiver entre os 50 melhores.',
+    unlockRequirement: 'Estar atualmente entre 1º e 50º no Ranking Global (ativa apenas enquanto mantiver a posição)',
+    isPermanent: false,
+    isDynamic: true,
+    ornamentStyle: 'ranking_laurel',
+    ornamentLevel: 3,
+    palette: {
+      primary: '#10B981',
+      secondary: '#A7F3D0',
+      accent: '#DFB858',
+      glow: '#10B98142',
+      innerTrack: '#0F2229',
+    },
+    maxRankingPosition: 50,
+    sortOrder: 502,
+  },
+  {
+    id: 'frame:ranking:top10',
+    name: 'Louros Top 10 Global',
+    shortLabel: 'Top 10',
+    category: 'ranking',
+    rarity: 'Épica',
+    description: 'Moldura dinâmica de safira e ouro reservada aos 10 primeiros colocados atuais.',
+    unlockRequirement: 'Estar atualmente entre 1º e 10º no Ranking Global (ativa apenas enquanto mantiver a posição)',
+    isPermanent: false,
+    isDynamic: true,
+    ornamentStyle: 'ranking_laurel',
+    ornamentLevel: 4,
+    palette: {
+      primary: '#3B82F6',
+      secondary: '#DBEAFE',
+      accent: '#E5C158',
+      glow: '#3B82F64D',
+      innerTrack: '#0F1F3D',
+    },
+    maxRankingPosition: 10,
+    sortOrder: 503,
+  },
+  {
+    id: 'frame:ranking:top3',
+    name: 'Pódio Top 3 Global',
+    shortLabel: 'Top 3',
+    category: 'ranking',
+    rarity: 'Lendária',
+    description: 'Moldura dinâmica de pódio ativa somente enquanto ocupar o 1º, 2º ou 3º lugar.',
+    unlockRequirement: 'Estar atualmente no Pódio Top 3 do Ranking Global (ativa apenas enquanto mantiver a posição)',
+    isPermanent: false,
+    isDynamic: true,
+    ornamentStyle: 'sovereign_halo',
+    ornamentLevel: 5,
+    palette: {
+      primary: '#E5C158',
+      secondary: '#FFF4C7',
+      accent: '#F59E0B',
+      glow: '#E5C1585C',
+      innerTrack: '#241B0D',
+    },
+    maxRankingPosition: 3,
+    sortOrder: 504,
+  },
+  {
+    id: 'frame:ranking:rank1',
+    name: 'Coroa do 1º Lugar Global',
+    shortLabel: '1º Lugar',
+    category: 'ranking',
+    rarity: 'Mítica',
+    description: 'Moldura dinâmica soberana concedida exclusivamente ao atual 1º colocado do Ranking Global.',
+    unlockRequirement: 'Ocupar atualmente a 1ª posição no Ranking Global (desativa automaticamente ao perder o 1º lugar)',
+    isPermanent: false,
+    isDynamic: true,
+    ornamentStyle: 'celestial_crown',
+    ornamentLevel: 6,
+    palette: {
+      primary: '#F5D061',
+      secondary: '#FFFBE6',
+      accent: '#F97316',
+      glow: '#F5D06170',
+      innerTrack: '#291D08',
+    },
+    maxRankingPosition: 1,
+    sortOrder: 505,
+  },
+];
+
+export const FUTURE_SUBSCRIBER_PROFILE_FRAMES: readonly ProfileFrameDefinition[] = [
+  {
+    id: 'frame:subscriber:ouro_editorial',
+    name: 'Edição Ouro Editorial',
+    shortLabel: 'Assinante Ouro',
+    category: 'assinante',
+    rarity: 'Épica',
+    description: 'Moldura preparada para futuros apoiadores e assinantes do Tevok. Nenhuma cobrança está ativa.',
+    unlockRequirement: 'Reservada para futuros planos de assinatura/apoio (indisponível para compra nesta versão)',
+    isPermanent: false,
+    isDynamic: false,
+    isFutureSubscriber: true,
+    ornamentStyle: 'subscriber_velvet',
+    ornamentLevel: 4,
+    palette: {
+      primary: '#D4AF37',
+      secondary: '#FAF0C8',
+      accent: '#94A3B8',
+      glow: '#D4AF3738',
+      innerTrack: '#152238',
+    },
+    sortOrder: 601,
+  },
+  {
+    id: 'frame:subscriber:safira_imperial',
+    name: 'Safira Imperial',
+    shortLabel: 'Assinante Safira',
+    category: 'assinante',
+    rarity: 'Lendária',
+    description: 'Acabamento institucional azul-real preparado para benefícios futuros de assinatura.',
+    unlockRequirement: 'Reservada para futuros planos de assinatura/apoio (indisponível para compra nesta versão)',
+    isPermanent: false,
+    isDynamic: false,
+    isFutureSubscriber: true,
+    ornamentStyle: 'subscriber_velvet',
+    ornamentLevel: 5,
+    palette: {
+      primary: '#2563EB',
+      secondary: '#BFDBFE',
+      accent: '#E5C158',
+      glow: '#2563EB40',
+      innerTrack: '#0C1A35',
+    },
+    sortOrder: 602,
+  },
+];
+
+export const ALL_PROFILE_FRAMES: readonly ProfileFrameDefinition[] = [
+  ...RANK_PROFILE_FRAMES,
+  ...ACHIEVEMENT_PROFILE_FRAMES,
+  ...COMMUNITY_PROFILE_FRAMES,
+  ...DYNAMIC_RANKING_PROFILE_FRAMES,
+  ...FUTURE_SUBSCRIBER_PROFILE_FRAMES,
+];
+
+const FRAME_BY_ID = new Map<string, ProfileFrameDefinition>(
+  ALL_PROFILE_FRAMES.map((frame) => [frame.id, frame]),
+);
+
+export const FRAME_ID_REGEX = /^[a-z0-9:_-]{4,64}$/;
+
+export function isSafeEquippedFrameId(value: unknown): value is string {
+  if (typeof value !== 'string' || !FRAME_ID_REGEX.test(value)) return false;
+  const frame = FRAME_BY_ID.get(value);
+  if (!frame) return false;
+  if (frame.isFutureSubscriber || value.startsWith('frame:subscriber:')) return false;
+  return true;
+}
+
+export function getProfileFrameById(id: string | null | undefined): ProfileFrameDefinition | null {
+  if (!id || typeof id !== 'string') return null;
+  return FRAME_BY_ID.get(id) ?? null;
+}
+
+/**
+ * Returns the highest dynamic ranking frame corresponding to a real position (1..100).
+ * Returns null if position is missing or outside 1..100.
+ */
+export function resolveHighestDynamicRankingFrame(
+  position: number | null | undefined,
+): ProfileFrameDefinition | null {
+  if (typeof position !== 'number' || !Number.isFinite(position)) return null;
+  const pos = Math.floor(position);
+  if (pos < 1 || pos > 100) return null;
+  if (pos === 1) return FRAME_BY_ID.get('frame:ranking:rank1') ?? null;
+  if (pos <= 3) return FRAME_BY_ID.get('frame:ranking:top3') ?? null;
+  if (pos <= 10) return FRAME_BY_ID.get('frame:ranking:top10') ?? null;
+  if (pos <= 50) return FRAME_BY_ID.get('frame:ranking:top50') ?? null;
+  return FRAME_BY_ID.get('frame:ranking:top100') ?? null;
+}
+
+export function isDynamicRankingFrameEligibleForPosition(
+  frame: ProfileFrameDefinition,
+  position: number | null | undefined,
+): boolean {
+  if (!frame.isDynamic || !frame.maxRankingPosition) return false;
+  if (typeof position !== 'number' || !Number.isFinite(position)) return false;
+  const pos = Math.floor(position);
+  return pos >= 1 && pos <= frame.maxRankingPosition;
+}
+
+/**
+ * Formats a concise, proportional ranking position badge (`#1`, `#2`, `#42`) for overlay on avatars.
+ * Returns null when the position is invalid or outside Top 100.
+ */
+export function formatRankingPositionBadge(
+  position: number | null | undefined,
+): { label: string; tier: 'rank1' | 'top3' | 'top10' | 'top50' | 'top100' } | null {
+  if (typeof position !== 'number' || !Number.isFinite(position)) return null;
+  const pos = Math.floor(position);
+  if (pos < 1 || pos > 100) return null;
+  const tier =
+    pos === 1
+      ? 'rank1'
+      : pos <= 3
+        ? 'top3'
+        : pos <= 10
+          ? 'top10'
+          : pos <= 50
+            ? 'top50'
+            : 'top100';
+  return { label: `#${pos}`, tier };
+}
+
+export interface FrameInventoryInput {
+  readonly xp: number;
+  readonly unlockedAchievementIds?: readonly string[];
+  readonly specialRecognitionIds?: readonly string[];
+  readonly persistedUnlockedFrameIds?: readonly string[];
+  readonly currentRankingPosition?: number | null;
+  /** Future monetization readiness — always false in v0.6.3 (no billing implemented). */
+  readonly isActiveSubscriber?: boolean;
+}
+
+export interface ProfileFrameInventoryItem {
+  readonly frame: ProfileFrameDefinition;
+  readonly unlocked: boolean;
+  readonly statusLabel: string;
+  readonly reason: string;
+}
+
+export interface ResolvedProfileFrameInventory {
+  readonly items: readonly ProfileFrameInventoryItem[];
+  readonly unlockedFrameIds: readonly string[];
+  readonly permanentUnlockedFrameIds: readonly string[];
+  readonly activeDynamicFrameIds: readonly string[];
+  readonly countsByCategory: Record<ProfileFrameCategory, { unlocked: number; total: number }>;
+  readonly totalUnlocked: number;
+  readonly totalCatalog: number;
+}
+
+/**
+ * Centralized inventory resolver:
+ * Computes unlocked & locked frames across all 5 sources with strict deduplication
+ * and zero risk of client-forged dynamic/subscriber/community unlocks.
+ */
+export function resolveProfileFrameInventory(
+  input: FrameInventoryInput,
+): ResolvedProfileFrameInventory {
+  const rankState = resolveRankFromXp(Math.max(0, Number.isFinite(input.xp) ? input.xp : 0));
+  const rankSpec = RANK_CATEGORY_SPECS[rankState.orderIndex] ?? RANK_CATEGORY_SPECS[0];
+  const currentRankFrameId = `frame:rank:${rankSpec.id}_${rankState.subLevel}`;
+  const currentRankFrame = FRAME_BY_ID.get(currentRankFrameId);
+  const currentRankTierIndex = currentRankFrame?.rankTierIndex ?? 1;
+
+  const unlockedAchSet = new Set(input.unlockedAchievementIds ?? []);
+  const recognitionSet = new Set(input.specialRecognitionIds ?? []);
+  // Only allow persisted permanent rank frames (e.g. if rank migration preserved history)
+  const persistedRankSet = new Set(
+    (input.persistedUnlockedFrameIds ?? []).filter(
+      (id) => id.startsWith('frame:rank:') && FRAME_BY_ID.has(id),
+    ),
+  );
+
+  const items: ProfileFrameInventoryItem[] = [];
+  const unlockedIds: string[] = [];
+  const permanentIds: string[] = [];
+  const activeDynamicIds: string[] = [];
+  const countsByCategory: Record<ProfileFrameCategory, { unlocked: number; total: number }> = {
+    rank: { unlocked: 0, total: 0 },
+    conquista: { unlocked: 0, total: 0 },
+    comunidade: { unlocked: 0, total: 0 },
+    ranking: { unlocked: 0, total: 0 },
+    assinante: { unlocked: 0, total: 0 },
+  };
+
+  for (const frame of ALL_PROFILE_FRAMES) {
+    countsByCategory[frame.category].total += 1;
+    let unlocked = false;
+    let statusLabel = 'Bloqueada';
+    let reason = frame.unlockRequirement;
+
+    if (frame.category === 'rank') {
+      const reachedByXp = (frame.rankTierIndex ?? 999) <= currentRankTierIndex;
+      const preserved = persistedRankSet.has(frame.id);
+      unlocked = reachedByXp || preserved;
+      if (unlocked) {
+        statusLabel = 'Desbloqueada (Permanente)';
+        reason = `Conquistada ao atingir ${frame.shortLabel}.`;
+      }
+    } else if (frame.category === 'conquista') {
+      unlocked = Boolean(frame.requiredAchievementId && unlockedAchSet.has(frame.requiredAchievementId));
+      if (unlocked) {
+        statusLabel = 'Desbloqueada (Permanente)';
+        reason = 'Conquista especial desbloqueada.';
+      }
+    } else if (frame.category === 'comunidade') {
+      unlocked = Boolean(
+        frame.requiredRecognitionIds?.some((recId) => recognitionSet.has(recId)),
+      );
+      if (unlocked) {
+        statusLabel = 'Reconhecimento Verificado';
+        reason = 'Concedida permanentemente pela equipe do Tevok.';
+      }
+    } else if (frame.category === 'ranking') {
+      unlocked = isDynamicRankingFrameEligibleForPosition(frame, input.currentRankingPosition);
+      if (unlocked) {
+        statusLabel = `Ativa (#${Math.floor(input.currentRankingPosition!)})`;
+        reason = 'Ativa enquanto mantiver esta faixa no Ranking Global.';
+      } else {
+        statusLabel = 'Dinâmica (Inativa)';
+        reason = frame.unlockRequirement;
+      }
+    } else if (frame.category === 'assinante') {
+      // Strictly inactive unless future verified subscription architecture enables it
+      unlocked = Boolean(input.isActiveSubscriber);
+      statusLabel = unlocked ? 'Ativa (Assinante)' : 'Futuro Benefício';
+      reason = frame.unlockRequirement;
+    }
+
+    if (unlocked) {
+      countsByCategory[frame.category].unlocked += 1;
+      unlockedIds.push(frame.id);
+      if (frame.isPermanent) permanentIds.push(frame.id);
+      if (frame.isDynamic) activeDynamicIds.push(frame.id);
+    }
+
+    items.push({ frame, unlocked, statusLabel, reason });
+  }
+
+  return {
+    items,
+    unlockedFrameIds: unlockedIds,
+    permanentUnlockedFrameIds: permanentIds,
+    activeDynamicFrameIds: activeDynamicIds,
+    countsByCategory,
+    totalUnlocked: unlockedIds.length,
+    totalCatalog: ALL_PROFILE_FRAMES.length,
+  };
+}
+
+export interface EffectiveProfileFrameResult {
+  readonly activeFrame: ProfileFrameDefinition | null;
+  readonly activeFrameId: string | null;
+  readonly dynamicFrameExpired: boolean;
+  readonly expiredFrameId: string | null;
+  readonly fallbackApplied: boolean;
+  readonly rankingBadge: { label: string; tier: 'rank1' | 'top3' | 'top10' | 'top50' | 'top100' } | null;
+}
+
+/**
+ * Resolves the exact frame to render on a profile avatar & share card.
+ *
+ * Priority & Autonomy Rules:
+ *  1. If user explicitly selected `equippedFrameId === null`, render NO frame.
+ *  2. If user selected a frame that is currently unlocked (permanent OR active dynamic ranking),
+ *     render that frame.
+ *  3. If user selected a dynamic ranking frame and subsequently lost that ranking position,
+ *     automatically deactivate the dynamic frame (`dynamicFrameExpired: true`) and fall back
+ *     to `fallbackPermanentFrameId` (if still unlocked) or `null` — NEVER mutating or revoking
+ *     any permanent frame in inventory.
+ *  4. If `equippedFrameId` is tampered/unknown/locked (e.g. locked achievement or future subscriber),
+ *     reject safely and render `null`.
+ */
+export function resolveEffectiveProfileFrame(params: {
+  readonly equippedFrameId?: string | null;
+  readonly fallbackPermanentFrameId?: string | null;
+  readonly inventory: ResolvedProfileFrameInventory;
+  readonly currentRankingPosition?: number | null;
+  readonly hideRankingBadge?: boolean;
+}): EffectiveProfileFrameResult {
+  const rankingBadge = params.hideRankingBadge
+    ? null
+    : formatRankingPositionBadge(params.currentRankingPosition);
+
+  const unlockedSet = new Set(params.inventory.unlockedFrameIds);
+  const requestedId = params.equippedFrameId ?? null;
+
+  if (!requestedId) {
+    return {
+      activeFrame: null,
+      activeFrameId: null,
+      dynamicFrameExpired: false,
+      expiredFrameId: null,
+      fallbackApplied: false,
+      rankingBadge,
+    };
+  }
+
+  const requestedFrame = getProfileFrameById(requestedId);
+  if (!requestedFrame) {
+    return {
+      activeFrame: null,
+      activeFrameId: null,
+      dynamicFrameExpired: false,
+      expiredFrameId: null,
+      fallbackApplied: false,
+      rankingBadge,
+    };
+  }
+
+  if (unlockedSet.has(requestedFrame.id)) {
+    return {
+      activeFrame: requestedFrame,
+      activeFrameId: requestedFrame.id,
+      dynamicFrameExpired: false,
+      expiredFrameId: null,
+      fallbackApplied: false,
+      rankingBadge,
+    };
+  }
+
+  // Dynamic ranking frame lost eligibility -> automatic deactivation + clean fallback
+  if (requestedFrame.isDynamic) {
+    const fallbackId = params.fallbackPermanentFrameId ?? null;
+    const fallbackFrame =
+      fallbackId && unlockedSet.has(fallbackId) ? getProfileFrameById(fallbackId) : null;
+    if (fallbackFrame && fallbackFrame.isPermanent) {
+      return {
+        activeFrame: fallbackFrame,
+        activeFrameId: fallbackFrame.id,
+        dynamicFrameExpired: true,
+        expiredFrameId: requestedFrame.id,
+        fallbackApplied: true,
+        rankingBadge,
+      };
+    }
+    return {
+      activeFrame: null,
+      activeFrameId: null,
+      dynamicFrameExpired: true,
+      expiredFrameId: requestedFrame.id,
+      fallbackApplied: false,
+      rankingBadge,
+    };
+  }
+
+  // Locked permanent or future subscriber frame -> silently rejected
+  return {
+    activeFrame: null,
+    activeFrameId: null,
+    dynamicFrameExpired: false,
+    expiredFrameId: null,
+    fallbackApplied: false,
+    rankingBadge,
+  };
+}
+
+/**
+ * Validates a public leaderboard participant's frame ID strictly against their
+ * public XP (rank frames) and actual live position (dynamic ranking frames),
+ * plus known achievement/community frames that already passed server-side checks.
+ * Never allows a public ranking entry to display a dynamic ranking frame above
+ * its real current position or a future subscriber frame.
+ */
+export function resolvePublicLeaderboardFrame(params: {
+  readonly equippedFrameId?: string | null;
+  readonly xp: number;
+  readonly position: number;
+  readonly isAnonymous?: boolean;
+}): ProfileFrameDefinition | null {
+  if (params.isAnonymous) return null;
+  const frame = getProfileFrameById(params.equippedFrameId);
+  if (!frame) return null;
+  if (frame.isFutureSubscriber) return null;
+
+  if (frame.isDynamic) {
+    return isDynamicRankingFrameEligibleForPosition(frame, params.position) ? frame : null;
+  }
+
+  if (frame.category === 'rank') {
+    const rankState = resolveRankFromXp(Math.max(0, params.xp));
+    const rankSpec = RANK_CATEGORY_SPECS[rankState.orderIndex] ?? RANK_CATEGORY_SPECS[0];
+    const maxTierFrame = FRAME_BY_ID.get(`frame:rank:${rankSpec.id}_${rankState.subLevel}`);
+    const maxTierIdx = maxTierFrame?.rankTierIndex ?? 1;
+    return (frame.rankTierIndex ?? 999) <= maxTierIdx ? frame : null;
+  }
+
+  // Achievement & verified community frames are valid cosmetic displays
+  if (frame.category === 'conquista' || frame.category === 'comunidade') {
+    return frame;
+  }
+
+  return null;
+}
+
+export function getExpectedRankFramesCount(): number {
+  return TOTAL_RANK_TIERS;
+}

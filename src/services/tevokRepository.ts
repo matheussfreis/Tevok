@@ -60,6 +60,8 @@ import {
 } from '../utils/profilePhoto';
 import { sanitizeSavedItemsList } from '../utils/savedItems';
 import { getLocalDateKey } from '../utils/localDate';
+import { normalizeAppReviewPromptState } from '../utils/qualityFeedback';
+import { isSafeEquippedFrameId } from '../utils/profileFrames';
 import { clearAdminAccessCache } from './adminAccess';
 import {
   clearAllLeaderboardSyncFingerprints,
@@ -398,6 +400,11 @@ export function buildStudyBucketPayload(params: {
       if (state.learningEvents && state.learningEvents.length > 0) {
         payload.learningEvents = (state.learningEvents ?? []).slice(0, 120);
       }
+      if (state.unlockedFrameIds && state.unlockedFrameIds.length > 0) {
+        payload.unlockedFrameIds = state.unlockedFrameIds
+          .filter((id) => isSafeEquippedFrameId(id))
+          .slice(0, 120);
+      }
       if (state.dailyQuestionDate) payload.dailyQuestionDate = state.dailyQuestionDate;
       if (state.dailyQuestionOutcome) payload.dailyQuestionOutcome = state.dailyQuestionOutcome;
       return stripUndefined(payload);
@@ -437,6 +444,7 @@ export function buildStudyBucketPayload(params: {
         christianFormationDiary: (state.christianFormationDiary ?? []).slice(0, 500),
         religiousPreference: normalizedRelPref ?? null,
         religiousPromptState: effectivePromptState,
+        appReviewPromptState: normalizeAppReviewPromptState(state.appReviewPromptState),
       });
     }
     case 'ministry': {
@@ -510,7 +518,8 @@ export function detectDirtyScopes(
     prev.dailyTaskHistory !== next.dailyTaskHistory ||
     prev.collectiblesData !== next.collectiblesData ||
     prev.achievementUnlockDates !== next.achievementUnlockDates ||
-    prev.learningEvents !== next.learningEvents
+    prev.learningEvents !== next.learningEvents ||
+    prev.unlockedFrameIds !== next.unlockedFrameIds
   ) {
     buckets.push('progress');
   }
@@ -543,7 +552,8 @@ export function detectDirtyScopes(
     prev.savedItems !== next.savedItems ||
     prev.christianFormationDiary !== next.christianFormationDiary ||
     prev.religiousPreference !== next.religiousPreference ||
-    prev.religiousPromptState !== next.religiousPromptState
+    prev.religiousPromptState !== next.religiousPromptState ||
+    prev.appReviewPromptState !== next.appReviewPromptState
   ) {
     buckets.push('library');
   }

@@ -37,6 +37,7 @@ import {
   ExecutiveAnalyticsSnapshot,
 } from '../../utils/analyticsAggregation';
 import { TechnicalHealthSnapshot } from '../../utils/adminIntelligence';
+import { DataReliabilitySummary } from '../../utils/adminDataReliability';
 import { FinanceSummarySnapshot } from '../../utils/adminFinance';
 import { RoadmapSummarySnapshot } from '../../utils/adminRoadmap';
 import { AdminHorizontalBarChart, AdminTrendChart } from './AdminCharts';
@@ -49,6 +50,7 @@ interface AdminOverviewTabProps {
   analyticsSummary: AnalyticsOverviewSummary | null;
   executiveSnapshot: ExecutiveAnalyticsSnapshot;
   technicalHealth: TechnicalHealthSnapshot;
+  dataReliability?: DataReliabilitySummary | null;
   financeSummary: FinanceSummarySnapshot | null;
   roadmapSummary: RoadmapSummarySnapshot | null;
   analyticsLoading: boolean;
@@ -80,6 +82,8 @@ function badgeClass(c: DataClassification): string {
       return 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800';
     case 'SIMULADO':
       return 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800';
+    case 'INCONSISTENTE':
+      return 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800';
     default:
       return 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700';
   }
@@ -93,6 +97,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
   analyticsSummary,
   executiveSnapshot,
   technicalHealth,
+  dataReliability,
   financeSummary,
   roadmapSummary,
   analyticsLoading,
@@ -277,45 +282,45 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
               {executiveSnapshot.retentionD1.classification}
             </span>
           </div>
-          <div className="mt-2 font-mono text-lg sm:text-xl font-bold tabular-nums text-slate-900 dark:text-white">
-            {executiveSnapshot.retentionD1.ratePercent !== null
-              ? `${executiveSnapshot.retentionD1.ratePercent}%`
-              : 'N/D'}{' '}
+          <div className="mt-2 font-mono text-sm sm:text-base font-bold tabular-nums text-slate-900 dark:text-white leading-snug">
+            {executiveSnapshot.retentionD1.eligibleUsers > 0
+              ? `${executiveSnapshot.retentionD1.ratePercent}% (n=${executiveSnapshot.retentionD1.eligibleUsers})`
+              : 'Insuf.'}{' '}
             ·{' '}
-            {executiveSnapshot.retentionD7.ratePercent !== null
-              ? `${executiveSnapshot.retentionD7.ratePercent}%`
-              : 'N/D'}{' '}
+            {executiveSnapshot.retentionD7.eligibleUsers > 0
+              ? `${executiveSnapshot.retentionD7.ratePercent}% (n=${executiveSnapshot.retentionD7.eligibleUsers})`
+              : 'Insuf.'}{' '}
             ·{' '}
-            {executiveSnapshot.retentionD30.ratePercent !== null
-              ? `${executiveSnapshot.retentionD30.ratePercent}%`
-              : 'N/D'}
+            {executiveSnapshot.retentionD30.eligibleUsers > 0
+              ? `${executiveSnapshot.retentionD30.ratePercent}% (n=${executiveSnapshot.retentionD30.eligibleUsers})`
+              : 'Insuf.'}
           </div>
           <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-            Reativação 14d:{' '}
+            Recorrentes: {executiveSnapshot.recurringUsersInPeriod} · Reativação 14d:{' '}
             {executiveSnapshot.reactivatedUsers !== null
-              ? `${executiveSnapshot.reactivatedUsers} usuário(s)`
-              : 'INDISPONÍVEL'}
+              ? `${executiveSnapshot.reactivatedUsers}`
+              : 'Insuf.'}
           </div>
         </button>
 
         <button
           type="button"
-          onClick={() => onNavigateTab('saude_firebase')}
+          onClick={() => onNavigateTab('confiabilidade')}
           className="text-left rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0E1D33] p-4 hover:border-[#C89E3C] transition-colors cursor-pointer"
         >
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs gap-1">
-            <span>Saúde &amp; Erros abertos</span>
-            {openErrorsCount > 0 ? (
+            <span>Confiabilidade &amp; Erros</span>
+            {openErrorsCount > 0 || dataReliability?.overallStatus === 'inconsistente' ? (
               <AlertTriangle className="w-4 h-4 text-amber-500" />
             ) : (
               <CheckCircle2 className="w-4 h-4 text-emerald-500" />
             )}
           </div>
-          <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
-            {openErrorsCount}
+          <div className="mt-2 font-mono text-lg sm:text-xl font-bold tabular-nums text-slate-900 dark:text-white">
+            {dataReliability ? dataReliability.overallLabel : `${openErrorsCount} erro(s)`}
           </div>
           <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-            {analyticsSummary?.totalCompletes ?? 0} conclusões ({analyticsSummary?.overallCompletionRate ?? 0}%) · {pausedOrMaintenanceModules} mód. pausados
+            {openErrorsCount} erro(s) · {dataReliability?.inconsistentRecordsCount ?? 0} reg. inconsist. · {pausedOrMaintenanceModules} mód. pausados
           </div>
         </button>
       </div>
@@ -428,10 +433,10 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
               <Package className="w-4 h-4" />
               Pacote ChatGPT (.zip)
             </span>
-            <span className="text-[10px] font-mono text-slate-300">22 rel.</span>
+            <span className="text-[10px] font-mono text-slate-300">24 rel.</span>
           </div>
           <p className="text-[11px] text-slate-300">
-            PDF + XLSX + JSON + CSVs + metodologia + prompt pronto sincronizados.
+            PDF + XLSX auditável + JSON + CSVs + confiabilidade + prompt sincronizados.
           </p>
         </button>
       </div>

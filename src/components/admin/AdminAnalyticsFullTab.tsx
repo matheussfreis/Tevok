@@ -1,11 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowDownUp,
   Award,
   BarChart3,
   Download,
   RefreshCw,
   Search,
+  ShieldAlert,
   TrendingUp,
 } from 'lucide-react';
 import {
@@ -53,6 +55,8 @@ function badgeStyle(c: DataClassification): string {
       return 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800';
     case 'SIMULADO':
       return 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800';
+    case 'INCONSISTENTE':
+      return 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800';
     default:
       return 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700';
   }
@@ -176,6 +180,92 @@ export const AdminAnalyticsFullTab: React.FC<AdminAnalyticsFullTabProps> = ({
         </div>
       )}
 
+      {/* Legacy v1 / Inconsistency Warning Banners */}
+      {summary?.legacyComparisonWarning && (
+        <div className="rounded-2xl border border-amber-300 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/30 p-3.5 flex items-start gap-2.5 text-xs text-amber-900 dark:text-amber-200">
+          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          <div>
+            <strong className="block font-bold">Histórico legado v1 preservado sem mutação</strong>
+            <p className="mt-0.5">{summary.legacyComparisonWarning}</p>
+          </div>
+        </div>
+      )}
+
+      {summary?.hasCompletionInconsistency && (
+        <div className="rounded-2xl border border-rose-300 dark:border-rose-800 bg-rose-50/80 dark:bg-rose-950/30 p-3.5 flex items-start gap-2.5 text-xs text-rose-900 dark:text-rose-200">
+          <ShieldAlert className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+          <div>
+            <strong className="block font-bold">
+              Inconsistência real detectada na relação Inícios × Conclusões (sem corte artificial em 100%)
+            </strong>
+            <p className="mt-0.5">
+              Foram observados {summary.totalStarts} início(s) e {summary.totalCompletes} conclusão(ões) no período
+              ({summary.totalPairedCompletes} pareada(s) v2 · {summary.totalUnpairedCompletes} sem início pareado · razão bruta{' '}
+              {summary.rawCompletionRatePct !== null ? `${summary.rawCompletionRatePct}%` : 'sem denominador'}).
+              {summary.pairedCompletionRatePct !== null
+                ? ` Taxa pareada v2 válida: ${summary.pairedCompletionRatePct}%.`
+                : ' Novos registros pós-v0.6.2 passam a exigir pareamento determinístico por activityId.'}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Separated Telemetry Volume Strip (Events vs Users vs Real Sessions vs Starts/Completes/Abandons) */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5 text-xs">
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0E1D33] p-3">
+          <span className="text-[10px] text-slate-500 block">Eventos totais</span>
+          <strong className="font-mono text-sm tabular-nums text-slate-900 dark:text-white">
+            {summary?.totalEventsRegistered ?? 0}
+          </strong>
+        </div>
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0E1D33] p-3">
+          <span className="text-[10px] text-slate-500 block">Usuários únicos</span>
+          <strong className="font-mono text-sm tabular-nums text-slate-900 dark:text-white">
+            {summary?.activeUsers ?? 0}
+          </strong>
+        </div>
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0E1D33] p-3">
+          <span className="text-[10px] text-slate-500 block">Sessões reais (v2)</span>
+          <strong className="font-mono text-sm tabular-nums text-slate-900 dark:text-white">
+            {summary?.realSessionsStarted ?? 0}
+          </strong>
+          <span className="text-[9px] text-slate-400 block">Abert. mód.: {summary?.totalModuleOpens ?? 0}</span>
+        </div>
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0E1D33] p-3">
+          <span className="text-[10px] text-slate-500 block">Inícios</span>
+          <strong className="font-mono text-sm tabular-nums text-slate-900 dark:text-white">
+            {summary?.totalStarts ?? 0}
+          </strong>
+        </div>
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0E1D33] p-3">
+          <span className="text-[10px] text-slate-500 block">Conclusões</span>
+          <strong className="font-mono text-sm tabular-nums text-emerald-600 dark:text-emerald-400">
+            {summary?.totalCompletes ?? 0}
+          </strong>
+          <span className="text-[9px] text-slate-400 block">
+            Par.: {summary?.totalPairedCompletes ?? 0} · S/ par: {summary?.totalUnpairedCompletes ?? 0}
+          </span>
+        </div>
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0E1D33] p-3">
+          <span className="text-[10px] text-slate-500 block">Abandonos</span>
+          <strong className="font-mono text-sm tabular-nums text-amber-600 dark:text-amber-400">
+            {summary?.totalAbandons ?? 0}
+          </strong>
+        </div>
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0E1D33] p-3">
+          <span className="text-[10px] text-slate-500 block">Recorrentes (2+d)</span>
+          <strong className="font-mono text-sm tabular-nums text-[#9E781E] dark:text-[#DFB858]">
+            {executiveSnapshot.recurringUsersInPeriod}
+          </strong>
+        </div>
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0E1D33] p-3">
+          <span className="text-[10px] text-slate-500 block">Docs v2 / v1</span>
+          <strong className="font-mono text-sm tabular-nums text-slate-900 dark:text-white">
+            {summary?.v2RowsCount ?? 0} / {summary?.legacyRowsCount ?? 0}
+          </strong>
+        </div>
+      </div>
+
       {/* Executive Cohort & Engagement KPIs */}
       <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3 text-xs">
         <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0E1D33] p-3.5">
@@ -203,13 +293,13 @@ export const AdminAnalyticsFullTab: React.FC<AdminAnalyticsFullTabProps> = ({
                   {ret.classification === 'INDISPONIVEL' ? 'INDISP.' : ret.classification}
                 </span>
               </div>
-              <strong className="font-mono text-lg tabular-nums mt-1.5 block">
-                {ret.ratePercent !== null ? `${ret.ratePercent}%` : 'INDISPONÍVEL'}
+              <strong className="font-mono text-sm sm:text-base tabular-nums mt-1.5 block leading-snug">
+                {ret.displayValue}
               </strong>
-              <span className="text-[10px] text-slate-400">
+              <span className="text-[10px] text-slate-400 block mt-0.5">
                 {ret.eligibleUsers > 0
-                  ? `${ret.retainedUsers}/${ret.eligibleUsers} elegíveis`
-                  : 'Sem coorte elegível'}
+                  ? `Amostra: ${ret.retainedUsers}/${ret.eligibleUsers} elegíveis · ${ret.periodObserved}`
+                  : `Dados insuficientes · ${ret.periodObserved}`}
               </span>
             </div>
           ),
@@ -223,7 +313,7 @@ export const AdminAnalyticsFullTab: React.FC<AdminAnalyticsFullTabProps> = ({
             </span>
           </div>
           <strong className="font-mono text-lg tabular-nums mt-1.5 block">
-            {executiveSnapshot.reactivatedUsers !== null ? executiveSnapshot.reactivatedUsers : 'INDISPONÍVEL'}
+            {executiveSnapshot.reactivatedUsers !== null ? executiveSnapshot.reactivatedUsers : 'Dados insuficientes'}
           </strong>
           <span className="text-[10px] text-slate-400">
             Histórico: {executiveSnapshot.historySpanDays} dia(s)
@@ -232,14 +322,24 @@ export const AdminAnalyticsFullTab: React.FC<AdminAnalyticsFullTabProps> = ({
 
         <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0E1D33] p-3.5">
           <div className="flex items-center justify-between gap-1">
-            <span className="text-slate-500">Taxa de retorno</span>
-            <span className={`px-1 py-0.5 rounded border text-[9px] font-bold ${badgeStyle('REAL')}`}>REAL</span>
+            <span className="text-slate-500">Taxa conclusão</span>
+            <span
+              className={`px-1 py-0.5 rounded border text-[9px] font-bold ${badgeStyle(
+                summary?.hasCompletionInconsistency ? 'INCONSISTENTE' : 'REAL',
+              )}`}
+            >
+              {summary?.hasCompletionInconsistency ? 'INCONSIST.' : 'REAL'}
+            </span>
           </div>
           <strong className="font-mono text-lg tabular-nums mt-1.5 block text-[#9E781E] dark:text-[#DFB858]">
-            {summary?.overallReturnRate ?? 0}%
+            {summary?.pairedCompletionRatePct !== null && summary?.pairedCompletionRatePct !== undefined
+              ? `${summary.pairedCompletionRatePct}% (v2)`
+              : summary?.rawCompletionRatePct !== null && summary?.rawCompletionRatePct !== undefined
+                ? `${summary.rawCompletionRatePct}%`
+                : 'Dados insuficientes'}
           </strong>
           <span className="text-[10px] text-slate-400">
-            {summary?.totalCompletes ?? 0} conclusões ({summary?.overallCompletionRate ?? 0}%)
+            Retorno: {summary?.overallReturnRate ?? 0}% ({executiveSnapshot.recurringUsersInPeriod} recorrentes)
           </span>
         </div>
       </div>
@@ -381,6 +481,7 @@ export const AdminAnalyticsFullTab: React.FC<AdminAnalyticsFullTabProps> = ({
                 <th className="py-2.5 px-3 font-semibold text-right">Usuários</th>
                 <th className="py-2.5 px-3 font-semibold text-right">Inícios</th>
                 <th className="py-2.5 px-3 font-semibold text-right">Conclusões</th>
+                <th className="py-2.5 px-3 font-semibold text-right">Abandonos</th>
                 <th className="py-2.5 px-3 font-semibold text-right">Conclusão %</th>
                 <th className="py-2.5 px-3 font-semibold text-right">Retorno %</th>
                 <th className="py-2.5 px-4 font-semibold text-right">Tendência</th>
@@ -390,7 +491,17 @@ export const AdminAnalyticsFullTab: React.FC<AdminAnalyticsFullTabProps> = ({
               {sortedModules.map((m) => (
                 <tr key={m.moduleId} className="hover:bg-slate-50 dark:hover:bg-white/5">
                   <td className="py-2.5 px-4 font-semibold text-slate-900 dark:text-white">
-                    {m.label}
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span>{m.label}</span>
+                      {m.hasCompletionInconsistency && (
+                        <span
+                          title={m.inconsistencyReason}
+                          className="px-1.5 py-0.5 rounded border text-[9px] font-bold bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800"
+                        >
+                          INCONSIST.
+                        </span>
+                      )}
+                    </div>
                   </td>
                   <td className="py-2.5 px-3 text-slate-500">{m.category}</td>
                   <td className="py-2.5 px-3 text-right font-mono tabular-nums">{m.opens}</td>
@@ -399,7 +510,15 @@ export const AdminAnalyticsFullTab: React.FC<AdminAnalyticsFullTabProps> = ({
                   <td className="py-2.5 px-3 text-right font-mono tabular-nums font-semibold text-emerald-600 dark:text-emerald-400">
                     {m.completes}
                   </td>
-                  <td className="py-2.5 px-3 text-right font-mono tabular-nums">{m.completionRate}%</td>
+                  <td className="py-2.5 px-3 text-right font-mono tabular-nums text-amber-600 dark:text-amber-400">
+                    {m.abandons}
+                  </td>
+                  <td className="py-2.5 px-3 text-right font-mono tabular-nums">
+                    {m.rawCompletionRatePct !== null ? `${m.rawCompletionRatePct}%` : m.completes > 0 ? 'S/ início' : '—'}
+                    {m.pairedCompletionRatePct !== null && (
+                      <span className="block text-[9px] text-slate-400">v2: {m.pairedCompletionRatePct}%</span>
+                    )}
+                  </td>
                   <td className="py-2.5 px-3 text-right font-mono tabular-nums">{m.returnRate}%</td>
                   <td className="py-2.5 px-4 text-right font-mono tabular-nums">
                     {m.opensDeltaPercent === null
@@ -417,18 +536,62 @@ export const AdminAnalyticsFullTab: React.FC<AdminAnalyticsFullTabProps> = ({
           {sortedModules.map((m) => (
             <div key={m.moduleId} className="p-4 space-y-2 text-xs">
               <div className="flex items-center justify-between gap-2">
-                <strong className="text-slate-900 dark:text-white">{m.label}</strong>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <strong className="text-slate-900 dark:text-white">{m.label}</strong>
+                  {m.hasCompletionInconsistency && (
+                    <span className="px-1.5 py-0.5 rounded border text-[9px] font-bold bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800">
+                      INCONSIST.
+                    </span>
+                  )}
+                </div>
                 <span className="text-[11px] text-slate-500">{m.category}</span>
               </div>
               <div className="grid grid-cols-2 min-[360px]:grid-cols-3 gap-2 font-mono text-[11px] tabular-nums">
                 <div>Abert.: {m.opens}</div>
                 <div>Usuár.: {m.uniqueUsers}</div>
-                <div>Concl.: {m.completes} ({m.completionRate}%)</div>
+                <div>Iníc./Concl.: {m.starts}/{m.completes}</div>
+                <div>Aband.: {m.abandons}</div>
+                <div>
+                  Taxa: {m.rawCompletionRatePct !== null ? `${m.rawCompletionRatePct}%` : m.completes > 0 ? 'S/ início' : '—'}
+                </div>
+                <div>Retorno: {m.returnRate}%</div>
               </div>
             </div>
           ))}
         </div>
       </div>
+
+      {/* Per-Module Retention Breakdown (with explicit sample size guard) */}
+      {executiveSnapshot.moduleRetention.length > 0 && (
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0E1D33] p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+              Retenção por Módulo (Usuários Recorrentes em 2+ dias · Amostra explícita)
+            </h3>
+            <span className="text-[11px] text-slate-500">
+              Amostra mínima recomendada: 5 usuários únicos por módulo
+            </span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
+            {executiveSnapshot.moduleRetention.slice(0, 9).map((mr) => (
+              <div
+                key={mr.moduleId}
+                className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0A1424] flex items-center justify-between gap-2"
+              >
+                <div className="min-w-0">
+                  <strong className="text-slate-900 dark:text-white block truncate">{mr.label}</strong>
+                  <span className="text-[10px] text-slate-500">
+                    {mr.returningUsers}/{mr.uniqueUsers} recorrentes
+                  </span>
+                </div>
+                <span className="font-mono text-[11px] font-bold text-slate-800 dark:text-slate-200 shrink-0">
+                  {mr.displayValue}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

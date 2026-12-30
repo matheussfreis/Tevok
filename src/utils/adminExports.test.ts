@@ -112,8 +112,8 @@ function buildFixtureInput(): BuildReportInput {
   };
 }
 
-test('ADMIN_REPORT_CATALOG defines 22 distinct reports and every report builds valid 4-format exports', () => {
-  assert.equal(ADMIN_REPORT_CATALOG.length, 22);
+test('ADMIN_REPORT_CATALOG defines 24 distinct reports and every report builds valid 4-format exports', () => {
+  assert.equal(ADMIN_REPORT_CATALOG.length, 24);
   const base = buildFixtureInput();
 
   for (const def of ADMIN_REPORT_CATALOG) {

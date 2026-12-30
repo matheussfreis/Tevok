@@ -127,6 +127,8 @@
         "collectiblesData": { "type": "object" },
         "giftsProgress": { "type": "object" },
         "learningEvents": { "type": "array", "maxItems": 120, "items": { "type": "object" } },
+        "unlockedFrameIds": { "type": "array", "maxItems": 120, "items": { "type": "string" } },
+        "appReviewPromptState": { "type": "object" },
         "revision": { "type": "integer" },
         "schemaVersion": { "type": "integer" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -141,7 +143,7 @@
         "isAdmin": { "type": "boolean" },
         "role": {
           "type": "string",
-          "enum": ["super_admin", "users_admin", "content_admin", "analytics_admin", "support_admin", "operations_admin"]
+          "enum": ["super_admin", "users_admin", "content_admin", "analytics_admin", "support_admin", "support_attendant", "operations_admin"]
         },
         "permissions": { "type": "array", "items": { "type": "string" } },
         "displayName": { "type": "string", "maxLength": 80 },
@@ -242,7 +244,7 @@
         "kind": { "type": "string", "enum": ["export_history"] },
         "actorUid": { "type": "string", "maxLength": 128 },
         "reportType": { "type": "string", "maxLength": 60 },
-        "format": { "type": "string", "enum": ["pdf", "xlsx", "csv", "json"] },
+        "format": { "type": "string", "enum": ["pdf", "xlsx", "csv", "json", "zip"] },
         "period": { "type": "string", "maxLength": 24 },
         "recordCount": { "type": "integer" },
         "detailLevel": { "type": "string", "maxLength": 24 },
@@ -299,6 +301,7 @@
         "bestRankingMedalId": { "type": "string" },
         "publicStats": { "type": "object" },
         "featuredAchievementIds": { "type": "array", "maxItems": 4, "items": { "type": "string" } },
+        "equippedFrameId": { "type": "string", "maxLength": 64 },
         "schemaVersion": { "type": "integer" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -334,11 +337,15 @@
     },
     "AnalyticsUserDaily": {
       "title": "AnalyticsUserDaily",
-      "description": "Resumo diário compacto e sem PII de utilização de módulos (/analytics_user_daily/{dateKey}_{uid}).",
+      "description": "Resumo diário compacto e sem PII de utilização de módulos (/analytics_user_daily/{dateKey}_{uid}). Suporta documentos legados v1 (preservados sem mutação) e schemaVersion 2 com pareamento determinístico e eventos de sessão.",
       "type": "object",
       "properties": {
         "dateKey": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
         "ownerUid": { "type": "string" },
+        "schemaVersion": { "type": "integer", "enum": [1, 2] },
+        "sessionsStarted": { "type": "integer", "minimum": 0 },
+        "sessionsEnded": { "type": "integer", "minimum": 0 },
+        "userReturnedCount": { "type": "integer", "minimum": 0 },
         "modules": { "type": "object" },
         "updatedAtIso": { "type": "string", "format": "date-time" }
       },
@@ -346,10 +353,11 @@
     },
     "AdminExpense": {
       "title": "AdminExpense",
-      "description": "Despesa operacional real ou planejada registrada manualmente na Central Financeira (/admin_expenses/{expenseId}).",
+      "description": "Lançamento manual de planejamento financeiro (despesa, investimento planejado ou receita recebida) em /admin_expenses/{expenseId}. Sem integração de pagamentos ou cobranças.",
       "type": "object",
       "properties": {
         "title": { "type": "string", "maxLength": 120 },
+        "entryKind": { "type": "string", "enum": ["despesa", "investimento", "receita"] },
         "category": { "type": "string" },
         "amount": { "type": "number", "minimum": 0 },
         "currency": { "type": "string", "enum": ["BRL", "USD"] },
@@ -366,12 +374,15 @@
     },
     "AdminFinanceConfig": {
       "title": "AdminFinanceConfig",
-      "description": "Parâmetros de orçamento configurado e taxa de câmbio de referência (/admin_finance_config/budget_settings).",
+      "description": "Parâmetros de orçamento configurado, câmbio USD/BRL e confirmações explícitas de ausência de despesas/receitas (/admin_finance_config/budget_settings).",
       "type": "object",
       "properties": {
         "monthlyBudgetBrl": { "type": "number", "minimum": 0 },
         "annualBudgetBrl": { "type": "number", "minimum": 0 },
         "usdToBrlRate": { "type": "number", "minimum": 1 },
+        "noExpensesConfirmed": { "type": "boolean" },
+        "noRevenueConfirmed": { "type": "boolean" },
+        "recordsVerifiedUpToIso": { "type": "string", "maxLength": 40 },
         "notes": { "type": "string", "maxLength": 400 },
         "updatedAtIso": { "type": "string", "format": "date-time" },
         "updatedByUid": { "type": "string" },
@@ -381,12 +392,12 @@
     },
     "AdminSimulation": {
       "title": "AdminSimulation",
-      "description": "Simulação isolada de crescimento/infraestrutura, cenários financeiros ou monetização (/admin_simulations/{simId}).",
+      "description": "Simulação isolada de crescimento/infraestrutura, cenários financeiros (Conservador/Moderado/Otimista/Personalizado) ou monetização (/admin_simulations/{simId}).",
       "type": "object",
       "properties": {
         "name": { "type": "string", "maxLength": 120 },
         "kind": { "type": "string", "enum": ["growth_infra", "financial", "monetization"] },
-        "scenarioPreset": { "type": "string", "enum": ["conservador", "moderado", "acelerado", "personalizado"] },
+        "scenarioPreset": { "type": "string", "enum": ["conservador", "moderado", "otimista", "acelerado", "personalizado"] },
         "notes": { "type": "string", "maxLength": 400 },
         "assumptionsJson": { "type": "string", "maxLength": 8000 },
         "summaryJson": { "type": "string", "maxLength": 12000 },
@@ -399,25 +410,108 @@
     },
     "AdminRoadmapTask": {
       "title": "AdminRoadmapTask",
-      "description": "Item de planejamento estratégico e roadmap técnico/produto (/admin_roadmap/{taskId}).",
+      "description": "Item de planejamento estratégico e roadmap técnico/produto em prioridades P0–P4 com bloqueio duro de conclusão sem evidência validada (/admin_roadmap/{taskId}).",
       "type": "object",
       "properties": {
         "title": { "type": "string", "maxLength": 140 },
         "category": { "type": "string" },
-        "priority": { "type": "string", "enum": ["critica", "alta", "media", "baixa"] },
+        "priority": { "type": "string", "enum": ["P0", "P1", "P2", "P3", "P4", "critica", "alta", "media", "baixa"] },
         "status": { "type": "string", "enum": ["planejada", "em_andamento", "bloqueada", "concluida"] },
         "description": { "type": "string", "maxLength": 600 },
+        "justification": { "type": "string", "maxLength": 400 },
         "dependencies": { "type": "string", "maxLength": 300 },
         "dueDateIso": { "type": "string", "maxLength": 16 },
         "owner": { "type": "string", "maxLength": 80 },
         "plannedCostBrl": { "type": "number", "minimum": 0 },
         "actualCostBrl": { "type": "number", "minimum": 0 },
         "completionCriteria": { "type": "string", "maxLength": 400 },
+        "validationEvidence": { "type": "string", "maxLength": 500 },
         "updatedAtIso": { "type": "string", "format": "date-time" },
         "updatedByUid": { "type": "string" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["title", "category", "priority", "status", "description", "dependencies", "dueDateIso", "owner", "plannedCostBrl", "actualCostBrl", "completionCriteria", "updatedAtIso", "updatedByUid", "updatedAt"]
+    },
+    "BugReport": {
+      "title": "BugReport",
+      "description": "Reporte técnico de problema enviado pelo usuário (/bug_reports/{reportId}). Notas internas ficam isoladas na subcoleção admin-only /internal_notes.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "reporterName": { "type": "string", "maxLength": 60 },
+        "module": { "type": "string", "maxLength": 60 },
+        "category": { "type": "string" },
+        "title": { "type": "string", "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 1600 },
+        "evidenceNote": { "type": "string", "maxLength": 600 },
+        "status": { "type": "string", "enum": ["novo", "em_analise", "em_correcao", "resolvido", "nao_reproduzido"] },
+        "priority": { "type": "string", "enum": ["baixa", "media", "alta", "critica"] },
+        "technicalMeta": { "type": "object" },
+        "publicResolutionNote": { "type": "string", "maxLength": 600 },
+        "createdAtIso": { "type": "string", "format": "date-time" },
+        "updatedAtIso": { "type": "string", "format": "date-time" },
+        "resolvedAtIso": { "type": "string" }
+      },
+      "required": ["ownerUid", "reporterName", "module", "category", "title", "description", "status", "priority", "technicalMeta", "createdAtIso", "updatedAtIso"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Chamado assíncrono na Central de Suporte (/support_tickets/{ticketId}), com mensagens em /messages e notas internas isoladas em /internal_notes.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "requesterName": { "type": "string", "maxLength": 60 },
+        "category": { "type": "string", "enum": ["conta_perfil", "funcionalidades", "estudos", "conquistas_rankings", "problemas_tecnicos", "outros"] },
+        "subject": { "type": "string", "maxLength": 140 },
+        "message": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["recebido", "aguardando_analise", "em_atendimento", "aguardando_usuario", "concluido"] },
+        "priority": { "type": "string", "enum": ["baixa", "media", "alta", "critica"] },
+        "staffReplyCount": { "type": "integer" },
+        "userReplyCount": { "type": "integer" },
+        "serviceRating": { "type": "object" },
+        "createdAtIso": { "type": "string", "format": "date-time" },
+        "updatedAtIso": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "requesterName", "category", "subject", "message", "status", "priority", "createdAtIso", "updatedAtIso"]
+    },
+    "InternalNote": {
+      "title": "InternalNote",
+      "description": "Observação interna estritamente administrativa (inacessível a usuários comuns).",
+      "type": "object",
+      "properties": {
+        "authorUid": { "type": "string" },
+        "authorName": { "type": "string", "maxLength": 60 },
+        "body": { "type": "string", "maxLength": 1200 },
+        "createdAtIso": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorUid", "authorName", "body", "createdAtIso"]
+    },
+    "AppReview": {
+      "title": "AppReview",
+      "description": "Avaliação geral do aplicativo (0 a 5 estrelas, até 3 motivos equilibrados e comentário opcional).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "reviewerName": { "type": "string", "maxLength": 60 },
+        "stars": { "type": "integer", "minimum": 0, "maximum": 5 },
+        "reasons": { "type": "array", "maxItems": 3, "items": { "type": "string" } },
+        "comment": { "type": "string", "maxLength": 800 },
+        "appVersion": { "type": "string", "maxLength": 24 },
+        "createdAtIso": { "type": "string", "format": "date-time" },
+        "updatedAtIso": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "reviewerName", "stars", "reasons", "comment", "appVersion", "createdAtIso", "updatedAtIso"]
+    },
+    "AppReviewPrompt": {
+      "title": "AppReviewPrompt",
+      "description": "Registro leve sem PII de exibição do convite de avaliação geral para cálculo honesto da taxa de participação.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "lastOutcome": { "type": "string", "enum": ["shown", "snoozed", "dismissed", "rated"] },
+        "lastEventAtIso": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "lastOutcome", "lastEventAtIso"]
     }
   },
   "firestore": {
@@ -496,6 +590,30 @@
     "/analytics_user_daily/{docId}": {
       "schema": { "$ref": "#/entities/AnalyticsUserDaily" },
       "description": "Resumos diários de uso por módulo sem PII."
+    },
+    "/bug_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/BugReport" },
+      "description": "Reportes de problemas enviados pelos usuários com leitura restrita ao titular ou equipe de suporte/operações."
+    },
+    "/bug_reports/{reportId}/internal_notes/{noteId}": {
+      "schema": { "$ref": "#/entities/InternalNote" },
+      "description": "Notas internas de triagem de bugs estritamente restritas à equipe autorizada."
+    },
+    "/support_tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "Chamados assíncronos da Central de Suporte com avaliação 0-5 liberada apenas após resposta e conclusão."
+    },
+    "/support_tickets/{ticketId}/internal_notes/{noteId}": {
+      "schema": { "$ref": "#/entities/InternalNote" },
+      "description": "Notas internas de atendimento estritamente restritas à equipe de suporte/admin."
+    },
+    "/app_reviews/{uid}": {
+      "schema": { "$ref": "#/entities/AppReview" },
+      "description": "Avaliação geral do aplicativo (1 documento por usuário autenticado)."
+    },
+    "/app_review_prompts/{uid}": {
+      "schema": { "$ref": "#/entities/AppReviewPrompt" },
+      "description": "Marcador leve de convite exibido para cálculo real de taxa de participação."
     }
   }
 }

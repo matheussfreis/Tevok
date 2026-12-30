@@ -71,6 +71,7 @@ function assertMatchesFirestoreRulesSchema(payload: Record<string, unknown>): vo
     'christianFormationDiary',
     'religiousPreference',
     'religiousPromptState',
+    'appReviewPromptState',
   ]);
   for (const key of Object.keys(payload)) {
     assert.ok(allowedBucketKeys.has(key), `Unexpected key in library bucket: ${key}`);

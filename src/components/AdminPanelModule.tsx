@@ -7,11 +7,13 @@ import {
   Bell,
   BookHeart,
   BookOpen,
+  Bug,
   Compass,
   Cpu,
   DollarSign,
   FileSpreadsheet,
   FlaskConical,
+  Headphones,
   History,
   Languages,
   Layers,
@@ -21,7 +23,9 @@ import {
   RefreshCw,
   Search,
   Settings2,
+  ShieldAlert,
   ShieldCheck,
+  Star,
   Terminal,
   Users,
   Wallet,
@@ -74,6 +78,16 @@ import {
   type UserRecognitionRecord,
 } from '../services/communityRecognitionService';
 import {
+  listAllAppReviewsAdmin,
+  listAllBugReportsAdmin,
+  listAllSupportTicketsAdmin,
+} from '../services/qualityFeedbackService';
+import type {
+  AppReviewRecord,
+  BugReportRecord,
+  SupportTicketRecord,
+} from '../utils/qualityFeedback';
+import {
   clearSessionLogs,
   getSessionFirestoreTelemetry,
   getSessionLogs,
@@ -90,6 +104,7 @@ import {
   shiftDateKey,
 } from '../utils/analyticsAggregation';
 import { buildTechnicalHealthSnapshot } from '../utils/adminIntelligence';
+import { evaluateDataReliability } from '../utils/adminDataReliability';
 import {
   AdminExpenseItem,
   AdminFinanceBudgetConfig,
@@ -111,6 +126,14 @@ import {
   DEFAULT_TEVOK_ROADMAP_TASKS,
 } from '../utils/adminRoadmap';
 import { AdminAnalyticsFullTab } from './admin/AdminAnalyticsFullTab';
+import {
+  buildAdminReportDataset,
+  buildReportCsvString,
+  buildReportJsonString,
+  buildReportPdfBytes,
+  buildReportXlsxBytes,
+} from '../utils/adminExports';
+import { AdminDataReliabilityTab } from './admin/AdminDataReliabilityTab';
 import { AdminFinanceTab } from './admin/AdminFinanceTab';
 import { AdminGamificationTab } from './admin/AdminGamificationTab';
 import {
@@ -127,17 +150,24 @@ import { AdminTasksCollectiblesTab } from './admin/AdminTasksCollectiblesTab';
 import { AdminTechnicalHealthTab } from './admin/AdminTechnicalHealthTab';
 import { AdminTranslationsContentTab } from './admin/AdminTranslationsContentTab';
 import { AdminUsersTab } from './admin/AdminUsersTab';
+import { AdminQualityBugsTab } from './admin/AdminQualityBugsTab';
+import { AdminQualitySupportTab } from './admin/AdminQualitySupportTab';
+import { AdminQualityReviewsTab } from './admin/AdminQualityReviewsTab';
 
 export type AdminAreaId =
   | 'visao_geral'
   | 'usuarios'
   | 'analytics'
+  | 'confiabilidade'
   | 'modulos'
   | 'saude_firebase'
   | 'financeiro'
   | 'simuladores'
   | 'monetizacao'
   | 'roadmap'
+  | 'gestao_bugs'
+  | 'central_suporte'
+  | 'avaliacoes_app'
   | 'conquistas_xp'
   | 'tarefas_jornadas'
   | 'colecionaveis'
@@ -160,7 +190,7 @@ interface AdminPanelModuleProps {
 interface AdminNavItem {
   id: AdminAreaId;
   label: string;
-  group: 'Operação' | 'Inteligência & Finanças' | 'Conteúdo' | 'Governança';
+  group: 'Operação' | 'Qualidade & Suporte' | 'Inteligência & Finanças' | 'Conteúdo' | 'Governança';
   icon: React.ComponentType<{ className?: string }>;
   requiredPermissions: AdminPermissionId[];
 }
@@ -170,6 +200,10 @@ const ADMIN_NAV_ITEMS: readonly AdminNavItem[] = [
   { id: 'usuarios', label: 'Usuários', group: 'Operação', icon: Users, requiredPermissions: ['users:view'] },
   { id: 'analytics', label: 'Analytics', group: 'Operação', icon: BarChart3, requiredPermissions: ['analytics:view'] },
   { id: 'modulos', label: 'Módulos', group: 'Operação', icon: Layers, requiredPermissions: ['modules:manage'] },
+  { id: 'gestao_bugs', label: 'Reportes de Bugs', group: 'Qualidade & Suporte', icon: Bug, requiredPermissions: ['bugs:view', 'bugs:manage'] },
+  { id: 'central_suporte', label: 'Central de Suporte', group: 'Qualidade & Suporte', icon: Headphones, requiredPermissions: ['support:view', 'support:manage'] },
+  { id: 'avaliacoes_app', label: 'Avaliações do App', group: 'Qualidade & Suporte', icon: Star, requiredPermissions: ['reviews:view', 'analytics:view'] },
+  { id: 'confiabilidade', label: 'Confiabilidade', group: 'Inteligência & Finanças', icon: ShieldAlert, requiredPermissions: ['analytics:view', 'health:view'] },
   { id: 'saude_firebase', label: 'Saúde & Firebase', group: 'Inteligência & Finanças', icon: Cpu, requiredPermissions: ['health:view', 'diagnostics:view'] },
   { id: 'financeiro', label: 'Central Financeira', group: 'Inteligência & Finanças', icon: Wallet, requiredPermissions: ['finance:view', 'finance:manage'] },
   { id: 'simuladores', label: 'Simuladores', group: 'Inteligência & Finanças', icon: FlaskConical, requiredPermissions: ['simulators:use'] },
@@ -306,6 +340,15 @@ const AuthorizedAdminCommandCenter: React.FC<{
   const [auditLoading, setAuditLoading] = useState(false);
   const [exportHistory, setExportHistory] = useState<AdminExportHistoryEntry[]>([]);
   const [exportHistoryLoading, setExportHistoryLoading] = useState(false);
+
+  // Quality & Support State (Bugs, Async Support Tickets, App Reviews)
+  const [bugReports, setBugReports] = useState<BugReportRecord[]>([]);
+  const [bugsLoading, setBugsLoading] = useState(false);
+  const [supportTickets, setSupportTickets] = useState<SupportTicketRecord[]>([]);
+  const [supportLoading, setSupportLoading] = useState(false);
+  const [appReviews, setAppReviews] = useState<AppReviewRecord[]>([]);
+  const [appReviewPromptedCount, setAppReviewPromptedCount] = useState(0);
+  const [reviewsLoading, setReviewsLoading] = useState(false);
 
   // Lazy-loaded Strategic Planning State (Finance, Simulations, Roadmap)
   const [planningLoaded, setPlanningLoaded] = useState(false);
@@ -444,6 +487,58 @@ const AuthorizedAdminCommandCenter: React.FC<{
     }
   }, [adminAccess]);
 
+  const loadBugReports = useCallback(async () => {
+    if (!hasAdminPermission(adminAccess, 'bugs:view') && !hasAdminPermission(adminAccess, 'bugs:manage')) {
+      return;
+    }
+    setBugsLoading(true);
+    try {
+      const list = await listAllBugReportsAdmin(100);
+      setBugReports(list);
+    } catch {
+      // fail-silent
+    } finally {
+      setBugsLoading(false);
+    }
+  }, [adminAccess]);
+
+  const loadSupportTickets = useCallback(async () => {
+    if (
+      !hasAdminPermission(adminAccess, 'support:view') &&
+      !hasAdminPermission(adminAccess, 'support:manage')
+    ) {
+      return;
+    }
+    setSupportLoading(true);
+    try {
+      const list = await listAllSupportTicketsAdmin(100);
+      setSupportTickets(list);
+    } catch {
+      // fail-silent
+    } finally {
+      setSupportLoading(false);
+    }
+  }, [adminAccess]);
+
+  const loadAppReviews = useCallback(async () => {
+    if (
+      !hasAdminPermission(adminAccess, 'reviews:view') &&
+      !hasAdminPermission(adminAccess, 'analytics:view')
+    ) {
+      return;
+    }
+    setReviewsLoading(true);
+    try {
+      const res = await listAllAppReviewsAdmin(100);
+      setAppReviews(res.reviews);
+      setAppReviewPromptedCount(res.promptedUsersCount);
+    } catch {
+      // fail-silent
+    } finally {
+      setReviewsLoading(false);
+    }
+  }, [adminAccess]);
+
   // Initial load on Command Center open (bounded, quota-respecting)
   useEffect(() => {
     void loadPublicAppConfig();
@@ -452,12 +547,16 @@ const AuthorizedAdminCommandCenter: React.FC<{
     void loadAudit();
     void loadPersistentErrors();
     void loadLeaderboardAndRecognitions();
+    void loadBugReports();
+    void loadSupportTickets();
   }, [
     loadAnalytics,
     loadUsersFirstPage,
     loadAudit,
     loadPersistentErrors,
     loadLeaderboardAndRecognitions,
+    loadBugReports,
+    loadSupportTickets,
   ]);
 
   // Lazy-load planning data only when entering Finance/Simulators/Roadmap/Exports
@@ -468,7 +567,36 @@ const AuthorizedAdminCommandCenter: React.FC<{
     if (activeArea === 'relatorios_exportacoes' && exportHistory.length === 0) {
       void loadExportHistory();
     }
-  }, [activeArea, planningLoaded, planningLoading, loadPlanningData, exportHistory.length, loadExportHistory]);
+    if (activeArea === 'avaliacoes_app' && appReviews.length === 0 && !reviewsLoading) {
+      void loadAppReviews();
+    }
+  }, [
+    activeArea,
+    planningLoaded,
+    planningLoading,
+    loadPlanningData,
+    exportHistory.length,
+    loadExportHistory,
+    appReviews.length,
+    reviewsLoading,
+    loadAppReviews,
+  ]);
+
+  const pendingNewBugsCount = useMemo(
+    () => bugReports.filter((r) => r.status === 'novo').length,
+    [bugReports],
+  );
+  const pendingSupportCount = useMemo(
+    () =>
+      supportTickets.filter(
+        (t) => t.status === 'recebido' || t.status === 'aguardando_analise',
+      ).length,
+    [supportTickets],
+  );
+  const staffDisplayName =
+    state.profile.name?.trim() ||
+    (adminAccess.role ? ADMIN_ROLE_DEFINITIONS[adminAccess.role]?.label : null) ||
+    'Equipe Tevok';
 
   const analyticsSummary = useMemo(
     () =>
@@ -552,6 +680,20 @@ const AuthorizedAdminCommandCenter: React.FC<{
     executiveSnapshot.syncErrorsInPeriod,
     executiveSnapshot.authErrorsInPeriod,
   ]);
+
+  const dataReliability = useMemo(
+    () =>
+      evaluateDataReliability({
+        rows: analyticsRows,
+        analyticsOverview: analyticsSummary,
+        executiveSnapshot,
+        appCheckConfigured: technicalHealth.appCheckStatus === 'active',
+        cloudFunctionsDeployed: false,
+        cloudBillingConnected: false,
+        cloudMonitoringConnected: false,
+      }),
+    [analyticsRows, analyticsSummary, executiveSnapshot, technicalHealth.appCheckStatus],
+  );
 
   const financeSummary = useMemo(
     () =>
@@ -679,6 +821,12 @@ const AuthorizedAdminCommandCenter: React.FC<{
             {visibleNavItems.map((item) => {
               const Icon = item.icon;
               const active = activeArea === item.id;
+              const badgeCount =
+                item.id === 'gestao_bugs'
+                  ? pendingNewBugsCount
+                  : item.id === 'central_suporte'
+                    ? pendingSupportCount
+                    : 0;
               return (
                 <button
                   key={item.id}
@@ -687,14 +835,21 @@ const AuthorizedAdminCommandCenter: React.FC<{
                     setActiveArea(item.id);
                     setMobileMenuOpen(false);
                   }}
-                  className={`min-h-[40px] px-2.5 py-2 rounded-xl flex items-center gap-2 text-xs font-semibold text-left cursor-pointer ${
+                  className={`min-h-[40px] px-2.5 py-2 rounded-xl flex items-center justify-between gap-2 text-xs font-semibold text-left cursor-pointer ${
                     active
                       ? 'bg-[#0C1829] text-[#DFB858]'
                       : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5'
                   }`}
                 >
-                  <Icon className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">{item.label}</span>
+                  <span className="flex items-center gap-2 min-w-0">
+                    <Icon className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  {badgeCount > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-md bg-amber-500 text-[#08101C] text-[10px] font-bold tabular-nums shrink-0">
+                      {badgeCount}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -703,38 +858,62 @@ const AuthorizedAdminCommandCenter: React.FC<{
 
         {/* Desktop Sidebar */}
         <aside className="hidden lg:block w-60 shrink-0 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0E1D33] p-3 space-y-4 sticky top-4">
-          {(['Operação', 'Inteligência & Finanças', 'Conteúdo', 'Governança'] as const).map(
-            (groupName) => {
-              const items = visibleNavItems.filter((i) => i.group === groupName);
-              if (items.length === 0) return null;
-              return (
-                <div key={groupName} className="space-y-1">
-                  <span className="px-2.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                    {groupName}
-                  </span>
-                  {items.map((item) => {
-                    const Icon = item.icon;
-                    const active = activeArea === item.id;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => setActiveArea(item.id)}
-                        className={`w-full min-h-[38px] px-2.5 py-1.5 rounded-xl flex items-center gap-2.5 text-xs font-semibold text-left transition-colors cursor-pointer ${
-                          active
-                            ? 'bg-[#0C1829] text-[#DFB858] shadow-xs'
-                            : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5'
-                        }`}
-                      >
-                        <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[#DFB858]' : 'text-slate-400'}`} />
+          {(
+            [
+              'Operação',
+              'Qualidade & Suporte',
+              'Inteligência & Finanças',
+              'Conteúdo',
+              'Governança',
+            ] as const
+          ).map((groupName) => {
+            const items = visibleNavItems.filter((i) => i.group === groupName);
+            if (items.length === 0) return null;
+            return (
+              <div key={groupName} className="space-y-1">
+                <span className="px-2.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                  {groupName}
+                </span>
+                {items.map((item) => {
+                  const Icon = item.icon;
+                  const active = activeArea === item.id;
+                  const badgeCount =
+                    item.id === 'gestao_bugs'
+                      ? pendingNewBugsCount
+                      : item.id === 'central_suporte'
+                        ? pendingSupportCount
+                        : 0;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setActiveArea(item.id)}
+                      className={`w-full min-h-[38px] px-2.5 py-1.5 rounded-xl flex items-center justify-between gap-2 text-xs font-semibold text-left transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#0C1829] text-[#DFB858] shadow-xs'
+                          : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <Icon
+                          className={`w-4 h-4 shrink-0 ${active ? 'text-[#DFB858]' : 'text-slate-400'}`}
+                        />
                         <span className="truncate">{item.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              );
-            },
-          )}
+                      </span>
+                      {badgeCount > 0 && (
+                        <span
+                          data-testid={`admin-badge-${item.id}`}
+                          className="px-1.5 py-0.5 rounded-md bg-amber-500 text-[#08101C] text-[10px] font-bold tabular-nums shrink-0"
+                        >
+                          {badgeCount}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })}
         </aside>
 
         {/* Active Area Canvas */}
@@ -748,6 +927,7 @@ const AuthorizedAdminCommandCenter: React.FC<{
               analyticsSummary={analyticsSummary}
               executiveSnapshot={executiveSnapshot}
               technicalHealth={technicalHealth}
+              dataReliability={dataReliability}
               financeSummary={planningLoaded ? financeSummary : null}
               roadmapSummary={planningLoaded ? roadmapSummary : null}
               analyticsLoading={analyticsLoading}
@@ -796,6 +976,67 @@ const AuthorizedAdminCommandCenter: React.FC<{
               loading={analyticsLoading}
               onRefresh={() => void loadAnalytics(true)}
               onOpenExports={() => setActiveArea('relatorios_exportacoes')}
+            />
+          )}
+
+          {activeArea === 'confiabilidade' && (
+            <AdminDataReliabilityTab
+              reliability={dataReliability}
+              isLoading={analyticsLoading}
+              onRefresh={() => {
+                void loadAnalytics(true);
+                setHealthTick((t) => t + 1);
+              }}
+              onExportReliabilityReport={(format) => {
+                const dataset = buildAdminReportDataset({
+                  reportType: 'confiabilidade_dados',
+                  period: analyticsPeriod,
+                  detailLevel: 'completo',
+                  analyticsSummary,
+                  executiveSnapshot,
+                  dataReliability,
+                  technicalHealth,
+                  financeSummary,
+                  expenses,
+                  growthSimulation,
+                  monetizationSimulation,
+                  savedSimulations,
+                  roadmapTasks,
+                  roadmapSummary,
+                  users,
+                  leaderboardEntries,
+                  appConfig,
+                  sessionLogs,
+                  persistentErrors,
+                  auditLogs,
+                });
+                let blob: Blob;
+                if (format === 'xlsx') {
+                  blob = new Blob([buildReportXlsxBytes(dataset) as unknown as BlobPart], {
+                    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                  });
+                } else if (format === 'pdf') {
+                  blob = new Blob([buildReportPdfBytes(dataset) as unknown as BlobPart], {
+                    type: 'application/pdf',
+                  });
+                } else if (format === 'csv') {
+                  blob = new Blob([buildReportCsvString(dataset)], {
+                    type: 'text/csv;charset=utf-8',
+                  });
+                } else {
+                  blob = new Blob([buildReportJsonString(dataset)], {
+                    type: 'application/json;charset=utf-8',
+                  });
+                }
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `tevok-confiabilidade-dados-${todayStr}.${format}`;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 1500);
+              }}
             />
           )}
 
@@ -924,12 +1165,14 @@ const AuthorizedAdminCommandCenter: React.FC<{
                     priority: tpl.priority,
                     status: tpl.status,
                     description: tpl.description,
+                    justification: tpl.justification,
                     dependencies: tpl.dependencies,
                     dueDateIso: tpl.dueDateIso,
                     owner: tpl.owner,
                     plannedCostBrl: tpl.plannedCostBrl,
                     actualCostBrl: tpl.actualCostBrl,
                     completionCriteria: tpl.completionCriteria,
+                    validationEvidence: tpl.validationEvidence,
                   });
                   if (res.ok && res.task) persisted.push(res.task);
                 }
@@ -966,6 +1209,49 @@ const AuthorizedAdminCommandCenter: React.FC<{
                 }
                 return res;
               }}
+            />
+          )}
+
+          {activeArea === 'gestao_bugs' && (
+            <AdminQualityBugsTab
+              reports={bugReports}
+              loading={bugsLoading}
+              canManage={hasAdminPermission(adminAccess, 'bugs:manage')}
+              actorUid={actorUid}
+              actorName={staffDisplayName}
+              onRefresh={() => void loadBugReports()}
+              onReportUpdated={(updated) => {
+                setBugReports((prev) =>
+                  prev.map((item) => (item.id === updated.id ? updated : item)),
+                );
+                void loadAudit();
+              }}
+            />
+          )}
+
+          {activeArea === 'central_suporte' && (
+            <AdminQualitySupportTab
+              tickets={supportTickets}
+              loading={supportLoading}
+              canManage={hasAdminPermission(adminAccess, 'support:manage')}
+              actorUid={actorUid}
+              actorName={staffDisplayName}
+              onRefresh={() => void loadSupportTickets()}
+              onTicketUpdated={(updated) => {
+                setSupportTickets((prev) =>
+                  prev.map((item) => (item.id === updated.id ? updated : item)),
+                );
+                void loadAudit();
+              }}
+            />
+          )}
+
+          {activeArea === 'avaliacoes_app' && (
+            <AdminQualityReviewsTab
+              reviews={appReviews}
+              promptedUsersCount={appReviewPromptedCount}
+              loading={reviewsLoading}
+              onRefresh={() => void loadAppReviews()}
             />
           )}
 
@@ -1043,6 +1329,7 @@ const AuthorizedAdminCommandCenter: React.FC<{
               periodLabelOverride={executiveSnapshot.periodLabel}
               executiveSnapshot={executiveSnapshot}
               technicalHealth={technicalHealth}
+              dataReliability={dataReliability}
               financeSummary={financeSummary}
               expenses={expenses}
               growthSimulation={growthSimulation}

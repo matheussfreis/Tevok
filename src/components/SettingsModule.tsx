@@ -3,11 +3,13 @@ import {
   ArrowLeft,
   Bell,
   BookOpen,
+  Bug,
   Check,
   ChevronDown,
   ChevronUp,
   Database,
   Download,
+  Headphones,
   Info,
   LogOut,
   Moon,
@@ -17,6 +19,7 @@ import {
   RotateCcw,
   ShieldCheck,
   SlidersHorizontal,
+  Star,
   Sun,
   Trash2,
   UserCircle2,
@@ -46,10 +49,21 @@ import {
   resolveEffectiveProfilePhoto,
 } from '../utils/profilePhoto';
 import { EditProfileModal, type EditProfileModalExtras } from './EditProfileModal';
+import { BugReportModal } from './BugReportModal';
+import { SupportCenterModal } from './SupportCenterModal';
+import { AppReviewModal } from './AppReviewModal';
 import { ProfileAvatar } from './ProfileAvatar';
 import { PWAInstallButton } from './PWAInstallButton';
 import { createDefaultPwaSnapshot } from '../utils/pwaManager';
 import { LegalTabId } from './LegalModal';
+import {
+  buildRatedAppReviewPromptState,
+  type AppReviewPromptState,
+} from '../utils/qualityFeedback';
+import {
+  resolveEffectiveProfileFrame,
+  resolveProfileFrameInventory,
+} from '../utils/profileFrames';
 import {
   AppPreferences,
   DensityMode,
@@ -70,6 +84,7 @@ interface SettingsModuleProps {
   state: TeolearnState;
   pwa?: UsePwaResult;
   isAdmin?: boolean;
+  activeAccountUid?: string | null;
   activeProfileSlot?: ProfileSlot | null;
   activeProfileDisplayName?: string | null;
   activeProfileAvatarId?: string | null;
@@ -83,6 +98,7 @@ interface SettingsModuleProps {
     extras?: EditProfileModalExtras,
   ) => Promise<{ ok: boolean; error?: string }>;
   onUpdateReligiousPreference?: (next: ReligiousPreference | null) => void;
+  onUpdateAppReviewPromptState?: (next: AppReviewPromptState) => void;
   onOpenAdminPanel?: () => void;
   onBack: () => void;
   onUpdatePreferences: (partial: Partial<AppPreferences>) => void;
@@ -206,6 +222,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
   state,
   pwa,
   isAdmin = false,
+  activeAccountUid = null,
   activeProfileSlot = null,
   activeProfileDisplayName = null,
   activeProfileAvatarId = null,
@@ -214,6 +231,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
   accountGooglePhotoUrl = null,
   onUpdateProfileIdentity,
   onUpdateReligiousPreference,
+  onUpdateAppReviewPromptState,
   onOpenAdminPanel,
   onBack,
   onUpdatePreferences,
@@ -234,8 +252,11 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
   const [openAdvanced, setOpenAdvanced] = useState(false);
   const [showSoundTests, setShowSoundTests] = useState(false);
 
-  // Edit profile modal state
+  // Edit profile & quality/support modal states
   const [editProfileOpen, setEditProfileOpen] = useState(false);
+  const [bugReportOpen, setBugReportOpen] = useState(false);
+  const [supportCenterOpen, setSupportCenterOpen] = useState(false);
+  const [appReviewOpen, setAppReviewOpen] = useState(false);
 
   // Intentional friction confirmations for sensitive / destructive actions
   const [confirmSignOut, setConfirmSignOut] = useState(false);
@@ -252,6 +273,17 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
     customPhotoDataUrl: activeProfilePhotoUrl,
     accountGooglePhotoUrl,
   });
+  const frameInventory = resolveProfileFrameInventory({
+    xp: state.xp,
+    unlockedAchievementIds: state.unlockedAchievementIds,
+    specialRecognitionIds: state.specialRecognitionIds,
+    currentRankingPosition: null,
+  });
+  const effectiveFrame = resolveEffectiveProfileFrame({
+    equippedFrameId: profile.equippedFrameId,
+    fallbackPermanentFrameId: profile.fallbackPermanentFrameId,
+    inventory: frameInventory,
+  }).activeFrame;
   const religiousLabel = formatReligiousPreferenceLabel(state.religiousPreference);
   const activeName =
     activeProfileDisplayName?.trim() || profile.name?.trim() || 'Estudante Tevok';
@@ -345,6 +377,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
             size="md"
             shape="rounded"
             ring
+            frameId={effectiveFrame?.id ?? null}
           />
           <div className="min-w-0">
             <h2 className="text-sm font-semibold text-slate-900 dark:text-white leading-tight truncate">
@@ -1474,6 +1507,79 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
         </div>
       </CollapsibleSection>
 
+      {/* 6.5 Suporte, Reporte de Problemas e Avaliação */}
+      <section
+        data-testid="settings-support-quality-section"
+        className="bg-white dark:bg-[#0E1A2E] border border-slate-200 dark:border-white/10 rounded-2xl p-4 sm:p-5 space-y-3.5"
+      >
+        <div className="flex items-start gap-3">
+          <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-white/[0.06] border border-slate-200/80 dark:border-white/10 flex items-center justify-center text-[#A77D20] dark:text-[#DFB858] shrink-0">
+            <Headphones className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-white leading-tight">
+              Suporte, Problemas e Avaliação
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+              Reporte falhas técnicas, envie solicitações assíncronas para a equipe ou registre sua avaliação sobre o Tevok.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <button
+            type="button"
+            data-testid="settings-report-bug-btn"
+            onClick={() => setBugReportOpen(true)}
+            className="min-h-[44px] flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/12 hover:border-[#C89E3C]/60 bg-slate-50/70 dark:bg-[#091220] text-left transition-colors cursor-pointer"
+          >
+            <Bug className="w-4 h-4 text-[#A77D20] dark:text-[#DFB858] shrink-0" />
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-slate-900 dark:text-white">
+                Reportar um problema
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                Falhas técnicas e status
+              </div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            data-testid="settings-support-center-btn"
+            onClick={() => setSupportCenterOpen(true)}
+            className="min-h-[44px] flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/12 hover:border-[#C89E3C]/60 bg-slate-50/70 dark:bg-[#091220] text-left transition-colors cursor-pointer"
+          >
+            <Headphones className="w-4 h-4 text-[#A77D20] dark:text-[#DFB858] shrink-0" />
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-slate-900 dark:text-white">
+                Central de Suporte
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                Atendimento assíncrono
+              </div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            data-testid="settings-app-review-btn"
+            onClick={() => setAppReviewOpen(true)}
+            className="min-h-[44px] flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/12 hover:border-[#C89E3C]/60 bg-slate-50/70 dark:bg-[#091220] text-left transition-colors cursor-pointer"
+          >
+            <Star className="w-4 h-4 text-[#A77D20] dark:text-[#DFB858] shrink-0" />
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-slate-900 dark:text-white">
+                Avaliar o Tevok
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                Nota de 0 a 5 e opinião
+              </div>
+            </div>
+          </button>
+        </div>
+      </section>
+
       {/* 7. Opções avançadas e informações técnicas */}
       <CollapsibleSection
         id="advanced"
@@ -1556,6 +1662,35 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
         onUpdateProfile={onUpdateProfile}
         onUpdateReligiousPreference={onUpdateReligiousPreference}
         onSaved={notify}
+      />
+
+      <BugReportModal
+        open={bugReportOpen}
+        onClose={() => setBugReportOpen(false)}
+        ownerUid={activeAccountUid}
+        reporterName={activeName}
+        initialModule="configuracoes_sinc"
+      />
+
+      <SupportCenterModal
+        open={supportCenterOpen}
+        onClose={() => setSupportCenterOpen(false)}
+        ownerUid={activeAccountUid}
+        requesterName={activeName}
+      />
+
+      <AppReviewModal
+        open={appReviewOpen}
+        mode="manual"
+        ownerUid={activeAccountUid}
+        reviewerName={activeName}
+        onClose={() => setAppReviewOpen(false)}
+        onRated={() => {
+          onUpdateAppReviewPromptState?.(
+            buildRatedAppReviewPromptState(state.appReviewPromptState),
+          );
+          notify('Avaliação registrada');
+        }}
       />
     </div>
   );

@@ -1,5 +1,5 @@
 /**
- * TEVOK v0.6.1 — Gerador do "Pacote para Análise com ChatGPT" (.zip + arquivos individuais)
+ * TEVOK v0.6.2 — Gerador do "Pacote para Análise com ChatGPT" (.zip + arquivos individuais)
  *
  * Gera, a partir de UM ÚNICO SNAPSHOT SINCRONIZADO (mesma data/hora e período de referência),
  * um arquivo .zip completo pronto para upload no ChatGPT contendo:
@@ -42,6 +42,7 @@ import {
   ROADMAP_STATUS_LABELS,
   RoadmapSummarySnapshot,
 } from './adminRoadmap';
+import { DataReliabilitySummary } from './adminDataReliability';
 import { buildXlsxWorkbookBytes, createZipArchive, XlsxSheetInput, ZipEntry } from './xlsxGenerator';
 
 export interface ChatGptPackageInput {
@@ -49,6 +50,7 @@ export interface ChatGptPackageInput {
   periodLabel: string;
   analyticsSummary: AnalyticsOverviewSummary | null;
   executiveSnapshot: ExecutiveAnalyticsSnapshot;
+  dataReliability?: DataReliabilitySummary | null;
   technicalHealth: TechnicalHealthSnapshot;
   financeSummary: FinanceSummarySnapshot;
   expenses: readonly AdminExpenseItem[];
@@ -282,7 +284,7 @@ function buildMasterXlsxForChatGpt(input: ChatGptPackageInput, generatedAtIso: s
     },
     {
       name: 'Analytics_Modulos',
-      columns: ['ID', 'Módulo', 'Categoria', 'Aberturas', 'Usuários Únicos', 'Inícios', 'Conclusões', 'Abandonos', 'Conclusão (%)', 'Retorno (%)', 'Classificação'],
+      columns: ['ID', 'Módulo', 'Categoria', 'Aberturas', 'Usuários Únicos', 'Inícios', 'Conclusões', 'Pareadas v2', 'Não Pareadas', 'Abandonos', 'Taxa Bruta (%)', 'Retorno (%)', 'Inconsistente'],
       rows: [
         ...(input.analyticsSummary?.modules ?? []).map((m) => [
           m.moduleId,
@@ -292,28 +294,79 @@ function buildMasterXlsxForChatGpt(input: ChatGptPackageInput, generatedAtIso: s
           m.uniqueUsers,
           m.starts,
           m.completes,
+          m.pairedCompletes,
+          m.unpairedCompletes,
           m.abandons,
-          m.completionRate,
+          m.rawCompletionRatePct !== null ? m.rawCompletionRatePct : 'INDISPONÍVEL',
           m.returnRate,
-          'REAL',
+          m.hasCompletionInconsistency ? 'INCONSISTENTE' : 'OK',
         ]),
         [
           'TOTAL',
           'Totais Consolidados',
           '-',
-          input.analyticsSummary?.totalSessions ?? 0,
+          input.analyticsSummary?.totalModuleOpens ?? 0,
           input.analyticsSummary?.activeUsers ?? 0,
           input.analyticsSummary?.totalStarts ?? 0,
           input.analyticsSummary?.totalCompletes ?? 0,
+          input.analyticsSummary?.totalPairedCompletes ?? 0,
+          input.analyticsSummary?.totalUnpairedCompletes ?? 0,
           input.analyticsSummary?.totalAbandons ?? 0,
-          input.analyticsSummary?.overallCompletionRate ?? 0,
+          input.analyticsSummary?.rawCompletionRatePct !== null && input.analyticsSummary?.rawCompletionRatePct !== undefined
+            ? input.analyticsSummary.rawCompletionRatePct
+            : 'INDISPONÍVEL',
           input.analyticsSummary?.overallReturnRate ?? 0,
-          'REAL',
+          input.analyticsSummary?.hasCompletionInconsistency ? 'INCONSISTENTE' : 'OK',
         ],
       ],
       freezeHeader: true,
       autoFilter: true,
       highlightLastRow: true,
+    },
+    ...(input.dataReliability
+      ? [
+          {
+            name: 'Confiabilidade_Dados',
+            columns: ['Dimensão', 'Estado', 'Resumo', 'Causa Objetiva', 'Correção Sugerida'],
+            rows: input.dataReliability.dimensions.map((d) => [
+              d.title,
+              d.statusLabel,
+              d.metricSummary,
+              d.cause,
+              d.suggestedFix,
+            ]),
+            freezeHeader: true,
+            autoFilter: true,
+          },
+        ]
+      : []),
+    {
+      name: 'Infra_Auditoria_7Col',
+      columns: ['Serviço', 'Estado Real', 'Configuração Necessária', 'Dependências', 'Custo Conhecido/Não Confirmado', 'Necessidade Contratação', 'Prioridade'],
+      rows: input.technicalHealth.infrastructureAuditTable.map((r) => [
+        r.service,
+        r.realStateLabel,
+        r.requiredConfiguration,
+        r.dependencies,
+        r.costStatus,
+        r.contractingNeedLabel,
+        r.priority,
+      ]),
+      freezeHeader: true,
+      autoFilter: true,
+    },
+    {
+      name: 'Financeiro_7_Categorias',
+      columns: ['Categoria', 'Valor Exibido', 'Classificação', 'Itens', 'Observação'],
+      rows: fin.sevenCategories.map((b) => [
+        b.label,
+        b.displayValue,
+        b.classification,
+        b.itemsCount,
+        b.note,
+      ]),
+      freezeHeader: true,
+      autoFilter: true,
     },
     {
       name: 'Serie_Diaria',
@@ -659,35 +712,28 @@ export function buildChatGptAnalysisPackage(input: ChatGptPackageInput): ChatGpt
 
 **Snapshot:** ${generatedAtIso} | **Período:** ${input.periodLabel}
 
-## 1. Taxonomia Obrigatória de Confiabilidade
+## 1. Taxonomia Obrigatória de Confiabilidade (v0.6.2)
 - **REAL**: Valor lido diretamente de coleções reais do Cloud Firestore ou registros auditados.
 - **ESTIMADO**: Valor calculado por fórmula explícita sobre base real com premissa documentada (ex.: câmbio USD/BRL ou custo/MAU com lançamentos manuais).
-- **SIMULADO**: Projeção hipotética gerada pelos simuladores isolados (zero impacto em produção).
-- **INDISPONÍVEL**: Dado ainda não coletado ou dependente de API/integração externa não conectada.
+- **SIMULADO**: Projeção hipotética gerada pelos simuladores isolados (zero impacto em produção e zero gateway de pagamento).
+- **INDISPONÍVEL**: Dado ainda não coletado, sem amostra mínima ou dependente de integração externa não conectada.
+- **INCONSISTENTE**: Anomalia detectada nos dados reais (ex.: registros legados v1 onde conclusões > inícios), preservada sem maquiagem nem corte em 100%.
 
-## 2. Fórmulas de Analytics
-- **DAU**: Contagem de \`ownerUid\` únicos em \`/analytics_user_daily\` na data de referência.
-- **WAU**: Contagem de \`ownerUid\` únicos nos últimos 7 dias corridos até a data de referência.
-- **MAU**: Contagem de \`ownerUid\` únicos nos últimos 30 dias corridos até a data de referência.
-- **Stickiness**: \`(DAU / MAU) × 100\` (INDISPONÍVEL quando MAU = 0).
-- **Retenção D1**: Entre usuários cujo primeiro acesso ocorreu até \`Ref - 1d\`, percentual com atividade em \`primeiro_acesso + 1d\`.
-- **Retenção D7**: Entre usuários cujo primeiro acesso ocorreu até \`Ref - 7d\`, percentual com atividade entre \`D+7\` e \`D+8\`.
-- **Retenção D30**: Entre usuários cujo primeiro acesso ocorreu até \`Ref - 30d\`, percentual com atividade entre \`D+28\` e \`D+32\`.
-- **Reativação**: Usuários ativos no período atual que permaneceram inativos pelos 14 dias imediatamente anteriores e possuíam acesso prévio.
-- **Taxa de Conclusão**: \`(totalCompletes / totalStarts) × 100\`, limitada a 100%.
+## 2. Fórmulas de Analytics e Retenção (v0.6.2)
+- **Eventos Canônicos v2**: \`activity_started\`, \`activity_completed\`, \`activity_abandoned\`, \`module_opened\`, \`session_started\`, \`session_ended\`, \`user_returned\`, \`feature_use\`.
+- **DAU / WAU / MAU**: Contagem de \`ownerUid\` distintos em \`/analytics_user_daily\` nas janelas de 1d, 7d e 30d.
+- **Retenção D1 / D7 / D30**: Coorte estritamente elegível por data do primeiro acesso. Quando \`elegíveis = 0\`, exibe \`"Dados insuficientes"\`. Quando \`elegíveis < 5\`, marca como \`limitado (amostra reduzida)\` e nunca destaca 100% como resultado estatisticamente expressivo.
+- **Taxa de Conclusão**: Pareada v2 \`(pairedCompletes / v2Starts) × 100\` ou razão bruta \`(totalCompletes / totalStarts) × 100\`. **NUNCA limitada artificialmente a 100%**. Registros legados v1 são preservados sem mutação silenciosa.
 
-## 3. Fórmulas Financeiras
-- **Conversão USD → BRL**: \`valor_usd × taxa_cambio_configurada\` (taxa atual: ${input.financeSummary.usdToBrlRate.toFixed(2)}).
-- **Run-rate Recorrente Mensal**: \`Σ(despesas mensais pagas/pendentes) + Σ(despesas anuais pagas/pendentes ÷ 12)\`.
-- **Separação Orçamento vs Real**: O orçamento configurado (\`/admin_finance_config/budget_settings\`) nunca é somado ao gasto real pago.
-- **Custo por Usuário Ativo**: \`(run_rate_mensal || gasto_mes_atual) ÷ MAU\`. Classificado como ESTIMADO (pois não inclui fatura Cloud Billing) ou INDISPONÍVEL quando MAU = 0.
+## 3. Fórmulas Financeiras (7 Categorias Separadas)
+- Separa estritamente: (1) Despesas pagas, (2) Despesas pendentes, (3) Despesas recorrentes confirmadas, (4) Orçamento disponível, (5) Investimentos planejados, (6) Projeções hipotéticas e (7) Receitas recebidas.
+- **Regra do Zero**: \`R$ 0,00\` só é classificado como REAL quando confirmado explicitamente pelos registros disponíveis; ausência de integração/lançamentos exibe \`"Não informado / sem confirmação"\` (INDISPONÍVEL).
+- **Conversão USD → BRL**: \`valor_usd × ${input.financeSummary.usdToBrlRate.toFixed(2)}\`.
 
 ## 4. Fórmulas dos Simuladores (Referência Firebase ${FIREBASE_PRICING_REFERENCE.referenceDate})
-- **Crescimento de Usuários (mês m)**: \`usuarios_iniciais × (1 + crescimento_mensal)^m\`.
-- **Leituras Mensais Firestore**: \`MAU × sessoes_mes × leituras_por_sessao\`.
-- **Excedente Blaze**: Cobrança aplicada somente acima das franquias gratuitas diárias/mensais (50k leituras/dia, 20k escritas/dia, 1 GiB storage, 10 GiB egress/mês).
-- **Receita Líquida Monetização**: \`Receita Bruta Assinaturas × (1 - taxa_plataforma) + Receita Anúncios Éticos (se habilitado)\`.
+- Cenários comparativos: **Conservador**, **Moderado**, **Otimista** e **Personalizado**.
 - **Break-Even (Pagantes)**: \`ceil(Despesas Mensais Totais ÷ Receita Líquida por Pagante)\`.
+- **Capital Necessário (Runway)**: \`Investimento inicial + maior déficit operacional acumulado ao longo do horizonte projetado\`.
 `;
 
   // 06. Fontes e limitações

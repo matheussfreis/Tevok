@@ -23,6 +23,11 @@ import { createDefaultProfilePhotoMeta, normalizeProfilePhotoMeta } from '../uti
 import { sanitizeDailyGoalConfig } from './dailyGoals';
 import { sanitizeNotificationPreferences } from './notificationPrefs';
 import { RANK_MIGRATION_VERSION, migrateUserRankState } from '../utils/rankMigration';
+import { isSafeEquippedFrameId } from '../utils/profileFrames';
+import {
+  createDefaultAppReviewPromptState,
+  normalizeAppReviewPromptState,
+} from '../utils/qualityFeedback';
 
 export function getTodayDateStr(now?: Date, timeZone?: string): string {
   return getLocalDateKey(now, timeZone);
@@ -151,6 +156,8 @@ export function createInitialState(): TeolearnState {
     giftsProgress: createEmptyGiftsProgress(),
     religiousPreference: null,
     religiousPromptState: { status: 'pending', promptShownCount: 0 },
+    unlockedFrameIds: [],
+    appReviewPromptState: createDefaultAppReviewPromptState(),
   };
 }
 
@@ -455,7 +462,21 @@ export function hydrateState(parsed: Partial<TeolearnState>): TeolearnState {
       parsed.religiousPreference,
       parsed.religiousPromptState,
     ),
+    unlockedFrameIds: safeStringArray(parsed.unlockedFrameIds, 120).filter((id) =>
+      isSafeEquippedFrameId(id),
+    ),
+    appReviewPromptState: normalizeAppReviewPromptState(parsed.appReviewPromptState),
   };
+
+  if (hydrated.profile.equippedFrameId && !isSafeEquippedFrameId(hydrated.profile.equippedFrameId)) {
+    hydrated.profile.equippedFrameId = null;
+  }
+  if (
+    hydrated.profile.fallbackPermanentFrameId &&
+    !isSafeEquippedFrameId(hydrated.profile.fallbackPermanentFrameId)
+  ) {
+    hydrated.profile.fallbackPermanentFrameId = null;
+  }
 
   return migrateUserRankState(hydrated).state;
 }

@@ -1,10 +1,13 @@
 /**
- * TEVOK v0.6.1 — Motores Isolados de Simulação (Crescimento/Infra, Financeiro e Monetização)
+ * TEVOK v0.6.2 — Motores Isolados de Simulação de Planejamento Futuro
+ * (Crescimento/Infraestrutura, Cenários Financeiros Conservador/Moderado/Otimista e Monetização Futura)
  *
  * Princípios obrigatórios:
- * - 100% isolado de produção: nunca altera contas, assinantes, faturamento ou progresso real.
+ * - 100% isolado de produção e exclusivo para planejamento futuro.
+ * - ZERO pagamentos, assinaturas reais, gateways, checkout ou cobranças.
  * - Todos os outputs são classificados explicitamente como SIMULADO.
- * - Cita data de referência das tarifas oficiais do Firebase (30/12/2026).
+ * - Calcula ponto de equilíbrio (break-even) e capital necessário (working capital / runway).
+ * - Cita data de referência das tarifas públicas do Firebase (30/12/2026).
  */
 
 export const FIREBASE_PRICING_REFERENCE = {
@@ -24,7 +27,18 @@ export const FIREBASE_PRICING_REFERENCE = {
 } as const;
 
 export type SimulationKind = 'growth_infra' | 'financial' | 'monetization';
-export type ScenarioPresetId = 'conservador' | 'moderado' | 'acelerado' | 'personalizado';
+export type ScenarioPresetId =
+  | 'conservador'
+  | 'moderado'
+  | 'otimista'
+  | 'acelerado'
+  | 'personalizado';
+
+export function normalizeScenarioPresetId(raw?: string): ScenarioPresetId {
+  if (raw === 'conservador' || raw === 'moderado' || raw === 'otimista') return raw;
+  if (raw === 'acelerado') return 'otimista';
+  return 'personalizado';
+}
 
 // ── 1. Simulador de Crescimento e Infraestrutura ─────────────────────────────
 
@@ -107,11 +121,17 @@ export function runGrowthInfraSimulation(
     initialUsers: Math.max(1, Math.round(input.initialUsers || 1)),
     monthlyGrowthRatePct: Math.max(-50, Math.min(200, Number(input.monthlyGrowthRatePct) || 0)),
     activeUsersPct: Math.max(1, Math.min(100, Number(input.activeUsersPct) || 1)),
-    sessionsPerActiveUserPerMonth: Math.max(1, Math.min(300, Number(input.sessionsPerActiveUserPerMonth) || 1)),
+    sessionsPerActiveUserPerMonth: Math.max(
+      1,
+      Math.min(300, Number(input.sessionsPerActiveUserPerMonth) || 1),
+    ),
     readsPerSession: Math.max(1, Math.min(2000, Number(input.readsPerSession) || 1)),
     writesPerSession: Math.max(0, Math.min(500, Number(input.writesPerSession) || 0)),
     storageKbPerUser: Math.max(1, Math.min(50_000, Number(input.storageKbPerUser) || 1)),
-    egressMbPerActiveUserPerMonth: Math.max(0.1, Math.min(2000, Number(input.egressMbPerActiveUserPerMonth) || 0.1)),
+    egressMbPerActiveUserPerMonth: Math.max(
+      0.1,
+      Math.min(2000, Number(input.egressMbPerActiveUserPerMonth) || 0.1),
+    ),
     usdToBrlRate: Math.max(1, Math.min(20, Number(input.usdToBrlRate) || 5.8)),
     fixedMonthlyOpsCostBrl: Math.max(0, Number(input.fixedMonthlyOpsCostBrl) || 0),
   };
@@ -126,7 +146,10 @@ export function runGrowthInfraSimulation(
       Math.round(a.initialUsers * Math.pow(1 + a.monthlyGrowthRatePct / 100, month)),
     );
     const mau = Math.max(1, Math.round(totalUsers * (a.activeUsersPct / 100)));
-    const estimatedDau = Math.max(1, Math.round((mau * Math.min(30, a.sessionsPerActiveUserPerMonth)) / 30));
+    const estimatedDau = Math.max(
+      1,
+      Math.round((mau * Math.min(30, a.sessionsPerActiveUserPerMonth)) / 30),
+    );
 
     const monthlyReads = Math.round(mau * a.sessionsPerActiveUserPerMonth * a.readsPerSession);
     const avgDailyReads = Math.round(monthlyReads / 30);
@@ -158,7 +181,6 @@ export function runGrowthInfraSimulation(
     }
     for (const b of bottlenecks) bottleneckSet.add(b);
 
-    // Billable excess above Blaze daily/monthly free allowances
     const billableMonthlyReads = Math.max(
       0,
       monthlyReads - FIREBASE_PRICING_REFERENCE.sparkDailyReadsFree * 30,
@@ -221,7 +243,7 @@ export function runGrowthInfraSimulation(
   };
 }
 
-// ── 2. Simulador Financeiro (Cenários Comparativos) ──────────────────────────
+// ── 2. Simulador Financeiro (Cenários Conservador / Moderado / Otimista) ─────
 
 export interface FinancialScenarioInput {
   preset: ScenarioPresetId;
@@ -230,6 +252,9 @@ export interface FinancialScenarioInput {
   monthlyMarketingBrl: number;
   monthlyLegalOpsBrl: number;
   oneTimeLaunchInvestmentBrl: number;
+  /** Optional future hypothetical revenue assumptions for break-even & capital needed (planning only). */
+  hypotheticalConversionPct?: number;
+  hypotheticalNetArpuBrl?: number;
   growthAssumptions: GrowthInfraAssumptions;
 }
 
@@ -243,22 +268,60 @@ export interface FinancialScenarioComparisonRow {
   m24CumulativeSpendBrl: number;
   m12BudgetSurplusBrl: number;
   costPerMauAtM12Brl: number;
+  /** Hypothetical future monthly net revenue at M12 (planning only — 0 if conversion not modeled). */
+  m12SimulatedNetRevenueBrl: number;
+  /** First month (1..24) where simulated net revenue >= total monthly cost, or null if not reached. */
+  breakEvenMonth: number | null;
+  /** Estimated working capital needed (launch investment + max cumulative operating deficit over 24m). */
+  estimatedCapitalNeededBrl: number;
 }
 
 export function getPresetFinancialScenarios(
   base: FinancialScenarioInput,
 ): FinancialScenarioComparisonRow[] {
+  const baseConversionPct = Math.max(0, Math.min(30, Number(base.hypotheticalConversionPct ?? 0)));
+  const baseNetArpuBrl = Math.max(0, Number(base.hypotheticalNetArpuBrl ?? 16.9));
+
   const configs: Array<{
     preset: ScenarioPresetId;
     label: string;
     growthMult: number;
     mktMult: number;
     opsMult: number;
+    convMult: number;
   }> = [
-    { preset: 'conservador', label: 'Conservador', growthMult: 0.55, mktMult: 0.5, opsMult: 0.85 },
-    { preset: 'moderado', label: 'Moderado', growthMult: 1.0, mktMult: 1.0, opsMult: 1.0 },
-    { preset: 'acelerado', label: 'Acelerado', growthMult: 1.75, mktMult: 2.2, opsMult: 1.35 },
-    { preset: 'personalizado', label: 'Personalizado (Atual)', growthMult: 1.0, mktMult: 1.0, opsMult: 1.0 },
+    {
+      preset: 'conservador',
+      label: 'Conservador',
+      growthMult: 0.55,
+      mktMult: 0.5,
+      opsMult: 0.85,
+      convMult: 0.7,
+    },
+    {
+      preset: 'moderado',
+      label: 'Moderado',
+      growthMult: 1.0,
+      mktMult: 1.0,
+      opsMult: 1.0,
+      convMult: 1.0,
+    },
+    {
+      preset: 'otimista',
+      label: 'Otimista',
+      growthMult: 1.65,
+      mktMult: 1.9,
+      opsMult: 1.25,
+      convMult: 1.35,
+    },
+    {
+      preset: 'personalizado',
+      label: 'Personalizado (Atual)',
+      growthMult: 1.0,
+      mktMult: 1.0,
+      opsMult: 1.0,
+      convMult: 1.0,
+    },
   ];
 
   return configs.map((cfg) => {
@@ -278,6 +341,29 @@ export function getPresetFinancialScenarios(
       fixedMonthlyOpsCostBrl: Number(fixedMonthly.toFixed(2)),
     });
 
+    const scenarioConvPct =
+      cfg.preset === 'personalizado'
+        ? baseConversionPct
+        : Number((baseConversionPct * cfg.convMult).toFixed(2));
+
+    let cumulativeCashFlow = -Math.max(0, base.oneTimeLaunchInvestmentBrl);
+    let lowestCashPoint = cumulativeCashFlow;
+    let breakEvenMonth: number | null = null;
+    let m12SimulatedNetRevenueBrl = 0;
+
+    for (const point of growth.timeline24m) {
+      const simulatedPaying = Math.round(point.mau * (scenarioConvPct / 100));
+      const simulatedNetRev = Number((simulatedPaying * baseNetArpuBrl).toFixed(2));
+      if (point.month === 12) m12SimulatedNetRevenueBrl = simulatedNetRev;
+      if (breakEvenMonth === null && simulatedNetRev > 0 && simulatedNetRev >= point.totalMonthlyCostBrl) {
+        breakEvenMonth = point.month;
+      }
+      cumulativeCashFlow += simulatedNetRev - point.totalMonthlyCostBrl;
+      if (cumulativeCashFlow < lowestCashPoint) {
+        lowestCashPoint = cumulativeCashFlow;
+      }
+    }
+
     const m12Cum = Number(
       (
         base.oneTimeLaunchInvestmentBrl +
@@ -291,6 +377,7 @@ export function getPresetFinancialScenarios(
       ).toFixed(2),
     );
     const m12Cost = growth.horizons.m12.totalMonthlyCostBrl;
+    const estimatedCapitalNeededBrl = Number(Math.max(0, -lowestCashPoint).toFixed(2));
 
     return {
       preset: cfg.preset,
@@ -302,11 +389,14 @@ export function getPresetFinancialScenarios(
       m24CumulativeSpendBrl: m24Cum,
       m12BudgetSurplusBrl: Number((base.monthlyBudgetBrl - m12Cost).toFixed(2)),
       costPerMauAtM12Brl: growth.horizons.m12.costPerMauBrl,
+      m12SimulatedNetRevenueBrl,
+      breakEvenMonth,
+      estimatedCapitalNeededBrl,
     };
   });
 }
 
-// ── 3. Simulador de Monetização ──────────────────────────────────────────────
+// ── 3. Simulador de Monetização Futura (Planejamento Apenas — Zero Cobrança) ─
 
 export interface MonetizationAssumptions {
   totalActiveUsers: number;
@@ -321,6 +411,7 @@ export interface MonetizationAssumptions {
   adRevenuePerFreeUserBrl: number; // optional ethical non-intrusive ads
   monthlyFixedExpensesBrl: number;
   monthlyInfraCostBrl: number;
+  futureInvestmentsBrl?: number; // one-time planned investment before launch
 }
 
 export interface MonetizationMonthPoint {
@@ -332,6 +423,7 @@ export interface MonetizationMonthPoint {
   netRevenueBrl: number;
   totalExpensesBrl: number;
   operatingResultBrl: number;
+  cumulativeCashFlowBrl: number;
 }
 
 export interface MonetizationSimulationResult {
@@ -352,6 +444,8 @@ export interface MonetizationSimulationResult {
   netRevenuePerPayingUserBrl: number;
   breakEvenPayingUsers: number | null;
   breakEvenTotalUsers: number | null;
+  breakEvenMonth: number | null;
+  estimatedCapitalNeededBrl: number;
   ltvEstimatedBrl: number | null;
   projection12m: MonetizationMonthPoint[];
 }
@@ -360,6 +454,7 @@ export function buildDefaultMonetizationAssumptions(realBaseline?: {
   activeUsers?: number;
   monthlyExpensesBrl?: number;
   monthlyInfraCostBrl?: number;
+  futureInvestmentsBrl?: number;
 }): MonetizationAssumptions {
   return {
     totalActiveUsers: Math.max(100, realBaseline?.activeUsers ?? 1000),
@@ -374,6 +469,7 @@ export function buildDefaultMonetizationAssumptions(realBaseline?: {
     adRevenuePerFreeUserBrl: 0.45,
     monthlyFixedExpensesBrl: Math.max(0, realBaseline?.monthlyExpensesBrl ?? 450),
     monthlyInfraCostBrl: Math.max(0, realBaseline?.monthlyInfraCostBrl ?? 150),
+    futureInvestmentsBrl: Math.max(0, realBaseline?.futureInvestmentsBrl ?? 1500),
   };
 }
 
@@ -393,6 +489,7 @@ export function runMonetizationSimulation(
     adRevenuePerFreeUserBrl: Math.max(0, Number(input.adRevenuePerFreeUserBrl) || 0),
     monthlyFixedExpensesBrl: Math.max(0, Number(input.monthlyFixedExpensesBrl) || 0),
     monthlyInfraCostBrl: Math.max(0, Number(input.monthlyInfraCostBrl) || 0),
+    futureInvestmentsBrl: Math.max(0, Number(input.futureInvestmentsBrl ?? 0) || 0),
   };
 
   const payingUsersCurrent = Math.round(a.totalActiveUsers * (a.premiumConversionPct / 100));
@@ -415,9 +512,13 @@ export function runMonetizationSimulation(
     ? Number((freeUsers * a.adRevenuePerFreeUserBrl).toFixed(2))
     : 0;
   const grossTotalRevenueBrl = Number((grossSubscriptionRevenueBrl + grossAdRevenueBrl).toFixed(2));
-  const platformFeesBrl = Number((grossSubscriptionRevenueBrl * (a.platformFeePct / 100)).toFixed(2));
+  const platformFeesBrl = Number(
+    (grossSubscriptionRevenueBrl * (a.platformFeePct / 100)).toFixed(2),
+  );
   const netRevenueBrl = Number((grossTotalRevenueBrl - platformFeesBrl).toFixed(2));
-  const totalMonthlyExpensesBrl = Number((a.monthlyFixedExpensesBrl + a.monthlyInfraCostBrl).toFixed(2));
+  const totalMonthlyExpensesBrl = Number(
+    (a.monthlyFixedExpensesBrl + a.monthlyInfraCostBrl).toFixed(2),
+  );
   const operatingResultBrl = Number((netRevenueBrl - totalMonthlyExpensesBrl).toFixed(2));
   const operatingMarginPct =
     netRevenueBrl > 0 ? Math.round((operatingResultBrl / netRevenueBrl) * 100) : -100;
@@ -438,21 +539,34 @@ export function runMonetizationSimulation(
       ? Number((netRevenuePerPayingUserBrl / (a.monthlyChurnPct / 100)).toFixed(2))
       : null;
 
-  // 12-month trajectory with growth + churn retention dynamics
+  // 12-month trajectory with growth + churn retention dynamics + cumulative capital needed
   const projection12m: MonetizationMonthPoint[] = [];
   let runningActive = a.totalActiveUsers;
   let runningPaying = payingUsersCurrent;
+  let cumulativeCashFlow = -(a.futureInvestmentsBrl ?? 0);
+  let lowestCashPoint = cumulativeCashFlow;
+  let breakEvenMonth: number | null = null;
 
   for (let month = 1; month <= 12; month++) {
     if (month > 1) {
-      const nextActive = Math.max(1, Math.round(runningActive * (1 + a.monthlyUserGrowthPct / 100)));
+      const nextActive = Math.max(
+        1,
+        Math.round(runningActive * (1 + a.monthlyUserGrowthPct / 100)),
+      );
       const newUsers = Math.max(0, nextActive - runningActive);
       const retainedPaying = runningPaying * (1 - a.monthlyChurnPct / 100);
       const newlyConverted = newUsers * (a.premiumConversionPct / 100);
-      // Organic base conversion of free pool capped at target conversion ratio
       const targetPayingCap = nextActive * (a.premiumConversionPct / 100);
       runningActive = nextActive;
-      runningPaying = Math.max(0, Math.round(Math.min(targetPayingCap, retainedPaying + newlyConverted + (targetPayingCap - retainedPaying) * 0.2)));
+      runningPaying = Math.max(
+        0,
+        Math.round(
+          Math.min(
+            targetPayingCap,
+            retainedPaying + newlyConverted + (targetPayingCap - retainedPaying) * 0.2,
+          ),
+        ),
+      );
     }
     const grossSub = runningPaying * blendedArpuPayingBrl;
     const grossAds = a.enableEthicalAds
@@ -461,12 +575,18 @@ export function runMonetizationSimulation(
     const grossRev = Number((grossSub + grossAds).toFixed(2));
     const fees = Number((grossSub * (a.platformFeePct / 100)).toFixed(2));
     const netRev = Number((grossRev - fees).toFixed(2));
-    // Infra scales gently with active users ratio
     const scaledInfra =
       a.totalActiveUsers > 0
         ? a.monthlyInfraCostBrl * Math.max(1, runningActive / a.totalActiveUsers)
         : a.monthlyInfraCostBrl;
     const expenses = Number((a.monthlyFixedExpensesBrl + scaledInfra).toFixed(2));
+    const operatingResult = Number((netRev - expenses).toFixed(2));
+    cumulativeCashFlow = Number((cumulativeCashFlow + operatingResult).toFixed(2));
+    if (cumulativeCashFlow < lowestCashPoint) lowestCashPoint = cumulativeCashFlow;
+    if (breakEvenMonth === null && operatingResult >= 0 && netRev > 0) {
+      breakEvenMonth = month;
+    }
+
     projection12m.push({
       month,
       activeUsers: runningActive,
@@ -475,9 +595,12 @@ export function runMonetizationSimulation(
       platformFeesBrl: fees,
       netRevenueBrl: netRev,
       totalExpensesBrl: expenses,
-      operatingResultBrl: Number((netRev - expenses).toFixed(2)),
+      operatingResultBrl: operatingResult,
+      cumulativeCashFlowBrl: cumulativeCashFlow,
     });
   }
+
+  const estimatedCapitalNeededBrl = Number(Math.max(0, -lowestCashPoint).toFixed(2));
 
   return {
     classification: 'SIMULADO',
@@ -497,6 +620,8 @@ export function runMonetizationSimulation(
     netRevenuePerPayingUserBrl,
     breakEvenPayingUsers,
     breakEvenTotalUsers,
+    breakEvenMonth,
+    estimatedCapitalNeededBrl,
     ltvEstimatedBrl,
     projection12m,
   };

@@ -20,6 +20,7 @@ import {
 } from './profileIdentity';
 import { computeAccumulatedStudyDays } from './profileStats';
 import { isSafeProfilePhotoUrl, MAX_RANKING_THUMB_DATA_URL_LEN } from './profilePhoto';
+import { isSafeEquippedFrameId } from './profileFrames';
 
 export const LEADERBOARD_MAX_ENTRIES = 100;
 export const ANONYMOUS_DISPLAY_NAME = 'Perfil anônimo';
@@ -90,6 +91,7 @@ export interface RawLeaderboardEntry {
   readonly bestRankingMedalId?: string;
   readonly publicStats?: LeaderboardPublicStats;
   readonly featuredAchievementIds?: string[];
+  readonly equippedFrameId?: string;
   readonly updatedAtIso?: string;
 }
 
@@ -102,6 +104,7 @@ export interface PublicLeaderboardEntry {
   readonly displayName: string;
   readonly avatar: ResolvedProfileAvatar;
   readonly photoUrl: string | null;
+  readonly equippedFrameId?: string | null;
   readonly isAnonymous: boolean;
   readonly isCurrentUser: boolean;
   readonly xp: number;
@@ -403,11 +406,15 @@ export function projectPublicProfile(
     options.nowMs,
   );
 
+  const safeFrameId =
+    !isAnonymous && isSafeEquippedFrameId(raw.equippedFrameId) ? raw.equippedFrameId : null;
+
   return {
     position,
     displayName: safeName,
     avatar: resolvedAvatar,
     photoUrl: safePhotoUrl,
+    equippedFrameId: safeFrameId,
     isAnonymous,
     isCurrentUser: Boolean(options.viewerEntryId && raw.entryId === options.viewerEntryId),
     xp: Math.max(0, Math.floor(Number.isFinite(raw.xp) ? raw.xp : 0)),
@@ -506,11 +513,16 @@ export function computeLeaderboardSyncFingerprint(params: {
   streakDays: number;
   studyDays: number;
   featuredAchievementIds?: string[];
+  equippedFrameId?: string | null;
 }): string {
   const effectiveName =
     params.visibility === 'anonymous' ? ANONYMOUS_DISPLAY_NAME : params.displayName.trim().slice(0, 60);
   const effectiveAvatar = params.visibility === 'anonymous' ? ANONYMOUS_AVATAR_ID : params.avatarId;
   const effectivePhoto = params.visibility === 'anonymous' ? '' : (params.photoUrl ?? '');
+  const effectiveFrame =
+    params.visibility === 'anonymous'
+      ? ''
+      : (isSafeEquippedFrameId(params.equippedFrameId) ? params.equippedFrameId : '');
   const featured = Array.isArray(params.featuredAchievementIds)
     ? params.featuredAchievementIds.slice(0, 4)
     : [];
@@ -519,6 +531,7 @@ export function computeLeaderboardSyncFingerprint(params: {
     effectiveName,
     effectiveAvatar,
     effectivePhoto,
+    effectiveFrame,
     Math.max(0, Math.floor(params.xp)),
     params.rankBadgeLabel,
     params.rankTitle,

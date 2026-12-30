@@ -66,6 +66,7 @@ export const AdminSimulatorsTab: React.FC<AdminSimulatorsTabProps> = ({
   const [monthlyMarketing, setMonthlyMarketing] = useState(400);
   const [monthlyLegalOps, setMonthlyLegalOps] = useState(200);
   const [oneTimeLaunch, setOneTimeLaunch] = useState(1500);
+  const [hypotheticalConvPct, setHypotheticalConvPct] = useState(2.5);
 
   const [simName, setSimName] = useState('');
   const [simPreset, setSimPreset] = useState<ScenarioPresetId>('moderado');
@@ -87,6 +88,7 @@ export const AdminSimulatorsTab: React.FC<AdminSimulatorsTabProps> = ({
         monthlyMarketingBrl: monthlyMarketing,
         monthlyLegalOpsBrl: monthlyLegalOps,
         oneTimeLaunchInvestmentBrl: oneTimeLaunch,
+        hypotheticalConversionPct: hypotheticalConvPct,
         growthAssumptions,
       }),
     [
@@ -96,6 +98,7 @@ export const AdminSimulatorsTab: React.FC<AdminSimulatorsTabProps> = ({
       monthlyMarketing,
       monthlyLegalOps,
       oneTimeLaunch,
+      hypotheticalConvPct,
       growthAssumptions,
     ],
   );
@@ -205,10 +208,10 @@ export const AdminSimulatorsTab: React.FC<AdminSimulatorsTabProps> = ({
               </span>
             </div>
             <h2 className="text-xl sm:text-2xl font-serif font-bold mt-2">
-              Simuladores de Crescimento, Finanças e Monetização
+              Simuladores de Planejamento Futuro (Crescimento, Finanças e Monetização)
             </h2>
             <p className="text-xs sm:text-sm text-slate-300 mt-1 max-w-2xl">
-              {realBaselineNote} Todos os cálculos abaixo são cenários hipotéticos isolados e não criam assinantes, receitas nem alterações em produção.
+              {realBaselineNote} Uso exclusivo para planejamento estratégico futuro (Conservador, Moderado e Otimista): não implementa pagamentos, assinaturas, gateways nem cobranças em produção.
             </p>
           </div>
           <button
@@ -416,39 +419,62 @@ export const AdminSimulatorsTab: React.FC<AdminSimulatorsTabProps> = ({
                   className="w-full px-3 py-1.5 text-xs font-mono rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
                 />
               </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  Conversão futura hipotética (%)
+                </label>
+                <input
+                  type="number"
+                  step="0.5"
+                  min="0"
+                  max="30"
+                  value={hypotheticalConvPct}
+                  onChange={(e) => setHypotheticalConvPct(Number(e.target.value))}
+                  className="w-full px-3 py-1.5 text-xs font-mono rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
+                />
+              </div>
             </div>
           </div>
 
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
             <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                Comparativo de Cenários (Conservador · Moderado · Acelerado · Personalizado)
+                Comparativo de Cenários (Conservador · Moderado · Otimista · Personalizado)
               </h3>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                Inclui estimativa de ponto de equilíbrio (mês) e capital necessário (investimento inicial + déficit operacional acumulado máximo em 24m).
+              </p>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
                   <tr>
-                    <th className="py-2.5 px-4 font-semibold">Cenário</th>
-                    <th className="py-2.5 px-4 font-semibold">Usuários M12</th>
-                    <th className="py-2.5 px-4 font-semibold">Custo Mês 12</th>
-                    <th className="py-2.5 px-4 font-semibold">Acumulado 12m</th>
-                    <th className="py-2.5 px-4 font-semibold">Acumulado 24m</th>
-                    <th className="py-2.5 px-4 font-semibold">Folga Orç. M12</th>
+                    <th className="py-2.5 px-3 font-semibold">Cenário</th>
+                    <th className="py-2.5 px-3 font-semibold">Usuários M12</th>
+                    <th className="py-2.5 px-3 font-semibold">Custo Mês 12</th>
+                    <th className="py-2.5 px-3 font-semibold">Acumulado 12m</th>
+                    <th className="py-2.5 px-3 font-semibold">Capital Necessário</th>
+                    <th className="py-2.5 px-3 font-semibold">Break-Even</th>
+                    <th className="py-2.5 px-3 font-semibold">Folga Orç. M12</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono tabular-nums">
                   {financialScenarios.map((row) => (
                     <tr key={row.preset} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
-                      <td className="py-3 px-4 font-sans font-bold text-slate-900 dark:text-white">
+                      <td className="py-3 px-3 font-sans font-bold text-slate-900 dark:text-white">
                         {row.label}
                       </td>
-                      <td className="py-3 px-4">{row.m12TotalUsers.toLocaleString('pt-BR')}</td>
-                      <td className="py-3 px-4">{fmtBrl(row.m12MonthlyCostBrl)}</td>
-                      <td className="py-3 px-4 font-bold">{fmtBrl(row.m12CumulativeSpendBrl)}</td>
-                      <td className="py-3 px-4">{fmtBrl(row.m24CumulativeSpendBrl)}</td>
+                      <td className="py-3 px-3">{row.m12TotalUsers.toLocaleString('pt-BR')}</td>
+                      <td className="py-3 px-3">{fmtBrl(row.m12MonthlyCostBrl)}</td>
+                      <td className="py-3 px-3 font-bold">{fmtBrl(row.m12CumulativeSpendBrl)}</td>
+                      <td className="py-3 px-3 font-bold text-amber-700 dark:text-amber-300">
+                        {fmtBrl(row.estimatedCapitalNeededBrl)}
+                      </td>
+                      <td className="py-3 px-3">
+                        {row.breakEvenMonth ? `Mês ${row.breakEvenMonth}` : 'Além de 24m'}
+                      </td>
                       <td
-                        className={`py-3 px-4 font-bold ${
+                        className={`py-3 px-3 font-bold ${
                           row.m12BudgetSurplusBrl >= 0 ? 'text-emerald-600' : 'text-rose-600'
                         }`}
                       >
@@ -483,6 +509,7 @@ export const AdminSimulatorsTab: React.FC<AdminSimulatorsTabProps> = ({
                 { key: 'platformFeePct', label: 'Taxas loja/gateway (%)', step: '1' },
                 { key: 'monthlyFixedExpensesBrl', label: 'Despesas fixas (R$/mês)', step: '20' },
                 { key: 'monthlyInfraCostBrl', label: 'Infra base (R$/mês)', step: '20' },
+                { key: 'futureInvestmentsBrl', label: 'Investimentos futuros (R$)', step: '100' },
               ].map((field) => (
                 <div key={field.key}>
                   <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
@@ -491,7 +518,7 @@ export const AdminSimulatorsTab: React.FC<AdminSimulatorsTabProps> = ({
                   <input
                     type="number"
                     step={field.step}
-                    value={monetizationAssumptions[field.key as keyof MonetizationAssumptions] as number}
+                    value={(monetizationAssumptions[field.key as keyof MonetizationAssumptions] as number | undefined) ?? 0}
                     onChange={(e) =>
                       onChangeMonetizationAssumptions({
                         ...monetizationAssumptions,
@@ -569,12 +596,16 @@ export const AdminSimulatorsTab: React.FC<AdminSimulatorsTabProps> = ({
               </p>
             </div>
             <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800">
-              <span className="text-[11px] font-semibold uppercase text-slate-500">Ponto de Equilíbrio (Break-Even)</span>
-              <p className="text-2xl font-mono tabular-nums font-bold text-[#0C1829] dark:text-[#DFB858] mt-1.5">
+              <span className="text-[11px] font-semibold uppercase text-slate-500">Break-Even &amp; Capital Est.</span>
+              <p className="text-xl font-mono tabular-nums font-bold text-[#0C1829] dark:text-[#DFB858] mt-1.5">
                 {monetizationResult.breakEvenPayingUsers ?? 'N/D'} pagantes
               </p>
               <p className="text-[11px] text-slate-500 mt-1">
-                Base estimada necessária: {monetizationResult.breakEvenTotalUsers?.toLocaleString('pt-BR') ?? 'N/D'} usuários ativos
+                Base: {monetizationResult.breakEvenTotalUsers?.toLocaleString('pt-BR') ?? 'N/D'} MAU · Capital est.:{' '}
+                <strong className="font-mono text-amber-700 dark:text-amber-300">
+                  {fmtBrl(monetizationResult.estimatedCapitalNeededBrl)}
+                </strong>
+                {monetizationResult.breakEvenMonth ? ` (Mês ${monetizationResult.breakEvenMonth})` : ''}
               </p>
             </div>
           </div>
@@ -623,7 +654,7 @@ export const AdminSimulatorsTab: React.FC<AdminSimulatorsTabProps> = ({
             >
               <option value="conservador">Cenário Conservador</option>
               <option value="moderado">Cenário Moderado</option>
-              <option value="acelerado">Cenário Acelerado</option>
+              <option value="otimista">Cenário Otimista</option>
               <option value="personalizado">Cenário Personalizado</option>
             </select>
           </div>

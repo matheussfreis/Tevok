@@ -4,6 +4,7 @@ import { AlertTriangle, BellRing, CheckCircle2, Loader2, LogOut, Megaphone, Refr
 import { AchievementsModule } from './components/AchievementsModule';
 import { AdaptiveModule } from './components/AdaptiveModule';
 import { AdminPanelModule } from './components/AdminPanelModule';
+import { AppReviewModal } from './components/AppReviewModal';
 import { AtlasModule } from './components/AtlasModule';
 import { AuthScreen } from './components/AuthScreen';
 import { BibleLabModule } from './components/BibleLabModule';
@@ -70,7 +71,15 @@ import { encryptedSyncQueue } from './services/encryptedSyncQueue';
 import { SyncUiSnapshot, syncEngine } from './services/syncEngine';
 import { SectionIntroModal } from './components/SectionIntroModal';
 import { fetchUserRecognitionsForUid } from './services/communityRecognitionService';
+import { recordAppReviewPromptEvent } from './services/qualityFeedbackService';
 import { queueMyLeaderboardWrite } from './services/leaderboardService';
+import {
+  buildDismissedAppReviewPromptState,
+  buildRatedAppReviewPromptState,
+  buildSnoozedAppReviewPromptState,
+  shouldShowAppReviewPrompt,
+  type AppReviewPromptState,
+} from './utils/qualityFeedback';
 import { localAppDb } from './services/localAppDb';
 import {
   areSeenIntrosEqual,
@@ -419,6 +428,8 @@ export default function App() {
   const [localSeenIntros, setLocalSeenIntros] = useState<Record<string, boolean>>({});
   const [introsReadyScope, setIntrosReadyScope] = useState<string | null>(null);
   const [installModalOpen, setInstallModalOpen] = useState(false);
+  const [appReviewPromptOpen, setAppReviewPromptOpen] = useState(false);
+  const appReviewPromptShownSessionRef = useRef(false);
 
   // Centralized real connectivity monitor + smart encrypted sync engine snapshots
   const [connectivitySnap, setConnectivitySnap] = useState<ConnectivitySnapshot>(() =>
@@ -2532,9 +2543,9 @@ export default function App() {
       playSoundCue('tap', soundRef.current);
       maybeSuspendCurrentActivity(tab, tab === 'aprender' ? 'hub' : activeModule);
       if (tab === 'biblia') {
-        trackAnalyticsEvent({ type: 'module_open', moduleId: 'biblia' });
+        trackAnalyticsEvent({ type: 'module_opened', moduleId: 'biblia' });
       } else if (tab === 'desafios') {
-        trackAnalyticsEvent({ type: 'module_open', moduleId: 'quizzes' });
+        trackAnalyticsEvent({ type: 'module_opened', moduleId: 'quizzes' });
       }
     }
     setNavStack([]);
@@ -2565,7 +2576,7 @@ export default function App() {
     playSoundCue('tap', soundRef.current);
     const analyticsMod = mod === 'escola' ? 'escola_nt' : mod;
     if (analyticsMod !== 'hub' && analyticsMod !== 'admin' && analyticsMod !== 'configuracoes') {
-      trackAnalyticsEvent({ type: 'module_open', moduleId: analyticsMod });
+      trackAnalyticsEvent({ type: 'module_opened', moduleId: analyticsMod });
     }
     const targetTab: MainTab = mod === 'biblia' ? 'biblia' : mod === 'quizzes' ? 'desafios' : 'aprender';
     maybeSuspendCurrentActivity(targetTab, mod);
@@ -3591,10 +3602,12 @@ export default function App() {
   const handleUpdateGiftsProgress = useCallback(
     (next: GiftsProgressState, event?: GiftsProgressEventMeta) => {
       if (event) {
+        const giftActivityId = event.giftId ?? event.themeId ?? event.kind;
         trackAnalyticsEvent({
-          type: event.kind === 'started' ? 'activity_start' : 'activity_complete',
+          type: event.kind === 'started' ? 'activity_started' : 'activity_completed',
           moduleId: 'dons',
-          featureKey: event.giftId ?? event.themeId ?? event.kind,
+          activityId: giftActivityId,
+          featureKey: giftActivityId,
         });
       }
       mutateState((prev) => {
@@ -3643,7 +3656,12 @@ export default function App() {
   );
 
   const handleStartFormationJourney = useCallback((journeyId: string) => {
-    trackAnalyticsEvent({ type: 'activity_start', moduleId: 'formacao_crista', featureKey: journeyId });
+    trackAnalyticsEvent({
+      type: 'activity_started',
+      moduleId: 'formacao_crista',
+      activityId: journeyId,
+      featureKey: journeyId,
+    });
     mutateState((prev) => {
       const cur = normalizeFormationProgress(prev.christianFormationProgress);
       if (cur.startedJourneyIds.includes(journeyId)) return prev;
@@ -4168,7 +4186,12 @@ export default function App() {
         nextRankTitle: lvl.nextSubLevelLabel,
         progressPercent: lvl.progressPercent,
       });
-      trackAnalyticsEvent({ type: 'activity_complete', moduleId: 'livros', featureKey: 'study_book' });
+      trackAnalyticsEvent({
+        type: 'activity_completed',
+        moduleId: 'livros',
+        activityId: `book_${book.id}`,
+        featureKey: 'study_book',
+      });
       return applyDailyModuleProgress(
         {
           ...prev,
@@ -4458,6 +4481,73 @@ export default function App() {
     markInstallModalShown,
   ]);
 
+  // Discreet, calm-context General App Review prompt (never interrupts lessons, reading, quizzes or modals)
+  useEffect(() => {
+    if (appReviewPromptOpen || appReviewPromptShownSessionRef.current) return;
+    if (!firebaseUser?.uid || !activeProfileSlot || !isProfileHydrated) return;
+    if (limitedLocalMode || !startupPassed || !authReady || !startupReadyHoldDone) return;
+    if (!state.profile.onboardingComplete) return;
+
+    const isCalmHomeContext =
+      activeTab === 'inicio' &&
+      !openIntroId &&
+      !installModalOpen &&
+      !legalModal.open &&
+      !cookieBannerVisible &&
+      !cookieCustomizeOpen &&
+      !pendingLogoutModal.open &&
+      !rewardToast &&
+      !shouldShowRankMigrationNotice(state);
+
+    const activeStudyDaysCount = (state.activeStudyDates ?? []).length;
+    const completedActivitiesCount =
+      state.completedUnitIds.length +
+      state.readChapterIds.length +
+      state.attempts.length;
+
+    const eligible = shouldShowAppReviewPrompt({
+      promptState: state.appReviewPromptState,
+      isCalmHomeContext,
+      activeStudyDaysCount,
+      completedActivitiesCount,
+    });
+    if (!eligible) return;
+
+    const timer = window.setTimeout(() => {
+      if (typeof document !== 'undefined') {
+        const hasDomModal =
+          document.body.classList.contains('teolearn-modal-open') ||
+          Boolean(document.querySelector('[role="dialog"], [aria-modal="true"]'));
+        if (hasDomModal) return;
+      }
+      appReviewPromptShownSessionRef.current = true;
+      setAppReviewPromptOpen(true);
+      void recordAppReviewPromptEvent(firebaseUser.uid, 'shown');
+    }, 5500);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [
+    appReviewPromptOpen,
+    firebaseUser?.uid,
+    activeProfileSlot,
+    isProfileHydrated,
+    limitedLocalMode,
+    startupPassed,
+    authReady,
+    startupReadyHoldDone,
+    activeTab,
+    openIntroId,
+    installModalOpen,
+    legalModal.open,
+    cookieBannerVisible,
+    cookieCustomizeOpen,
+    pendingLogoutModal.open,
+    rewardToast,
+    state,
+  ]);
+
   const handleResetSectionIntros = useCallback(() => {
     const uid = firebaseUserRef.current?.uid;
     const slot = activeProfileSlotRef.current;
@@ -4613,7 +4703,12 @@ export default function App() {
         attempt.source === 'daily'
           ? { ...baseNext, ...applyDailyQuestionSync(baseNext, attempt.outcome, today) }
           : baseNext;
-      trackAnalyticsEvent({ type: 'activity_complete', moduleId: 'quizzes', featureKey: attempt.source });
+      trackAnalyticsEvent({
+        type: 'activity_completed',
+        moduleId: 'quizzes',
+        activityId: `quiz_${attempt.source}_${attempt.questionId ?? Date.now()}`,
+        featureKey: attempt.source,
+      });
       return applyDailyModuleProgress(afterDailySync, 'quizzes', today, 1);
     });
   };
@@ -6013,6 +6108,7 @@ export default function App() {
           state={state}
           pwa={pwa}
           isAdmin={isVerifiedAdmin}
+          activeAccountUid={firebaseUser?.uid ?? null}
           activeProfileSlot={activeProfileSlot}
           activeProfileDisplayName={activeProfileMeta?.displayName}
           activeProfileAvatarId={activeProfileMeta?.avatarId}
@@ -6021,6 +6117,9 @@ export default function App() {
           accountGooglePhotoUrl={firebaseUser?.photoURL ?? null}
           onUpdateProfileIdentity={handleUpdateProfileIdentity}
           onUpdateReligiousPreference={handleUpdateReligiousPreference}
+          onUpdateAppReviewPromptState={(next: AppReviewPromptState) =>
+            mutateState((prev) => ({ ...prev, appReviewPromptState: next }), true)
+          }
           onOpenAdminPanel={isVerifiedAdmin ? () => handleOpenModule('admin') : undefined}
           onBack={() => setActiveTab('inicio')}
           onUpdatePreferences={(partial: Partial<AppPreferences>) =>
@@ -6150,6 +6249,7 @@ export default function App() {
             trackAnalyticsEvent({
               type: action,
               moduleId: 'formacao_crista',
+              activityId: detail,
               featureKey: detail,
             })
           }
@@ -6547,6 +6647,41 @@ export default function App() {
           setInstallModalOpen(false);
         }}
         onClose={() => setInstallModalOpen(false)}
+      />
+
+      <AppReviewModal
+        open={appReviewPromptOpen}
+        mode="prompt"
+        ownerUid={firebaseUser?.uid ?? null}
+        reviewerName={activeProfileMeta?.displayName || state.profile.name || 'Estudante Tevok'}
+        onClose={() => setAppReviewPromptOpen(false)}
+        onSnooze={() => {
+          mutateState(
+            (prev) => ({
+              ...prev,
+              appReviewPromptState: buildSnoozedAppReviewPromptState(prev.appReviewPromptState),
+            }),
+            true,
+          );
+        }}
+        onDismissForever={() => {
+          mutateState(
+            (prev) => ({
+              ...prev,
+              appReviewPromptState: buildDismissedAppReviewPromptState(prev.appReviewPromptState),
+            }),
+            true,
+          );
+        }}
+        onRated={() => {
+          mutateState(
+            (prev) => ({
+              ...prev,
+              appReviewPromptState: buildRatedAppReviewPromptState(prev.appReviewPromptState),
+            }),
+            true,
+          );
+        }}
       />
 
       {sharedLegalAndCookieUi}
