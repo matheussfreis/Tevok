@@ -1,4 +1,5 @@
 import { AchievementDef, AchievementRarity, TeolearnState } from '../types/teolearn';
+import { DONOR_ACHIEVEMENT_IDS, DONOR_TIERS, hasVerifiedDonorRecognitionForLevel } from '../config/donorTiers';
 import { countCompletedQuickStudies } from './quickStudies';
 import { normalizeCompletedUnitIds } from './ntLessonMigration';
 
@@ -1594,6 +1595,19 @@ const INTERNAL_ACHIEVEMENTS: InternalAchievement[] = [
     rarity: 'Lendária',
     check: (s) => (s.specialRecognitionIds ?? []).includes('ach-dev-founding-member'),
   },
+  ...DONOR_TIERS.map((tier): InternalAchievement => ({
+    id: tier.achievementId,
+    category: 'Comunidade & Evolução',
+    title: tier.achievementTitle,
+    description: tier.achievementDescription,
+    criteriaLabel: `${tier.label} · Mínimo acumulado de ${tier.minAmountBrlLabel} em doações verificadas`,
+    xpReward: 0,
+    rarity: tier.achievementRarity,
+    donorLevel: tier.level,
+    iconKey: tier.achievementIcon,
+    check: (s) =>
+      hasVerifiedDonorRecognitionForLevel(new Set(s.specialRecognitionIds ?? []), tier.level),
+  })),
 
   // === 14. FORMAÇÃO CRISTÃ (16) ===
   {
@@ -2141,6 +2155,8 @@ export const QUICK_STUDY_ACHIEVEMENT_IDS: readonly string[] = [
   'ach-qs-nt-50',
 ];
 
+export const DONOR_RECOGNITION_ACHIEVEMENT_ID = 'ach-dev-donor-supporter' as const;
+
 export const DEV_COMMUNITY_ACHIEVEMENT_IDS: readonly string[] = [
   'ach-dev-alpha-tester',
   'ach-dev-alpha-participant',
@@ -2152,6 +2168,7 @@ export const DEV_COMMUNITY_ACHIEVEMENT_IDS: readonly string[] = [
   'ach-dev-feature-explorer',
   'ach-dev-evolution-contributor',
   'ach-dev-founding-member',
+  ...DONOR_ACHIEVEMENT_IDS,
 ];
 
 function scaleAchievementXp(rawXp: number): number {
@@ -2174,8 +2191,8 @@ const INTERNAL_ACH_BY_ID = new Map<string, InternalAchievement>(
 );
 
 export const ALL_ACHIEVEMENTS: AchievementDef[] = INTERNAL_ACHIEVEMENTS.map(
-  ({ id, title, description, criteriaLabel, xpReward, category, rarity }) => {
-    const scaledXp = scaleAchievementXp(xpReward);
+  ({ id, title, description, criteriaLabel, xpReward, category, rarity, donorLevel, iconKey }) => {
+    const scaledXp = donorLevel ? 0 : scaleAchievementXp(xpReward);
     return {
       id,
       title,
@@ -2184,6 +2201,8 @@ export const ALL_ACHIEVEMENTS: AchievementDef[] = INTERNAL_ACHIEVEMENTS.map(
       xpReward: scaledXp,
       category,
       rarity: rarity ?? deriveRarity(scaledXp),
+      ...(donorLevel !== undefined ? { donorLevel } : {}),
+      ...(iconKey ? { iconKey } : {}),
     };
   }
 );

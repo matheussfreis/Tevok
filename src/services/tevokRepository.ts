@@ -311,6 +311,20 @@ export function buildProfileDocPayload(params: {
       ...state.profile,
       name: cleanName,
       onboardingComplete: true,
+      ...(state.profile.equippedFrameId !== undefined
+        ? {
+            equippedFrameId: isSafeEquippedFrameId(state.profile.equippedFrameId)
+              ? state.profile.equippedFrameId
+              : null,
+          }
+        : {}),
+      ...(state.profile.fallbackPermanentFrameId !== undefined
+        ? {
+            fallbackPermanentFrameId: isSafeEquippedFrameId(state.profile.fallbackPermanentFrameId)
+              ? state.profile.fallbackPermanentFrameId
+              : null,
+          }
+        : {}),
     }),
     preferences: stripUndefined(state.preferences),
     xp: Math.max(0, Math.min(1_000_000, Math.floor(state.xp || 0))),
@@ -381,7 +395,7 @@ export function buildStudyBucketPayload(params: {
         lastBibleChapterId: (state.lastBibleChapterId || 'jhn-4').slice(0, 32),
         lastBibleVerse: Math.max(1, Math.min(200, Math.floor(state.lastBibleVerse || 1))),
         featuredAchievementIds: (state.featuredAchievementIds ?? []).slice(0, 4),
-        specialRecognitionIds: (state.specialRecognitionIds ?? []).slice(0, 20),
+        specialRecognitionIds: (state.specialRecognitionIds ?? []).slice(0, 30),
         collectedFlashcardIds: (state.collectedFlashcardIds ?? []).slice(0, 500),
         savedFlashcardIds: (state.savedFlashcardIds ?? []).slice(0, 500),
         quickStudyReconciliations: (state.quickStudyReconciliations ?? []).slice(-20),
@@ -1256,6 +1270,7 @@ export async function saveProfileState(params: {
     };
     setCachedProfileBundle(uid, slot, updatedBundle);
     if (dirtyProfile) {
+      invalidateProfileListCache(uid);
       await queueMyLeaderboardWrite({
         uid,
         slot,

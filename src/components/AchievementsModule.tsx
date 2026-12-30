@@ -38,6 +38,8 @@ import {
 import type { ShareCardInput } from '../utils/shareCardModel';
 import { ModalShell } from './ui/ModalShell';
 import { InteractiveIconButton } from './ui/InteractiveIconButton';
+import { DonorAchievementIconSvg } from './DonorFrameGeometry';
+import type { DonorAchievementIconKey } from '../config/donorTiers';
 
 interface AchievementsModuleProps {
   state: TeolearnState;
@@ -729,6 +731,11 @@ export const AchievementsModule: React.FC<AchievementsModuleProps> = ({
                                 ) : (
                                   <span className="w-3.5 h-3.5 rounded border border-gold-500/70" />
                                 )
+                              ) : ach.iconKey ? (
+                                <DonorAchievementIconSvg
+                                  iconKey={ach.iconKey as DonorAchievementIconKey}
+                                  className="w-4 h-4"
+                                />
                               ) : unlocked ? (
                                 <Award className="w-4 h-4" />
                               ) : (

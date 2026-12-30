@@ -49,7 +49,7 @@ export function sanitizeRecognitionAwardIds(ids: readonly string[] | undefined):
     if (!VALID_AWARD_SET.has(clean) || seen.has(clean)) continue;
     seen.add(clean);
     out.push(clean);
-    if (out.length >= 20) break;
+    if (out.length >= 30) break;
   }
   return out;
 }

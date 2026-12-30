@@ -108,7 +108,7 @@
         "dailyGoalConfig": { "type": "object" },
         "featuredAchievementIds": { "type": "array", "maxItems": 4, "items": { "type": "string" } },
         "achievementUnlockDates": { "type": "object" },
-        "specialRecognitionIds": { "type": "array", "maxItems": 20, "items": { "type": "string" } },
+        "specialRecognitionIds": { "type": "array", "maxItems": 30, "items": { "type": "string" } },
         "collectedFlashcardIds": { "type": "array", "maxItems": 500, "items": { "type": "string" } },
         "savedFlashcardIds": { "type": "array", "maxItems": 500, "items": { "type": "string" } },
         "quickStudyReconciliations": { "type": "array", "maxItems": 50, "items": { "type": "object" } },
@@ -327,7 +327,7 @@
       "type": "object",
       "properties": {
         "uid": { "type": "string" },
-        "awardIds": { "type": "array", "maxItems": 20, "items": { "type": "string" } },
+        "awardIds": { "type": "array", "maxItems": 30, "items": { "type": "string" } },
         "grantedByUid": { "type": "string" },
         "reason": { "type": "string", "maxLength": 240 },
         "grantedAtIso": { "type": "string", "format": "date-time" },
@@ -512,6 +512,27 @@
         "lastEventAtIso": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerUid", "lastOutcome", "lastEventAtIso"]
+    },
+    "DonationRecord": {
+      "title": "DonationRecord",
+      "description": "Registro auditável de doação verificada em centavos BRL (escrita restrita a administradores/backend futuro; sem checkout ou cobrança no cliente; deduplicação por providerRef e suporte a estorno/revogação).",
+      "type": "object",
+      "properties": {
+        "donationId": { "type": "string", "maxLength": 128 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "amountCents": { "type": "integer", "description": "Valor inteiro em centavos BRL (ex.: 2000 = R$ 20,00)." },
+        "currency": { "type": "string", "enum": ["BRL"] },
+        "status": { "type": "string", "enum": ["pending", "verified", "refunded", "revoked"] },
+        "provider": { "type": "string", "enum": ["manual_admin", "future_gateway"] },
+        "providerRef": { "type": "string", "maxLength": 96 },
+        "donorTier": { "type": "string", "maxLength": 32 },
+        "verifiedByUid": { "type": "string", "maxLength": 128 },
+        "verifiedAtIso": { "type": "string", "format": "date-time" },
+        "refundedAtIso": { "type": "string", "format": "date-time" },
+        "refundReason": { "type": "string", "maxLength": 240 },
+        "notes": { "type": "string", "maxLength": 240 }
+      },
+      "required": ["donationId", "uid", "status", "provider", "providerRef", "donorTier", "verifiedByUid", "verifiedAtIso"]
     }
   },
   "firestore": {
@@ -614,6 +635,10 @@
     "/app_review_prompts/{uid}": {
       "schema": { "$ref": "#/entities/AppReviewPrompt" },
       "description": "Marcador leve de convite exibido para cálculo real de taxa de participação."
+    },
+    "/donations/{donationId}": {
+      "schema": { "$ref": "#/entities/DonationRecord" },
+      "description": "Registros de doações verificadas para reconhecimento exclusivo DOADOR (escrita estritamente administrativa/backend; leitura do titular apenas para registros verificados)."
     }
   }
 }

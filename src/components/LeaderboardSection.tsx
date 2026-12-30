@@ -553,7 +553,7 @@ export const LeaderboardSection: React.FC<LeaderboardSectionProps> = ({
                       type="button"
                       data-testid={`leaderboard-row-${entry.position}`}
                       onClick={() => setSelectedEntry(entry)}
-                      className={`w-full grid grid-cols-[3.25rem_minmax(0,1fr)_auto_auto] sm:grid-cols-[3.5rem_minmax(0,1fr)_6.5rem_auto_1rem] items-center gap-2 sm:gap-3 min-h-[44px] px-3 py-2 rounded-xl border transition-all cursor-pointer text-left ${getRowSurfaceClasses(
+                      className={`w-full grid grid-cols-[3.25rem_minmax(0,1fr)_auto_auto] sm:grid-cols-[3.5rem_minmax(0,1fr)_6.5rem_auto_1rem] items-center gap-2 sm:gap-3 min-h-[50px] px-3 py-2.5 rounded-xl border transition-all cursor-pointer text-left ${getRowSurfaceClasses(
                         entry,
                         isHighlighted,
                       )}`}
@@ -574,7 +574,7 @@ export const LeaderboardSection: React.FC<LeaderboardSectionProps> = ({
                       </span>
 
                       {/* Avatar + Name (single compact line) */}
-                      <span className="min-w-0 flex items-center gap-2">
+                      <span className="min-w-0 flex items-center gap-3">
                         <ProfileAvatar
                           photoUrl={entry.photoUrl}
                           displayName={entry.displayName}
@@ -587,6 +587,8 @@ export const LeaderboardSection: React.FC<LeaderboardSectionProps> = ({
                               isAnonymous: entry.isAnonymous,
                             })?.id ?? null
                           }
+                          rankingPosition={entry.position}
+                          showRankingBadge={!entry.isAnonymous}
                           size="xs"
                           ring={false}
                         />

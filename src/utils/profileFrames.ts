@@ -28,12 +28,18 @@ import {
   TOTAL_RANK_TIERS,
   type RankCategorySpec,
 } from './rankSystem';
+import {
+  DONOR_TIERS,
+  hasVerifiedDonorRecognitionForLevel,
+  type DonorLevelNumber,
+} from '../config/donorTiers';
 import type { MinistryCategory, RankDivisionNumber, RankDivisionRoman } from '../types/teolearn';
 
 export type ProfileFrameCategory =
   | 'rank'
   | 'conquista'
   | 'comunidade'
+  | 'doador'
   | 'ranking'
   | 'assinante';
 
@@ -50,11 +56,14 @@ export type FrameOrnamentStyle =
   | 'notched_crest'
   | 'filigree_arch'
   | 'imperial_laurel'
+  | 'platinum_chevron'
+  | 'diamond_crystal'
   | 'faceted_prism'
   | 'sovereign_halo'
   | 'celestial_crown'
   | 'achievement_seal'
   | 'community_sigil'
+  | 'donor_sanctuary'
   | 'ranking_laurel'
   | 'subscriber_velvet';
 
@@ -90,8 +99,16 @@ export interface ProfileFrameDefinition {
   readonly rankMinXp?: number;
   /** Achievement unlock ID (only for category === 'conquista') */
   readonly requiredAchievementId?: string;
-  /** Verified recognition IDs that unlock this frame (only for category === 'comunidade') */
+  /** Verified recognition IDs that unlock this frame (for 'comunidade' and 'doador') */
   readonly requiredRecognitionIds?: readonly string[];
+  /** Donor tier key (only for category === 'doador', e.g. 'doador_1'..'doador_10') */
+  readonly donorTier?: string;
+  /** Progressive donor level 1..10 (only for category === 'doador') */
+  readonly donorLevel?: DonorLevelNumber;
+  /** Optional minimum cumulative amount in BRL centavos (only for category === 'doador') */
+  readonly donorMinAmountCents?: number;
+  /** Short hallmark label rendered on card rim / Share Card PNG */
+  readonly hallmarkLabel?: string;
   /** Maximum real ranking position allowed for dynamic activation (1, 3, 10, 50, 100) */
   readonly maxRankingPosition?: 1 | 3 | 10 | 50 | 100;
   readonly sortOrder: number;
@@ -166,9 +183,9 @@ function deriveRankOrnamentStyle(spec: RankCategorySpec): FrameOrnamentStyle {
     case 'ouro':
       return 'imperial_laurel';
     case 'platina':
-      return 'faceted_prism';
+      return 'platinum_chevron';
     case 'diamante':
-      return 'faceted_prism';
+      return 'diamond_crystal';
     case 'lider':
       return 'sovereign_halo';
     case 'mestre':
@@ -666,10 +683,46 @@ export const FUTURE_SUBSCRIBER_PROFILE_FRAMES: readonly ProfileFrameDefinition[]
   },
 ];
 
+export const DONOR_PROFILE_FRAMES: readonly ProfileFrameDefinition[] = DONOR_TIERS.map((tier) => ({
+  id: tier.frameId,
+  name: `${tier.label} · ${tier.frameName}`,
+  shortLabel: tier.label,
+  category: 'doador' as const,
+  rarity: tier.frameRarity,
+  description: tier.frameDescription,
+  unlockRequirement: `Mínimo acumulado de ${tier.minAmountBrlLabel} em doações confirmadas e verificadas pela equipe/backend.`,
+  isPermanent: true,
+  isDynamic: false,
+  ornamentStyle: 'donor_sanctuary' as const,
+  ornamentLevel: (tier.level <= 2
+    ? 2
+    : tier.level <= 4
+      ? 3
+      : tier.level <= 6
+        ? 4
+        : tier.level <= 8
+          ? 5
+          : 6) as 1 | 2 | 3 | 4 | 5 | 6,
+  palette: {
+    primary: tier.palette.primary,
+    secondary: tier.palette.secondary,
+    accent: tier.palette.accent,
+    glow: tier.palette.glow,
+    innerTrack: tier.palette.innerTrack,
+  },
+  donorTier: tier.tierKey,
+  donorLevel: tier.level,
+  donorMinAmountCents: tier.minAmountCents,
+  hallmarkLabel: tier.hallmarkLabel,
+  requiredRecognitionIds: [tier.achievementId],
+  sortOrder: 450 + tier.level,
+}));
+
 export const ALL_PROFILE_FRAMES: readonly ProfileFrameDefinition[] = [
   ...RANK_PROFILE_FRAMES,
   ...ACHIEVEMENT_PROFILE_FRAMES,
   ...COMMUNITY_PROFILE_FRAMES,
+  ...DONOR_PROFILE_FRAMES,
   ...DYNAMIC_RANKING_PROFILE_FRAMES,
   ...FUTURE_SUBSCRIBER_PROFILE_FRAMES,
 ];
@@ -720,27 +773,226 @@ export function isDynamicRankingFrameEligibleForPosition(
   return pos >= 1 && pos <= frame.maxRankingPosition;
 }
 
+export type RankingPositionTier =
+  | 'rank1'
+  | 'rank2'
+  | 'rank3'
+  | 'rank4'
+  | 'rank5'
+  | 'rank6'
+  | 'rank7'
+  | 'rank8'
+  | 'rank9'
+  | 'rank10'
+  | 'top30'
+  | 'top50'
+  | 'top100';
+
+export type RankingPositionOrnament =
+  | 'crown'
+  | 'twin_diamonds'
+  | 'diamond'
+  | 'crest_gem'
+  | 'chevron'
+  | 'bar_gold'
+  | 'pip'
+  | 'none';
+
+export interface RankingPositionBadgeSpec {
+  readonly position: number;
+  readonly label: string;
+  readonly shortLabel: string;
+  readonly tier: RankingPositionTier;
+  readonly ornament: RankingPositionOrnament;
+  readonly bg: string;
+  readonly bgMid?: string;
+  readonly bgEnd: string;
+  readonly border: string;
+  readonly text: string;
+  readonly accent: string;
+  readonly glow?: string;
+  /** Weight class 1 (discreet) .. 6 (sovereign heirloom gold) for progressive visual scale. */
+  readonly prestigeLevel: 1 | 2 | 3 | 4 | 5 | 6;
+}
+
+const RANKING_TIER_VISUALS: Record<
+  RankingPositionTier,
+  Omit<RankingPositionBadgeSpec, 'position' | 'label' | 'shortLabel' | 'tier'>
+> = {
+  rank1: {
+    ornament: 'crown',
+    bg: '#A67C1E',
+    bgMid: '#FFE694',
+    bgEnd: '#B88924',
+    border: '#FFF9DF',
+    text: '#09111E',
+    accent: '#FFFDF2',
+    glow: 'rgba(245, 208, 97, 0.58)',
+    prestigeLevel: 6,
+  },
+  rank2: {
+    ornament: 'twin_diamonds',
+    bg: '#64748B',
+    bgMid: '#F1F5F9',
+    bgEnd: '#8697AE',
+    border: '#FFFFFF',
+    text: '#0A1526',
+    accent: '#E2E8F0',
+    glow: 'rgba(226, 232, 240, 0.45)',
+    prestigeLevel: 5,
+  },
+  rank3: {
+    ornament: 'diamond',
+    bg: '#8C4D27',
+    bgMid: '#F0B684',
+    bgEnd: '#9E5629',
+    border: '#FFE0C2',
+    text: '#1B0C04',
+    accent: '#FFD3A6',
+    glow: 'rgba(224, 152, 92, 0.42)',
+    prestigeLevel: 5,
+  },
+  rank4: {
+    ornament: 'crest_gem',
+    bg: '#2A134A',
+    bgMid: '#3E1C6B',
+    bgEnd: '#522485',
+    border: '#D8B4FE',
+    text: '#F5ECFF',
+    accent: '#C084FC',
+    glow: 'rgba(192, 132, 252, 0.34)',
+    prestigeLevel: 4,
+  },
+  rank5: {
+    ornament: 'crest_gem',
+    bg: '#431122',
+    bgMid: '#5E1830',
+    bgEnd: '#7A213F',
+    border: '#FDA4AF',
+    text: '#FFE6EA',
+    accent: '#FB7185',
+    glow: 'rgba(251, 113, 133, 0.32)',
+    prestigeLevel: 4,
+  },
+  rank6: {
+    ornament: 'chevron',
+    bg: '#0E2454',
+    bgMid: '#17377B',
+    bgEnd: '#1E4698',
+    border: '#93C5FD',
+    text: '#EFF6FF',
+    accent: '#60A5FA',
+    glow: 'rgba(96, 165, 250, 0.30)',
+    prestigeLevel: 4,
+  },
+  rank7: {
+    ornament: 'chevron',
+    bg: '#0A3144',
+    bgMid: '#0F4660',
+    bgEnd: '#155C7A',
+    border: '#67E8F9',
+    text: '#ECFEFF',
+    accent: '#22D3EE',
+    glow: 'rgba(34, 211, 238, 0.28)',
+    prestigeLevel: 4,
+  },
+  rank8: {
+    ornament: 'chevron',
+    bg: '#0A3527',
+    bgMid: '#0E4B37',
+    bgEnd: '#136146',
+    border: '#6EE7B7',
+    text: '#ECFDF5',
+    accent: '#34D399',
+    glow: 'rgba(52, 211, 153, 0.28)',
+    prestigeLevel: 4,
+  },
+  rank9: {
+    ornament: 'chevron',
+    bg: '#102F3B',
+    bgMid: '#18424F',
+    bgEnd: '#1F5261',
+    border: '#E5C66B',
+    text: '#FDF2CE',
+    accent: '#DFB858',
+    glow: 'rgba(223, 184, 88, 0.26)',
+    prestigeLevel: 3,
+  },
+  rank10: {
+    ornament: 'bar_gold',
+    bg: '#0C1E3F',
+    bgMid: '#153161',
+    bgEnd: '#1C3E7A',
+    border: '#F0CF77',
+    text: '#FEF3C7',
+    accent: '#F0CF77',
+    glow: 'rgba(240, 207, 119, 0.28)',
+    prestigeLevel: 3,
+  },
+  top30: {
+    ornament: 'pip',
+    bg: '#12203A',
+    bgEnd: '#1D3358',
+    border: '#7FA9E6',
+    text: '#DCEAFF',
+    accent: '#60A5FA',
+    prestigeLevel: 2,
+  },
+  top50: {
+    ornament: 'pip',
+    bg: '#10242A',
+    bgEnd: '#17373F',
+    border: '#63BEA7',
+    text: '#D8F5ED',
+    accent: '#34D399',
+    prestigeLevel: 2,
+  },
+  top100: {
+    ornament: 'none',
+    bg: '#131E30',
+    bgEnd: '#1E2C42',
+    border: '#8395B0',
+    text: '#CBD5E1',
+    accent: '#94A3B8',
+    prestigeLevel: 1,
+  },
+};
+
+export function resolveRankingPositionTier(position: number): RankingPositionTier {
+  if (position === 1) return 'rank1';
+  if (position === 2) return 'rank2';
+  if (position === 3) return 'rank3';
+  if (position === 4) return 'rank4';
+  if (position === 5) return 'rank5';
+  if (position === 6) return 'rank6';
+  if (position === 7) return 'rank7';
+  if (position === 8) return 'rank8';
+  if (position === 9) return 'rank9';
+  if (position === 10) return 'rank10';
+  if (position <= 30) return 'top30';
+  if (position <= 50) return 'top50';
+  return 'top100';
+}
+
 /**
- * Formats a concise, proportional ranking position badge (`#1`, `#2`, `#42`) for overlay on avatars.
- * Returns null when the position is invalid or outside Top 100.
+ * Formats the progressive Top 100 visual identification badge (`TOP 1` .. `TOP 100`)
+ * placed directly below the user's profile photograph.
+ * Returns null when the position is invalid, missing, or outside Top 100 (`>= 101`).
  */
 export function formatRankingPositionBadge(
   position: number | null | undefined,
-): { label: string; tier: 'rank1' | 'top3' | 'top10' | 'top50' | 'top100' } | null {
+): RankingPositionBadgeSpec | null {
   if (typeof position !== 'number' || !Number.isFinite(position)) return null;
   const pos = Math.floor(position);
   if (pos < 1 || pos > 100) return null;
-  const tier =
-    pos === 1
-      ? 'rank1'
-      : pos <= 3
-        ? 'top3'
-        : pos <= 10
-          ? 'top10'
-          : pos <= 50
-            ? 'top50'
-            : 'top100';
-  return { label: `#${pos}`, tier };
+  const tier = resolveRankingPositionTier(pos);
+  return {
+    position: pos,
+    label: `TOP ${pos}`,
+    shortLabel: `#${pos}`,
+    tier,
+    ...RANKING_TIER_VISUALS[tier],
+  };
 }
 
 export interface FrameInventoryInput {
@@ -801,6 +1053,7 @@ export function resolveProfileFrameInventory(
     rank: { unlocked: 0, total: 0 },
     conquista: { unlocked: 0, total: 0 },
     comunidade: { unlocked: 0, total: 0 },
+    doador: { unlocked: 0, total: 0 },
     ranking: { unlocked: 0, total: 0 },
     assinante: { unlocked: 0, total: 0 },
   };
@@ -832,6 +1085,19 @@ export function resolveProfileFrameInventory(
       if (unlocked) {
         statusLabel = 'Reconhecimento Verificado';
         reason = 'Concedida permanentemente pela equipe do Tevok.';
+      }
+    } else if (frame.category === 'doador') {
+      // Strictly verified server/admin donation recognition only (never from client-persisted unlockedFrameIds).
+      // Higher verified donor levels cascade down to unlock all lower donor frames cleanly.
+      unlocked = frame.donorLevel
+        ? hasVerifiedDonorRecognitionForLevel(recognitionSet, frame.donorLevel)
+        : Boolean(frame.requiredRecognitionIds?.some((recId) => recognitionSet.has(recId)));
+      if (unlocked) {
+        statusLabel = `Doador Verificado (${frame.shortLabel})`;
+        reason = 'Concedida permanentemente em reconhecimento às suas contribuições verificadas acumuladas.';
+      } else {
+        statusLabel = `Exclusiva (${frame.shortLabel})`;
+        reason = frame.unlockRequirement;
       }
     } else if (frame.category === 'ranking') {
       unlocked = isDynamicRankingFrameEligibleForPosition(frame, input.currentRankingPosition);
@@ -876,7 +1142,7 @@ export interface EffectiveProfileFrameResult {
   readonly dynamicFrameExpired: boolean;
   readonly expiredFrameId: string | null;
   readonly fallbackApplied: boolean;
-  readonly rankingBadge: { label: string; tier: 'rank1' | 'top3' | 'top10' | 'top50' | 'top100' } | null;
+  readonly rankingBadge: RankingPositionBadgeSpec | null;
 }
 
 /**
@@ -899,7 +1165,13 @@ export function resolveEffectiveProfileFrame(params: {
   readonly inventory: ResolvedProfileFrameInventory;
   readonly currentRankingPosition?: number | null;
   readonly hideRankingBadge?: boolean;
+  /**
+   * When false, live global ranking snapshot is still loading or unavailable in this session.
+   * Equipped dynamic ranking frames are preserved visually without premature auto-deactivation.
+   */
+  readonly rankingStatusResolved?: boolean;
 }): EffectiveProfileFrameResult {
+  const rankingStatusResolved = params.rankingStatusResolved ?? true;
   const rankingBadge = params.hideRankingBadge
     ? null
     : formatRankingPositionBadge(params.currentRankingPosition);
@@ -941,8 +1213,19 @@ export function resolveEffectiveProfileFrame(params: {
     };
   }
 
-  // Dynamic ranking frame lost eligibility -> automatic deactivation + clean fallback
+  // Dynamic ranking frame: guard against premature wipe while ranking status is unresolved
   if (requestedFrame.isDynamic) {
+    if (!rankingStatusResolved) {
+      return {
+        activeFrame: requestedFrame,
+        activeFrameId: requestedFrame.id,
+        dynamicFrameExpired: false,
+        expiredFrameId: null,
+        fallbackApplied: false,
+        rankingBadge,
+      };
+    }
+
     const fallbackId = params.fallbackPermanentFrameId ?? null;
     const fallbackFrame =
       fallbackId && unlockedSet.has(fallbackId) ? getProfileFrameById(fallbackId) : null;
@@ -1007,8 +1290,12 @@ export function resolvePublicLeaderboardFrame(params: {
     return (frame.rankTierIndex ?? 999) <= maxTierIdx ? frame : null;
   }
 
-  // Achievement & verified community frames are valid cosmetic displays
-  if (frame.category === 'conquista' || frame.category === 'comunidade') {
+  // Achievement, verified community, and verified donor frames are valid cosmetic displays
+  if (
+    frame.category === 'conquista' ||
+    frame.category === 'comunidade' ||
+    frame.category === 'doador'
+  ) {
     return frame;
   }
 

@@ -1,8 +1,8 @@
 # DOSSIÊ GERAL EDUCACIONAL E TÉCNICO — TEVOK
 
-**Versão oficial:** `0.6.4` (Alpha)  
+**Versão oficial:** `0.6.8` (Alpha)  
 **Última atualização:** `30/12/2026`  
-**Esquema de cache PWA:** `v24`  
+**Esquema de cache PWA:** `v28`  
 **Identidade editorial e teológica:** Batista Pentecostal (com apresentação respeitosa e honesta de outras tradições cristãs — **preservada integralmente**)  
 **Aviso de escopo:** Este documento representa fielmente o código real e a estrutura educacional do Tevok em `30/12/2026`. Nenhum segredo ou valor confidencial está registrado aqui.
 
@@ -518,3 +518,90 @@ O **Tevok** (`Te` · Teologia, `Vo` · Voz e Vida, `K` · Foco e Rocha) é um am
 ### 15.3. Redesenho Artístico das Molduras Ornamentais & Propagação Global (`ProfileAvatar.tsx`, `frameCanvasRenderer.ts`, `shareCardCanvas.ts`)
 - **Acabamento artesanal em camadas:** molduras redesenhadas em SVG (com `React.memo` e níveis de detalhe adaptativos `compact | medium | full`) e replicadas em Canvas 2D para exportação PNG com biséis metálicos chanfrados, brilho especular, filigranas, louros clássicos, prismas octagonais facetados, cristas heráldicas e coroas soberanas de 5 pontas estritamente fora da máscara da foto (`r >= 43.6`).
 - **Consistência em todo o aplicativo:** a moldura equipada aparece de forma coerente no Perfil, na Tela Inicial (`Dashboard.tsx`), na Barra Lateral Desktop (`Layout.tsx`), nos Cartões Compartilháveis PNG (Perfil e Ranking), no Ranking Global e modal de perfil, em Configurações, no Seletor de Perfis, no Editor de Foto e no Estúdio de Molduras.
+
+---
+
+## 16. Ornamentos Evoluídos em Card Completo, Categoria Exclusiva DOADOR, Persistência Blindada e Nova Logo TVK (v0.6.5)
+
+### 16.1. Evolução Visual dos Ornamentos e Moldura em Card Completo (`ProfileFrameCard.tsx`)
+- **Moldura aplicada ao card inteiro:** criado `src/components/ProfileFrameCard.tsx`, envolvendo todo o cartão de perfil no **Início** (`Dashboard.tsx`), **Perfil** (`ProfileModule.tsx`), pré-visualização em tempo real do **Estúdio de Molduras** (`ProfileFramesStudioModal.tsx`) e identidade do **Modal de Perfil no Ranking** (`LeaderboardProfileModal.tsx`).
+- **Harmonia sem duplicação:** quando o card está emoldurado, o `ProfileAvatar` interno utiliza `subtleRingOnly` (aro metálico discreto harmonizado), evitando coroas ou louros duplicados. Ornamentos usam proporção fixa (sem distorção) e margens externas seguras (`pt-4 sm:pt-5` quando há coroa) para evitar recortes ou sobreposição entre `320px` e `1440px`.
+- **Separação inequívoca Platina vs. Diamante e progressão `V → I`:**
+  - **Platina (`platinum_chevron`):** acabamento titânio-prata escovado frio, chevrons arquitetônicos escalonados e rebites hexagonais.
+  - **Diamante (`diamond_crystal`):** facetas prismáticas cristalinas, raios e cintilações com animação suave (`tevok-frame-shimmer`, `tevok-frame-glow-pulse`, `tevok-frame-sparkle`), automaticamente desativadas sob `prefers-reduced-motion`.
+  - Complexidade escalonada por `ornamentLevel` (`1..6`) em `ProfileFrameCard.tsx`, `ProfileAvatar.tsx` (SVG) e `frameCanvasRenderer.ts` (Canvas 2D).
+
+### 16.2. Nova Categoria Exclusiva `DOADOR` (Sem Checkout ou Simulação)
+- **Catálogo ampliado (`58` molduras):** adicionada a 6ª categoria `doador` com **Santuário do Doador** (`frame:donor:patron`, estilo `donor_sanctuary` em ouro champagne e âmbar rosado com selo *Doador do Tevok*) e conquista exclusiva `ach-dev-donor-supporter`.
+- **Desbloqueio estritamente verificado:** `resolveProfileFrameInventory` concede a moldura **apenas** quando `specialRecognitionIds` contém o reconhecimento verificado (nunca a partir de `unlockedFrameIds` persistido pelo cliente).
+- **Fluxo administrativo e Firestore:** `recordVerifiedDonationAdmin` (`src/services/donorRecognitionService.ts`) integrado à aba *Reconhecimentos Especiais* em `AdminGamificationTab.tsx` grava em `/donations/{donationId}` e `/user_recognitions/{uid}` com trilha de auditoria. As regras em `firestore.rules` exigem `isOwner(resource.data.uid) && resource.data.status == 'verified'` para leitura do titular e `isAdmin()` para criação/atualização (deleção proibida), validadas com ESLint (`0` erros/avisos) e implantadas. **Não há checkout, gateway de pagamento ou simulação para o usuário.**
+
+### 16.3. Correção Definitiva de Persistência e Sincronização de Molduras
+- **Guarda `rankingStatusResolved`:** em `src/utils/profileFrames.ts`, quando `rankingStatusResolved === false` (snapshot do ranking ainda carregando ou indisponível na sessão), molduras dinâmicas equipadas são preservadas sem marcar `dynamicFrameExpired: true`.
+- **Consistência entre telas:** `ProfileModule.tsx` só aciona a desativação automática de moldura dinâmica após resolução real (`cachedRankingFetchedAtMs !== null`). `Dashboard.tsx` (recebendo `activeAccountUid`/`activeProfileSlot` de `App.tsx`) e `SettingsModule.tsx` agora propagam `persistedUnlockedFrameIds`, posição em cache (`0` leituras extras no Firestore) e `rankingStatusResolved`. Merge 3-vias (`conflictResolver.ts`) preserva `equippedFrameId`, `null` explícito, `fallbackPermanentFrameId` e faz união de `unlockedFrameIds`.
+
+### 16.4. Nova Logo Geométrica TVK e Ícones Web/PWA
+- **Substituição restrita à marca:** paleta, tipografia, botões e layout permanecem preservados. O monograma geométrico **TVK** em Midnight Navy (`#0C1829`) e Dourado (`#DFB858`/`#F8E7B4`/`#B6801B`) foi mantido em `public/icon.svg` e `TevokBrandMark.tsx`, adicionado em `ConnectionFailureScreen.tsx`, atualizado nos comentários de `shareCardCanvas.ts` e rasterizado em alta precisão para `public/pwa-192x192.png`, `public/pwa-512x512.png`, `public/pwa-maskable-512x512.png` (área segura full-bleed) e `public/apple-touch-icon.png`.
+- **Nota de plataforma:** este repositório é Vite/React PWA web e **não possui pasta nativa `android/`**.
+
+### 16.5. Verificação Executada (v0.6.5)
+- `56/56` testes unitários (`node:test` via `tsx --test`, incluindo `v065OrnamentsDonorAndLogo.test.ts`), `tsc --noEmit` (`0` erros), `vite build` concluído, `eslint firestore.rules` (`0` erros/avisos), `DeployRules` implantado, checagem em Chromium em `1440×900`, `390×844` e `320×640` (`0` erros de console e `0` overflow horizontal) e renderização visual comparativa das molduras.
+
+---
+
+## 17. Correção Definitiva — Medalhão de Foto, Compartilhamento em Card Completo e Monograma Integrado TVK (v0.6.6)
+
+### 17.1. Moldura Esculpida Exclusiva da Fotografia (`PhotoBezelSvg`)
+- **Preservação do card externo:** `ProfileFrameCard.tsx` foi integralmente preservado.
+- **Novo medalhão concêntrico (`src/components/ProfileAvatar.tsx`):** substituído o antigo aro plano CSS do modo `subtleRingOnly` por **`PhotoBezelSvg`**, composto por ranhura escura externa, bisel metálico chanfrado, brilho especular suave, canal interno escuro rebaixado, filete fino gravado e fechos em miniatura por estilo/raridade (`platinum_chevron`, `diamond_crystal`, `donor_sanctuary`, `celestial_crown`/`sovereign_halo`, `imperial_laurel`/`ranking_laurel`, `filigree_arch`/`community_sigil`/`subscriber_velvet`, `notched_crest`/`achievement_seal` e `classic_bezel`).
+- **Zero interferência na fotografia:** a imagem utiliza recorte proporcional (`w-5/6 h-5/6`, estritamente dentro do canal interno escuro) sem filtros, overlays, sombras ou alterações cromáticas nos formatos circular e arredondado.
+
+### 17.2. Composição de Camadas e Moldura Externa no Compartilhamento PNG (`frameCanvasRenderer.ts` & `shareCardCanvas.ts`)
+- **Remoção do tingimento sobre a foto:** eliminado o gradiente radial que cobria o avatar em `drawCanvasOrnamentalFrame`.
+- **Pilha estrita de renderização:**
+  1. Fundo do template
+  2. Superfície do cartão e painéis
+  3. Fotografia original intacta + **`drawCanvasPhotoBezel`** estritamente fora do raio `r`
+  4. Textos, métricas, emblemas e rodapé
+  5. **`drawCanvasCardOrnamentalFrame`** aplicado como camada final ao redor de todo o perímetro do cartão exportado (`1:1`, `9:16` e `4:5`)
+- **Fidelidade visual:** reproduz as 58 molduras, diferenciação Platina vs. Diamante, cristas de topo com folga segura, fechos laterais, selo `DOADOR DO TEVOK` e badge `#N`.
+
+### 17.3. Monograma Integrado TVK e 6 Variantes Oficiais (`tvkBrandGeometry.ts`)
+- **Fonte única matemática:** `src/config/tvkBrandGeometry.ts` define um **único contorno contínuo fechado de 17 vértices** (`X 147..876`, `Y 147..876`, matriz `1024×1024`, zero emendas ou sobreposições), integrando **T** (barra superior e haste central), **V** (diagonais simétricas com vértice inferior nítido) e **K** (integrado à direita compartilhando haste central e diagonal superior).
+- **Cores oficiais:** Ouro `#D4AC33` (com profundidade metálica sutil `#E8CB6B → #D4AC33 → #B3891F` na variante principal e no ícone), Navy `#0A192E`, Branco `#FFFFFF` e Preto `#000000`.
+- **6 variantes oficiais (`public/brand/`):** `tevok-logo-gold-on-navy`, `tevok-logo-gold-transparent`, `tevok-logo-black-transparent`, `tevok-logo-white-transparent`, `tevok-logo-black-on-white` e `tevok-logo-white-on-black`, todas em **SVG vetorial** e **PNG `1024×1024`**.
+- **Ícone dedicado e PWA:** `public/icon.svg`, `public/pwa-192x192.png`, `public/pwa-512x512.png`, `public/pwa-maskable-512x512.png` (área segura adaptativa) e `public/apple-touch-icon.png` regenerados a partir da mesma geometria, além de `TevokBrandMark.tsx` e `drawTevokEmblem` (`shareCardCanvas.ts`). *Nota:* repositório web/PWA sem pasta nativa `android/`.
+
+### 17.4. Verificação Executada (v0.6.6)
+- Inspeção visual em Chromium das 6 variantes TVK (+ teste de escalas `16px–128px` e máscara circular adaptativa), dos 8 estilos representativos de `PhotoBezelSvg` dentro de `ProfileFrameCard` (circular e arredondado) com CSS compilado de produção, e de 5 cartões PNG reais exportados (`1:1`, `4:5`, `9:16` e Ranking) com auditoria RGB comprovando **0% de alteração de cor** nos pixels da fotografia.
+- Suíte de testes unitários atualizada (`v066LogoBezelAndShareCard.test.ts` + suítes anteriores), `tsc --noEmit` (`0` erros) e `vite build` concluído.
+
+---
+
+## 18. Ajuste Visual — Fotografia de Perfil Limpa e Identificação Progressiva Top 100 (v0.6.7)
+
+### 18.1. Remoção do Ícone Permanente de Câmera
+- Removido exclusivamente o ícone flutuante `<Camera>` sobreposto ao avatar em `src/components/ProfileModule.tsx`, mantendo o componente `InteractiveIconButton` ao redor de `ProfileAvatar` para preservar a edição funcional da foto ao tocar na imagem.
+
+### 18.2. Hierarquia Visual Progressiva `TOP 1` .. `TOP 100`
+- `formatRankingPositionBadge` (`src/utils/profileFrames.ts`) define **13 níveis distintos** (`rank1`..`rank10`, `top30`, `top50`, `top100`) com rótulo `TOP N`, paleta própria, borda contrastante e micro-ornamentos (`crown`, `twin_diamonds`, `diamond`, `crest_gem`, `chevron`, `bar_gold`, `pip`, `none`), retornando `null` estritamente fora de `1..100` ou para perfis anônimos.
+- Exibição unificada diretamente **abaixo** da fotografia em `ProfileAvatar` (`Top100PositionBadge`) em: Perfil, Início, Pódio e Lista do Ranking, Modal do Ranking, Estúdio de Molduras, Menu Lateral (`Layout.tsx`) e Configurações (`SettingsModule.tsx`), reutilizando o cache local (`globalLeaderboardLoader.getCachedOnly`, zero leituras extras no Firestore).
+- Nos cartões compartilháveis PNG (`frameCanvasRenderer.ts` / `shareCardCanvas.ts`), `drawCanvasTop100Badge` desenha a plaqueta correspondente abaixo do medalhão da foto nos formatos `1:1`, `4:5` e `9:16`, evitando duplicação na borda externa do cartão e preservando 0% de alteração sobre os pixels do retrato.
+- Testadas visualmente em Chromium as 14 posições solicitadas (`1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 30, 50, 100` e `101` sem selo), linhas mobile `390px` sem overflow e cartões compartilháveis PNG reais.
+
+---
+
+## 19. Modal de Molduras com Confirmação Explícita e Sistema Progressivo Doador I–X (v0.6.8)
+
+### 19.1. Estúdio de Molduras com Pré-visualização Segura (`ProfileFramesStudioModal.tsx` & `App.tsx`)
+- Selecionar qualquer moldura no Estúdio atualiza apenas o estado local de pré-visualização (`Pré-visualização — não aplicada`), mantendo intacta a moldura aplicada em `equippedFrameId`.
+- O botão primário **`APLICAR MUDANÇA`** aparece ao lado de **`CONCLUIR`** estritamente quando `previewFrameId !== equippedFrameId` (ocultado quando nenhuma mudança foi selecionada).
+- Ao confirmar, `handleSaveProfileFrame` persiste diretamente via `saveProfileState`, atualizando imediatamente Perfil/Início/Ranking; em caso de falha, um banner inline informa o usuário e preserva integralmente a moldura anterior.
+
+### 19.2. Sistema Progressivo de Doadores em 10 Níveis (`Doador I` .. `Doador X`)
+- **Fonte única e cálculo em centavos (`src/config/donorTiers.ts`):** 10 faixas acumuladas em centavos inteiros BRL (`R$ 1`, `R$ 20`, `R$ 50`, `R$ 100`, `R$ 200`, `R$ 500`, `R$ 1.000`, `R$ 2.000`, `R$ 5.000`, `R$ 10.000`), preservando retrocompatibilidade do nível 1 (`frame:donor:patron` e `ach-dev-donor-supporter`).
+- **10 Molduras Evolutivas (`DonorFrameGeometry.tsx`, `ProfileFrameCard.tsx`, `ProfileAvatar.tsx`, `frameCanvasRenderer.ts`):** catálogo elevado para **67 molduras** com progressão geométrica distinta de I a X e **0% de filtro/tingimento** sobre a foto em cards, avatares e Share Cards PNG (`1:1`, `4:5`, `9:16`).
+- **10 Conquistas Sem XP (`achievementsData.ts`):** catálogo total em **366/400** conquistas; cada nível possui conquista própria (`xpReward: 0`), ícone vetorial exclusivo (`DonorAchievementIconSvg`) e desbloqueio cumulativo em cascata (`1..N`).
+- **Segurança, Deduplicação e Estornos (`donorRecognitionService.ts`, `AdminGamificationTab.tsx`, `firestore.rules`):** zero checkout ou simulação; ID determinístico por `providerRef` normalizado, `amountCents` imutável em update, estorno/revogação com recálculo automático preservando reconhecimentos comunitários, teto de `awardIds`/`specialRecognitionIds` ampliado para `30` e regras validadas via ESLint (`0` erros) e implantadas.
+
+

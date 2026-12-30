@@ -1,9 +1,91 @@
 # Tevok — CHANGELOG
 
-Versão atual: 0.6.4
+Versão atual: 0.6.8
 
 Registro oficial, permanente e cronológico das alterações concluídas no Tevok.
 Padrão de versionamento: `MAJOR.MINOR.PATCH` (dígitos de `0` a `9` em cada posição, incremento único por ciclo concluído).
+
+---
+
+## [0.6.8] — 30/12/2026
+
+### Improved
+- **Fluxo de Confirmação na Modal de Molduras (`src/components/ProfileFramesStudioModal.tsx`, `src/components/ProfileModule.tsx`, `src/App.tsx`)**:
+  - Selecionar qualquer moldura atualiza apenas a pré-visualização ao vivo (`Pré-visualização — não aplicada`), sem alterar definitivamente a moldura ativa antes da confirmação.
+  - Quando a seleção difere da moldura ativa, exibe o botão em destaque **`APLICAR MUDANÇA`** ao lado de **`CONCLUIR`** (ocultado automaticamente quando não há alteração pendente).
+  - Ao confirmar, executa persistência direta no Firestore (`saveProfileState`), atualizando imediatamente os cards de Perfil/Início/Ranking, e exibe erro inline preservando integralmente a moldura anterior em caso de falha.
+
+### Added
+- **Sistema Progressivo de Doadores em 10 Níveis (`Doador I` .. `Doador X`) (`src/config/donorTiers.ts`, `src/components/DonorFrameGeometry.tsx`, `src/utils/profileFrames.ts`, `src/data/achievementsData.ts`)**:
+  - Faixas acumuladas em centavos inteiros BRL sem erro de arredondamento: `I` (R$ 1), `II` (R$ 20), `III` (R$ 50), `IV` (R$ 100), `V` (R$ 200), `VI` (R$ 500), `VII` (R$ 1.000), `VIII` (R$ 2.000), `IX` (R$ 5.000) e `X` (R$ 10.000).
+  - **10 Molduras Ornamentais Evolutivas** (catálogo total elevado para **67 molduras**, mantendo `frame:donor:patron` retrocompatível para o nível `I`), escalando em geometria, filigranas, medalhões laterais, cristas superiores e auréolas em `ProfileFrameCard`, `ProfileAvatar`, Estúdio, Ranking e cartões compartilháveis PNG (`frameCanvasRenderer.ts`), com **0% de filtro/tingimento** sobre a fotografia.
+  - **10 Conquistas Individuais Sem XP (`xpReward: 0`)** (`366/400` no catálogo), cada uma com ícone vetorial exclusivo (`DonorAchievementIconSvg`) e desbloqueio cumulativo em cascata (`1..N`).
+
+### Security
+- **Auditoria, Deduplicação & Estornos em `/donations` (`src/services/donorRecognitionService.ts`, `src/components/admin/AdminGamificationTab.tsx`, `firestore.rules`, `firebase-blueprint.json`)**:
+  - Registro administrativo/futuro webhook com ID determinístico derivado de `providerRef` normalizado (bloqueando contagem duplicada), cálculo estrito sobre transações `status === 'verified'` em `amountCents` (`currency: 'BRL'`) e estorno/revogação com recálculo automático preservando reconhecimentos comunitários não ligados a doações.
+  - Limite ampliado para `30` em `awardIds` e `specialRecognitionIds`; regras Firestore validadas com ESLint (`0` erros/avisos) e implantadas. Zero checkout ou cobrança no app.
+
+---
+
+## [0.6.7] — 30/12/2026
+
+### Improved
+- **Fotografia de Perfil Limpa (`src/components/ProfileModule.tsx`)**:
+  - Removido o ícone permanente de câmera sobreposto à fotografia de perfil para dar protagonismo à imagem e valorizar o medalhão ornamental (`PhotoBezelSvg`).
+  - A edição da fotografia continua integralmente funcional ao tocar na própria imagem e pela opção de edição de perfil.
+
+### Added
+- **Identificação Visual Progressiva Top 100 (`src/utils/profileFrames.ts`, `src/components/ProfileAvatar.tsx`, `src/utils/frameCanvasRenderer.ts`, `src/utils/shareCardCanvas.ts`)**:
+  - 13 níveis visuais distintos em `formatRankingPositionBadge` com rótulo `TOP N` e micro-ornamentos exclusivos: `TOP 1` (ouro soberano + coroa), `TOP 2` (platina + diamantes duplos), `TOP 3` (bronze polido + diamante), `TOP 4–9` (ametista, rubi, safira, água-marinha, esmeralda e petróleo-ouro), `TOP 10` (cobalto + friso dourado), `TOP 30` (11–30), `TOP 50` (31–50) e `TOP 100` (51–100). Ocultado automaticamente para posições `>= 101`, ausentes ou perfis anônimos.
+  - Posicionamento consistente diretamente **abaixo** da fotografia em todo o aplicativo: Perfil, Início, Pódio e Lista do Ranking (`gap-3` e espaçamento compacto mobile `390px`), Modal do Ranking, Estúdio de Molduras, Menu Lateral (`Layout.tsx`) e Configurações (`SettingsModule.tsx`) utilizando cache local sem leituras extras no Firestore.
+  - Integrado aos cartões compartilháveis PNG (`drawCanvasTop100Badge`) diretamente abaixo do medalhão da foto em `1:1`, `4:5` e `9:16`, suprimindo a duplicação na borda externa e preservando 0% de filtro/sobreposição sobre o rosto.
+
+---
+
+## [0.6.6] — 30/12/2026
+
+### Improved
+- **Moldura Esculpida de Foto de Perfil (`src/components/ProfileAvatar.tsx`)**:
+  - Preservada integralmente a moldura de card completo (`ProfileFrameCard.tsx`) aprovada e substituído o aro plano CSS ao redor da fotografia (`subtleRingOnly`) pelo medalhão concêntrico multicamadas **`PhotoBezelSvg`** com bisel metálico chanfrado, canal interno escuro rebaixado, filete gravado, brilho especular e fechos em miniatura específicos por material/raridade (`platinum_chevron`, `diamond_crystal`, `donor_sanctuary`, `celestial_crown`/`sovereign_halo`, `imperial_laurel`/`ranking_laurel`, `filigree_arch`/`community_sigil`/`subscriber_velvet`, `notched_crest`/`achievement_seal` e `classic_bezel`).
+  - Zero filtros, sombras ou overlays sobre a fotografia nos formatos circular e arredondado (`w-5/6 h-5/6` estritamente dentro do canal escuro).
+
+### Fixed
+- **Composição de Camadas e Moldura Externa no Compartilhamento PNG (`src/utils/frameCanvasRenderer.ts`, `src/utils/shareCardCanvas.ts`)**:
+  - Removido o gradiente radial que lavava/tingia a foto do usuário em `drawCanvasOrnamentalFrame`.
+  - Criado **`drawCanvasPhotoBezel`** desenhado estritamente fora do raio `r` da fotografia (comprovação por auditoria RGB de **0% de alteração** nos pixels do rosto em todos os formatos).
+  - Criado **`drawCanvasCardOrnamentalFrame`** aplicado como camada final (**Camada 5**) ao redor da borda completa do cartão PNG exportado (`1:1`, `9:16` e `4:5`), replicando fielmente `ProfileFrameCard` com cantos, cristas de topo com folga segura, fechos laterais, selo `DOADOR DO TEVOK` e badge `#N`.
+
+### Changed
+- **Reconstrução do Monograma Integrado TVK & 6 Variantes Oficiais (`src/config/tvkBrandGeometry.ts`, `src/components/TevokBrandMark.tsx`, `public/brand/*`, `public/icon.svg`, `public/pwa-*.png`, `public/apple-touch-icon.png`)**:
+  - Fonte única matemática (`TVK_MONOGRAM_VERTICES`) em contorno contínuo de 17 vértices sem emendas na matriz `1024×1024` (`X 147..876`, `Y 147..876`), unindo **T**, **V** e **K** em um único símbolo geométrico coeso nas cores oficiais `#D4AC33`, `#0A192E`, `#FFFFFF` e `#000000`.
+  - Geradas todas as 6 variantes oficiais em SVG vetorial + PNG `1024×1024` em `public/brand/` (`gold-on-navy`, `gold-transparent`, `black-transparent`, `white-transparent`, `black-on-white` e `white-on-black`), além do ícone dedicado e ícones PWA adaptativos (`180`, `192`, `512` e `maskable 512`). *Observação:* repositório Vite/PWA web sem pasta nativa `android/`.
+
+---
+
+## [0.6.5] — 30/12/2026
+
+### Added
+- **Categoria Exclusiva `DOADOR` & Fluxo de Verificação sem Checkout** (`src/utils/profileFrames.ts`, `src/services/donorRecognitionService.ts`, `src/data/achievementsData.ts`, `src/components/admin/AdminGamificationTab.tsx`, `firestore.rules`):
+  - Nova 6ª categoria no catálogo de molduras (**58 molduras no total**), estreando **Santuário do Doador** (`frame:donor:patron`, estilo `donor_sanctuary` em ouro champagne e âmbar rosado com selo discreto *Doador do Tevok*) e a conquista exclusiva `ach-dev-donor-supporter`.
+  - Desbloqueio estritamente via confirmação verificada em `/donations/{donationId}` + `/user_recognitions/{uid}` registrada pela administração (`recordVerifiedDonationAdmin`) ou futuro provedor/webhook confiável. Regras Firestore endurecidas com `isOwner(resource.data.uid)` (e-mail verificado), validadas com ESLint (`0` erros/avisos) e implantadas. **Zero checkout, cobrança ou simulação no lado do usuário.**
+- **Moldura Ornamental em Card Completo (`src/components/ProfileFrameCard.tsx`)**:
+  - Os ornamentos agora envolvem **todo o card de perfil** em **Início** (`Dashboard.tsx`), **Perfil** (`ProfileModule.tsx`), **Estúdio de Molduras** (`ProfileFramesStudioModal.tsx` — pré-visualização em tempo real do card completo) e **Modal de Perfil no Ranking** (`LeaderboardProfileModal.tsx`), com avatar harmonizado via `subtleRingOnly` (sem empilhar coroas duplicadas) e margens seguras contra cortes/sobreposição de 320px a 1440px.
+
+### Improved
+- **Evolução Visual dos Ornamentos & Separação Platina vs Diamante** (`src/utils/profileFrames.ts`, `src/components/ProfileAvatar.tsx`, `src/utils/frameCanvasRenderer.ts`, `src/index.css`):
+  - **Platina** (`platinum_chevron`): titânio escovado frio, chevrons arquitetônicos escalonados e rebites hexagonais.
+  - **Diamante** (`diamond_crystal`): facetas prismáticas cristalinas, raios e cintilações com brilho suave respeitando `prefers-reduced-motion`.
+  - Escalonamento visual progressivo entre divisões `V → I` (`Mestre III → I`) refletido no card, avatar SVG e exportação PNG em Canvas 2D.
+
+### Fixed
+- **Persistência e Proteção de Molduras Dinâmicas** (`src/utils/profileFrames.ts`, `src/components/ProfileModule.tsx`, `src/components/Dashboard.tsx`, `src/components/SettingsModule.tsx`, `src/App.tsx`):
+  - Adicionado `rankingStatusResolved` em `resolveEffectiveProfileFrame()`: molduras dinâmicas de ranking não são mais limpas prematuramente enquanto o snapshot do ranking ainda está carregando ou indisponível na sessão.
+  - Propagados `persistedUnlockedFrameIds`, posição em cache (0 leituras extras no Firestore) e `rankingStatusResolved` entre Perfil, Início, Barra Lateral, Configurações e Cartões Compartilháveis.
+
+### Changed
+- **Nova Logo Geométrica TVK & Ícones Web/PWA Regenerados** (`public/icon.svg`, `public/pwa-192x192.png`, `public/pwa-512x512.png`, `public/pwa-maskable-512x512.png`, `public/apple-touch-icon.png`, `src/components/TevokBrandMark.tsx`, `src/components/ConnectionFailureScreen.tsx`, `src/utils/shareCardCanvas.ts`):
+  - Substituição exclusiva da marca (sem alterar paleta, tipografia ou layout) pelo monograma geométrico **TVK** em Midnight Navy (`#0C1829`) e Dourado (`#DFB858`/`#F8E7B4`/`#B6801B`), com ícones PNG rasterizados em alta precisão (incluindo variante maskable full-bleed) e marca compacta em `ConnectionFailureScreen.tsx`. *Observação:* este repositório é Vite/PWA web e não possui pasta nativa `android/`.
 
 ---
 

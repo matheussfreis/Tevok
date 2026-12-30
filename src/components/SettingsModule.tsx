@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Bell,
@@ -39,6 +39,8 @@ import { APP_COPYRIGHT_FULL, APP_VERSION_LABEL } from '../config/appMeta';
 import { UsePwaResult } from '../hooks/usePWA';
 import { useLocalDateKey } from '../hooks/useLocalDateKey';
 import { ProfileSlot } from '../services/tevokRepository';
+import { globalLeaderboardLoader } from '../services/leaderboardService';
+import { makeLeaderboardEntryId } from '../utils/leaderboard';
 import {
   computeAgeFromBirthDate,
   resolveProfileCreationDateLabel,
@@ -274,16 +276,46 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
     customPhotoDataUrl: activeProfilePhotoUrl,
     accountGooglePhotoUrl,
   });
+  // Cached-only global ranking position (0 Firestore reads)
+  const [cachedRankingPos, setCachedRankingPos] = useState<number | null>(null);
+  const [rankingResolved, setRankingResolved] = useState(false);
+  useEffect(() => {
+    let active = true;
+    if (!activeAccountUid || !activeProfileSlot) {
+      setCachedRankingPos(null);
+      setRankingResolved(false);
+      return;
+    }
+    const viewerEntryId = makeLeaderboardEntryId(activeAccountUid, activeProfileSlot);
+    const refresh = () => {
+      void globalLeaderboardLoader.getCachedOnly(viewerEntryId).then((res) => {
+        if (!active) return;
+        setCachedRankingPos(res?.currentUserEntry?.position ?? null);
+        setRankingResolved(res?.fetchedAtMs != null);
+      });
+    };
+    refresh();
+    const unsub = globalLeaderboardLoader.subscribe(refresh);
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, [activeAccountUid, activeProfileSlot]);
+
   const frameInventory = resolveProfileFrameInventory({
     xp: state.xp,
     unlockedAchievementIds: state.unlockedAchievementIds,
     specialRecognitionIds: state.specialRecognitionIds,
-    currentRankingPosition: null,
+    persistedUnlockedFrameIds: state.unlockedFrameIds,
+    currentRankingPosition: cachedRankingPos,
   });
   const effectiveFrame = resolveEffectiveProfileFrame({
     equippedFrameId: profile.equippedFrameId,
     fallbackPermanentFrameId: profile.fallbackPermanentFrameId,
     inventory: frameInventory,
+    currentRankingPosition: cachedRankingPos,
+    hideRankingBadge: Boolean(profile.hideRankingBadgeOnProfile),
+    rankingStatusResolved: rankingResolved,
   }).activeFrame;
   const religiousLabel = formatReligiousPreferenceLabel(state.religiousPreference);
   const activeName =
@@ -380,6 +412,13 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
             shape="circle"
             ring
             frameId={effectiveFrame?.id ?? null}
+            rankingPosition={cachedRankingPos}
+            showRankingBadge={
+              !profile.hideRankingBadgeOnProfile &&
+              typeof cachedRankingPos === 'number' &&
+              cachedRankingPos >= 1 &&
+              cachedRankingPos <= 100
+            }
           />
           <div className="min-w-0">
             <h2 className="text-sm font-semibold text-slate-900 dark:text-white leading-tight truncate">

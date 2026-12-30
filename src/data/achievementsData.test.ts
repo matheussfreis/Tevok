@@ -15,7 +15,11 @@ test('ALL_ACHIEVEMENTS has 200+ unique achievements across 13 categories with di
   assert.equal(ids.size, ALL_ACHIEVEMENTS.length);
   for (const a of ALL_ACHIEVEMENTS) {
     assert.ok(a.title.length > 0);
-    assert.ok(a.xpReward >= 1 && a.xpReward <= 25, `Achievement ${a.id} xpReward=${a.xpReward} should be 1..25`);
+    if (typeof a.donorLevel === 'number') {
+      assert.equal(a.xpReward, 0, `Donor achievement ${a.id} must have xpReward=0`);
+    } else {
+      assert.ok(a.xpReward >= 1 && a.xpReward <= 25, `Achievement ${a.id} xpReward=${a.xpReward} should be 1..25`);
+    }
     assert.ok(a.category);
   }
 });

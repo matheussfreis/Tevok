@@ -1,16 +1,19 @@
-import React from 'react';
+import React, { useId } from 'react';
+import { TVK_BRAND_COLORS, TVK_MONOGRAM_PATH_D } from '../config/tvkBrandGeometry';
 
 interface TevokBrandMarkProps {
   className?: string;
-  tone?: 'gold' | 'navy' | 'light';
+  tone?: 'gold' | 'navy' | 'light' | 'black';
   withContainer?: boolean;
   title?: string;
 }
 
 /**
- * Definitive Tevok geometric monogram: architectural Keystone "T" with split
- * focal diamond aperture — strong silhouette from 16px favicon to 512px icon,
- * compatible with both dark and light surfaces.
+ * Definitive Tevok v0.6.6 Integrated Geometric TVK Monogram.
+ *
+ * Uses the exact single-contour 17-vertex geometry defined in `src/config/tvkBrandGeometry.ts`
+ * (zero overlapping seams, identical proportions to `public/brand/*` and `public/icon.svg`).
+ * - Official colors: Gold `#D4AC33`, Navy `#0A192E`, White `#FFFFFF`, Black `#000000`.
  */
 export const TevokBrandMark: React.FC<TevokBrandMarkProps> = ({
   className = 'w-8 h-8',
@@ -18,46 +21,68 @@ export const TevokBrandMark: React.FC<TevokBrandMarkProps> = ({
   withContainer = false,
   title = 'Tevok',
 }) => {
-  const fill =
-    tone === 'navy' ? '#0B1628' : tone === 'light' ? '#F8FAFC' : '#E2B246';
+  const rawUid = useId();
+  const uid = rawUid.replace(/[^a-zA-Z0-9_-]/g, '');
+  const goldGradId = `tvk-gold-${uid}`;
+  const rimGradId = `tvk-rim-${uid}`;
+
+  const solidFill =
+    tone === 'navy'
+      ? TVK_BRAND_COLORS.navy
+      : tone === 'light'
+        ? TVK_BRAND_COLORS.white
+        : tone === 'black'
+          ? TVK_BRAND_COLORS.black
+          : TVK_BRAND_COLORS.gold;
 
   if (withContainer) {
     return (
       <svg
         xmlns="http://www.w3.org/2000/svg"
-        viewBox="0 0 512 512"
+        viewBox="0 0 1024 1024"
         className={className}
         role="img"
         aria-label={title}
       >
         <defs>
-          <linearGradient id="tevokMarkBg" x1="12%" y1="8%" x2="88%" y2="92%">
-            <stop offset="0%" stopColor="#132540" />
-            <stop offset="55%" stopColor="#0B1628" />
-            <stop offset="100%" stopColor="#070E1A" />
+          <linearGradient
+            id={goldGradId}
+            gradientUnits="userSpaceOnUse"
+            x1="147"
+            y1="147"
+            x2="876"
+            y2="876"
+          >
+            <stop offset="0%" stopColor={TVK_BRAND_COLORS.goldHighlight} />
+            <stop offset="48%" stopColor={TVK_BRAND_COLORS.gold} />
+            <stop offset="100%" stopColor={TVK_BRAND_COLORS.goldDeep} />
           </linearGradient>
-          <linearGradient id="tevokMarkGold" x1="15%" y1="10%" x2="85%" y2="90%">
-            <stop offset="0%" stopColor="#F7E5AE" />
-            <stop offset="50%" stopColor="#E2B246" />
-            <stop offset="100%" stopColor="#B9841E" />
+          <linearGradient
+            id={rimGradId}
+            gradientUnits="userSpaceOnUse"
+            x1="0"
+            y1="0"
+            x2="1024"
+            y2="1024"
+          >
+            <stop offset="0%" stopColor={TVK_BRAND_COLORS.goldHighlight} stopOpacity="0.48" />
+            <stop offset="50%" stopColor={TVK_BRAND_COLORS.gold} stopOpacity="0.24" />
+            <stop offset="100%" stopColor={TVK_BRAND_COLORS.goldDeep} stopOpacity="0.38" />
           </linearGradient>
         </defs>
-        <rect width="512" height="512" rx="112" fill="url(#tevokMarkBg)" />
+        <rect width="1024" height="1024" rx="224" fill={TVK_BRAND_COLORS.navy} />
         <rect
-          x="18"
-          y="18"
-          width="476"
-          height="476"
-          rx="94"
+          x="34"
+          y="34"
+          width="956"
+          height="956"
+          rx="194"
           fill="none"
-          stroke="url(#tevokMarkGold)"
-          strokeOpacity="0.24"
-          strokeWidth="4"
+          stroke={`url(#${rimGradId})`}
+          strokeWidth="10"
         />
-        <g fill="url(#tevokMarkGold)">
-          <polygon points="104,128 408,128 380,194 132,194" />
-          <polygon points="176,216 244,216 244,254 206,292 244,330 244,394 176,356" />
-          <polygon points="336,216 268,216 268,254 306,292 268,330 268,394 336,356" />
+        <g transform="translate(512 520) scale(0.84) translate(-511.5 -511.5)">
+          <path d={TVK_MONOGRAM_PATH_D} fill={`url(#${goldGradId})`} />
         </g>
       </svg>
     );
@@ -66,16 +91,12 @@ export const TevokBrandMark: React.FC<TevokBrandMarkProps> = ({
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      viewBox="88 104 336 312"
+      viewBox="120 120 784 784"
       className={className}
       role="img"
       aria-label={title}
     >
-      <g fill={fill}>
-        <polygon points="104,128 408,128 380,194 132,194" />
-        <polygon points="176,216 244,216 244,254 206,292 244,330 244,394 176,356" />
-        <polygon points="336,216 268,216 268,254 306,292 268,330 268,394 336,356" />
-      </g>
+      <path d={TVK_MONOGRAM_PATH_D} fill={solidFill} />
     </svg>
   );
 };

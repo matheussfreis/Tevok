@@ -554,6 +554,33 @@ export function mergeTeolearnStates(
     mergedProfile.createdLocalDate = local.profile.createdLocalDate;
   }
 
+  // Explicitly preserve ornament selection changes (including explicit `null` when cleared locally)
+  const baseEquippedFrame = base.profile?.equippedFrameId ?? null;
+  const localEquippedFrame = local.profile?.equippedFrameId ?? null;
+  const remoteEquippedFrame = remote.profile?.equippedFrameId ?? null;
+  if (localEquippedFrame !== baseEquippedFrame) {
+    mergedProfile.equippedFrameId = localEquippedFrame;
+  } else if (remoteEquippedFrame !== baseEquippedFrame) {
+    mergedProfile.equippedFrameId = remoteEquippedFrame;
+  } else if (local.profile && 'equippedFrameId' in local.profile) {
+    mergedProfile.equippedFrameId = localEquippedFrame;
+  } else if (remote.profile && 'equippedFrameId' in remote.profile) {
+    mergedProfile.equippedFrameId = remoteEquippedFrame;
+  }
+
+  const baseFallbackFrame = base.profile?.fallbackPermanentFrameId ?? null;
+  const localFallbackFrame = local.profile?.fallbackPermanentFrameId ?? null;
+  const remoteFallbackFrame = remote.profile?.fallbackPermanentFrameId ?? null;
+  if (localFallbackFrame !== baseFallbackFrame) {
+    mergedProfile.fallbackPermanentFrameId = localFallbackFrame;
+  } else if (remoteFallbackFrame !== baseFallbackFrame) {
+    mergedProfile.fallbackPermanentFrameId = remoteFallbackFrame;
+  } else if (local.profile && 'fallbackPermanentFrameId' in local.profile) {
+    mergedProfile.fallbackPermanentFrameId = localFallbackFrame;
+  } else if (remote.profile && 'fallbackPermanentFrameId' in remote.profile) {
+    mergedProfile.fallbackPermanentFrameId = remoteFallbackFrame;
+  }
+
   const mergedPreferences = mergeShallowRecord(
     base.preferences as unknown as Record<string, unknown>,
     local.preferences as unknown as Record<string, unknown>,
@@ -724,7 +751,12 @@ export function mergeTeolearnStates(
     specialRecognitionIds: unionStrings(
       remote.specialRecognitionIds,
       local.specialRecognitionIds,
-      20,
+      30,
+    ),
+    unlockedFrameIds: unionStrings(
+      remote.unlockedFrameIds,
+      local.unlockedFrameIds,
+      120,
     ),
     collectedFlashcardIds: unionStrings(
       remote.collectedFlashcardIds,

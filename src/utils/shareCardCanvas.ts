@@ -12,15 +12,20 @@
  *     3. `profile`     — cartão de identidade e progresso no Tevok (estritamente sem dados privados)
  *     4. `ranking`     — posição, medalha, XP e evolução no ranking
  *     5. `progress`    — jornadas, cursos, quizzes e marcos importantes de aprendizagem
- * - Official Tevok geometric keystone "T" emblem (`/public/icon.svg` coordinates)
+ * - Official Tevok geometric TVK monogram emblem (`/public/icon.svg` coordinates)
  * - Centralized public host footer from `src/config/publicUrls.ts` (zero hardcoded URLs)
  * - Strict respect for `includeDescription` (unchecked by default -> image-only payload!)
  * - Honest platform capability detection & fallback without faking unsupported intents
  */
 
 import { getPublicShareHostLabel } from '../config/publicUrls';
+import { TVK_BRAND_COLORS, TVK_MONOGRAM_VERTICES } from '../config/tvkBrandGeometry';
 import { isSafeProfilePhotoUrl } from './profilePhoto';
-import { drawCanvasOrnamentalFrame } from './frameCanvasRenderer';
+import {
+  drawCanvasCardOrnamentalFrame,
+  drawCanvasPhotoBezel,
+  drawCanvasTop100Badge,
+} from './frameCanvasRenderer';
 import {
   composeShareCard,
   computeCardTypographyPlan,
@@ -58,8 +63,8 @@ function drawRoundedRect(
 }
 
 /**
- * Draws the official Tevok geometric keystone "T" emblem from `/public/icon.svg`
- * at `(x, y)` with side length `size`.
+ * Draws the official Tevok integrated geometric TVK monogram emblem
+ * using the exact 17-vertex single-contour geometry from `src/config/tvkBrandGeometry.ts`.
  */
 function drawTevokEmblem(
   ctx: CanvasRenderingContext2D,
@@ -70,68 +75,44 @@ function drawTevokEmblem(
 ) {
   ctx.save();
   ctx.translate(x, y);
-  const scale = size / 512;
+  const scale = size / 1024;
   ctx.scale(scale, scale);
 
-  const bgGrad = ctx.createLinearGradient(0, 0, 512, 512);
-  bgGrad.addColorStop(0, '#132540');
-  bgGrad.addColorStop(0.55, '#0B1628');
-  bgGrad.addColorStop(1, '#070E1A');
-  drawRoundedRect(ctx, 0, 0, 512, 512, 118);
-  ctx.fillStyle = bgGrad;
+  // Official Navy #0A192E rounded app-icon container
+  drawRoundedRect(ctx, 0, 0, 1024, 1024, 224);
+  ctx.fillStyle = TVK_BRAND_COLORS.navy;
   ctx.fill();
 
-  const frameGrad = ctx.createLinearGradient(0, 0, 512, 512);
-  frameGrad.addColorStop(
+  const rimGrad = ctx.createLinearGradient(0, 0, 1024, 1024);
+  rimGrad.addColorStop(
     0,
-    variant === 'light' ? 'rgba(185,132,30,0.62)' : 'rgba(247,229,174,0.45)',
+    variant === 'light' ? 'rgba(212,172,51,0.62)' : 'rgba(232,203,107,0.48)',
   );
-  frameGrad.addColorStop(1, 'rgba(185,132,30,0.22)');
-  drawRoundedRect(ctx, 18, 18, 476, 476, 102);
-  ctx.strokeStyle = frameGrad;
-  ctx.lineWidth = 6;
+  rimGrad.addColorStop(1, 'rgba(179,137,31,0.34)');
+  drawRoundedRect(ctx, 34, 34, 956, 956, 194);
+  ctx.strokeStyle = rimGrad;
+  ctx.lineWidth = 10;
   ctx.stroke();
 
-  const goldGrad = ctx.createLinearGradient(0, 120, 0, 400);
-  goldGrad.addColorStop(0, '#F7E5AE');
-  goldGrad.addColorStop(0.5, '#DFB858');
-  goldGrad.addColorStop(1, '#B9841E');
+  // Exact single-contour integrated TVK monogram (zero seams)
+  const goldGrad = ctx.createLinearGradient(147, 147, 876, 876);
+  goldGrad.addColorStop(0, TVK_BRAND_COLORS.goldHighlight);
+  goldGrad.addColorStop(0.48, TVK_BRAND_COLORS.gold);
+  goldGrad.addColorStop(1, TVK_BRAND_COLORS.goldDeep);
+
+  ctx.save();
+  ctx.translate(512, 520);
+  ctx.scale(0.84, 0.84);
+  ctx.translate(-511.5, -511.5);
+  ctx.beginPath();
+  TVK_MONOGRAM_VERTICES.forEach(([vx, vy], idx) => {
+    if (idx === 0) ctx.moveTo(vx, vy);
+    else ctx.lineTo(vx, vy);
+  });
+  ctx.closePath();
   ctx.fillStyle = goldGrad;
-
-  const drawPoly = (pts: [number, number][]) => {
-    ctx.beginPath();
-    ctx.moveTo(pts[0][0], pts[0][1]);
-    for (let i = 1; i < pts.length; i += 1) {
-      ctx.lineTo(pts[i][0], pts[i][1]);
-    }
-    ctx.closePath();
-    ctx.fill();
-  };
-
-  drawPoly([
-    [104, 128],
-    [408, 128],
-    [380, 194],
-    [132, 194],
-  ]);
-  drawPoly([
-    [176, 216],
-    [244, 216],
-    [244, 254],
-    [206, 292],
-    [244, 330],
-    [244, 394],
-    [176, 356],
-  ]);
-  drawPoly([
-    [336, 216],
-    [268, 216],
-    [268, 254],
-    [306, 292],
-    [268, 330],
-    [268, 394],
-    [336, 356],
-  ]);
+  ctx.fill();
+  ctx.restore();
 
   ctx.restore();
 }
@@ -942,14 +923,31 @@ function drawProfileAvatarCircle(
   }
 
   if (hasOrnamentalFrame) {
-    drawCanvasOrnamentalFrame({
+    // Dedicated sculpted medallion bezel strictly outside photo radius r
+    // (0% tint, glow, or color overlay over the user's photograph pixels!)
+    drawCanvasPhotoBezel({
       ctx,
       cx,
       cy,
       r,
       frameId: frameOptions?.frameId,
-      rankingPosition: frameOptions?.rankingPosition,
-      showRankingBadge: frameOptions?.showRankingBadge,
+    });
+  }
+
+  // Progressive Top 100 nameplate badge integrated strictly BELOW the photo bezel
+  if (
+    frameOptions?.showRankingBadge &&
+    typeof frameOptions.rankingPosition === 'number' &&
+    frameOptions.rankingPosition >= 1 &&
+    frameOptions.rankingPosition <= 100
+  ) {
+    const bezelOuterBottom = hasOrnamentalFrame ? cy + r + Math.max(8, r * 0.14) : cy + r + 4;
+    drawCanvasTop100Badge({
+      ctx,
+      cx,
+      anchorY: bezelOuterBottom,
+      avatarRadius: r,
+      rankingPosition: frameOptions.rankingPosition,
       fontFamily: SANS_FONT,
     });
   }
@@ -981,10 +979,19 @@ function renderProfileBody(
   const hasMetrics = enabledMetrics.length > 0;
   const hasNote = Boolean(isStories && (card.quote || card.reflection));
 
+  const hasAvatarTopBadge = Boolean(
+    vd.avatarRankingPosition &&
+      vd.avatarRankingPosition >= 1 &&
+      vd.avatarRankingPosition <= 100 &&
+      vd.positionNumber,
+  );
   // Deterministic block height budget per format (guarantees zero overlap/clipping)
   const gap = isStories ? 28 : isSquare ? 15 : 20;
   const avatarR = isStories ? 76 : isSquare ? 48 : 62;
-  const identityH = isSquare ? avatarR * 2 + 12 : avatarR * 2 + (isStories ? 112 : 96);
+  const badgeExtraH = hasAvatarTopBadge ? (isStories ? 34 : isSquare ? 26 : 28) : 0;
+  const identityH = isSquare
+    ? avatarR * 2 + 12 + badgeExtraH
+    : avatarR * 2 + (isStories ? 112 : 96) + badgeExtraH;
   const heroH = hasLevelHero
     ? hasXpSection
       ? isStories
@@ -1069,7 +1076,7 @@ function renderProfileBody(
   } else {
     const avCy = y + avatarR + 6;
     drawProfileAvatarCircle(ctx, centerX, avCy, avatarR, card.title, pal, avatarImg, avatarFrameOpts);
-    let ty = avCy + avatarR + (isStories ? 26 : 18);
+    let ty = avCy + avatarR + (isStories ? 26 : 18) + badgeExtraH;
 
     if (card.title) {
       const nameSize = isStories ? 48 : 42;
@@ -1526,8 +1533,15 @@ function renderRankingBody(
   const nameFontSize = isStories ? 52 : isSquare ? 34 : 42;
   const rankPillH = isStories ? 46 : isSquare ? 34 : 40;
   const bestPillH = isStories ? 38 : isSquare ? 30 : 34;
+  const hasAvatarTopBadge = Boolean(
+    vd.avatarRankingPosition &&
+      vd.avatarRankingPosition >= 1 &&
+      vd.avatarRankingPosition <= 100,
+  );
+  const badgeExtraH = hasAvatarTopBadge ? (isStories ? 32 : isSquare ? 20 : 24) : 0;
   const identityBlockH =
     avatarR * 2 +
+    badgeExtraH +
     (isStories ? 28 : isSquare ? 12 : 18) +
     Math.round(nameFontSize * 1.2) +
     (rankTagText ? (isStories ? 14 : 8) + rankPillH : 0) +
@@ -1628,9 +1642,9 @@ function renderRankingBody(
   drawProfileAvatarCircle(ctx, centerX, avatarCy, avatarR, displayName, pal, avatarImg, {
     frameId: vd.avatarFrameId,
     rankingPosition: vd.avatarRankingPosition,
-    showRankingBadge: Boolean(vd.avatarRankingPosition),
+    showRankingBadge: hasAvatarTopBadge,
   });
-  y = avatarCy + avatarR + (isStories ? 22 : isSquare ? 12 : 16);
+  y = avatarCy + avatarR + (isStories ? 22 : isSquare ? 12 : 16) + badgeExtraH;
 
   ctx.font = `700 ${nameFontSize}px ${SERIF_FONT}`;
   ctx.fillStyle = pal.inkPrimary;
@@ -1929,47 +1943,53 @@ export function renderShareCardCanvas(
   ctx.fillStyle = botGlow;
   ctx.fillRect(0, 0, width, height);
 
-  // Decorative architectural framing tailored by template
+  // Decorative architectural framing tailored by template (suppressed when full-card ornamental frame is active)
+  const hasCardOrnamentalFrame =
+    (card.visualKind === 'profile' || card.visualKind === 'ranking') &&
+    Boolean(card.visualData.avatarFrameId);
   const margin = isStories ? 48 : 44;
-  drawRoundedRect(ctx, margin, margin, width - margin * 2, height - margin * 2, 34);
-  ctx.strokeStyle = pal.outerBorder;
-  ctx.lineWidth = card.templateId === 'minimalist' ? 1.5 : 2;
-  ctx.stroke();
 
-  if (card.templateId !== 'minimalist') {
-    drawRoundedRect(
-      ctx,
-      margin + 12,
-      margin + 12,
-      width - (margin + 12) * 2,
-      height - (margin + 12) * 2,
-      26,
-    );
-    ctx.strokeStyle = pal.innerBorder;
-    ctx.lineWidth = 1.5;
+  if (!hasCardOrnamentalFrame) {
+    drawRoundedRect(ctx, margin, margin, width - margin * 2, height - margin * 2, 34);
+    ctx.strokeStyle = pal.outerBorder;
+    ctx.lineWidth = card.templateId === 'minimalist' ? 1.5 : 2;
     ctx.stroke();
-  }
 
-  if (card.templateId === 'contemplative') {
-    const cInset = margin + 26;
-    const cLen = 30;
-    ctx.strokeStyle = pal.accent;
-    ctx.globalAlpha = 0.42;
-    ctx.lineWidth = 2;
-    const corners: Array<[number, number, number, number]> = [
-      [cInset, cInset, 1, 1],
-      [width - cInset, cInset, -1, 1],
-      [cInset, height - cInset, 1, -1],
-      [width - cInset, height - cInset, -1, -1],
-    ];
-    for (const [cx, cy, dx, dy] of corners) {
-      ctx.beginPath();
-      ctx.moveTo(cx, cy + dy * cLen);
-      ctx.lineTo(cx, cy);
-      ctx.lineTo(cx + dx * cLen, cy);
+    if (card.templateId !== 'minimalist') {
+      drawRoundedRect(
+        ctx,
+        margin + 12,
+        margin + 12,
+        width - (margin + 12) * 2,
+        height - (margin + 12) * 2,
+        26,
+      );
+      ctx.strokeStyle = pal.innerBorder;
+      ctx.lineWidth = 1.5;
       ctx.stroke();
     }
-    ctx.globalAlpha = 1;
+
+    if (card.templateId === 'contemplative') {
+      const cInset = margin + 26;
+      const cLen = 30;
+      ctx.strokeStyle = pal.accent;
+      ctx.globalAlpha = 0.42;
+      ctx.lineWidth = 2;
+      const corners: Array<[number, number, number, number]> = [
+        [cInset, cInset, 1, 1],
+        [width - cInset, cInset, -1, 1],
+        [cInset, height - cInset, 1, -1],
+        [width - cInset, height - cInset, -1, -1],
+      ];
+      for (const [cx, cy, dx, dy] of corners) {
+        ctx.beginPath();
+        ctx.moveTo(cx, cy + dy * cLen);
+        ctx.lineTo(cx, cy);
+        ctx.lineTo(cx + dx * cLen, cy);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
   }
 
   // 2. Measure & Safe Layout Bounds
@@ -2166,6 +2186,21 @@ export function renderShareCardCanvas(
   ctx.fillText(footerHost, padX + contentWidth, footerLineY + 28);
   ctx.globalAlpha = 1;
   ctx.textAlign = 'left';
+
+  // 6. Final Layer 5: Full-Card Ornamental Frame Border wrapping the entire exported card
+  if (hasCardOrnamentalFrame) {
+    drawCanvasCardOrnamentalFrame({
+      ctx,
+      width,
+      height,
+      margin: isStories ? 50 : 44,
+      radius: 30,
+      frameId: card.visualData.avatarFrameId,
+      rankingPosition: card.visualData.avatarRankingPosition,
+      showRankingBadge: false,
+      fontFamily: SANS_FONT,
+    });
+  }
 
   return canvas;
 }

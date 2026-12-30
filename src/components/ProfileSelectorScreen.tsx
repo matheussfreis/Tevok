@@ -37,6 +37,7 @@ import {
   type ProfilePhotoDraft,
 } from '../utils/profilePhoto';
 import { ModalShell } from './ui/ModalShell';
+import { TevokBrandMark } from './TevokBrandMark';
 import { InteractiveIconButton } from './ui/InteractiveIconButton';
 
 interface ProfileSelectorScreenProps {
@@ -192,7 +193,12 @@ export const ProfileSelectorScreen: React.FC<ProfileSelectorScreenProps> = ({
     >
       {/* Clean Top Account Bar */}
       <header className="w-full max-w-3xl mx-auto px-5 sm:px-6 pt-5 pb-4 flex items-center justify-between gap-4 border-b border-white/10">
-        <div className="flex items-center min-w-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <TevokBrandMark
+            withContainer
+            className="w-8 h-8 shrink-0 rounded-xl shadow-sm"
+            title={APP_NAME}
+          />
           <span className="font-editorial text-xl font-bold text-white whitespace-nowrap shrink-0">
             Te<span className="text-amber-400">vok</span>
           </span>

@@ -1,14 +1,20 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Award,
   CheckCircle2,
   Coins,
   Medal,
+  RotateCcw,
   Search,
   Sparkles,
   Trophy,
 } from 'lucide-react';
+import {
+  DONOR_TIERS,
+  formatBrlFromCents,
+  parseBrlInputToCents,
+} from '../../config/donorTiers';
 import {
   ACHIEVEMENT_CATEGORIES,
   ALL_ACHIEVEMENTS,
@@ -27,6 +33,12 @@ import {
   saveUserRecognitionsAdmin,
   UserRecognitionRecord,
 } from '../../services/communityRecognitionService';
+import {
+  listDonationsAdmin,
+  recordVerifiedDonationAdmin,
+  refundOrRevokeDonationAdmin,
+  type DonationVerificationRecord,
+} from '../../services/donorRecognitionService';
 import {
   COMMUNITY_PROFILE_FRAMES,
   COMMUNITY_RECOGNITION_CATEGORIES,
@@ -92,6 +104,37 @@ export const AdminGamificationTab: React.FC<AdminGamificationTabProps> = ({
   const [recAwardIds, setRecAwardIds] = useState<string[]>([]);
   const [recReason, setRecReason] = useState('');
   const [recBusy, setRecBusy] = useState(false);
+
+  // Admin-verified donations (/donations + /user_recognitions) — zero user-side checkout/simulation
+  const [donorTargetUid, setDonorTargetUid] = useState(users[0]?.uid ?? '');
+  const [donorAmountBrl, setDonorAmountBrl] = useState('');
+  const [donorRef, setDonorRef] = useState('');
+  const [donorNotes, setDonorNotes] = useState('');
+  const [donorBusy, setDonorBusy] = useState(false);
+  const [donationsList, setDonationsList] = useState<DonationVerificationRecord[]>([]);
+  const [donationsLoading, setDonationsLoading] = useState(false);
+  const [refundTarget, setRefundTarget] = useState<DonationVerificationRecord | null>(null);
+  const [refundStatus, setRefundStatus] = useState<'refunded' | 'revoked'>('refunded');
+  const [refundReason, setRefundReason] = useState('');
+  const [refundBusy, setRefundBusy] = useState(false);
+
+  const loadDonationsLedger = async () => {
+    setDonationsLoading(true);
+    try {
+      const rows = await listDonationsAdmin(80);
+      setDonationsList(rows);
+    } catch {
+      setDonationsList([]);
+    } finally {
+      setDonationsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (subTab === 'reconhecimentos') {
+      void loadDonationsLedger();
+    }
+  }, [subTab]);
 
   const devAchievements = useMemo(
     () => ALL_ACHIEVEMENTS.filter((a) => DEV_COMMUNITY_ACHIEVEMENT_IDS.includes(a.id)),
@@ -180,6 +223,78 @@ export const AdminGamificationTab: React.FC<AdminGamificationTabProps> = ({
       });
     } finally {
       setRecBusy(false);
+    }
+  };
+
+  const handleRecordVerifiedDonation = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!actorUid || !donorTargetUid || !donorRef.trim()) return;
+    const amountCents = parseBrlInputToCents(donorAmountBrl);
+    if (!amountCents) {
+      setFeedback({
+        ok: false,
+        text: 'Informe um valor válido em reais (ex.: 20, 50, 19,99 ou 1.000,00).',
+      });
+      return;
+    }
+    setDonorBusy(true);
+    setFeedback(null);
+    try {
+      const { record, summary } = await recordVerifiedDonationAdmin({
+        targetUid: donorTargetUid,
+        adminUid: actorUid,
+        amountCents,
+        providerRef: donorRef,
+        notes: donorNotes || undefined,
+      });
+      setFeedback({
+        ok: true,
+        text: `Doação verificada de ${formatBrlFromCents(record.amountCents)} registrada para ${buildPublicUserHandle(donorTargetUid)}. Total acumulado: ${summary.totalVerifiedFormatted} (${summary.currentTier?.label ?? 'Doador I'} — ${summary.unlockedAchievementIds.length} conquista(s) de doador).`,
+      });
+      setDonorAmountBrl('');
+      setDonorRef('');
+      setDonorNotes('');
+      void loadDonationsLedger();
+      onRefreshRecognitions();
+      onAuditChanged();
+    } catch (err) {
+      setFeedback({
+        ok: false,
+        text: err instanceof Error ? err.message : 'Erro ao registrar doação verificada.',
+      });
+    } finally {
+      setDonorBusy(false);
+    }
+  };
+
+  const handleConfirmRefundOrRevoke = async () => {
+    if (!actorUid || !refundTarget) return;
+    setRefundBusy(true);
+    setFeedback(null);
+    try {
+      const summary = await refundOrRevokeDonationAdmin({
+        donationId: refundTarget.donationId,
+        targetUid: refundTarget.uid,
+        adminUid: actorUid,
+        newStatus: refundStatus,
+        reason: refundReason,
+      });
+      setFeedback({
+        ok: true,
+        text: `Registro ${refundTarget.providerRef} marcado como ${refundStatus === 'refunded' ? 'estornado' : 'revogado'}. Novo total verificado de ${buildPublicUserHandle(refundTarget.uid)}: ${summary.totalVerifiedFormatted} (${summary.currentTier?.label ?? 'sem nível'}).`,
+      });
+      setRefundTarget(null);
+      setRefundReason('');
+      void loadDonationsLedger();
+      onRefreshRecognitions();
+      onAuditChanged();
+    } catch (err) {
+      setFeedback({
+        ok: false,
+        text: err instanceof Error ? err.message : 'Erro ao atualizar status da doação.',
+      });
+    } finally {
+      setRefundBusy(false);
     }
   };
 
@@ -544,6 +659,231 @@ export const AdminGamificationTab: React.FC<AdminGamificationTabProps> = ({
                 ))}
               </div>
             )}
+          </div>
+
+          {/* Admin-only Verified Donation Confirmation (/donations) — 10 Progressive Levels */}
+          <div className="lg:col-span-2 rounded-2xl border border-[#E6B964]/40 bg-white dark:bg-[#0E1D33] p-5 space-y-5">
+            <form onSubmit={(e) => void handleRecordVerifiedDonation(e)} className="space-y-4">
+              <div className="space-y-1">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <Award className="w-4 h-4 text-[#E6B964]" />
+                  Confirmar Doação Verificada (/donations) — 10 Níveis Progressivos de Doador
+                </h3>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Sem checkout, cobrança ou simulação no app. Apenas administradores verificados (ou futuro webhook confiável) podem registrar confirmações em <code>/donations</code> em centavos BRL, com deduplicação por referência e desbloqueio em cascata de <strong>Doador I</strong> até <strong>Doador X</strong> (sem conceder vantagem em XP).
+                </p>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {DONOR_TIERS.map((tier) => (
+                  <span
+                    key={tier.tierKey}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#E6B964]/10 border border-[#E6B964]/30 text-[10px] text-slate-700 dark:text-[#F8ECD0]"
+                    title={`${tier.frameName} · Conquista: ${tier.achievementTitle}`}
+                  >
+                    <strong>{tier.label}</strong>
+                    <span className="opacity-75">{tier.minAmountBrlLabel}</span>
+                  </span>
+                ))}
+              </div>
+
+              <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="space-y-1">
+                  <label className="font-semibold block">Usuário</label>
+                  <select
+                    value={donorTargetUid}
+                    onChange={(e) => setDonorTargetUid(e.target.value)}
+                    className="w-full min-h-[38px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0A1424]"
+                  >
+                    {users.map((u) => (
+                      <option key={u.uid} value={u.uid}>
+                        {u.displayName} ({buildPublicUserHandle(u.uid)})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="font-semibold block">Valor confirmado (R$)</label>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={donorAmountBrl}
+                    onChange={(e) => setDonorAmountBrl(e.target.value)}
+                    placeholder="Ex.: 50,00"
+                    required
+                    className="w-full min-h-[38px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0A1424] font-mono"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-semibold block">Referência única</label>
+                  <input
+                    type="text"
+                    value={donorRef}
+                    onChange={(e) => setDonorRef(e.target.value)}
+                    placeholder="Ex.: COMPROVANTE-2026-001"
+                    required
+                    className="w-full min-h-[38px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0A1424]"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-semibold block">Observação auditável</label>
+                  <input
+                    type="text"
+                    value={donorNotes}
+                    onChange={(e) => setDonorNotes(e.target.value)}
+                    placeholder="Ex.: Doação voluntária confirmada"
+                    className="w-full min-h-[38px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0A1424]"
+                  />
+                </div>
+              </div>
+              <button
+                type="submit"
+                disabled={
+                  !canManageAchievements ||
+                  donorBusy ||
+                  !donorTargetUid ||
+                  !donorRef.trim() ||
+                  !donorAmountBrl.trim()
+                }
+                className="min-h-[40px] px-4 rounded-xl bg-[#0C1829] text-[#F5DC8E] dark:bg-[#E6B964] dark:text-[#08101C] font-semibold disabled:opacity-50 cursor-pointer"
+              >
+                {donorBusy ? 'Registrando...' : 'Registrar doação verificada'}
+              </button>
+            </form>
+
+            {/* Verified Donations Ledger + Refund / Revoke */}
+            <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="font-bold text-slate-900 dark:text-white text-xs">
+                  Histórico de Doações Registradas ({donationsList.length})
+                </h4>
+                <button
+                  type="button"
+                  onClick={() => void loadDonationsLedger()}
+                  className="text-[11px] font-semibold text-[#9E781E] dark:text-[#DFB858] hover:underline cursor-pointer"
+                >
+                  {donationsLoading ? 'Atualizando...' : 'Atualizar'}
+                </button>
+              </div>
+
+              {refundTarget && (
+                <div className="p-3.5 rounded-xl border border-rose-300 dark:border-rose-500/40 bg-rose-50 dark:bg-rose-950/30 space-y-2.5">
+                  <div className="font-semibold text-rose-900 dark:text-rose-200">
+                    Alterar status de {refundTarget.providerRef} ({formatBrlFromCents(refundTarget.amountCents)}) —{' '}
+                    {buildPublicUserHandle(refundTarget.uid)}
+                  </div>
+                  <div className="grid sm:grid-cols-3 gap-2">
+                    <select
+                      value={refundStatus}
+                      onChange={(e) => setRefundStatus(e.target.value as 'refunded' | 'revoked')}
+                      className="min-h-[36px] px-2.5 rounded-lg border border-rose-300 dark:border-rose-500/40 bg-white dark:bg-[#0A1424]"
+                    >
+                      <option value="refunded">Estornada / Reembolsada</option>
+                      <option value="revoked">Revogada pela administração</option>
+                    </select>
+                    <input
+                      type="text"
+                      value={refundReason}
+                      onChange={(e) => setRefundReason(e.target.value)}
+                      placeholder="Motivo auditável obrigatório"
+                      className="sm:col-span-2 min-h-[36px] px-2.5 rounded-lg border border-rose-300 dark:border-rose-500/40 bg-white dark:bg-[#0A1424]"
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={refundBusy || !canManageAchievements}
+                      onClick={() => void handleConfirmRefundOrRevoke()}
+                      className="min-h-[34px] px-3 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold disabled:opacity-50 cursor-pointer"
+                    >
+                      {refundBusy ? 'Processando...' : 'Confirmar e recalcular nível'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRefundTarget(null);
+                        setRefundReason('');
+                      }}
+                      className="min-h-[34px] px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0A1424] cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {donationsList.length === 0 ? (
+                <p className="text-[11px] text-slate-500">
+                  {donationsLoading
+                    ? 'Carregando histórico...'
+                    : 'Nenhuma doação verificada registrada ainda.'}
+                </p>
+              ) : (
+                <div className="overflow-x-auto max-h-72 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800">
+                  <table className="w-full text-left text-[11px]">
+                    <thead className="bg-slate-50 dark:bg-[#0A1424] text-slate-500 sticky top-0">
+                      <tr>
+                        <th className="py-2 px-3">Usuário</th>
+                        <th className="py-2 px-2">Valor</th>
+                        <th className="py-2 px-2">Referência</th>
+                        <th className="py-2 px-2">Status</th>
+                        <th className="py-2 px-3 text-right">Ação</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {donationsList.map((d) => (
+                        <tr key={d.donationId}>
+                          <td className="py-2 px-3 font-mono">{buildPublicUserHandle(d.uid)}</td>
+                          <td className="py-2 px-2 font-mono font-semibold">
+                            {formatBrlFromCents(d.amountCents)}
+                          </td>
+                          <td className="py-2 px-2 font-mono truncate max-w-[160px]" title={d.providerRef}>
+                            {d.providerRef}
+                          </td>
+                          <td className="py-2 px-2">
+                            <span
+                              className={`px-1.5 py-0.5 rounded font-semibold ${
+                                d.status === 'verified'
+                                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                  : d.status === 'refunded' || d.status === 'revoked'
+                                    ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                                    : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                              }`}
+                            >
+                              {d.status === 'verified'
+                                ? 'Verificada'
+                                : d.status === 'refunded'
+                                  ? 'Estornada'
+                                  : d.status === 'revoked'
+                                    ? 'Revogada'
+                                    : 'Pendente'}
+                            </span>
+                          </td>
+                          <td className="py-2 px-3 text-right">
+                            {d.status === 'verified' && canManageAchievements ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setRefundTarget(d);
+                                  setRefundStatus('refunded');
+                                  setRefundReason('');
+                                }}
+                                className="inline-flex items-center gap-1 text-rose-600 dark:text-rose-400 hover:underline font-semibold cursor-pointer"
+                              >
+                                <RotateCcw className="w-3 h-3" />
+                                <span>Estornar/Revogar</span>
+                              </button>
+                            ) : (
+                              <span className="text-slate-400">—</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}

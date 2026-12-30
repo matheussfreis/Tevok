@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { APP_NAME, APP_VERSION_LABEL } from '../config/appMeta';
 import { ConnectivitySnapshot, ConnectivityState } from '../services/connectivityMonitor';
+import { TevokBrandMark } from './TevokBrandMark';
 
 interface ConnectionFailureScreenProps {
   snapshot: ConnectivitySnapshot;
@@ -157,7 +158,8 @@ export const ConnectionFailureScreen: React.FC<ConnectionFailureScreenProps> = (
 
       {/* Brand Top Bar */}
       <header className="relative z-10 w-full max-w-md mx-auto flex items-center justify-between">
-        <div className="flex items-center">
+        <div className="flex items-center gap-2.5">
+          <TevokBrandMark withContainer className="w-7 h-7 rounded-lg shrink-0" title={APP_NAME} />
           <span className="font-editorial text-xl font-bold tracking-tight text-white">
             Te<span className="text-amber-400">vok</span>
           </span>

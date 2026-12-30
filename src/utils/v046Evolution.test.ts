@@ -163,7 +163,7 @@ test('Daily goals sanitize bounds, generate adaptive suggestions, and evaluate l
 
 test('Achievements total >= 320 (<= 400 cap), 10 dev/community badges are NEVER auto-granted, and up to 3 featured badges resolve safely', () => {
   assert.ok(ALL_ACHIEVEMENTS.length >= 320 && ALL_ACHIEVEMENTS.length <= 400);
-  assert.equal(DEV_COMMUNITY_ACHIEVEMENT_IDS.length, 10);
+  assert.equal(DEV_COMMUNITY_ACHIEVEMENT_IDS.length, 20);
   assert.equal(QUICK_STUDY_ACHIEVEMENT_IDS.length, 10);
 
   const base = createInitialState();
@@ -325,7 +325,7 @@ test('Admin integrity report computes all v0.4.6 live metrics cleanly with healt
   assert.equal(report.counts.totalQuickStudies, 100);
   assert.equal(report.counts.quickStudyStepsPerItem, 5);
   assert.ok(report.counts.achievements >= 320 && report.counts.achievements <= 400);
-  assert.equal(report.counts.devCommunityAchievements, 10);
+  assert.equal(report.counts.devCommunityAchievements, 20);
   assert.equal(report.counts.labStudies, 102);
   assert.equal(report.counts.labUniqueTitles, 102);
   assert.equal(report.counts.worldCulturalDomains, 10);

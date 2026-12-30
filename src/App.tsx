@@ -70,7 +70,10 @@ import {
 import { encryptedSyncQueue } from './services/encryptedSyncQueue';
 import { SyncUiSnapshot, syncEngine } from './services/syncEngine';
 import { SectionIntroModal } from './components/SectionIntroModal';
+import { TevokBrandMark } from './components/TevokBrandMark';
 import { fetchUserRecognitionsForUid } from './services/communityRecognitionService';
+import { fetchVerifiedDonorSummaryWithStatus } from './services/donorRecognitionService';
+import { DONOR_ACHIEVEMENT_ID_SET, reconcileDonorAwardIds } from './config/donorTiers';
 import { recordAppReviewPromptEvent } from './services/qualityFeedbackService';
 import { queueMyLeaderboardWrite } from './services/leaderboardService';
 import {
@@ -185,6 +188,7 @@ import {
   ProfileSummaryCard,
   recordMigrationLog,
   saveAccountCookiePreferences,
+  saveProfileState,
   updateProfileIdentity,
 } from './services/tevokRepository';
 import { ALL_ACHIEVEMENTS, MAX_FEATURED_ACHIEVEMENTS } from './data/achievementsData';
@@ -951,13 +955,25 @@ export default function App() {
         ]);
       }
 
-      // Sync verified community/development recognitions from /user_recognitions/{uid} (never auto-granted)
-      void fetchUserRecognitionsForUid(user.uid).then((awardIds) => {
-        if (awardIds.length === 0) return;
+      // Sync verified community/development & 10-tier verified donor recognitions (never auto-granted)
+      void Promise.all([
+        fetchUserRecognitionsForUid(user.uid),
+        fetchVerifiedDonorSummaryWithStatus(user.uid),
+      ]).then(([awardIds, donorResult]) => {
         mutateState((prev) => {
           const existing = prev.specialRecognitionIds ?? [];
-          const merged = Array.from(new Set([...existing, ...awardIds])).slice(0, 20);
-          if (merged.length === existing.length) return prev;
+          const nonDonorCombined = Array.from(
+            new Set([
+              ...existing.filter((id) => !DONOR_ACHIEVEMENT_ID_SET.has(id)),
+              ...awardIds.filter((id) => !DONOR_ACHIEVEMENT_ID_SET.has(id)),
+            ]),
+          );
+          const merged = donorResult.ok
+            ? reconcileDonorAwardIds(nonDonorCombined, donorResult.summary.currentLevel).slice(0, 30)
+            : Array.from(new Set([...existing, ...awardIds])).slice(0, 30);
+          const unchanged =
+            merged.length === existing.length && merged.every((id, idx) => id === existing[idx]);
+          if (unchanged) return prev;
           return {
             ...prev,
             specialRecognitionIds: merged,
@@ -2069,6 +2085,52 @@ export default function App() {
       });
     },
     [readChapterTestaments, enqueueToastBatch, publicAppConfig.platformSettings?.xpMultiplierPercent]
+  );
+
+  const handleSaveProfileFrame = useCallback(
+    async (partial: Partial<TeolearnState['profile']>): Promise<{ ok: boolean; error?: string }> => {
+      const currentState = latestStateRef.current;
+      const nextState: TeolearnState = {
+        ...currentState,
+        profile: {
+          ...currentState.profile,
+          ...partial,
+        },
+      };
+
+      if (!firebaseUser || !activeProfileSlot || !activeProfileMeta) {
+        mutateState((prev) => ({ ...prev, profile: { ...prev.profile, ...partial } }), true);
+        return { ok: true };
+      }
+
+      try {
+        const saved = await saveProfileState({
+          uid: firebaseUser.uid,
+          slot: activeProfileSlot,
+          displayName: activeProfileMeta.displayName,
+          avatarId: activeProfileMeta.avatarId,
+          state: nextState,
+          revisions: revisionsRef.current,
+          migrationApplied: activeProfileMeta.migrationApplied,
+          dirtyProfile: true,
+          dirtyBuckets: [],
+        });
+        revisionsRef.current = saved.revisions;
+        lastQueuedStateRef.current = nextState;
+        latestStateRef.current = nextState;
+        setState(nextState);
+        setCloudSyncError(null);
+        return { ok: true };
+      } catch (err) {
+        connectivityMonitor.reportRuntimeError(err);
+        return {
+          ok: false,
+          error:
+            'Não foi possível salvar a nova moldura no banco de dados agora. Verifique sua conexão; sua moldura anterior foi preservada.',
+        };
+      }
+    },
+    [firebaseUser, activeProfileSlot, activeProfileMeta, mutateState],
   );
 
   const bumpMinutes = (prev: TeolearnState, minutes: number) => {
@@ -4945,10 +5007,10 @@ export default function App() {
           data-testid="restoring-session-screen"
           className="min-h-[100dvh] bg-[#0C1829] text-white flex flex-col items-center justify-center gap-3 p-6"
         >
-          <img
-            src="/icon.svg"
-            alt="Tevok"
-            className="w-12 h-12 rounded-2xl border border-amber-400/35 bg-[#12233B] object-contain"
+          <TevokBrandMark
+            withContainer
+            className="w-14 h-14 rounded-2xl shadow-lg"
+            title="Tevok"
           />
           <div className="flex items-center gap-2 text-sm text-slate-200">
             <Loader2 className="w-4 h-4 animate-spin text-amber-400" />
@@ -5043,6 +5105,8 @@ export default function App() {
     >
       <Layout
         state={state}
+        activeAccountUid={firebaseUser?.uid ?? null}
+        activeProfileSlot={activeProfileSlot}
         activeProfilePhotoUrl={activeProfileMeta?.profilePhotoUrl ?? null}
         accountGooglePhotoUrl={firebaseUser?.photoURL ?? null}
         activeTab={activeTab}
@@ -5258,6 +5322,8 @@ export default function App() {
             state={state}
             activeProfilePhotoUrl={activeProfileMeta?.profilePhotoUrl ?? null}
             accountGooglePhotoUrl={firebaseUser?.photoURL ?? null}
+            activeAccountUid={firebaseUser?.uid ?? null}
+            activeProfileSlot={activeProfileSlot}
             onNavigateTab={handleNavigateTab}
             onOpenModule={handleOpenModule}
             onOpenBibleChapter={handleOpenBibleChapter}
@@ -6506,6 +6572,7 @@ export default function App() {
           onUpdateProfile={(partial) =>
             mutateState((prev) => ({ ...prev, profile: { ...prev.profile, ...partial } }), true)
           }
+          onSaveProfileFrame={handleSaveProfileFrame}
           onToggleTheme={handleToggleTheme}
           onAddJournal={(entry: Omit<JournalEntry, 'id' | 'createdAt'>) =>
             mutateState((prev) => ({

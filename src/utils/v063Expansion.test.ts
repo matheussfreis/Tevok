@@ -180,9 +180,9 @@ test('Dynamic ranking frames activate strictly on real position, auto-deactivate
   assert.equal(afterDrop.fallbackApplied, true);
   assert.equal(afterDrop.activeFrame?.id, 'frame:rank:ouro_4');
 
-  // Discreet position badges
-  assert.equal(formatRankingPositionBadge(1)?.label, '#1');
-  assert.equal(formatRankingPositionBadge(100)?.label, '#100');
+  // Discreet position badges (upgraded to TOP N in v0.6.7)
+  assert.equal(formatRankingPositionBadge(1)?.label, 'TOP 1');
+  assert.equal(formatRankingPositionBadge(100)?.label, 'TOP 100');
   assert.equal(formatRankingPositionBadge(101), null);
   assert.equal(formatRankingPositionBadge(null), null);
 });

@@ -412,6 +412,8 @@ export interface AchievementDef {
   xpReward: number;
   category?: string;
   rarity?: AchievementRarity;
+  donorLevel?: number;
+  iconKey?: string;
 }
 
 export interface RewardNotification {

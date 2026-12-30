@@ -465,7 +465,7 @@ service cloud.firestore {
         && (!('lastBibleVerse' in data) || isBoundedInt(data.lastBibleVerse, 1, 200))
         && (!('dailyGoalConfig' in data) || (data.dailyGoalConfig is map && data.dailyGoalConfig.size() <= 15))
         && (!('featuredAchievementIds' in data) || (data.featuredAchievementIds is list && data.featuredAchievementIds.size() <= 4))
-        && (!('specialRecognitionIds' in data) || (data.specialRecognitionIds is list && data.specialRecognitionIds.size() <= 20))
+        && (!('specialRecognitionIds' in data) || (data.specialRecognitionIds is list && data.specialRecognitionIds.size() <= 30))
         && (!('collectedFlashcardIds' in data) || (data.collectedFlashcardIds is list && data.collectedFlashcardIds.size() <= 500))
         && (!('savedFlashcardIds' in data) || (data.savedFlashcardIds is list && data.savedFlashcardIds.size() <= 500))
         && (!('quickStudyReconciliations' in data) || (data.quickStudyReconciliations is list && data.quickStudyReconciliations.size() <= 50))
@@ -892,7 +892,7 @@ service cloud.firestore {
           'updatedAt'
         ])
         && data.uid == uid
-        && data.awardIds is list && data.awardIds.size() <= 20
+        && data.awardIds is list && data.awardIds.size() <= 30
         && data.grantedByUid == request.auth.uid
         && isBoundedString(data.reason, 240)
         && isBoundedString(data.grantedAtIso, 40)
@@ -1595,6 +1595,72 @@ service cloud.firestore {
         && request.query.limit <= 200;
       allow create, update: if isValidId(uid) && isOwner(uid) && isValidAppReviewPromptEvent(request.resource.data, uid);
       allow delete: if isValidId(uid) && (isOwner(uid) || isSuperAdmin());
+    }
+
+    // -------------------------------------------------------------------------
+    // /donations/{donationId} — Registros verificados de doação (DOADOR)
+    // -------------------------------------------------------------------------
+    function isValidDonationRecordCreate(data, donationId) {
+      return data.keys().hasAll([
+          'donationId', 'uid', 'amountCents', 'currency', 'status', 'provider', 'providerRef',
+          'donorTier', 'verifiedByUid', 'verifiedAtIso', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'donationId', 'uid', 'amountCents', 'currency', 'status', 'provider', 'providerRef',
+          'donorTier', 'verifiedByUid', 'verifiedAtIso', 'refundedAtIso', 'refundReason',
+          'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.donationId == donationId
+        && isValidId(data.uid)
+        && isBoundedInt(data.amountCents, 1, 1000000000)
+        && data.currency == 'BRL'
+        && data.status in ['pending', 'verified', 'refunded', 'revoked']
+        && data.provider in ['manual_admin', 'future_gateway']
+        && isNonEmptyString(data.providerRef, 96)
+        && isNonEmptyString(data.donorTier, 32)
+        && data.verifiedByUid == request.auth.uid
+        && isBoundedString(data.verifiedAtIso, 40)
+        && (!('refundedAtIso' in data) || isBoundedString(data.refundedAtIso, 40))
+        && (!('refundReason' in data) || isBoundedString(data.refundReason, 240))
+        && (!('notes' in data) || isBoundedString(data.notes, 240))
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    function isValidDonationRecordUpdate(data, existing, donationId) {
+      let changed = data.diff(existing).affectedKeys();
+      return changed.hasOnly([
+          'status', 'donorTier', 'notes', 'refundedAtIso', 'refundReason',
+          'verifiedByUid', 'verifiedAtIso', 'updatedAt'
+        ])
+        && data.donationId == existing.donationId
+        && data.donationId == donationId
+        && data.uid == existing.uid
+        && (!('amountCents' in existing) || data.amountCents == existing.amountCents)
+        && (!('currency' in existing) || data.currency == existing.currency)
+        && data.provider == existing.provider
+        && data.providerRef == existing.providerRef
+        && data.createdAt == existing.createdAt
+        && data.status in ['pending', 'verified', 'refunded', 'revoked']
+        && isNonEmptyString(data.donorTier, 32)
+        && data.verifiedByUid == request.auth.uid
+        && isBoundedString(data.verifiedAtIso, 40)
+        && (!('refundedAtIso' in data) || isBoundedString(data.refundedAtIso, 40))
+        && (!('refundReason' in data) || isBoundedString(data.refundReason, 240))
+        && (!('notes' in data) || isBoundedString(data.notes, 240))
+        && data.updatedAt == request.time;
+    }
+
+    match /donations/{donationId} {
+      allow get: if isValidId(donationId) && (
+        isAdmin()
+        || (isOwner(resource.data.uid) && resource.data.status == 'verified')
+      );
+      allow list: if (isAdmin() && request.query.limit <= 100)
+        || (isOwner(resource.data.uid) && resource.data.status == 'verified' && request.query.limit <= 100);
+      allow create: if isValidId(donationId) && isAdmin() && isValidDonationRecordCreate(request.resource.data, donationId);
+      allow update: if isValidId(donationId) && isAdmin() && isValidDonationRecordUpdate(request.resource.data, resource.data, donationId);
+      allow delete: if false;
     }
 
     // -------------------------------------------------------------------------

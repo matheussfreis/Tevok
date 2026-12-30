@@ -16,6 +16,7 @@ import { resolveFeaturedAchievements } from '../data/achievementsData';
 import { useModalViewportLock } from '../hooks/useModalViewportLock';
 import type { PublicLeaderboardEntry } from '../utils/leaderboard';
 import { ProfileAvatar } from './ProfileAvatar';
+import { ProfileFrameCard } from './ProfileFrameCard';
 import { RankingMedalBadge } from './RankingMedalBadge';
 import { RankPill } from './RankEmblem';
 import { ShareStudyButton } from './ShareStudyModal';
@@ -67,6 +68,13 @@ export const LeaderboardProfileModal: React.FC<LeaderboardProfileModalProps> = (
 
   const showSeparateBestMedal =
     entry.bestMedal && entry.bestPosition !== null && entry.bestPosition < entry.position;
+
+  const publicFrame = resolvePublicLeaderboardFrame({
+    equippedFrameId: entry.equippedFrameId,
+    xp: entry.xp,
+    position: entry.position,
+    isAnonymous: entry.isAnonymous,
+  });
 
   const backdropStyle: React.CSSProperties = viewportBounds
     ? {
@@ -139,20 +147,24 @@ export const LeaderboardProfileModal: React.FC<LeaderboardProfileModalProps> = (
         </div>
 
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 space-y-5">
-          {/* Identity */}
-          <div className="flex items-center gap-4">
+          {/* Identity with full-card ornamental frame when verified */}
+          <ProfileFrameCard
+            frame={publicFrame}
+            rankingPosition={entry.position}
+            showRankingBadge={false}
+            radius="2xl"
+            innerClassName={
+              publicFrame
+                ? 'bg-[#101F37] p-4 pb-5 flex items-center gap-4'
+                : 'flex items-center gap-4 pb-2'
+            }
+          >
             <ProfileAvatar
               photoUrl={entry.photoUrl}
               displayName={entry.displayName}
               anonymous={entry.isAnonymous}
-              frameId={
-                resolvePublicLeaderboardFrame({
-                  equippedFrameId: entry.equippedFrameId,
-                  xp: entry.xp,
-                  position: entry.position,
-                  isAnonymous: entry.isAnonymous,
-                })?.id ?? null
-              }
+              frameId={publicFrame?.id ?? null}
+              subtleRingOnly={Boolean(publicFrame)}
               rankingPosition={entry.position}
               showRankingBadge={!entry.isAnonymous}
               size="xl"
@@ -172,7 +184,7 @@ export const LeaderboardProfileModal: React.FC<LeaderboardProfileModalProps> = (
                 <RankPill rankTitle={entry.rankTitle} compact />
               </div>
             </div>
-          </div>
+          </ProfileFrameCard>
 
           {/* Core XP & Position metrics */}
           <div className="grid grid-cols-2 gap-3">

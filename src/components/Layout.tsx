@@ -52,11 +52,15 @@ import {
 
 import type { StudyReturnOrigin } from '../services/studyReturnContext';
 import { ProfileAvatar } from './ProfileAvatar';
+import { TevokBrandMark } from './TevokBrandMark';
 import { InteractiveIconButton } from './ui/InteractiveIconButton';
 import {
   normalizeProfilePhotoMeta,
   resolveEffectiveProfilePhoto,
 } from '../utils/profilePhoto';
+import { globalLeaderboardLoader } from '../services/leaderboardService';
+import type { ProfileSlot } from '../services/tevokRepository';
+import { makeLeaderboardEntryId } from '../utils/leaderboard';
 import {
   resolveEffectiveProfileFrame,
   resolveProfileFrameInventory,
@@ -64,6 +68,8 @@ import {
 
 interface LayoutProps {
   state: TeolearnState;
+  activeAccountUid?: string | null;
+  activeProfileSlot?: ProfileSlot | null;
   activeProfilePhotoUrl?: string | null;
   accountGooglePhotoUrl?: string | null;
   activeTab: MainTab;
@@ -131,6 +137,8 @@ const SCHOOL_MODULES: Array<{ id: ModuleId; label: string; icon: React.Component
 
 export const Layout: React.FC<LayoutProps> = ({
   state,
+  activeAccountUid = null,
+  activeProfileSlot = null,
   activeProfilePhotoUrl = null,
   accountGooglePhotoUrl = null,
   activeTab,
@@ -184,6 +192,32 @@ export const Layout: React.FC<LayoutProps> = ({
     customPhotoDataUrl: activeProfilePhotoUrl,
     accountGooglePhotoUrl,
   });
+  // Cached-only global ranking position (0 Firestore reads)
+  const [cachedRankingPos, setCachedRankingPos] = useState<number | null>(null);
+  const [rankingResolved, setRankingResolved] = useState(false);
+  useEffect(() => {
+    let active = true;
+    if (!activeAccountUid || !activeProfileSlot) {
+      setCachedRankingPos(null);
+      setRankingResolved(false);
+      return;
+    }
+    const viewerEntryId = makeLeaderboardEntryId(activeAccountUid, activeProfileSlot);
+    const refresh = () => {
+      void globalLeaderboardLoader.getCachedOnly(viewerEntryId).then((res) => {
+        if (!active) return;
+        setCachedRankingPos(res?.currentUserEntry?.position ?? null);
+        setRankingResolved(res?.fetchedAtMs != null);
+      });
+    };
+    refresh();
+    const unsub = globalLeaderboardLoader.subscribe(refresh);
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, [activeAccountUid, activeProfileSlot]);
+
   const effectiveFrame = resolveEffectiveProfileFrame({
     equippedFrameId: state.profile.equippedFrameId,
     fallbackPermanentFrameId: state.profile.fallbackPermanentFrameId,
@@ -191,8 +225,12 @@ export const Layout: React.FC<LayoutProps> = ({
       xp: state.xp,
       unlockedAchievementIds: state.unlockedAchievementIds,
       specialRecognitionIds: state.specialRecognitionIds,
-      currentRankingPosition: null,
+      persistedUnlockedFrameIds: state.unlockedFrameIds,
+      currentRankingPosition: cachedRankingPos,
     }),
+    currentRankingPosition: cachedRankingPos,
+    hideRankingBadge: Boolean(state.profile.hideRankingBadgeOnProfile),
+    rankingStatusResolved: rankingResolved,
   });
   const densityPadding =
     state.preferences.density === 'compacta'
@@ -210,14 +248,21 @@ export const Layout: React.FC<LayoutProps> = ({
             <button
               type="button"
               onClick={() => onNavigateTab('inicio')}
-              className="flex flex-col items-start text-left focus-ring rounded-lg group cursor-pointer"
+              className="flex items-center gap-3 text-left focus-ring rounded-lg group cursor-pointer"
               aria-label="Ir para a tela inicial do Tevok"
             >
-              <span className="font-editorial text-xl font-semibold tracking-tight text-white block leading-none">
-                Te<span className="text-gold-300">vok</span>
-              </span>
-              <span className="text-[11px] text-gold-300/90 tracking-wide mt-1 block">
-                Teologia · Voz · Foco
+              <TevokBrandMark
+                withContainer
+                className="w-9 h-9 shrink-0 rounded-xl shadow-sm ring-1 ring-[#DFB858]/25 group-hover:scale-[1.03] transition-transform"
+                title={APP_NAME}
+              />
+              <span className="flex flex-col items-start min-w-0">
+                <span className="font-editorial text-xl font-semibold tracking-tight text-white block leading-none">
+                  Te<span className="text-gold-300">vok</span>
+                </span>
+                <span className="text-[11px] text-gold-300/90 tracking-wide mt-1 block">
+                  Teologia · Voz · Foco
+                </span>
               </span>
             </button>
           </div>
@@ -335,6 +380,13 @@ export const Layout: React.FC<LayoutProps> = ({
                 size="sm"
                 shape="circle"
                 frameId={effectiveFrame.activeFrameId}
+                rankingPosition={cachedRankingPos}
+                showRankingBadge={
+                  !state.profile.hideRankingBadgeOnProfile &&
+                  typeof cachedRankingPos === 'number' &&
+                  cachedRankingPos >= 1 &&
+                  cachedRankingPos <= 100
+                }
                 ring
               />
               <div className="min-w-0 flex-1">
@@ -434,9 +486,14 @@ export const Layout: React.FC<LayoutProps> = ({
             <button
               type="button"
               onClick={() => onNavigateTab('inicio')}
-              className="inline-flex items-center font-editorial text-base min-[360px]:text-lg font-semibold text-navy-900 dark:text-white tracking-tight whitespace-nowrap shrink-0 cursor-pointer min-h-[40px]"
+              className="inline-flex items-center gap-2 font-editorial text-base min-[360px]:text-lg font-semibold text-navy-900 dark:text-white tracking-tight whitespace-nowrap shrink-0 cursor-pointer min-h-[40px]"
               aria-label="Ir para a tela inicial do Tevok"
             >
+              <TevokBrandMark
+                withContainer
+                className="w-7 h-7 shrink-0 rounded-lg shadow-sm"
+                title={APP_NAME}
+              />
               <span>{APP_NAME}</span>
             </button>
             {syncSnapshot && (

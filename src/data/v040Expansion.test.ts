@@ -74,11 +74,11 @@ test('v0.4.0 Ministry exercises are populated and Gifts remain non-diagnostic', 
   }
 });
 
-test('achievements catalog reaches 310 (including 10 Quick Studies) within Firestore 400 cap with zero duplicates', () => {
-  assert.equal(ALL_ACHIEVEMENTS.length, 310);
+test('achievements catalog reaches 310+ (including 10 Quick Studies) within Firestore 400 cap with zero duplicates', () => {
+  assert.ok(ALL_ACHIEVEMENTS.length >= 310);
   assert.ok(ALL_ACHIEVEMENTS.length <= 400);
   const ids = new Set(ALL_ACHIEVEMENTS.map((a) => a.id));
-  assert.equal(ids.size, 310);
+  assert.equal(ids.size, ALL_ACHIEVEMENTS.length);
 });
 
 test('v0.4.0 Learning Trails evaluate cleanly against default profile state', () => {

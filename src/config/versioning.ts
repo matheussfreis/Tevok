@@ -33,23 +33,131 @@ export interface StructuredChangelogEntry {
  * Padrão obrigatório: MAJOR.MINOR.PATCH, onde cada posição assume valores de 0 a 9.
  * Incremento único por ciclo de atualização concluído.
  */
-export const PREVIOUS_APP_VERSION = '0.6.3';
-export const APP_VERSION = '0.6.4';
+export const PREVIOUS_APP_VERSION = '0.6.7';
+export const APP_VERSION = '0.6.8';
 export const APP_RELEASE_DATE = '30/12/2026';
 export const APP_VERSION_COMPATIBILITY =
-  'Compatível retroativamente com 100% dos perfis, contas, XP, ranks de 38 faixas, conquistas, colecionáveis, molduras ornamentais, reportes de bugs, suporte assíncrono, avaliações e todas as 23 áreas administrativas anteriores: atualiza a experiência global de interface com botões de ação por ícones interativos no cartão de perfil e cabeçalhos (toque executa a ação; toque longo >= 460ms, hover desktop ou foco de teclado exibe tooltip explicativo sem acionar clique acidental), corrige e audita a centralização e o empilhamento de todos os modais do aplicativo via ModalShell com portal em document.body + bloqueio de viewport seguro + pilha z-index ascendente + Escape somente no modal do topo, redesenha artisticamente as molduras ornamentais com camadas metálicas, filigranas, arabescos, louros, prismas facetados e coroas heráldicas sem obstruir o rosto, e aplica a moldura equipada de forma consistente em Perfil, Início, Barra Lateral, Cartões Compartilháveis PNG, Ranking, Configurações, Seletor e Editor de Foto — preservando integralmente a doutrina central, conteúdos bíblicos e regras de XP/ranks/conquistas.';
+  'Compatível retroativamente com 100% dos perfis, contas, XP, ranks de 38 faixas, conquistas (366/400), colecionáveis, molduras ornamentais em card completo (67 molduras), medalhão esculpido da foto (PhotoBezelSvg), identificação progressiva Top 100, logo integrada TVK, reportes de bugs, suporte assíncrono, avaliações e todas as 23 áreas administrativas: implementa pré-visualização isolada na modal de troca de molduras com botão dedicado APLICAR MUDANÇA ao lado de CONCLUIR (persistindo no Firestore somente mediante confirmação e preservando a moldura anterior em caso de falha) e expande o sistema DOADOR para 10 níveis progressivos acumulados em centavos BRL (Doador I R$ 1 a Doador X R$ 10.000), cada um com moldura ornamental evolutiva exclusiva, conquista individual (0 XP) com desbloqueio em cascata, proteção contra duplicidade e reconciliação de estornos/revogações.';
 
 /**
  * Versão interna de esquema de cache do PWA (Workbox/Cache Storage).
  * Mantida separada de APP_VERSION para nunca confundir a versão oficial do aplicativo
  * com a versão interna do armazenamento de cache.
  */
-export const PWA_CACHE_SCHEMA_VERSION = 'v24';
+export const PWA_CACHE_SCHEMA_VERSION = 'v28';
 
 /**
  * Histórico estruturado recente (categorias padronizadas) para consulta no Painel Admin.
  */
 export const STRUCTURED_CHANGELOG_ENTRIES: readonly StructuredChangelogEntry[] = [
+  {
+    version: '0.6.8',
+    date: '30/12/2026',
+    category: 'Improved',
+    module: 'Estúdio de Molduras — Pré-visualização Segura & Botão APLICAR MUDANÇA',
+    description:
+      'Refatorado ProfileFramesStudioModal.tsx e handleSaveProfileFrame em App.tsx para que selecionar uma moldura altere apenas a pré-visualização ao vivo ("Pré-visualização — não aplicada"), exibindo o botão em destaque APLICAR MUDANÇA ao lado de CONCLUIR estritamente quando houver mudança selecionada. Ao confirmar, salva diretamente no Firestore, atualiza imediatamente Perfil/Início/Ranking e exibe feedback inline preservando a moldura anterior em caso de erro.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.6.8',
+    date: '30/12/2026',
+    category: 'Added',
+    module: 'Sistema Progressivo Doador I–X (10 Molduras, 10 Conquistas 0 XP & Centavos BRL)',
+    description:
+      'Criada fonte única src/config/donorTiers.ts com 10 níveis progressivos acumulados em centavos inteiros BRL (Doador I R$ 1 a Doador X R$ 10.000), 10 molduras ornamentais evolutivas em DonorFrameGeometry.tsx / ProfileFrameCard.tsx / ProfileAvatar.tsx / frameCanvasRenderer.ts (67 molduras no catálogo sem tingimento da foto) e 10 conquistas individuais sem XP (xpReward: 0, 366/400) com ícones vetoriais exclusivos e desbloqueio em cascata 1..N.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.6.8',
+    date: '30/12/2026',
+    category: 'Security',
+    module: 'Auditoria, Deduplicação, Estornos e Regras Firestore /donations',
+    description:
+      'Endurecidos donorRecognitionService.ts, AdminGamificationTab.tsx e firestore.rules (validados com ESLint 0 erros e implantados) para ledger verificado por admin/futuro webhook em centavos BRL, ID determinístico por providerRef contra duplicidade, reconciliação automática de upgrades e estornos/revogações preservando reconhecimentos comunitários, e limite ampliado para 30 em awardIds/specialRecognitionIds.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.6.7',
+    date: '30/12/2026',
+    category: 'Improved',
+    module: 'Fotografia de Perfil & Remoção do Ícone de Câmera',
+    description:
+      'Removido o ícone permanente de câmera flutuando sobre a fotografia de perfil em ProfileModule.tsx, valorizando o retrato e a moldura ornamental. A edição da foto permanece 100% acessível ao tocar na própria fotografia e nos fluxos de edição existentes.',
+    impact: 'Médio',
+  },
+  {
+    version: '0.6.7',
+    date: '30/12/2026',
+    category: 'Added',
+    module: 'Identificação Visual Progressiva Top 100 (TOP 1..TOP 100)',
+    description:
+      'Criada hierarquia visual de 13 níveis distintos em formatRankingPositionBadge (TOP 1 ouro soberano com coroa, TOP 2 platina com diamantes duplos, TOP 3 bronze com diamante, TOP 4–9 em pedras preciosas próprias, TOP 10 cobalto-ouro, TOP 30, TOP 50 e TOP 100; ocultado automaticamente para posições >= 101 ou anônimos). Renderizado diretamente abaixo da fotografia em ProfileAvatar (Perfil, Início, Pódio e Lista do Ranking, Modal do Ranking, Estúdio de Molduras, Menu Lateral e Configurações via cache local sem leituras extras no Firestore) e nos cartões compartilháveis PNG (drawCanvasTop100Badge sem duplicação na borda externa e com 0% de filtro sobre a foto).',
+    impact: 'Alto',
+  },
+  {
+    version: '0.6.6',
+    date: '30/12/2026',
+    category: 'Improved',
+    module: 'Moldura Esculpida de Foto de Perfil (PhotoBezelSvg)',
+    description:
+      'Substituído o aro plano CSS ao redor da fotografia (modo subtleRingOnly dentro de ProfileFrameCard) por um medalhão concêntrico multicamadas dedicado (PhotoBezelSvg em src/components/ProfileAvatar.tsx): bisel metálico chanfrado, canal interno escuro rebaixado, filete fino gravado, brilho especular e fechos em miniatura específicos por material/raridade (Platina titânio com chevrons e rebites hexagonais, Diamante prismático cristalino, DOADOR ouro champagne e âmbar rosado com cabochões, Mestre soberano dourado, Ouro louros, Prata, Bronze e Ferro). Preserva 100% das cores originais da fotografia (zero filtro, tinta ou sombra sobre o rosto) nos formatos circular e arredondado.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.6.6',
+    date: '30/12/2026',
+    category: 'Fixed',
+    module: 'Compartilhamento de Perfil & Ranking — Camadas e Moldura no Card Completo',
+    description:
+      'Corrigida a ordem de renderização em src/utils/shareCardCanvas.ts e src/utils/frameCanvasRenderer.ts: removido o gradiente radial que lavava/tingia a foto do usuário sobre o avatar, criado drawCanvasPhotoBezel (desenhado estritamente fora do raio r da foto, 0% de alteração de pixels internos) e criado drawCanvasCardOrnamentalFrame aplicado como camada final (Camada 5) ao redor da borda completa do cartão PNG exportado (1:1, 9:16 e 4:5), reproduzindo fielmente o visual aprovado de ProfileFrameCard para todas as 58 molduras, raridades, cristas de topo, cantos, selo DOADOR DO TEVOK e badge de posição #N.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.6.6',
+    date: '30/12/2026',
+    category: 'Changed',
+    module: 'Reconstrução Profissional do Monograma Integrado TVK & 6 Variantes Oficiais',
+    description:
+      'Criada a fonte única matemática src/config/tvkBrandGeometry.ts (contorno único contínuo de 17 vértices sem emendas na matriz 1024×1024, X 147..876 / Y 147..876) unindo T (barra superior e haste central), V (diagonais simétricas e vértice inferior nítido) e K (integrado à direita compartilhando haste central e diagonal superior). Atualizados TevokBrandMark.tsx, drawTevokEmblem em shareCardCanvas.ts, public/icon.svg e ícones PWA (180/192/512/maskable com área segura adaptativa). Geradas todas as 6 variantes oficiais em SVG vetorial + PNG 1024×1024 em public/brand/ (gold-on-navy, gold-transparent, black-transparent, white-transparent, black-on-white e white-on-black) nas cores oficiais #D4AC33, #0A192E, #FFFFFF e #000000. Nota: repositório Vite/PWA web sem pasta nativa android/.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.6.5',
+    date: '30/12/2026',
+    category: 'Improved',
+    module: 'Ornamentos Evoluídos & Moldura em Card Completo (ProfileFrameCard)',
+    description:
+      'Criado src/components/ProfileFrameCard.tsx e evoluídos profileFrames.ts, ProfileAvatar.tsx, frameCanvasRenderer.ts e index.css: moldura ornamental agora envolve todo o card de perfil no Início (Dashboard), Perfil (ProfileModule), pré-visualização em tempo real do Estúdio de Molduras (ProfileFramesStudioModal) e Modal de Perfil no Ranking (LeaderboardProfileModal), com avatar harmonizado via subtleRingOnly sem empilhar coroas duplicadas. Platina (platinum_chevron: titânio escovado, chevrons arquitetônicos e rebites hexagonais) e Diamante (diamond_crystal: facetas prismáticas cristalinas, raios e cintilações acessíveis com prefers-reduced-motion) agora possuem identidades visuais inconfundíveis, com escalonamento progressivo V→I (Mestre III→I) e margens seguras contra clipping em 320px–1440px.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.6.5',
+    date: '30/12/2026',
+    category: 'Added',
+    module: 'Categoria Exclusiva DOADOR (Reconhecimento Verificado sem Checkout)',
+    description:
+      'Adicionada a 6ª categoria de molduras doador (58 molduras no catálogo total) com "Santuário do Doador" (frame:donor:patron, estilo donor_sanctuary em ouro champagne e âmbar rosado com selo discreto "Doador do Tevok") e conquista exclusiva ach-dev-donor-supporter, desbloqueadas estritamente após confirmação verificada em /donations/{donationId} + /user_recognitions/{uid} via AdminGamificationTab (recordVerifiedDonationAdmin) ou futuro backend confiável. Regras Firestore (/donations) endurecidas com isOwner (e-mail verificado), validadas com ESLint (0 erros/avisos) e implantadas. Zero checkout, cobrança ou simulação no lado do usuário.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.6.5',
+    date: '30/12/2026',
+    category: 'Fixed',
+    module: 'Persistência Definitiva & Sincronização de Molduras',
+    description:
+      'Corrigida a limpeza prematura de molduras dinâmicas de ranking durante carregamento assíncrono via guarda rankingStatusResolved em resolveEffectiveProfileFrame (ProfileModule.tsx só desativa moldura dinâmica após snapshot real do ranking). Propagados persistedUnlockedFrameIds, posição em cache (0 leituras extras no Firestore) e rankingStatusResolved de forma consistente entre ProfileModule, Dashboard (com activeAccountUid/activeProfileSlot), Layout, SettingsModule e shareBuilders, preservando equippedFrameId, fallbackPermanentFrameId (incluindo null explícito) e unlockedFrameIds na nuvem e em resolução de conflitos.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.6.5',
+    date: '30/12/2026',
+    category: 'Changed',
+    module: 'Nova Logo Geométrica TVK & Ícones PWA Regenerados',
+    description:
+      'Substituição exclusiva da identidade da marca (sem redesign de paleta, tipografia ou layout) pelo novo monograma geométrico TVK em Midnight Navy (#0C1829) e Dourado (#DFB858/#F8E7B4/#B6801B): regenerados public/pwa-192x192.png, public/pwa-512x512.png, public/pwa-maskable-512x512.png (área segura full-bleed) e public/apple-touch-icon.png diretamente a partir do novo public/icon.svg, adicionado TevokBrandMark em ConnectionFailureScreen.tsx e atualizados comentários em shareCardCanvas.ts. Observação: este repositório é Vite/PWA web e não possui pasta nativa android/.',
+    impact: 'Médio',
+  },
   {
     version: '0.6.4',
     date: '30/12/2026',
@@ -902,6 +1010,30 @@ export const STRUCTURED_CHANGELOG_ENTRIES: readonly StructuredChangelogEntry[] =
  * Histórico resumido das versões oficiais concluídas (mais recente primeiro).
  */
 export const OFFICIAL_RELEASE_HISTORY: readonly VersionReleaseMeta[] = [
+  {
+    version: '0.6.8',
+    date: '30/12/2026',
+    summary:
+      'Modal de Molduras com Confirmação Explícita & Sistema Progressivo Doador I–X (+0.0.1, esquema PWA v28): fluxo seguro de troca de molduras em ProfileFramesStudioModal.tsx onde a seleção atua somente como pré-visualização e exibe o botão dedicado APLICAR MUDANÇA ao lado de CONCLUIR apenas quando há alteração pendente, persistindo diretamente no Firestore com tratamento de falhas sem perda da moldura ativa; expansão completa da categoria DOADOR para 10 níveis progressivos acumulados em centavos BRL (Doador I R$ 1 a Doador X R$ 10.000), cada qual com moldura evolutiva própria (67 molduras no total, 0% de tingimento na foto em cards, avatares e Share Cards PNG), conquista individual sem XP (366/400) com ícone próprio e desbloqueio em cascata, deduplicação por referência de transação e reconciliação de estornos/revogações em /donations + /user_recognitions (regras Firestore validadas e implantadas).',
+  },
+  {
+    version: '0.6.7',
+    date: '30/12/2026',
+    summary:
+      'Ajuste Visual — Fotografia de Perfil Limpa & Identificação Progressiva Top 100 (+0.0.1, esquema PWA v27): removido o ícone permanente de câmera sobre a fotografia de perfil (mantendo a edição funcional ao tocar na foto); implementada a identificação progressiva Top 100 (TOP 1 a TOP 100 em 13 níveis visuais distintos com ornamentos próprios e ocultamento automático acima de #100 ou em perfis anônimos) posicionada diretamente abaixo do medalhão da foto em todas as telas (Perfil, Início, Pódio e Lista do Ranking, Modal do Ranking, Estúdio de Molduras, Menu Lateral e Configurações via cache local) e nos cartões compartilháveis PNG (drawCanvasTop100Badge sem duplicação na borda externa).',
+  },
+  {
+    version: '0.6.6',
+    date: '30/12/2026',
+    summary:
+      'Correção Definitiva — Moldura Esculpida de Foto, Compartilhamento em Card Completo & Monograma Integrado TVK (+0.0.1, esquema PWA v26): preservado o ProfileFrameCard aprovado e substituído o aro simples ao redor da foto por PhotoBezelSvg multicamadas (canal rebaixado, filete gravado, brilho especular e fechos por material/raridade sem tocar pixels da foto); corrigida a composição de camadas nos cartões compartilháveis PNG (0% de tinta/aura sobre a foto via drawCanvasPhotoBezel e moldura ornamental completa na borda externa via drawCanvasCardOrnamentalFrame nos formatos 1:1, 9:16 e 4:5); reconstruído o monograma geométrico integrado TVK (contorno único de 17 vértices em tvkBrandGeometry.ts na matriz 1024×1024) com 6 variantes oficiais em SVG + PNG 1024×1024 (public/brand/) e ícones de app dedicados nas cores oficiais #D4AC33, #0A192E, #FFFFFF e #000000.',
+  },
+  {
+    version: '0.6.5',
+    date: '30/12/2026',
+    summary:
+      'Ornamentos Evoluídos em Card Completo, Categoria Exclusiva DOADOR, Persistência Blindada & Nova Logo TVK (+0.0.1, esquema PWA v25): novo componente ProfileFrameCard envolvendo todo o card de perfil (Início, Perfil, Estúdio de Molduras e Modal do Ranking) com avatar harmonizado sem ornamentos duplicados e espaço seguro de 320px a 1440px; distinção visual real entre Platina (platinum_chevron) e Diamante (diamond_crystal) e progressão V→I (Mestre III→I); nova 6ª categoria exclusiva DOADOR (58 molduras no catálogo) com "Santuário do Doador" e conquista ach-dev-donor-supporter desbloqueadas exclusivamente via /donations + /user_recognitions verificados (zero checkout/simulação no app; regras Firestore implantadas); guarda rankingStatusResolved eliminando limpeza prematura de molduras dinâmicas durante carregamento assíncrono; e substituição exclusiva da logo/ícones PWA pelo novo monograma geométrico TVK em Navy & Gold.',
+  },
   {
     version: '0.6.4',
     date: '30/12/2026',

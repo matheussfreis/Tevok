@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   Award,
@@ -59,7 +59,10 @@ import { computeAccumulatedStudyDays } from '../utils/profileStats';
 import { recommendEssentialStudy } from '../utils/schoolRecommendations';
 import { InfoPopover } from './InfoPopover';
 import { ProfileAvatar } from './ProfileAvatar';
+import { ProfileFrameCard } from './ProfileFrameCard';
 import { InteractiveIconButton } from './ui/InteractiveIconButton';
+import { globalLeaderboardLoader } from '../services/leaderboardService';
+import { makeLeaderboardEntryId } from '../utils/leaderboard';
 import {
   normalizeProfilePhotoMeta,
   resolveEffectiveProfilePhoto,
@@ -73,6 +76,8 @@ interface DashboardProps {
   state: TeolearnState;
   activeProfilePhotoUrl?: string | null;
   accountGooglePhotoUrl?: string | null;
+  activeAccountUid?: string | null;
+  activeProfileSlot?: string | null;
   onNavigateTab: (tab: MainTab) => void;
   onOpenModule: (mod: ModuleId, targetId?: string) => void;
   onOpenBibleChapter: (chapterId: string) => void;
@@ -93,6 +98,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
   state,
   activeProfilePhotoUrl = null,
   accountGooglePhotoUrl = null,
+  activeAccountUid = null,
+  activeProfileSlot = null,
   onNavigateTab,
   onOpenModule,
   onOpenBibleChapter,
@@ -149,24 +156,58 @@ export const Dashboard: React.FC<DashboardProps> = ({
     [state.profile.photoMeta, activeProfilePhotoUrl, accountGooglePhotoUrl],
   );
 
+  // Cached-only global ranking position (0 Firestore reads on Home open)
+  const [cachedRankingPos, setCachedRankingPos] = useState<number | null>(null);
+  const [rankingResolved, setRankingResolved] = useState(false);
+  useEffect(() => {
+    let active = true;
+    if (!activeAccountUid || !activeProfileSlot) {
+      setCachedRankingPos(null);
+      setRankingResolved(false);
+      return;
+    }
+    const viewerEntryId = makeLeaderboardEntryId(activeAccountUid, activeProfileSlot);
+    const refresh = () => {
+      void globalLeaderboardLoader.getCachedOnly(viewerEntryId).then((res) => {
+        if (!active) return;
+        setCachedRankingPos(res?.currentUserEntry?.position ?? null);
+        setRankingResolved(res?.fetchedAtMs != null);
+      });
+    };
+    refresh();
+    const unsub = globalLeaderboardLoader.subscribe(refresh);
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, [activeAccountUid, activeProfileSlot]);
+
   const effectiveFrame = useMemo(() => {
     const inventory = resolveProfileFrameInventory({
       xp: state.xp,
       unlockedAchievementIds: state.unlockedAchievementIds,
       specialRecognitionIds: state.specialRecognitionIds,
-      currentRankingPosition: null,
+      persistedUnlockedFrameIds: state.unlockedFrameIds,
+      currentRankingPosition: cachedRankingPos,
     });
     return resolveEffectiveProfileFrame({
       equippedFrameId: state.profile.equippedFrameId,
       fallbackPermanentFrameId: state.profile.fallbackPermanentFrameId,
       inventory,
+      currentRankingPosition: cachedRankingPos,
+      hideRankingBadge: Boolean(state.profile.hideRankingBadgeOnProfile),
+      rankingStatusResolved: rankingResolved,
     });
   }, [
     state.xp,
     state.unlockedAchievementIds,
     state.specialRecognitionIds,
+    state.unlockedFrameIds,
     state.profile.equippedFrameId,
     state.profile.fallbackPermanentFrameId,
+    state.profile.hideRankingBadgeOnProfile,
+    cachedRankingPos,
+    rankingResolved,
   ]);
 
   const dailyPlan = useMemo(() => getDailyReadingPlan(state, todayStr), [state, todayStr]);
@@ -352,10 +393,26 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
   return (
     <div className="max-w-5xl mx-auto space-y-3 sm:space-y-3.5">
-      {/* NÍVEL 0: Card do Usuário — Nome, Rank, Dias de Estudo e XP */}
+      {/* NÍVEL 0: Card do Usuário — Moldura Ornamental Completa, Nome, Rank, Dias de Estudo e XP */}
+      <ProfileFrameCard
+        frame={effectiveFrame.activeFrame}
+        rankingPosition={cachedRankingPos}
+        showRankingBadge={false}
+        radius="2xl"
+        data-testid="dashboard-user-card-frame"
+        innerClassName={
+          effectiveFrame.activeFrame
+            ? 'bg-[#0C1829] text-white p-4 sm:p-5 space-y-3.5'
+            : ''
+        }
+      >
       <header
         data-testid="dashboard-user-card"
-        className="bg-[#0C1829] text-white border border-white/10 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3.5"
+        className={
+          effectiveFrame.activeFrame
+            ? 'space-y-3.5'
+            : 'bg-[#0C1829] text-white border border-white/10 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3.5'
+        }
       >
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3.5 min-w-0">
@@ -373,6 +430,14 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 size="lg"
                 shape="circle"
                 frameId={effectiveFrame.activeFrameId}
+                subtleRingOnly={Boolean(effectiveFrame.activeFrame)}
+                rankingPosition={cachedRankingPos}
+                showRankingBadge={
+                  !state.profile.hideRankingBadgeOnProfile &&
+                  typeof cachedRankingPos === 'number' &&
+                  cachedRankingPos >= 1 &&
+                  cachedRankingPos <= 100
+                }
                 ring
               />
             </InteractiveIconButton>
@@ -481,6 +546,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           </div>
         )}
       </header>
+      </ProfileFrameCard>
 
       {showReligiousInvite && (
         <section

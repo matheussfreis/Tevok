@@ -61,6 +61,9 @@ function didNonIntroProfileFieldChange(
     prev.birthDate !== next.birthDate ||
     prev.rankingVisibility !== next.rankingVisibility ||
     prev.hideRankingBadgeOnProfile !== next.hideRankingBadgeOnProfile ||
+    prev.equippedFrameId !== next.equippedFrameId ||
+    prev.fallbackPermanentFrameId !== next.fallbackPermanentFrameId ||
+    JSON.stringify(prev.photoMeta ?? null) !== JSON.stringify(next.photoMeta ?? null) ||
     prev.onboardingComplete !== next.onboardingComplete ||
     prev.diagnosticComplete !== next.diagnosticComplete ||
     JSON.stringify(prev.masteryFocus) !== JSON.stringify(next.masteryFocus)
@@ -202,6 +205,7 @@ export function classifyStateChange(
   if (prev.dailyTaskHistory !== next.dailyTaskHistory) batchedReasons.push('daily_task_history');
   if (prev.achievementUnlockDates !== next.achievementUnlockDates) batchedReasons.push('achievement_dates');
   if (prev.learningEvents !== next.learningEvents) batchedReasons.push('learning_events');
+  if (prev.unlockedFrameIds !== next.unlockedFrameIds) batchedReasons.push('unlocked_frames');
 
   // === TIER C: BACKGROUND (non-urgent telemetry / read flags) ===
   if (prev.readNotificationIds !== next.readNotificationIds) backgroundReasons.push('notifications_read');

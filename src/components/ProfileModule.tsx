@@ -78,6 +78,7 @@ import {
 import { EditProfileModal, type EditProfileModalExtras } from './EditProfileModal';
 import { InfoPopover } from './InfoPopover';
 import { ProfileAvatar } from './ProfileAvatar';
+import { ProfileFrameCard } from './ProfileFrameCard';
 import { RichBibleText } from './RichBibleText';
 import { RankingMedalBadge } from './RankingMedalBadge';
 import { RankIndividualCard, RankPill } from './RankEmblem';
@@ -161,6 +162,9 @@ export interface ProfileModuleProps {
   profileLoaded?: boolean;
   onOpenSettings?: () => void;
   onUpdateProfile: (partial: Partial<TeolearnState['profile']>) => void;
+  onSaveProfileFrame?: (
+    partial: Partial<TeolearnState['profile']>,
+  ) => Promise<{ ok: boolean; error?: string }>;
   onToggleTheme: () => void;
   onAddJournal: (entry: Omit<JournalEntry, 'id' | 'createdAt'>) => void;
   onDeleteJournal: (id: string) => void;
@@ -196,6 +200,7 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
   profileLoaded = true,
   onOpenSettings,
   onUpdateProfile,
+  onSaveProfileFrame,
   onToggleTheme,
   onAddJournal,
   onDeleteJournal,
@@ -358,6 +363,8 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
       cachedRankingEntry?.position,
     ],
   );
+  const rankingStatusResolved = cachedRankingFetchedAtMs !== null;
+
   const effectiveFrame = useMemo(
     () =>
       resolveEffectiveProfileFrame({
@@ -366,6 +373,7 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
         inventory: frameInventory,
         currentRankingPosition: cachedRankingEntry?.position ?? null,
         hideRankingBadge: Boolean(state.profile.hideRankingBadgeOnProfile),
+        rankingStatusResolved,
       }),
     [
       state.profile.equippedFrameId,
@@ -373,33 +381,51 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
       state.profile.hideRankingBadgeOnProfile,
       frameInventory,
       cachedRankingEntry?.position,
+      rankingStatusResolved,
     ],
   );
 
-  // Auto-deactivate expired dynamic ranking frame cleanly without affecting permanent frames
+  // Auto-deactivate expired dynamic ranking frame ONLY after a real ranking snapshot has resolved
   useEffect(() => {
-    if (!effectiveFrame.dynamicFrameExpired) return;
+    if (!rankingStatusResolved || !effectiveFrame.dynamicFrameExpired) return;
     onUpdateProfile({
       equippedFrameId: effectiveFrame.activeFrameId,
     });
-  }, [effectiveFrame.dynamicFrameExpired, effectiveFrame.activeFrameId, onUpdateProfile]);
+  }, [
+    rankingStatusResolved,
+    effectiveFrame.dynamicFrameExpired,
+    effectiveFrame.activeFrameId,
+    onUpdateProfile,
+  ]);
 
-  const handleApplyFrame = (nextFrameId: string | null) => {
+  const handleApplyFrame = async (
+    nextFrameId: string | null,
+  ): Promise<{ ok: boolean; error?: string }> => {
+    let partial: Partial<TeolearnState['profile']>;
     if (nextFrameId === null) {
-      onUpdateProfile({
+      partial = {
         equippedFrameId: null,
         fallbackPermanentFrameId: null,
-      });
-      return;
+      };
+    } else {
+      const def = getProfileFrameById(nextFrameId);
+      if (!def) {
+        return { ok: false, error: 'Moldura selecionada não encontrada no catálogo.' };
+      }
+      const isUnlocked = frameInventory.unlockedFrameIds.includes(def.id);
+      if (!isUnlocked) {
+        return { ok: false, error: 'Esta moldura ainda não está desbloqueada na sua conta.' };
+      }
+      partial = {
+        equippedFrameId: def.id,
+        ...(def.isPermanent ? { fallbackPermanentFrameId: def.id } : {}),
+      };
     }
-    const def = getProfileFrameById(nextFrameId);
-    if (!def) return;
-    const isUnlocked = frameInventory.unlockedFrameIds.includes(def.id);
-    if (!isUnlocked) return;
-    onUpdateProfile({
-      equippedFrameId: def.id,
-      ...(def.isPermanent ? { fallbackPermanentFrameId: def.id } : {}),
-    });
+    if (onSaveProfileFrame) {
+      return onSaveProfileFrame(partial);
+    }
+    onUpdateProfile(partial);
+    return { ok: true };
   };
   const profileShareInput = useMemo(
     () =>
@@ -548,10 +574,26 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
 
   return (
     <div className="max-w-5xl mx-auto space-y-6 pb-4">
-      {/* A. HERO — Identidade do Perfil Ativo */}
+      {/* A. HERO — Identidade do Perfil Ativo com Moldura Ornamental Completa */}
+      <ProfileFrameCard
+        frame={effectiveFrame.activeFrame}
+        rankingPosition={cachedRankingEntry?.position ?? null}
+        showRankingBadge={false}
+        radius="3xl"
+        data-testid="profile-hero-frame-card"
+        innerClassName={
+          effectiveFrame.activeFrame
+            ? 'relative overflow-hidden bg-gradient-to-br from-[#0B1628] via-[#0F1E36] to-[#152844] text-white p-5 sm:p-7'
+            : ''
+        }
+      >
       <section
         aria-label="Identidade do perfil ativo"
-        className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0B1628] via-[#0F1E36] to-[#152844] border border-white/10 text-white p-5 sm:p-7 shadow-xl"
+        className={
+          effectiveFrame.activeFrame
+            ? 'relative'
+            : 'relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0B1628] via-[#0F1E36] to-[#152844] border border-white/10 text-white p-5 sm:p-7 shadow-xl'
+        }
       >
         <div
           aria-hidden="true"
@@ -574,13 +616,11 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
                 size="xl"
                 shape="circle"
                 frameId={effectiveFrame.activeFrameId}
+                subtleRingOnly={Boolean(effectiveFrame.activeFrame)}
                 rankingPosition={cachedRankingEntry?.position ?? null}
                 showRankingBadge={showCurrentRankingMedal}
                 ring
               />
-              <span className="absolute -top-0.5 -right-0.5 w-7 h-7 rounded-full bg-[#0B1628]/90 border border-[#C89E3C]/60 text-[#F0CF77] flex items-center justify-center shadow-md group-hover:bg-[#C89E3C] group-hover:text-[#0B1628] transition-colors">
-                <Camera className="w-3.5 h-3.5" />
-              </span>
             </InteractiveIconButton>
 
             <div className="min-w-0 space-y-1.5">
@@ -746,6 +786,7 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
           </div>
         </div>
       </section>
+      </ProfileFrameCard>
 
       {/* Convite discreto e opcional para atualizar tradição cristã (usuários existentes) */}
       {showReligiousInvite && (

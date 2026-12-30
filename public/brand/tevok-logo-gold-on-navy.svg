@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="TVK — Tevok">
+  <defs>
+    <linearGradient id="tvkGoldGrad" gradientUnits="userSpaceOnUse" x1="147" y1="147" x2="876" y2="876">
+      <stop offset="0%" stop-color="#E8CB6B"/>
+      <stop offset="46%" stop-color="#D4AC33"/>
+      <stop offset="100%" stop-color="#B3891F"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="#0A192E"/>
+  <path d="M 147 147 L 876 147 L 876 231 L 553.5 231 L 553.5 632.2 L 763.4 263 L 860 263 L 697.3 549.2 L 876 876 L 780.3 876 L 648.5 635 L 511.5 876 L 163 263 L 259.6 263 L 469.5 632.2 L 469.5 231 L 147 231 Z" fill="url(#tvkGoldGrad)"/>
+</svg>

@@ -100,7 +100,7 @@ test('buildAdminIntegrityReport reflects live AT/NT schools, 100 Quick Studies, 
   assert.equal(report.counts.ntQuickStudies, 50);
   assert.equal(report.counts.totalQuickStudies, 100);
   assert.equal(report.counts.quickStudyAchievements, 10);
-  assert.equal(report.counts.achievements, 356);
+  assert.equal(report.counts.achievements, 366);
 
   assert.equal(report.schoolsAudit.ntUniformDistributionDetected, false);
   assert.equal(report.schoolsAudit.outOfRangeBooksCount, 0);
