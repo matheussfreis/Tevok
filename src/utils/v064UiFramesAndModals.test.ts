@@ -102,8 +102,8 @@ test('modalStack: allocates ascending z-index and dispatches Escape only to the 
   assert.equal(dispatchTopModalEscape(), false);
 });
 
-test('ornamental frames catalog preserves all 67 frames (incl. 10 DOADOR levels) with valid artistic ornament specs', () => {
-  assert.equal(ALL_PROFILE_FRAMES.length, 67);
+test('ornamental frames catalog preserves all 86 frames (incl. DOADOR, Atividade, História) with valid artistic ornament specs', () => {
+  assert.equal(ALL_PROFILE_FRAMES.length, 86);
   const styles = new Set<string>();
   for (const frame of ALL_PROFILE_FRAMES) {
     assert.ok(frame.palette.primary.startsWith('#'));

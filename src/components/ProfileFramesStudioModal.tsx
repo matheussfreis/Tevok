@@ -2,8 +2,10 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Award,
+  CalendarCheck2,
   Check,
   CheckCircle2,
+  Clock,
   Crown,
   HeartHandshake,
   Info,
@@ -48,11 +50,13 @@ const CATEGORY_TABS: ReadonlyArray<{
 }> = [
   { id: 'all', label: 'Todas' },
   { id: 'rank', label: 'Ranks' },
+  { id: 'atividade', label: 'Dias Ativos' },
+  { id: 'historia', label: 'História' },
   { id: 'conquista', label: 'Conquistas' },
   { id: 'comunidade', label: 'Comunidade' },
   { id: 'doador', label: 'Doador' },
   { id: 'ranking', label: 'Ranking' },
-  { id: 'assinante', label: 'Futuro Assinante' },
+  { id: 'assinante', label: 'Assinante' },
 ];
 
 const RARITY_BADGE_CLASS: Record<string, string> = {
@@ -235,7 +239,7 @@ export const ProfileFramesStudioModal: React.FC<ProfileFramesStudioModalProps> =
                   {previewItem.frame.rarity}
                 </span>
               )}
-              {previewItem?.frame.category === 'doador' && (
+              {previewItem && (previewItem.frame.category === 'doador' || Boolean(previewItem.frame.hallmarkLabel)) && (
                 <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[#D97757]/25 text-[#FFF4D8] border border-[#E6B964]/40">
                   {previewItem.frame.hallmarkLabel ?? 'Exclusiva Doador'}
                 </span>
@@ -247,7 +251,7 @@ export const ProfileFramesStudioModal: React.FC<ProfileFramesStudioModalProps> =
               )}
               {previewItem?.frame.isFutureSubscriber && (
                 <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-500/20 text-amber-200">
-                  Futuro benefício
+                  Benefício de assinatura
                 </span>
               )}
             </div>
@@ -345,11 +349,12 @@ export const ProfileFramesStudioModal: React.FC<ProfileFramesStudioModalProps> =
         <div className="rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/10 px-3.5 py-2.5 flex items-start gap-2 text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
           <Info className="w-4 h-4 text-[#C89E3C] shrink-0 mt-0.5" />
           <span>
-            Molduras de <strong>Ranks</strong>, <strong>Conquistas</strong>,{' '}
-            <strong>Reconhecimentos da Comunidade</strong> e os <strong>10 níveis de Doador</strong>{' '}
-            (mediante doação verificada acumulada) são desbloqueadas automaticamente. Molduras de{' '}
-            <strong>Ranking Global</strong> ficam ativas exclusivamente enquanto você mantiver a
-            posição real correspondente.
+            Molduras de <strong>Ranks</strong>, <strong>Dias Ativos</strong> (contados por dias reais
+            distintos de estudo, independentes de ofensiva), <strong>História</strong> (calculada pela
+            data original imutável da conta), <strong>Conquistas</strong>,{' '}
+            <strong>Comunidade</strong> e os <strong>10 níveis de Doador</strong> são desbloqueadas
+            automaticamente conforme seus registros reais. Molduras de <strong>Ranking Global</strong>{' '}
+            permanecem ativas enquanto você mantiver a posição correspondente.
           </span>
         </div>
 
@@ -419,6 +424,10 @@ export const ProfileFramesStudioModal: React.FC<ProfileFramesStudioModalProps> =
                     <Trophy className="w-3.5 h-3.5 text-sky-400" aria-label="Dinâmica" />
                   ) : item.frame.category === 'doador' ? (
                     <HeartHandshake className="w-3.5 h-3.5 text-[#E6B964]" aria-label="Doador" />
+                  ) : item.frame.category === 'atividade' ? (
+                    <CalendarCheck2 className="w-3.5 h-3.5 text-emerald-500" aria-label="Dias Ativos" />
+                  ) : item.frame.category === 'historia' ? (
+                    <Clock className="w-3.5 h-3.5 text-amber-500" aria-label="História" />
                   ) : item.frame.category === 'comunidade' ? (
                     <Crown className="w-3.5 h-3.5 text-[#DFB858]" aria-label="Comunidade" />
                   ) : (

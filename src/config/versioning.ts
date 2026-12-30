@@ -33,23 +33,50 @@ export interface StructuredChangelogEntry {
  * Padrão obrigatório: MAJOR.MINOR.PATCH, onde cada posição assume valores de 0 a 9.
  * Incremento único por ciclo de atualização concluído.
  */
-export const PREVIOUS_APP_VERSION = '0.6.7';
-export const APP_VERSION = '0.6.8';
+export const PREVIOUS_APP_VERSION = '0.6.8';
+export const APP_VERSION = '0.6.9';
 export const APP_RELEASE_DATE = '30/12/2026';
 export const APP_VERSION_COMPATIBILITY =
-  'Compatível retroativamente com 100% dos perfis, contas, XP, ranks de 38 faixas, conquistas (366/400), colecionáveis, molduras ornamentais em card completo (67 molduras), medalhão esculpido da foto (PhotoBezelSvg), identificação progressiva Top 100, logo integrada TVK, reportes de bugs, suporte assíncrono, avaliações e todas as 23 áreas administrativas: implementa pré-visualização isolada na modal de troca de molduras com botão dedicado APLICAR MUDANÇA ao lado de CONCLUIR (persistindo no Firestore somente mediante confirmação e preservando a moldura anterior em caso de falha) e expande o sistema DOADOR para 10 níveis progressivos acumulados em centavos BRL (Doador I R$ 1 a Doador X R$ 10.000), cada um com moldura ornamental evolutiva exclusiva, conquista individual (0 XP) com desbloqueio em cascata, proteção contra duplicidade e reconciliação de estornos/revogações.';
+  'Compatível retroativamente com 100% dos perfis, contas, doutrina Batista Pentecostal, XP, ranks de 38 faixas, conquistas (385/400), colecionáveis, molduras ornamentais em card completo (86 molduras), medalhão esculpido da foto (PhotoBezelSvg com 0% de tingimento), identificação progressiva Top 100, sistema Doador I–X sem checkout, logo TVK, reportes, suporte e 23 áreas administrativas: eleva os ornamentos de Líder I, Mestre III–I, Assinantes (Ouro Editorial e Safira Imperial bloqueados sem cobrança), Alpha Test e Beta Test ao nível de acabamento do Doador X com simplificação hierárquica dos graus Comum; adiciona 7 conquistas + 7 molduras de Dias Ativos (Atividade I–VII: 3 a 365 dias civis distintos de estudo real, nunca abertura passiva ou ofensiva) e 12 conquistas + 12 molduras de Tempo de Conta (História I–XII: 3 dias a 10 anos civis exatos desde createdLocalDate/joinedAt imutável, nunca birthDate), todas com xpReward: 0, ícones vetoriais próprios e desbloqueio automático sem duplicidade.';
 
 /**
  * Versão interna de esquema de cache do PWA (Workbox/Cache Storage).
  * Mantida separada de APP_VERSION para nunca confundir a versão oficial do aplicativo
  * com a versão interna do armazenamento de cache.
  */
-export const PWA_CACHE_SCHEMA_VERSION = 'v28';
+export const PWA_CACHE_SCHEMA_VERSION = 'v29';
 
 /**
  * Histórico estruturado recente (categorias padronizadas) para consulta no Painel Admin.
  */
 export const STRUCTURED_CHANGELOG_ENTRIES: readonly StructuredChangelogEntry[] = [
+  {
+    version: '0.6.9',
+    date: '30/12/2026',
+    category: 'Improved',
+    module: 'Evolução de Ornamentos — Líder I, Mestre III–I, Assinantes, Alpha/Beta & Hierarquia Visual',
+    description:
+      'Criado src/components/PrestigeFrameGeometry.tsx e atualizados ProfileFrameCard.tsx, ProfileAvatar.tsx e frameCanvasRenderer.ts com padrão de acabamento inspirado no Doador X: identidades distintas e ascendentes para Líder I (lider_sovereign), Mestre III (celestial_crown elevado), Mestre II (mestre_grand_2), Mestre I (mestre_supreme_1), Assinantes futuros (Edição Ouro Editorial e Safira Imperial distintos sem cobrança/checkout), Alpha Test (α pioneiro) e Beta Test (β sentinela), além da simplificação das categorias Comum (Ferro, Bronze V–II, marcos iniciais) e 0% de tingimento sobre a foto.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.6.9',
+    date: '30/12/2026',
+    category: 'Added',
+    module: 'Dias Ativos (Atividade I–VII) & Tempo de Conta (História I–XII): 19 Molduras & 19 Conquistas 0 XP',
+    description:
+      'Criado motor puro src/config/prestigeOrnaments.ts e expandido profileFrames.ts (86 molduras) e achievementsData.ts (385/400, todas novas com xpReward: 0 e ícones vetoriais próprios em UnifiedAchievementIconSvg): 7 marcos de Dias Ativos (3, 7, 15, 30, 60, 180 e 365 dias civis distintos com estudo/leitura/prática real em activeStudyDates, filtrando eventos passivos de sistema e mantendo independência da ofensiva) e 12 marcos de Tempo de Conta (3d, 7d, 15d, 30d, 60d, 180d, 1–5 e 10 anos civis exatos a partir de createdLocalDate/joinedAt imutável no banco, tratando anos bissextos/29 de fev e rejeitando birthDate ou datas futuras).',
+    impact: 'Alto',
+  },
+  {
+    version: '0.6.9',
+    date: '30/12/2026',
+    category: 'Security',
+    module: 'Persistência & Regras Firestore (activeStudyDates <= 500, createdLocalDate imutável)',
+    description:
+      'Expandido o teto de activeStudyDates para 500 em firestore.rules (validado via ESLint e implantado no projeto), firebase-blueprint.json, storage.ts, tevokRepository.ts, conflictResolver.ts e App.tsx, com reconciliação retroativa honesta a partir de datas reais gravadas no perfil (sem inventar dias passados) e novas abas Dias Ativos, História e Assinante no Estúdio de Molduras.',
+    impact: 'Alto',
+  },
   {
     version: '0.6.8',
     date: '30/12/2026',
@@ -1010,6 +1037,12 @@ export const STRUCTURED_CHANGELOG_ENTRIES: readonly StructuredChangelogEntry[] =
  * Histórico resumido das versões oficiais concluídas (mais recente primeiro).
  */
 export const OFFICIAL_RELEASE_HISTORY: readonly VersionReleaseMeta[] = [
+  {
+    version: '0.6.9',
+    date: '30/12/2026',
+    summary:
+      'Evolução do Sistema de Ornamentos, Dias Ativos (Atividade I–VII) & Tempo de Conta (História I–XII) (+0.0.1, esquema PWA v29): elevação visual completa de Líder I, Mestre III–I, Assinantes futuros (Edição Ouro Editorial e Safira Imperial bloqueados sem cobrança), Alpha Test e Beta Test inspirada no padrão Doador X com simplificação dos graus Comum; criação do motor src/config/prestigeOrnaments.ts com 7 marcos de Dias Ativos reais (3 a 365 dias civis distintos de atividade verificada, filtrando eventos passivos de sistema e preservando a ofensiva separada) e 12 marcos de Tempo de Conta (3 dias a 10 anos exatos a partir de createdLocalDate/joinedAt imutável, nunca birthDate), somando 19 novas molduras (86 no catálogo) e 19 conquistas individuais sem XP (385/400) com ícones vetoriais exclusivos em SVG e Canvas 2D PNG, 0% de alteração sobre fotografias e regras Firestore validadas e implantadas.',
+  },
   {
     version: '0.6.8',
     date: '30/12/2026',

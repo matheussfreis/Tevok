@@ -1,8 +1,8 @@
 # DOSSIÊ GERAL EDUCACIONAL E TÉCNICO — TEVOK
 
-**Versão oficial:** `0.6.8` (Alpha)  
+**Versão oficial:** `0.6.9` (Alpha)  
 **Última atualização:** `30/12/2026`  
-**Esquema de cache PWA:** `v28`  
+**Esquema de cache PWA:** `v29`  
 **Identidade editorial e teológica:** Batista Pentecostal (com apresentação respeitosa e honesta de outras tradições cristãs — **preservada integralmente**)  
 **Aviso de escopo:** Este documento representa fielmente o código real e a estrutura educacional do Tevok em `30/12/2026`. Nenhum segredo ou valor confidencial está registrado aqui.
 
@@ -603,5 +603,18 @@ O **Tevok** (`Te` · Teologia, `Vo` · Voz e Vida, `K` · Foco e Rocha) é um am
 - **10 Molduras Evolutivas (`DonorFrameGeometry.tsx`, `ProfileFrameCard.tsx`, `ProfileAvatar.tsx`, `frameCanvasRenderer.ts`):** catálogo elevado para **67 molduras** com progressão geométrica distinta de I a X e **0% de filtro/tingimento** sobre a foto em cards, avatares e Share Cards PNG (`1:1`, `4:5`, `9:16`).
 - **10 Conquistas Sem XP (`achievementsData.ts`):** catálogo total em **366/400** conquistas; cada nível possui conquista própria (`xpReward: 0`), ícone vetorial exclusivo (`DonorAchievementIconSvg`) e desbloqueio cumulativo em cascata (`1..N`).
 - **Segurança, Deduplicação e Estornos (`donorRecognitionService.ts`, `AdminGamificationTab.tsx`, `firestore.rules`):** zero checkout ou simulação; ID determinístico por `providerRef` normalizado, `amountCents` imutável em update, estorno/revogação com recálculo automático preservando reconhecimentos comunitários, teto de `awardIds`/`specialRecognitionIds` ampliado para `30` e regras validadas via ESLint (`0` erros) e implantadas.
+
+---
+
+## 20. Evolução do Sistema de Ornamentos, Dias Ativos (I–VII) e Tempo de Conta (I–XII) (v0.6.9)
+
+### 20.1. Elevação de Ornamentos Especiais & Hierarquia Global (`PrestigeFrameGeometry.tsx`)
+- Utilizando `DonorFrameGeometry.tsx` (**Doador X**) como referência de acabamento multicamadas, foram evoluídas as composições SVG (`ProfileFrameCard.tsx`, `ProfileAvatar.tsx`) e Canvas 2D (`frameCanvasRenderer.ts`) de **Líder I** (`lider_sovereign`), **Mestre III** (`celestial_crown`), **Mestre II** (`mestre_grand_2`), **Mestre I** (`mestre_supreme_1`), **Assinantes** futuros (**Edição Ouro Editorial** e **Safira Imperial**, preservando `isFutureSubscriber: true` sem checkout/cobrança), **Alpha Test** (`community_alpha_relic`) e **Beta Test** (`community_beta_seal`).
+- Graus `Comum` (`Ferro`, `Bronze V–II`, primeiros marcos) foram simplificados para ressaltar a hierarquia das conquistas avançadas. Mantido **0% de filtro/tingimento** sobre a fotografia em todos os componentes e exportações PNG.
+
+### 20.2. Dias Ativos (`Atividade I–VII`) & Tempo de Conta (`História I–XII`) (`src/config/prestigeOrnaments.ts`)
+- **Dias Ativos (`3, 7, 15, 30, 60, 180, 365`):** contagem deduplicada de datas civis distintas em `activeStudyDates` com estudo/leitura/prática genuína (descartando aberturas passivas, eventos `origin === 'sistema'` / `achievement_unlocked` e sem confundir com `streakDays`). Contas existentes reconciliam apenas datas reais já registradas no perfil/histórico (teto ampliado de 365 para `500` em `firestore.rules`, `storage.ts` e `tevokRepository.ts`), sem fabricar dias passados.
+- **Tempo de Conta (`3d, 7d, 15d, 30d, 60d, 180d, 1a..5a, 10a`):** cálculo civil exato com tratamento de ano bissexto (`29/02`) baseado unicamente em `createdLocalDate`/`joinedAt` imutável no banco (rejeitando explicitamente `birthDate` ou datas futuras inválidas).
+- **Catálogo & Conquistas:** **86 molduras** (abas `Dias Ativos`, `História` e `Assinante` adicionadas em `ProfileFramesStudioModal.tsx`) e **385/400 conquistas** (+19 com `xpReward: 0` e ícones vetoriais exclusivos em `UnifiedAchievementIconSvg` / `AchievementsModule.tsx`). Regras Firestore validadas via ESLint (`0` erros) e implantadas.
 
 

@@ -381,7 +381,7 @@ export function hydrateState(parsed: Partial<TeolearnState>): TeolearnState {
         : {},
     rewardedActionIds: safeStringArray(parsed.rewardedActionIds, 2500),
     tutorialSeen: Boolean(parsed.tutorialSeen),
-    activeStudyDates: safeStringArray(parsed.activeStudyDates, 366),
+    activeStudyDates: safeStringArray(parsed.activeStudyDates, 500),
     rankHistory: Array.isArray(parsed.rankHistory) ? parsed.rankHistory.slice(-50) : [],
     xpRuleVersion:
       typeof parsed.xpRuleVersion === 'string' && parsed.xpRuleVersion.trim()

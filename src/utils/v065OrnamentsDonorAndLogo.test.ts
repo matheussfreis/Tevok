@@ -164,8 +164,8 @@ test('conflict resolution preserves equippedFrameId, explicit null, fallback, an
   assert.equal(mergedClear.mergedState.profile.fallbackPermanentFrameId, null);
 });
 
-test('v0.6.5+ catalog total is 67 and regenerated TVK web/PWA icons exist with valid PNG sizes', () => {
-  assert.equal(ALL_PROFILE_FRAMES.length, 67);
+test('v0.6.5+ catalog total is 86 and regenerated TVK web/PWA icons exist with valid PNG sizes', () => {
+  assert.equal(ALL_PROFILE_FRAMES.length, 86);
 
   const svg = fs.readFileSync(path.join(ROOT_DIR, 'public/icon.svg'), 'utf8');
   assert.ok(svg.includes('viewBox="0 0 1024 1024"'), 'public/icon.svg must use 1024x1024 master canvas');

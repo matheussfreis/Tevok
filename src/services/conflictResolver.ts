@@ -733,7 +733,7 @@ export function mergeTeolearnStates(
     ),
     rewardedActionIds: unionStrings(remote.rewardedActionIds, local.rewardedActionIds, 2500),
     tutorialSeen: Boolean(remote.tutorialSeen || local.tutorialSeen),
-    activeStudyDates: unionStrings(remote.activeStudyDates, local.activeStudyDates, 1000),
+    activeStudyDates: unionStrings(remote.activeStudyDates, local.activeStudyDates, 500),
     rankHistory: mergedRankHistory,
     dailyGoalConfig:
       JSON.stringify(local.dailyGoalConfig) !== JSON.stringify(base.dailyGoalConfig)

@@ -227,6 +227,8 @@ export const Layout: React.FC<LayoutProps> = ({
       specialRecognitionIds: state.specialRecognitionIds,
       persistedUnlockedFrameIds: state.unlockedFrameIds,
       currentRankingPosition: cachedRankingPos,
+      activityState: state,
+      accountProfile: state.profile,
     }),
     currentRankingPosition: cachedRankingPos,
     hideRankingBadge: Boolean(state.profile.hideRankingBadgeOnProfile),

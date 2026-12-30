@@ -33,13 +33,31 @@ import {
   hasVerifiedDonorRecognitionForLevel,
   type DonorLevelNumber,
 } from '../config/donorTiers';
-import type { MinistryCategory, RankDivisionNumber, RankDivisionRoman } from '../types/teolearn';
+import {
+  ACTIVITY_TIERS,
+  computeAccountAgeSnapshot,
+  countVerifiedActiveDays,
+  formatHistoryProgressLabel,
+  HISTORY_TIERS,
+  isHistoryTierReached,
+  type ActivityTierLevel,
+  type HistoryTierLevel,
+} from '../config/prestigeOrnaments';
+import type {
+  MinistryCategory,
+  RankDivisionNumber,
+  RankDivisionRoman,
+  TeolearnState,
+  UserProfile,
+} from '../types/teolearn';
 
 export type ProfileFrameCategory =
   | 'rank'
   | 'conquista'
   | 'comunidade'
   | 'doador'
+  | 'atividade'
+  | 'historia'
   | 'ranking'
   | 'assinante';
 
@@ -60,12 +78,21 @@ export type FrameOrnamentStyle =
   | 'diamond_crystal'
   | 'faceted_prism'
   | 'sovereign_halo'
+  | 'lider_sovereign'
   | 'celestial_crown'
+  | 'mestre_grand_2'
+  | 'mestre_supreme_1'
   | 'achievement_seal'
   | 'community_sigil'
+  | 'community_alpha_relic'
+  | 'community_beta_seal'
   | 'donor_sanctuary'
+  | 'activity_constancy'
+  | 'history_chronicle'
   | 'ranking_laurel'
-  | 'subscriber_velvet';
+  | 'subscriber_velvet'
+  | 'subscriber_editorial'
+  | 'subscriber_imperial';
 
 export interface ProfileFramePalette {
   readonly primary: string;
@@ -97,7 +124,7 @@ export interface ProfileFrameDefinition {
   /** 1..38 ascending index across all rank tiers */
   readonly rankTierIndex?: number;
   readonly rankMinXp?: number;
-  /** Achievement unlock ID (only for category === 'conquista') */
+  /** Achievement unlock ID (for 'conquista', 'atividade', and 'historia') */
   readonly requiredAchievementId?: string;
   /** Verified recognition IDs that unlock this frame (for 'comunidade' and 'doador') */
   readonly requiredRecognitionIds?: readonly string[];
@@ -107,6 +134,10 @@ export interface ProfileFrameDefinition {
   readonly donorLevel?: DonorLevelNumber;
   /** Optional minimum cumulative amount in BRL centavos (only for category === 'doador') */
   readonly donorMinAmountCents?: number;
+  /** Active-days tier level 1..7 (only for category === 'atividade') */
+  readonly activityLevel?: ActivityTierLevel;
+  /** Account-age tier level 1..12 (only for category === 'historia') */
+  readonly historyLevel?: HistoryTierLevel;
   /** Short hallmark label rendered on card rim / Share Card PNG */
   readonly hallmarkLabel?: string;
   /** Maximum real ranking position allowed for dynamic activation (1, 3, 10, 50, 100) */
@@ -172,7 +203,10 @@ function deriveRankFrameRarity(rankNumber: number, division: RankDivisionNumber)
   return 'Comum';
 }
 
-function deriveRankOrnamentStyle(spec: RankCategorySpec): FrameOrnamentStyle {
+function deriveRankOrnamentStyle(
+  spec: RankCategorySpec,
+  division: RankDivisionNumber,
+): FrameOrnamentStyle {
   switch (spec.id) {
     case 'ferro':
       return 'classic_bezel';
@@ -187,9 +221,11 @@ function deriveRankOrnamentStyle(spec: RankCategorySpec): FrameOrnamentStyle {
     case 'diamante':
       return 'diamond_crystal';
     case 'lider':
-      return 'sovereign_halo';
+      return division === 1 ? 'lider_sovereign' : 'sovereign_halo';
     case 'mestre':
     default:
+      if (division === 1) return 'mestre_supreme_1';
+      if (division === 2) return 'mestre_grand_2';
       return 'celestial_crown';
   }
 }
@@ -198,13 +234,61 @@ function deriveRankOrnamentLevel(
   spec: RankCategorySpec,
   division: RankDivisionNumber,
 ): 1 | 2 | 3 | 4 | 5 | 6 {
+  if (spec.id === 'ferro') return 1;
+  if (spec.id === 'bronze') return division === 1 ? 2 : 1;
+  if (spec.id === 'prata') return division <= 2 ? 3 : 2;
+  if (spec.id === 'ouro') return division <= 2 ? 4 : division === 3 ? 3 : 2;
+  if (spec.id === 'platina' || spec.id === 'diamante') return (6 - division) as 1 | 2 | 3 | 4 | 5;
+  if (spec.id === 'lider') {
+    if (division === 1) return 6;
+    if (division === 2) return 5;
+    return 4;
+  }
   if (spec.id === 'mestre') {
     if (division === 1) return 6;
     if (division === 2) return 5;
     return 4;
   }
-  const step = 6 - division; // V=1, IV=2, III=3, II=4, I=5
-  return Math.max(1, Math.min(5, step)) as 1 | 2 | 3 | 4 | 5;
+  return 2;
+}
+
+function deriveRankPalette(spec: RankCategorySpec, division: RankDivisionNumber): ProfileFramePalette {
+  if (spec.id === 'lider' && division === 1) {
+    return {
+      primary: '#E0BA5A',
+      secondary: '#FFF8D8',
+      accent: '#2563EB',
+      glow: '#E0BA5A5C',
+      innerTrack: '#0F1C3A',
+    };
+  }
+  if (spec.id === 'mestre') {
+    if (division === 1) {
+      return {
+        primary: '#F7D774',
+        secondary: '#FFFFFF',
+        accent: '#C94452',
+        glow: '#F7D77478',
+        innerTrack: '#1F111A',
+      };
+    }
+    if (division === 2) {
+      return {
+        primary: '#ECC45E',
+        secondary: '#FFF7D6',
+        accent: '#2563EB',
+        glow: '#ECC45E64',
+        innerTrack: '#121E3A',
+      };
+    }
+  }
+  return {
+    primary: spec.theme.accentHex,
+    secondary: spec.theme.highlightHex,
+    accent: spec.theme.borderHex,
+    glow: `${spec.theme.accentHex}44`,
+    innerTrack: spec.theme.tintHex,
+  };
 }
 
 function buildAllRankFrames(): ProfileFrameDefinition[] {
@@ -226,24 +310,32 @@ function buildAllRankFrames(): ProfileFrameDefinition[] {
         shortLabel: fullRankName,
         category: 'rank',
         rarity: deriveRankFrameRarity(spec.rank, division),
-        description: `Moldura ornamental exclusiva concedida ao alcançar a divisão ${fullRankName}.`,
+        description:
+          spec.id === 'lider' && division === 1
+            ? 'Arquitetura heráldica de comando em azul-soberano e ouro brunido reservada à divisão máxima de Liderança.'
+            : spec.id === 'mestre' && division === 1
+              ? 'O ápice supremo de estudos do Tevok: coroa imperial de sete pontas em ouro branco, auréola estelar e esmalte rubi.'
+              : spec.id === 'mestre' && division === 2
+                ? 'Diadema real em eletro dourado e safira lapidada com louros duplos — o penúltimo degrau da maestria.'
+                : spec.id === 'mestre' && division === 3
+                  ? 'Coroa inaugural da ordem dos Mestres em ouro antigo e filigrana clássica.'
+                  : `Moldura ornamental exclusiva concedida ao alcançar a divisão ${fullRankName}.`,
         unlockRequirement: `Alcançar o rank ${fullRankName} (${minXp.toLocaleString('pt-BR')} XP)`,
         isPermanent: true,
         isDynamic: false,
-        ornamentStyle: deriveRankOrnamentStyle(spec),
+        ornamentStyle: deriveRankOrnamentStyle(spec, division),
         ornamentLevel: deriveRankOrnamentLevel(spec, division),
-        palette: {
-          primary: spec.theme.accentHex,
-          secondary: spec.theme.highlightHex,
-          accent: spec.theme.borderHex,
-          glow: `${spec.theme.accentHex}44`,
-          innerTrack: spec.theme.tintHex,
-        },
+        palette: deriveRankPalette(spec, division),
         rankCategory: spec.title,
         rankDivision: division,
         rankDivisionRoman: roman,
         rankTierIndex: tierIndex,
         rankMinXp: minXp,
+        ...(spec.id === 'lider' && division === 1
+          ? { hallmarkLabel: 'LÍDER I' }
+          : spec.id === 'mestre'
+            ? { hallmarkLabel: `MESTRE ${roman}` }
+            : {}),
         sortOrder: 100 + tierIndex,
       });
     }
@@ -413,45 +505,49 @@ export const ACHIEVEMENT_PROFILE_FRAMES: readonly ProfileFrameDefinition[] = [
 export const COMMUNITY_PROFILE_FRAMES: readonly ProfileFrameDefinition[] = [
   {
     id: 'frame:community:alpha',
-    name: 'Selo Alpha Tevok',
-    shortLabel: 'Alpha',
+    name: 'Selo Histórico Alpha Test',
+    shortLabel: 'Alpha Test',
     category: 'comunidade',
     rarity: 'Lendária',
-    description: 'Reconhecimento permanente e exclusivo para participantes verificados da fase Alpha.',
+    description:
+      'Relíquia histórica de pioneiro com brasão dourado α, asas esculpidas e meridiano celeste para participantes verificados da fase Alpha.',
     unlockRequirement: 'Reconhecimento oficial de Tester ou Participante Alpha (verificado pela equipe)',
     isPermanent: true,
     isDynamic: false,
-    ornamentStyle: 'community_sigil',
-    ornamentLevel: 5,
+    ornamentStyle: 'community_alpha_relic',
+    ornamentLevel: 6,
     palette: {
-      primary: '#D4AF37',
-      secondary: '#FFF3C4',
+      primary: '#E0BA52',
+      secondary: '#FFF8D6',
       accent: '#38BDF8',
-      glow: '#D4AF3755',
-      innerTrack: '#111F38',
+      glow: '#E0BA5264',
+      innerTrack: '#101E38',
     },
+    hallmarkLabel: 'ALPHA TEST',
     requiredRecognitionIds: ['ach-dev-alpha-tester', 'ach-dev-alpha-participant'],
     sortOrder: 401,
   },
   {
     id: 'frame:community:beta',
-    name: 'Selo Beta Tevok',
-    shortLabel: 'Beta',
+    name: 'Selo Sentinela Beta Test',
+    shortLabel: 'Beta Test',
     category: 'comunidade',
     rarity: 'Épica',
-    description: 'Moldura permanente dedicada aos testadores verificados da fase Beta do Tevok.',
+    description:
+      'Escudo facetado em ciano cristalino, prata polida e ouro de validação para testadores verificados da fase Beta do Tevok.',
     unlockRequirement: 'Reconhecimento oficial de Tester ou Participante Beta (verificado pela equipe)',
     isPermanent: true,
     isDynamic: false,
-    ornamentStyle: 'community_sigil',
-    ornamentLevel: 4,
+    ornamentStyle: 'community_beta_seal',
+    ornamentLevel: 5,
     palette: {
       primary: '#38BDF8',
-      secondary: '#E0F2FE',
-      accent: '#C89E3C',
-      glow: '#38BDF84A',
-      innerTrack: '#0F223A',
+      secondary: '#ECFEFF',
+      accent: '#DFB858',
+      glow: '#38BDF855',
+      innerTrack: '#0C2138',
     },
+    hallmarkLabel: 'BETA TEST',
     requiredRecognitionIds: ['ach-dev-beta-tester', 'ach-dev-beta-participant'],
     sortOrder: 402,
   },
@@ -643,20 +739,22 @@ export const FUTURE_SUBSCRIBER_PROFILE_FRAMES: readonly ProfileFrameDefinition[]
     shortLabel: 'Assinante Ouro',
     category: 'assinante',
     rarity: 'Épica',
-    description: 'Moldura preparada para futuros apoiadores e assinantes do Tevok. Nenhuma cobrança está ativa.',
+    description:
+      'Acabamento editorial de alto luxo com chanfro duplo em ouro acetinado, veludo marinho e fechos tipográficos dourados preparado para futuros assinantes (sem cobrança ativa).',
     unlockRequirement: 'Reservada para futuros planos de assinatura/apoio (indisponível para compra nesta versão)',
     isPermanent: false,
     isDynamic: false,
     isFutureSubscriber: true,
-    ornamentStyle: 'subscriber_velvet',
-    ornamentLevel: 4,
+    ornamentStyle: 'subscriber_editorial',
+    ornamentLevel: 5,
     palette: {
-      primary: '#D4AF37',
-      secondary: '#FAF0C8',
-      accent: '#94A3B8',
-      glow: '#D4AF3738',
-      innerTrack: '#152238',
+      primary: '#DFBA54',
+      secondary: '#FFF8DE',
+      accent: '#B08A30',
+      glow: '#DFBA544D',
+      innerTrack: '#131F36',
     },
+    hallmarkLabel: 'ASSINANTE OURO',
     sortOrder: 601,
   },
   {
@@ -665,20 +763,22 @@ export const FUTURE_SUBSCRIBER_PROFILE_FRAMES: readonly ProfileFrameDefinition[]
     shortLabel: 'Assinante Safira',
     category: 'assinante',
     rarity: 'Lendária',
-    description: 'Acabamento institucional azul-real preparado para benefícios futuros de assinatura.',
+    description:
+      'Peça institucional de prestígio em safira real lapidada, platina espelhada e diadema imperial em ouro branco preparada para futuros assinantes (sem cobrança ativa).',
     unlockRequirement: 'Reservada para futuros planos de assinatura/apoio (indisponível para compra nesta versão)',
     isPermanent: false,
     isDynamic: false,
     isFutureSubscriber: true,
-    ornamentStyle: 'subscriber_velvet',
-    ornamentLevel: 5,
+    ornamentStyle: 'subscriber_imperial',
+    ornamentLevel: 6,
     palette: {
-      primary: '#2563EB',
-      secondary: '#BFDBFE',
-      accent: '#E5C158',
-      glow: '#2563EB40',
-      innerTrack: '#0C1A35',
+      primary: '#3B82F6',
+      secondary: '#EFF6FF',
+      accent: '#F2CE6D',
+      glow: '#3B82F65C',
+      innerTrack: '#0A1633',
     },
+    hallmarkLabel: 'SAFIRA IMPERIAL',
     sortOrder: 602,
   },
 ];
@@ -718,11 +818,55 @@ export const DONOR_PROFILE_FRAMES: readonly ProfileFrameDefinition[] = DONOR_TIE
   sortOrder: 450 + tier.level,
 }));
 
+export const ACTIVITY_PROFILE_FRAMES: readonly ProfileFrameDefinition[] = ACTIVITY_TIERS.map(
+  (tier) => ({
+    id: tier.frameId,
+    name: `${tier.label} · ${tier.frameName}`,
+    shortLabel: `${tier.label} (${tier.minDays}d)`,
+    category: 'atividade' as const,
+    rarity: tier.frameRarity,
+    description: tier.frameDescription,
+    unlockRequirement: `Acumular ${tier.minDays} dias distintos com atividade bíblica validada (sem contar aberturas simples).`,
+    isPermanent: true,
+    isDynamic: false,
+    ornamentStyle: 'activity_constancy' as const,
+    ornamentLevel: tier.ornamentLevel,
+    palette: tier.palette,
+    activityLevel: tier.level,
+    requiredAchievementId: tier.achievementId,
+    ...(tier.level >= 6 ? { hallmarkLabel: tier.level === 7 ? '365 DIAS ATIVOS' : '180 DIAS ATIVOS' } : {}),
+    sortOrder: 470 + tier.level,
+  }),
+);
+
+export const HISTORY_PROFILE_FRAMES: readonly ProfileFrameDefinition[] = HISTORY_TIERS.map(
+  (tier) => ({
+    id: tier.frameId,
+    name: `${tier.label} · ${tier.frameName}`,
+    shortLabel: `${tier.label} (${tier.milestoneShortLabel})`,
+    category: 'historia' as const,
+    rarity: tier.frameRarity,
+    description: tier.frameDescription,
+    unlockRequirement: `Completar ${tier.milestoneShortLabel} desde a data original imutável de criação da conta no banco de dados.`,
+    isPermanent: true,
+    isDynamic: false,
+    ornamentStyle: 'history_chronicle' as const,
+    ornamentLevel: tier.ornamentLevel,
+    palette: tier.palette,
+    historyLevel: tier.level,
+    requiredAchievementId: tier.achievementId,
+    ...(tier.level >= 11 ? { hallmarkLabel: tier.level === 12 ? '10 ANOS TEVOK' : '5 ANOS TEVOK' } : {}),
+    sortOrder: 485 + tier.level,
+  }),
+);
+
 export const ALL_PROFILE_FRAMES: readonly ProfileFrameDefinition[] = [
   ...RANK_PROFILE_FRAMES,
   ...ACHIEVEMENT_PROFILE_FRAMES,
   ...COMMUNITY_PROFILE_FRAMES,
   ...DONOR_PROFILE_FRAMES,
+  ...ACTIVITY_PROFILE_FRAMES,
+  ...HISTORY_PROFILE_FRAMES,
   ...DYNAMIC_RANKING_PROFILE_FRAMES,
   ...FUTURE_SUBSCRIBER_PROFILE_FRAMES,
 ];
@@ -1001,7 +1145,13 @@ export interface FrameInventoryInput {
   readonly specialRecognitionIds?: readonly string[];
   readonly persistedUnlockedFrameIds?: readonly string[];
   readonly currentRankingPosition?: number | null;
-  /** Future monetization readiness — always false in v0.6.3 (no billing implemented). */
+  /** Verified distinct active-day state snapshot (optional, enables live fallback check alongside unlockedAchievementIds). */
+  readonly activityState?: Parameters<typeof countVerifiedActiveDays>[0] | null;
+  /** Persisted immutable account creation metadata for live Account Age milestone evaluation. */
+  readonly accountProfile?: Pick<UserProfile, 'joinedAt' | 'createdLocalDate' | 'onboardingComplete'> | null;
+  /** Optional reference clock for deterministic testing. */
+  readonly now?: Date | number;
+  /** Future monetization readiness — always false (no billing implemented). */
   readonly isActiveSubscriber?: boolean;
 }
 
@@ -1024,8 +1174,8 @@ export interface ResolvedProfileFrameInventory {
 
 /**
  * Centralized inventory resolver:
- * Computes unlocked & locked frames across all 5 sources with strict deduplication
- * and zero risk of client-forged dynamic/subscriber/community unlocks.
+ * Computes unlocked & locked frames across all categories with strict deduplication
+ * and zero risk of client-forged dynamic/subscriber/community/donor unlocks.
  */
 export function resolveProfileFrameInventory(
   input: FrameInventoryInput,
@@ -1045,6 +1195,13 @@ export function resolveProfileFrameInventory(
     ),
   );
 
+  const verifiedActiveDays = input.activityState
+    ? countVerifiedActiveDays(input.activityState)
+    : 0;
+  const accountAgeSnap = input.accountProfile
+    ? computeAccountAgeSnapshot(input.accountProfile, input.now)
+    : null;
+
   const items: ProfileFrameInventoryItem[] = [];
   const unlockedIds: string[] = [];
   const permanentIds: string[] = [];
@@ -1054,6 +1211,8 @@ export function resolveProfileFrameInventory(
     conquista: { unlocked: 0, total: 0 },
     comunidade: { unlocked: 0, total: 0 },
     doador: { unlocked: 0, total: 0 },
+    atividade: { unlocked: 0, total: 0 },
+    historia: { unlocked: 0, total: 0 },
     ranking: { unlocked: 0, total: 0 },
     assinante: { unlocked: 0, total: 0 },
   };
@@ -1088,7 +1247,6 @@ export function resolveProfileFrameInventory(
       }
     } else if (frame.category === 'doador') {
       // Strictly verified server/admin donation recognition only (never from client-persisted unlockedFrameIds).
-      // Higher verified donor levels cascade down to unlock all lower donor frames cleanly.
       unlocked = frame.donorLevel
         ? hasVerifiedDonorRecognitionForLevel(recognitionSet, frame.donorLevel)
         : Boolean(frame.requiredRecognitionIds?.some((recId) => recognitionSet.has(recId)));
@@ -1098,6 +1256,34 @@ export function resolveProfileFrameInventory(
       } else {
         statusLabel = `Exclusiva (${frame.shortLabel})`;
         reason = frame.unlockRequirement;
+      }
+    } else if (frame.category === 'atividade') {
+      const tier = ACTIVITY_TIERS.find((t) => t.level === frame.activityLevel);
+      const reachedLive = Boolean(tier && input.activityState && verifiedActiveDays >= tier.minDays);
+      const reachedAch = Boolean(frame.requiredAchievementId && unlockedAchSet.has(frame.requiredAchievementId));
+      unlocked = reachedLive || reachedAch;
+      if (unlocked) {
+        statusLabel = 'Constância Verificada (Permanente)';
+        reason = tier
+          ? `Desbloqueada permanentemente ao acumular ${tier.minDays} dias ativos distintos.`
+          : 'Desbloqueada permanentemente por constância de estudo.';
+      } else if (tier && input.activityState) {
+        statusLabel = `${verifiedActiveDays}/${tier.minDays} dias ativos`;
+        reason = `Faltam ${Math.max(1, tier.minDays - verifiedActiveDays)} dia(s) ativo(s) distinto(s).`;
+      }
+    } else if (frame.category === 'historia') {
+      const tier = HISTORY_TIERS.find((t) => t.level === frame.historyLevel);
+      const reachedLive = Boolean(tier && accountAgeSnap && isHistoryTierReached(tier, accountAgeSnap));
+      const reachedAch = Boolean(frame.requiredAchievementId && unlockedAchSet.has(frame.requiredAchievementId));
+      unlocked = reachedLive || reachedAch;
+      if (unlocked) {
+        statusLabel = 'História Verificada (Permanente)';
+        reason = tier
+          ? `Marco permanente de ${tier.milestoneShortLabel} desde a criação da conta.`
+          : 'Marco permanente de tempo de conta.';
+      } else if (tier && accountAgeSnap) {
+        statusLabel = 'Em progresso (Conta)';
+        reason = formatHistoryProgressLabel(tier, accountAgeSnap);
       }
     } else if (frame.category === 'ranking') {
       unlocked = isDynamicRankingFrameEligibleForPosition(frame, input.currentRankingPosition);
@@ -1290,11 +1476,13 @@ export function resolvePublicLeaderboardFrame(params: {
     return (frame.rankTierIndex ?? 999) <= maxTierIdx ? frame : null;
   }
 
-  // Achievement, verified community, and verified donor frames are valid cosmetic displays
+  // Achievement, verified community, donor, active-days, and account-history frames are valid cosmetic displays
   if (
     frame.category === 'conquista' ||
     frame.category === 'comunidade' ||
-    frame.category === 'doador'
+    frame.category === 'doador' ||
+    frame.category === 'atividade' ||
+    frame.category === 'historia'
   ) {
     return frame;
   }

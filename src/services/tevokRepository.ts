@@ -333,7 +333,11 @@ export function buildProfileDocPayload(params: {
     dailyReadingStreak: Math.max(0, Math.min(3650, Math.floor(state.dailyReadingStreak || 0))),
     lastActiveDate: (state.lastActiveDate || getLocalDateKey()).slice(0, 20),
     minutesStudiedToday: Math.max(0, Math.min(1440, Math.floor(state.minutesStudiedToday || 0))),
-    activeStudyDates: (state.activeStudyDates ?? []).slice(-366),
+    activeStudyDates: Array.from(
+      new Set((state.activeStudyDates ?? []).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))),
+    )
+      .sort()
+      .slice(-500),
     xpHistory: (state.xpHistory ?? []).slice(-60),
     rankHistory: (state.rankHistory ?? []).slice(-50),
     tutorialSeen: Boolean(state.tutorialSeen),

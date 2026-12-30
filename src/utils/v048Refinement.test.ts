@@ -108,8 +108,8 @@ test('v0.4.8 Notifications engine covers Formação Cristã, Colecionáveis, Con
   assert.equal(shouldTriggerPeriodicNudge(state, notifications, new Date(`${todayStr}T14:00:00`)), false);
 });
 
-test('v0.4.8 Achievements catalog has 366 items (<= 400 cap) and unlocks all new Formação Cristã milestones', () => {
-  assert.equal(ALL_ACHIEVEMENTS.length, 366);
+test('v0.4.8 Achievements catalog has 385 items (<= 400 cap) and unlocks all new Formação Cristã milestones', () => {
+  assert.equal(ALL_ACHIEVEMENTS.length, 385);
   assert.ok(ALL_ACHIEVEMENTS.length <= 400);
 
   const state = createInitialState();
@@ -209,5 +209,5 @@ test('v0.4.8 Gift affinity assessment questions and Admin Integrity Report remai
   assert.ok(GIFT_SELF_ASSESSMENT.length >= 12);
   const report = buildAdminIntegrityReport(createInitialState());
   assert.equal(report.healthy, true);
-  assert.equal(report.counts.achievements, 366);
+  assert.equal(report.counts.achievements, 385);
 });

@@ -353,13 +353,12 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
         specialRecognitionIds: state.specialRecognitionIds,
         persistedUnlockedFrameIds: state.unlockedFrameIds,
         currentRankingPosition: cachedRankingEntry?.position ?? null,
+        activityState: state,
+        accountProfile: state.profile,
         isActiveSubscriber: false,
       }),
     [
-      state.xp,
-      state.unlockedAchievementIds,
-      state.specialRecognitionIds,
-      state.unlockedFrameIds,
+      state,
       cachedRankingEntry?.position,
     ],
   );

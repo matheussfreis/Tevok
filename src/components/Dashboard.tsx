@@ -189,6 +189,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
       specialRecognitionIds: state.specialRecognitionIds,
       persistedUnlockedFrameIds: state.unlockedFrameIds,
       currentRankingPosition: cachedRankingPos,
+      activityState: state,
+      accountProfile: state.profile,
     });
     return resolveEffectiveProfileFrame({
       equippedFrameId: state.profile.equippedFrameId,
@@ -199,13 +201,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
       rankingStatusResolved: rankingResolved,
     });
   }, [
-    state.xp,
-    state.unlockedAchievementIds,
-    state.specialRecognitionIds,
-    state.unlockedFrameIds,
-    state.profile.equippedFrameId,
-    state.profile.fallbackPermanentFrameId,
-    state.profile.hideRankingBadgeOnProfile,
+    state,
     cachedRankingPos,
     rankingResolved,
   ]);

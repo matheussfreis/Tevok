@@ -1,8 +1,8 @@
 # DOSSIÊ FUNCIONAL — TEVOK
 
-**Versão oficial:** `0.6.8` (Alpha)  
+**Versão oficial:** `0.6.9` (Alpha)  
 **Última atualização:** `30/12/2026`  
-**Esquema de cache PWA:** `v28`  
+**Esquema de cache PWA:** `v29`  
 **Identidade doutrinária central:** Batista Pentecostal (integralmente preservada, com contextualização histórica respeitosa de outras tradições cristãs quando relevante)
 
 ---
@@ -14,7 +14,7 @@ O **Tevok** (*Te · Teologia, Vo · Voz e Vida, K · Foco e Rocha*) é uma plata
 ### 1.1. Garantias Inegociáveis da Plataforma
 - **Integridade doutrinária:** nenhum fluxo administrativo, preferência religiosa do usuário ou atualização analítica altera a doutrina central Batista Pentecostal ou reescreve conteúdos bíblicos.
 - **Privacidade e LGPD:** diários pessoais (`christianFormationDiary`), notas/favoritos privados, preferência religiosa opcional (`religiousPreference`) e dados de identificação pessoal (`/users/{uid}/private/*`) permanecem estritamente restritos ao próprio titular (`isOwner(uid)`), jamais sendo expostos em rankings, compartilhamentos automáticos, analytics ou exportações administrativas.
-- **Modelo gratuito e sem cobranças ativas:** a versão `0.6.8` **não possui** pagamentos, assinaturas, checkout, gateways ou cobranças. A categoria exclusiva **DOADOR** (*Doador I* a *Doador X*) é estritamente de reconhecimento verificado acumulado em centavos BRL (`/donations` + `/user_recognitions`), sem simulação no app. Qualquer área financeira ou de monetização na Central Administrativa — assim como o catálogo de futuras molduras de assinante — é voltada apenas a **planejamento interno e preparação arquitetural**.
+- **Modelo gratuito e sem cobranças ativas:** a versão `0.6.9` **não possui** pagamentos, assinaturas, checkout, gateways ou cobranças. A categoria exclusiva **DOADOR** (*Doador I* a *Doador X*) é estritamente de reconhecimento verificado acumulado em centavos BRL (`/donations` + `/user_recognitions`), sem simulação no app. Qualquer área financeira ou de monetização na Central Administrativa — assim como o catálogo de futuras molduras de assinante (*Edição Ouro Editorial* e *Safira Imperial*) — é voltada apenas a **planejamento interno e preparação arquitetural**.
 
 ---
 
@@ -58,7 +58,7 @@ O **Tevok** (*Te · Teologia, Vo · Voz e Vida, K · Foco e Rocha*) é uma plata
   - 7 categorias com **5 divisões (`V → I`)**: `Ferro`, `Bronze`, `Prata`, `Ouro`, `Platina`, `Diamante`, `Líder`.
   - Categoria máxima **Mestre com 3 divisões (`III → II → I`)**: `Mestre III` (`145.000 XP`), `Mestre II` (`170.000 XP`) e `Mestre I` (`195.000+ XP`, rank máximo).
   - Migração idempotente (`rankMigrationVersion = 2`) preservando 100% do XP, conquistas e histórico.
-- **Conquistas (`366/400`):** 15 categorias recolhíveis, data real de desbloqueio (`achievementUnlockDates`), até **4 conquistas em destaque** no perfil/ranking, **10 conquistas progressivas de Doador (`xpReward: 0`)** com ícones próprios em cascata e reconhecimentos comunitários verificados via `/user_recognitions/{uid}`.
+- **Conquistas (`385/400`):** 15 categorias recolhíveis, data real de desbloqueio (`achievementUnlockDates`), até **4 conquistas em destaque** no perfil/ranking, **10 conquistas progressivas de Doador (`xpReward: 0`)**, **7 conquistas de Dias Ativos (`Atividade I–VII`, `xpReward: 0`)**, **12 conquistas de Tempo de Conta (`História I–XII`, `xpReward: 0`)** com ícones vetoriais exclusivos e reconhecimentos comunitários verificados via `/user_recognitions/{uid}`.
 - **Ranking Global Top 100:** opcional, sem PII, com controle independente *"Exibir minha foto no ranking"* e Pódio Top 3 corrigido em mobile e desktop.
 - **Sistema Unificado de Compartilhamento:** estúdio 100% local em Canvas 2D (sem IA nem APIs externas), domínio único oficial (`https://tevok.vercel.app`), **5 arquiteturas visuais** (Bíblico, Conquista individual/coleção 1–6, Cartão de Perfil público sem PII, Ranking Global e Progresso/Jornadas/Marcos) nos formatos `1:1`, `9:16` e `4:5`.
 
@@ -66,9 +66,9 @@ O **Tevok** (*Te · Teologia, Vo · Voz e Vida, K · Foco e Rocha*) é uma plata
 
 ## 5. Estado Funcional Real: O Que Existe Hoje vs. O Que Está Planejado
 
-| Capacidade | Estado Real na v0.6.8 | Observação Objetiva |
+| Capacidade | Estado Real na v0.6.9 | Observação Objetiva |
 | :--- | :--- | :--- |
-| Estudo bíblico, cursos, quizzes, dons, ranks, perfil, molduras ornamentais em card completo, medalhão de foto e compartilhamento | **Ativo e funcional** | Operando 100% no plano gratuito (Firebase Spark + Vercel Hobby). Inclui **67 molduras** (Platina e Diamante distintos, **10 níveis progressivos Doador I–X** acumulados em centavos BRL via `/donations` sem checkout, 5 dinâmicas com `rankingStatusResolved`), fluxo de troca na modal com pré-visualização isolada e confirmação explícita (**`APLICAR MUDANÇA`**), moldura no card completo (`ProfileFrameCard`), medalhão esculpido exclusivo da fotografia (`PhotoBezelSvg`, 0% de filtro/overlay), avatar limpo sem ícone permanente de câmera, identificação progressiva **Top 100** (`TOP 1`..`TOP 100`), compartilhamento PNG com moldura no card inteiro (`1:1`/`9:16`/`4:5`) e monograma integrado **TVK** com 6 variantes oficiais e ícones PWA adaptativos. |
+| Estudo bíblico, cursos, quizzes, dons, ranks, perfil, molduras ornamentais em card completo, medalhão de foto e compartilhamento | **Ativo e funcional** | Operando 100% no plano gratuito (Firebase Spark + Vercel Hobby). Inclui **86 molduras** (38 divisões de rank com **Líder I** e **Mestre III–I** evoluídos, Platina e Diamante distintos, **7 de Dias Ativos** reais `Atividade I–VII`, **12 de Tempo de Conta** `História I–XII` por data de criação imutável, **10 níveis progressivos Doador I–X** sem checkout, **Alpha/Beta Test** evoluídos, **2 futuras molduras de Assinante** bloqueadas sem cobrança e 5 dinâmicas com `rankingStatusResolved`), fluxo seguro **`APLICAR MUDANÇA`**, moldura no card completo (`ProfileFrameCard`), medalhão esculpido da foto (`PhotoBezelSvg`, 0% de filtro/overlay), identificação **Top 100**, compartilhamento PNG (`1:1`/`9:16`/`4:5`) e monograma **TVK**. |
 | Reporte de Bugs, Central de Suporte Assíncrono e Avaliação Geral do Aplicativo | **Ativo e funcional** | Disponíveis em Configurações (e convite calmo discreto na tela inicial para avaliação 0–5), sem chatbot e sem recompensas por avaliar. |
 | Central Administrativa (23 áreas, RBAC 7 papéis / 29 permissões, 24 relatórios, Pacote ChatGPT) | **Ativo e funcional** | Inclui grupo Qualidade & Suporte (Bugs, Suporte multi-atendente com notas internas isoladas, Avaliações do App), Telemetria v2 e Confiabilidade em 7 dimensões. |
 | Firebase App Check Web (reCAPTCHA v3) | **SDK integrado — ativação gratuita pendente no Console (P0)** | Não exige plano pago; depende apenas do cadastro da chave `VITE_FIREBASE_APPCHECK_SITE_KEY`. |

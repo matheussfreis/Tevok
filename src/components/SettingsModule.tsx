@@ -308,6 +308,8 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
     specialRecognitionIds: state.specialRecognitionIds,
     persistedUnlockedFrameIds: state.unlockedFrameIds,
     currentRankingPosition: cachedRankingPos,
+    activityState: state,
+    accountProfile: state.profile,
   });
   const effectiveFrame = resolveEffectiveProfileFrame({
     equippedFrameId: profile.equippedFrameId,

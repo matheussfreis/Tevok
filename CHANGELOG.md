@@ -1,9 +1,28 @@
 # Tevok — CHANGELOG
 
-Versão atual: 0.6.8
+Versão atual: 0.6.9
 
 Registro oficial, permanente e cronológico das alterações concluídas no Tevok.
 Padrão de versionamento: `MAJOR.MINOR.PATCH` (dígitos de `0` a `9` em cada posição, incremento único por ciclo concluído).
+
+---
+
+## [0.6.9] — 30/12/2026
+
+### Improved
+- **Evolução de Ornamentos Especiais & Hierarquia Visual (`src/components/PrestigeFrameGeometry.tsx`, `src/components/ProfileFrameCard.tsx`, `src/components/ProfileAvatar.tsx`, `src/utils/frameCanvasRenderer.ts`)**:
+  - Elevação visual inspirada no padrão `Doador X` para **Líder I** (`lider_sovereign`), **Mestre III** (`celestial_crown` evoluído), **Mestre II** (`mestre_grand_2`), **Mestre I** (`mestre_supreme_1`), **Assinantes** futuros (**Edição Ouro Editorial** e **Safira Imperial** com identidades próprias, mantidos `isFutureSubscriber: true` sem pagamento/checkout), **Alpha Test** (`community_alpha_relic` com selo `α`) e **Beta Test** (`community_beta_seal` com selo `β`), em SVG de card/medalhão e nos cartões compartilháveis PNG (`1:1`, `4:5`, `9:16`).
+  - Simplificação intencional dos graus `Comum` (`Ferro`, `Bronze V–II` e marcos iniciais) para destacar claramente conquistas e tiers elevados, preservando **0% de filtro/tingimento** sobre a fotografia do usuário.
+
+### Added
+- **Dias Ativos (`Atividade I–VII`) & Tempo de Conta (`História I–XII`) (`src/config/prestigeOrnaments.ts`, `src/utils/profileFrames.ts`, `src/data/achievementsData.ts`, `src/components/ProfileFramesStudioModal.tsx`, `src/components/AchievementsModule.tsx`)**:
+  - **7 molduras + 7 conquistas (`xpReward: 0`) de Dias Ativos**: `3, 7, 15, 30, 60, 180 e 365` dias civis distintos com estudo/leitura/prática real em `activeStudyDates` (sem contar simples abertura passiva ou eventos `sistema`/`achievement_unlocked`, deduplicado no mesmo dia e independente de `streakDays`). *Nota de transparência:* perfis legados consideram apenas datas reais já gravadas (antes limitadas a 365 entradas; agora ampliadas para `500`), sem fabricação de histórico passado.
+  - **12 molduras + 12 conquistas (`xpReward: 0`) de Tempo de Conta**: `3d, 7d, 15d, 30d, 60d, 180d, 1, 2, 3, 4, 5 e 10 anos` calculados em dias civis exatos e aniversários anuais (tratando `29/02` em anos não bissextos) estritamente a partir de `createdLocalDate`/`joinedAt` imutável do banco (nunca `birthDate`).
+  - Catálogo ampliado para **86 molduras** (novas abas `Dias Ativos`, `História` e `Assinante` no Estúdio) e **385/400 conquistas** com 19 ícones vetoriais exclusivos (`UnifiedAchievementIconSvg`) e desbloqueio idempotente no login/sincronização sem duplicidade.
+
+### Security
+- **Persistência & Firestore Rules (`firestore.rules`, `firebase-blueprint.json`, `src/engine/storage.ts`, `src/services/tevokRepository.ts`, `src/services/conflictResolver.ts`, `src/App.tsx`)**:
+  - Limite de `activeStudyDates` elevado para `500` entradas no schema e regras de segurança (validadas com ESLint `0` erros/avisos e implantadas), mantendo `createdLocalDate` / `joinedAt` protegidos contra manipulação e preservando integralmente doutrina, conteúdo bíblico e pontuação de XP/ranks.
 
 ---
 

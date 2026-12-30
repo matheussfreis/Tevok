@@ -244,7 +244,7 @@ test('Spiritual Gifts journey has 6 stages, explicit 5-way distinction, and no a
 
 test('v0.5.3 XP rewards are strictly idempotent and unlock new achievements safely within Firestore 400 cap', () => {
   assert.ok(ALL_ACHIEVEMENTS.length <= 400, `Achievements count ${ALL_ACHIEVEMENTS.length} exceeds Firestore 400 cap`);
-  assert.equal(ALL_ACHIEVEMENTS.length, 366);
+  assert.equal(ALL_ACHIEVEMENTS.length, 385);
 
   let state = createInitialState();
 

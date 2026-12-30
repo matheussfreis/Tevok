@@ -10,6 +10,13 @@ import {
   DonorSideFlankOrnament,
   getDonorCardBorderSpec,
 } from './DonorFrameGeometry';
+import {
+  getPrestigeCardBorderSpec,
+  isPrestigeStyledFrame,
+  PrestigeApexCrestSvg,
+  PrestigeCardCornerSvg,
+  PrestigeSideFlankOrnament,
+} from './PrestigeFrameGeometry';
 
 export interface ProfileFrameCardProps {
   /** Validated ornamental frame ID (`profileFrames.ts`). When null/invalid, renders children cleanly without frame chrome. */
@@ -60,6 +67,7 @@ const CornerFlourish: React.FC<{
           ? '-bottom-[3px] -left-[3px] -scale-y-100'
           : '-bottom-[3px] -right-[3px] -scale-x-100 -scale-y-100';
 
+  const isPrestige = isPrestigeStyledFrame(frame);
   const donorLevel = frame.donorLevel;
   const sizeClass =
     style === 'donor_sanctuary' && donorLevel
@@ -72,11 +80,19 @@ const CornerFlourish: React.FC<{
             : donorLevel >= 3
               ? 'w-6 h-6 sm:w-7 sm:h-7'
               : 'w-5 h-5 sm:w-6 sm:h-6'
-      : level >= 6
-        ? 'w-7 h-7 sm:w-8 sm:h-8'
-        : level >= 4
-          ? 'w-6 h-6 sm:w-7 sm:h-7'
-          : 'w-5 h-5 sm:w-6 sm:h-6';
+      : isPrestige
+        ? level >= 6
+          ? 'w-8 h-8 sm:w-9 sm:h-9'
+          : level >= 4
+            ? 'w-7 h-7 sm:w-8 sm:h-8'
+            : level >= 3
+              ? 'w-6 h-6 sm:w-7 sm:h-7'
+              : 'w-5 h-5 sm:w-6 sm:h-6'
+        : level >= 6
+          ? 'w-7 h-7 sm:w-8 sm:h-8'
+          : level >= 4
+            ? 'w-6 h-6 sm:w-7 sm:h-7'
+            : 'w-5 h-5 sm:w-6 sm:h-6';
 
   return (
     <svg
@@ -135,6 +151,8 @@ const CornerFlourish: React.FC<{
           frame={frame}
           metalId={metalId}
         />
+      ) : isPrestige ? (
+        <PrestigeCardCornerSvg frame={frame} metalId={metalId} />
       ) : style === 'celestial_crown' || style === 'sovereign_halo' ? (
         <g>
           {/* Royal baroque scroll bracket with corner gem */}
@@ -205,9 +223,20 @@ const CornerFlourish: React.FC<{
           />
           <polygon points="5.5,2 9,5.5 5.5,9 2,5.5" fill={secondary} stroke={innerTrack} strokeWidth="0.6" />
         </g>
+      ) : level === 1 && style === 'classic_bezel' ? (
+        <g>
+          {/* Minimalist forged Ferro corner trim (global Comum simplification) */}
+          <path
+            d="M 2.5 18 C 2.5 8 8 2.5 18 2.5"
+            fill="none"
+            stroke={primary}
+            strokeWidth="1.6"
+            strokeLinecap="round"
+          />
+        </g>
       ) : (
         <g>
-          {/* Classic forged iron corner rivets */}
+          {/* Classic corner rivets */}
           <path
             d="M 2.5 14 L 2.5 6.5 C 2.5 4.2 4.2 2.5 6.5 2.5 L 14 2.5"
             fill="none"
@@ -243,6 +272,10 @@ const ApexCrest: React.FC<{
         jewelId={jewelId}
       />
     );
+  }
+
+  if (isPrestigeStyledFrame(frame)) {
+    return <PrestigeApexCrestSvg frame={frame} metalId={metalId} jewelId={jewelId} />;
   }
 
   return (
@@ -363,14 +396,19 @@ const ApexCrest: React.FC<{
             />
             <circle cx="44" cy="15.5" r="2.2" fill={secondary} />
           </g>
-        ) : (
+        ) : level >= 2 ? (
           <g>
             <path
               d="M 34 15 L 54 15 L 50 22 L 38 22 Z"
-              fill={level >= 2 ? `url(#${metalId})` : primary}
+              fill={`url(#${metalId})`}
               stroke={secondary}
               strokeWidth="0.9"
             />
+          </g>
+        ) : (
+          <g>
+            {/* Clean minimalist clasp for Comum level 1 */}
+            <circle cx="44" cy="18" r="2.6" fill={primary} stroke={secondary} strokeWidth="0.8" />
           </g>
         )}
       </svg>
@@ -420,18 +458,25 @@ export const ProfileFrameCard: React.FC<ProfileFrameCardProps> = ({
   const radii = RADIUS_MAP[radius];
   const isDonor = style === 'donor_sanctuary';
   const donorLevel = isDonor ? (activeFrame.donorLevel ?? 1) : null;
+  const isPrestige = isPrestigeStyledFrame(activeFrame);
   const donorBorder = donorLevel ? getDonorCardBorderSpec(donorLevel, activeFrame) : null;
-  const hasTallCrown = donorBorder
-    ? donorBorder.hasTallCrest
+  const prestigeBorder = !donorBorder && isPrestige ? getPrestigeCardBorderSpec(activeFrame) : null;
+  const resolvedBorder = donorBorder ?? prestigeBorder;
+
+  const hasTallCrown = resolvedBorder
+    ? resolvedBorder.hasTallCrest
     : style === 'celestial_crown' ||
       style === 'diamond_crystal' ||
       style === 'sovereign_halo' ||
       level >= 5;
-  const showBottomBar = Boolean(rankingBadge || (isDonor && showDonorHallmark));
+  const showHallmarkPill =
+    (isDonor && showDonorHallmark) ||
+    (!isDonor && Boolean(activeFrame.hallmarkLabel));
+  const showBottomBar = Boolean(rankingBadge || showHallmarkPill);
 
-  // Progressive metallic rim thickness scaled by donor level (I..X) or ornamentLevel (1..6)
-  const rimPadding = donorBorder
-    ? donorBorder.rimPadding
+  // Progressive metallic rim thickness scaled by donor level (I..X), prestige spec, or ornamentLevel (1..6)
+  const rimPadding = resolvedBorder
+    ? resolvedBorder.rimPadding
     : level >= 6
       ? 'p-[3.5px] sm:p-[4px]'
       : level >= 4
@@ -442,25 +487,23 @@ export const ProfileFrameCard: React.FC<ProfileFrameCardProps> = ({
 
   // Reserved outer margin so apex crest, side clasps, and bottom hallmark never clip
   const outerSafePad = `${
-    donorLevel && donorLevel >= 10
+    (donorLevel && donorLevel >= 10) || (isPrestige && level >= 6)
       ? 'pt-6 sm:pt-7'
-      : donorLevel && donorLevel >= 8
+      : (donorLevel && donorLevel >= 8) || hasTallCrown
         ? 'pt-5 sm:pt-6'
-        : hasTallCrown
-          ? 'pt-4 sm:pt-5'
-          : 'pt-2.5 sm:pt-3'
+        : 'pt-2.5 sm:pt-3'
   } ${
     (donorLevel && donorLevel >= 7) || level >= 4 ? 'px-1.5 sm:px-2' : 'px-0.5'
   } ${showBottomBar ? 'pb-3.5' : 'pb-1'}`;
 
-  const shimmerClass = donorBorder
-    ? donorBorder.shimmerClass
+  const shimmerClass = resolvedBorder
+    ? resolvedBorder.shimmerClass
     : style === 'diamond_crystal' || style === 'celestial_crown' || level >= 6
       ? 'tevok-frame-shimmer'
       : '';
 
-  const outerBorderGradient = donorBorder
-    ? donorBorder.borderGradient
+  const outerBorderGradient = resolvedBorder
+    ? resolvedBorder.borderGradient
     : style === 'diamond_crystal'
       ? `linear-gradient(125deg, #FFFFFF 0%, #7DD3FC 22%, #E0F2FE 48%, #38BDF8 72%, #FFFFFF 100%)`
       : style === 'platinum_chevron'
@@ -498,8 +541,8 @@ export const ProfileFrameCard: React.FC<ProfileFrameCardProps> = ({
         className={`relative w-full min-w-0 ${radii.outer} ${rimPadding} ${shimmerClass}`}
         style={{
           backgroundImage: outerBorderGradient,
-          boxShadow: donorBorder
-            ? donorBorder.boxShadow
+          boxShadow: resolvedBorder
+            ? resolvedBorder.boxShadow
             : level >= 5
               ? `0 0 22px -4px ${glow}, 0 8px 24px -10px rgba(0,0,0,0.45)`
               : level >= 3
@@ -507,14 +550,14 @@ export const ProfileFrameCard: React.FC<ProfileFrameCardProps> = ({
                 : `0 0 8px -3px ${glow}`,
         }}
       >
-        {/* Subtle outer prestige meridian halo (levels V..X for donors, >= 5 for others) */}
-        {donorBorder && donorBorder.outerHaloClass ? (
+        {/* Subtle outer prestige meridian halo (levels V..X for donors, prestige specs, >= 5 for others) */}
+        {resolvedBorder && resolvedBorder.outerHaloClass ? (
           <div
             aria-hidden="true"
-            className={`pointer-events-none absolute -inset-[5px] ${radii.outer} ${donorBorder.outerHaloClass}`}
-            style={donorBorder.outerHaloStyle}
+            className={`pointer-events-none absolute -inset-[5px] ${radii.outer} ${resolvedBorder.outerHaloClass}`}
+            style={resolvedBorder.outerHaloStyle}
           />
-        ) : !donorBorder && level >= 5 ? (
+        ) : !resolvedBorder && level >= 5 ? (
           <div
             aria-hidden="true"
             className={`pointer-events-none absolute -inset-[5px] ${radii.outer} border border-dashed`}
@@ -527,23 +570,23 @@ export const ProfileFrameCard: React.FC<ProfileFrameCardProps> = ({
         {/* Inner recessed dark gutter separating metallic bezel from card surface */}
         <div
           className={`relative w-full min-w-0 ${radii.middle} ${
-            donorBorder?.hasDoubleRail ? 'p-[2px]' : 'p-[1.5px]'
+            resolvedBorder?.hasDoubleRail ? 'p-[2px]' : 'p-[1.5px]'
           }`}
           style={{
             backgroundColor: innerTrack,
-            boxShadow: donorBorder?.hasInnerBeadTrack
-              ? `inset 0 0 0 1px ${donorBorder.innerBeadColor}`
-              : `inset 0 0 0 1px ${donorBorder?.doubleRailColor ?? `${secondary}${level >= 4 ? '66' : '38'}`}`,
+            boxShadow: resolvedBorder?.hasInnerBeadTrack
+              ? `inset 0 0 0 1px ${resolvedBorder.innerBeadColor}`
+              : `inset 0 0 0 1px ${resolvedBorder?.doubleRailColor ?? `${secondary}${level >= 4 ? '66' : '38'}`}`,
           }}
         >
-          {/* Optional secondary engraved hairline rail for donor levels II..X */}
+          {/* Optional secondary engraved hairline rail for prestige & donor tiers */}
           <div
             className={`relative w-full min-w-0 ${radii.inner} ${
-              donorBorder?.hasInnerBeadTrack ? 'ring-1 ring-inset' : ''
+              resolvedBorder?.hasInnerBeadTrack ? 'ring-1 ring-inset' : ''
             } ${innerClassName}`}
             style={
-              donorBorder?.hasInnerBeadTrack
-                ? { ['--tw-ring-color' as string]: donorBorder.doubleRailColor }
+              resolvedBorder?.hasInnerBeadTrack
+                ? { ['--tw-ring-color' as string]: resolvedBorder.doubleRailColor }
                 : undefined
             }
           >
@@ -557,9 +600,11 @@ export const ProfileFrameCard: React.FC<ProfileFrameCardProps> = ({
         <CornerFlourish corner="bl" frame={activeFrame} metalId={metalId} />
         <CornerFlourish corner="br" frame={activeFrame} metalId={metalId} />
 
-        {/* Left & right midpoint flank ornaments (bespoke for Donor III..X, clasps for other level >= 3) */}
+        {/* Left & right midpoint flank ornaments (bespoke for Donor III..X, Prestige >= 4, clasps for >= 3) */}
         {donorLevel ? (
           <DonorSideFlankOrnament level={donorLevel} frame={activeFrame} metalId={metalId} />
+        ) : isPrestige && level >= 4 ? (
+          <PrestigeSideFlankOrnament frame={activeFrame} metalId={metalId} />
         ) : (
           level >= 3 && (
             <>
@@ -586,21 +631,21 @@ export const ProfileFrameCard: React.FC<ProfileFrameCardProps> = ({
         {/* Centered sculpted apex crest */}
         <ApexCrest frame={activeFrame} metalId={metalId} jewelId={jewelId} />
 
-        {/* Bottom rim badges (optional ranking position & DOADOR I..X hallmark) */}
+        {/* Bottom rim badges (optional ranking position & hallmark ribbon) */}
         {showBottomBar && (
           <div className="pointer-events-none absolute left-1/2 -translate-x-1/2 -bottom-[11px] z-20 flex items-center gap-1.5 whitespace-nowrap">
-            {isDonor && showDonorHallmark && (
+            {showHallmarkPill && (
               <span
-                data-testid="donor-frame-hallmark"
+                data-testid={isDonor ? 'donor-frame-hallmark' : 'prestige-frame-hallmark'}
                 className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-[2px] text-[9px] sm:text-[10px] font-semibold uppercase ${
-                  donorBorder?.hallmarkClass ?? 'tracking-[0.14em]'
+                  resolvedBorder?.hallmarkClass ?? 'tracking-[0.14em]'
                 }`}
                 style={{
                   background:
-                    donorBorder?.hallmarkBg ??
+                    resolvedBorder?.hallmarkBg ??
                     'linear-gradient(90deg, #2D1A18 0%, #4A281E 50%, #2D1A18 100%)',
-                  borderColor: donorBorder?.hallmarkBorder ?? '#FFF4D8',
-                  color: donorBorder?.hallmarkText ?? '#FFF4D8',
+                  borderColor: resolvedBorder?.hallmarkBorder ?? '#FFF4D8',
+                  color: resolvedBorder?.hallmarkText ?? '#FFF4D8',
                   boxShadow: `0 2px 10px ${glow}`,
                 }}
               >

@@ -352,11 +352,11 @@ test('Collectibles centralizes all 203 flashcards, preserves legacy arrays, and 
   assert.equal(filterCollectibles(r.nextState, { status: 'unlocked' }).length, 2);
 });
 
-test('Achievements catalog is 366 (<= 400 Firestore cap) and Admin Integrity Report passes healthy', () => {
-  assert.equal(ALL_ACHIEVEMENTS.length, 366);
+test('Achievements catalog is 385 (<= 400 Firestore cap) and Admin Integrity Report passes healthy', () => {
+  assert.equal(ALL_ACHIEVEMENTS.length, 385);
   const report = buildAdminIntegrityReport(createInitialState());
   assert.equal(report.healthy, true, `Unexpected integrity issues: ${JSON.stringify(report.issues)}`);
-  assert.equal(report.counts.achievements, 366);
+  assert.equal(report.counts.achievements, 385);
   assert.equal(report.counts.formationCategories, 6);
   assert.equal(report.counts.formationTopics, 49);
   assert.equal(report.counts.formationJourneys, 10);

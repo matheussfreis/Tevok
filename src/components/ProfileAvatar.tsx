@@ -8,6 +8,7 @@ import {
   type RankingPositionBadgeSpec,
 } from '../utils/profileFrames';
 import { DonorPhotoBezelAccentsSvg } from './DonorFrameGeometry';
+import { isPrestigeStyledFrame, PrestigePhotoBezelAccentsSvg } from './PrestigeFrameGeometry';
 
 export type ProfileAvatarSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl';
 
@@ -458,6 +459,10 @@ const PhotoBezelSvg: React.FC<{
         />
       )}
 
+      {showMicroAccents && isPrestigeStyledFrame(frame) && (
+        <PrestigePhotoBezelAccentsSvg frame={frame} metalId={metalId} />
+      )}
+
       {showMicroAccents && (style === 'celestial_crown' || style === 'sovereign_halo') && (
         <g>
           {cardinalPts.map(([cx, cy, rot]) => (
@@ -533,7 +538,9 @@ const PhotoBezelSvg: React.FC<{
         )}
 
       {showMicroAccents &&
-        (style === 'notched_crest' || style === 'achievement_seal' || style === 'classic_bezel') && (
+        (style === 'notched_crest' ||
+          style === 'achievement_seal' ||
+          (style === 'classic_bezel' && level >= 2)) && (
           <g>
             {diagPts.map(([dx, dy], idx) => (
               <circle
@@ -690,7 +697,7 @@ const OrnamentalFrameSvg: React.FC<{
 
   // Sculpted apex crown/crest sitting strictly ABOVE top bezel (y <= 4)
   const renderApexFinial = () => {
-    if (style === 'celestial_crown' || level >= 6) {
+    if (style === 'celestial_crown' || style === 'mestre_grand_2' || style === 'mestre_supreme_1' || style === 'subscriber_imperial' || (level >= 6 && !isPrestigeStyledFrame(frame))) {
       return (
         <g>
           {/* Five-point Sovereign Crown resting cleanly on top rim */}
@@ -722,7 +729,7 @@ const OrnamentalFrameSvg: React.FC<{
       );
     }
 
-    if (style === 'sovereign_halo' || level === 5) {
+    if (style === 'sovereign_halo' || style === 'lider_sovereign' || level === 5) {
       return (
         <g>
           {/* Royal Tiara / Fleur-de-lis Apex Crest */}
@@ -744,7 +751,7 @@ const OrnamentalFrameSvg: React.FC<{
       );
     }
 
-    if (style === 'community_sigil') {
+    if (style === 'community_sigil' || style === 'community_alpha_relic' || style === 'community_beta_seal') {
       return (
         <g>
           {/* Heraldic Shield Sigil Crest */}
@@ -1270,8 +1277,8 @@ const OrnamentalFrameSvg: React.FC<{
             }
           />
 
-          {/* Diagonal forged rivets / starlets */}
-          {showMedium && (
+          {/* Diagonal forged rivets / starlets (suppressed on minimalist Ferro level 1) */}
+          {showMedium && !(style === 'classic_bezel' && level === 1) && (
             <g>
               <circle cx="16.4" cy="16.4" r={level >= 4 ? 1.5 : 1.15} fill={secondary} />
               <circle cx="83.6" cy="16.4" r={level >= 4 ? 1.5 : 1.15} fill={secondary} />
@@ -1284,12 +1291,23 @@ const OrnamentalFrameSvg: React.FC<{
           {showFull && style === 'platinum_chevron' && renderPlatinumChevrons()}
           {showFull && style === 'diamond_crystal' && renderDiamondCrystalRays()}
           {showFull && style === 'donor_sanctuary' && renderDonorSanctuary()}
+          {showFull && isPrestigeStyledFrame(frame) && (
+            <>
+              <PrestigePhotoBezelAccentsSvg frame={frame} metalId={metallicId} />
+              {level >= 5 && renderLaurelLeaves(level >= 6 ? 3 : 2)}
+            </>
+          )}
           {showFull && style === 'faceted_prism' && renderPrismFacets()}
 
           {showFull &&
             (style === 'filigree_arch' ||
               style === 'sovereign_halo' ||
               style === 'subscriber_velvet' ||
+              style === 'subscriber_editorial' ||
+              style === 'subscriber_imperial' ||
+              style === 'lider_sovereign' ||
+              style === 'community_alpha_relic' ||
+              style === 'community_beta_seal' ||
               style === 'community_sigil') &&
             renderSideArabesques(level >= 5)}
 
@@ -1297,6 +1315,8 @@ const OrnamentalFrameSvg: React.FC<{
             (style === 'imperial_laurel' ||
               style === 'ranking_laurel' ||
               style === 'celestial_crown' ||
+              style === 'mestre_grand_2' ||
+              style === 'mestre_supreme_1' ||
               style === 'achievement_seal') &&
             renderLaurelLeaves(level >= 6 ? 3 : level >= 4 ? 2 : 1)}
 

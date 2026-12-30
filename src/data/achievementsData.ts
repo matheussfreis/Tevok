@@ -1,5 +1,12 @@
 import { AchievementDef, AchievementRarity, TeolearnState } from '../types/teolearn';
 import { DONOR_ACHIEVEMENT_IDS, DONOR_TIERS, hasVerifiedDonorRecognitionForLevel } from '../config/donorTiers';
+import {
+  ACTIVITY_TIERS,
+  computeAccountAgeSnapshot,
+  countVerifiedActiveDays,
+  HISTORY_TIERS,
+  isHistoryTierReached,
+} from '../config/prestigeOrnaments';
 import { countCompletedQuickStudies } from './quickStudies';
 import { normalizeCompletedUnitIds } from './ntLessonMigration';
 
@@ -2140,6 +2147,43 @@ const INTERNAL_ACHIEVEMENTS: InternalAchievement[] = [
       target: 4,
     }),
   },
+  ...ACTIVITY_TIERS.map(
+    (tier): InternalAchievement => ({
+      id: tier.achievementId,
+      category: 'Constância',
+      title: tier.achievementTitle,
+      description: `${tier.achievementDescription} Desbloqueia a moldura "${tier.frameName}" (${tier.label}).`,
+      criteriaLabel: tier.achievementCriteriaLabel,
+      xpReward: 0,
+      rarity: tier.achievementRarity,
+      iconKey: tier.achievementIcon,
+      check: (s) => countVerifiedActiveDays(s) >= tier.minDays,
+      progress: (s) => ({
+        current: countVerifiedActiveDays(s),
+        target: tier.minDays,
+      }),
+    }),
+  ),
+  ...HISTORY_TIERS.map(
+    (tier): InternalAchievement => ({
+      id: tier.achievementId,
+      category: 'Comunidade & Evolução',
+      title: tier.achievementTitle,
+      description: `${tier.achievementDescription} Desbloqueia a moldura "${tier.frameName}" (${tier.label}).`,
+      criteriaLabel: tier.achievementCriteriaLabel,
+      xpReward: 0,
+      rarity: tier.achievementRarity,
+      iconKey: tier.achievementIcon,
+      check: (s) => isHistoryTierReached(tier, computeAccountAgeSnapshot(s.profile)),
+      progress: (s) => {
+        const snap = computeAccountAgeSnapshot(s.profile);
+        if (tier.thresholdType === 'days') {
+          return { current: snap.elapsedDays, target: tier.thresholdValue };
+        }
+        return { current: snap.elapsedYears, target: tier.thresholdValue };
+      },
+    }),
+  ),
 ];
 
 export const QUICK_STUDY_ACHIEVEMENT_IDS: readonly string[] = [
@@ -2192,7 +2236,7 @@ const INTERNAL_ACH_BY_ID = new Map<string, InternalAchievement>(
 
 export const ALL_ACHIEVEMENTS: AchievementDef[] = INTERNAL_ACHIEVEMENTS.map(
   ({ id, title, description, criteriaLabel, xpReward, category, rarity, donorLevel, iconKey }) => {
-    const scaledXp = donorLevel ? 0 : scaleAchievementXp(xpReward);
+    const scaledXp = donorLevel || xpReward <= 0 ? 0 : scaleAchievementXp(xpReward);
     return {
       id,
       title,

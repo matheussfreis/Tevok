@@ -937,13 +937,20 @@ export default function App() {
           qsReconcile.creditedFormationTopicIds.length +
           qsReconcile.creditedFormationJourneyIds.length +
           qsReconcile.creditedCharacterIds.length;
+        const isPureMilestoneUnlock = totalActivitiesReconciled === 0 && qsReconcile.xpGranted === 0;
         enqueueToastBatch([
           {
             id: `study-reconcile-${Date.now()}`,
-            kind: 'mission',
-            title: 'Progresso e recompensas reconciliados',
-            subtitle: `${totalActivitiesReconciled} estudo(s) + ${qsReconcile.unlockedAchievementIds.length} conquista(s) atualizados`,
-            praise: 'Seu progresso anterior foi verificado e o XP pendente foi creditado com integridade.',
+            kind: isPureMilestoneUnlock ? 'achievement' : 'mission',
+            title: isPureMilestoneUnlock
+              ? 'Novos marcos e molduras desbloqueados'
+              : 'Progresso e recompensas reconciliados',
+            subtitle: isPureMilestoneUnlock
+              ? `${qsReconcile.unlockedAchievementIds.length} conquista(s) de constância e história liberadas`
+              : `${totalActivitiesReconciled} estudo(s) + ${qsReconcile.unlockedAchievementIds.length} conquista(s) atualizados`,
+            praise: isPureMilestoneUnlock
+              ? 'Sua caminhada contínua e tempo de conta no Tevok foram reconhecidos com novas insígnias e molduras.'
+              : 'Seu progresso anterior foi verificado e o XP pendente foi creditado com integridade.',
             xpBonus: qsReconcile.xpGranted,
             prevXp: effectiveWithIntros.xp,
             newXp: finalHydratedState.xp,
@@ -2136,7 +2143,7 @@ export default function App() {
   const bumpMinutes = (prev: TeolearnState, minutes: number) => {
     const today = getTodayDateStr();
     const prevDates = prev.activeStudyDates ?? [];
-    const activeStudyDates = prevDates.includes(today) ? prevDates : [...prevDates, today].slice(-365);
+    const activeStudyDates = prevDates.includes(today) ? prevDates : [...prevDates, today].slice(-500);
     if (prev.lastActiveDate === today) {
       const nextStreak = Math.max(1, prev.streakDays);
       return {

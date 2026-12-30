@@ -219,8 +219,8 @@ test('v0.5.4 Gift progress tracks 7 steps, records "Não sei" separately, suppor
   assert.equal(rTheme.xpAwarded, 20);
 });
 
-test('v0.5.4 Adaptive Review integrates studied gifts and "Não sei" gift quiz items; Achievements catalog is 366 (<= 400)', () => {
-  assert.equal(ALL_ACHIEVEMENTS.length, 366);
+test('v0.5.4 Adaptive Review integrates studied gifts and "Não sei" gift quiz items; Achievements catalog is 385 (<= 400)', () => {
+  assert.equal(ALL_ACHIEVEMENTS.length, 385);
   assert.ok(ALL_ACHIEVEMENTS.length <= 400);
 
   const state = createInitialState();

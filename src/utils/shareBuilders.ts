@@ -261,6 +261,8 @@ export function buildProfileShareInput(opts: ProfileShareOptions): ShareCardInpu
     specialRecognitionIds: state.specialRecognitionIds,
     persistedUnlockedFrameIds: state.unlockedFrameIds,
     currentRankingPosition: allowRankingBadge && rankingEntry ? rankingEntry.position : null,
+    activityState: state,
+    accountProfile: state.profile,
   });
   const effectiveShareFrame = resolveEffectiveProfileFrame({
     equippedFrameId: state.profile.equippedFrameId ?? null,

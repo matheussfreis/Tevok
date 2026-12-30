@@ -15,6 +15,24 @@ import {
   type ProfileFrameDefinition,
 } from './profileFrames';
 
+function isCanvasPrestigeStyle(style: ProfileFrameDefinition['ornamentStyle']): boolean {
+  switch (style) {
+    case 'lider_sovereign':
+    case 'celestial_crown':
+    case 'mestre_grand_2':
+    case 'mestre_supreme_1':
+    case 'subscriber_editorial':
+    case 'subscriber_imperial':
+    case 'community_alpha_relic':
+    case 'community_beta_seal':
+    case 'activity_constancy':
+    case 'history_chronicle':
+      return true;
+    default:
+      return false;
+  }
+}
+
 function drawDiamond(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -579,6 +597,38 @@ function createMaterialGradient(
       grad.addColorStop(0.85, primary);
       grad.addColorStop(1, secondary);
     }
+  } else if (style === 'mestre_supreme_1') {
+    grad.addColorStop(0, '#FFFFFF');
+    grad.addColorStop(0.22, '#F7D774');
+    grad.addColorStop(0.44, '#C94452');
+    grad.addColorStop(0.64, '#FFFCE8');
+    grad.addColorStop(0.84, '#ECC45E');
+    grad.addColorStop(1, '#FFFFFF');
+  } else if (style === 'mestre_grand_2' || style === 'celestial_crown' || style === 'lider_sovereign') {
+    grad.addColorStop(0, '#FFF8D8');
+    grad.addColorStop(0.26, primary);
+    grad.addColorStop(0.52, accent);
+    grad.addColorStop(0.78, secondary);
+    grad.addColorStop(1, '#FFFFFF');
+  } else if (style === 'subscriber_imperial' || style === 'community_beta_seal') {
+    grad.addColorStop(0, '#FFFFFF');
+    grad.addColorStop(0.26, primary);
+    grad.addColorStop(0.54, accent);
+    grad.addColorStop(0.82, secondary);
+    grad.addColorStop(1, '#EFF6FF');
+  } else if (style === 'history_chronicle' && (frame.historyLevel ?? 1) === 12) {
+    grad.addColorStop(0, '#FFFFFF');
+    grad.addColorStop(0.2, '#F6D57A');
+    grad.addColorStop(0.42, '#D95B43');
+    grad.addColorStop(0.66, '#FFF9E6');
+    grad.addColorStop(0.84, '#ECC460');
+    grad.addColorStop(1, '#FFFFFF');
+  } else if (style === 'activity_constancy' && (frame.activityLevel ?? 1) === 7) {
+    grad.addColorStop(0, '#FFFFFF');
+    grad.addColorStop(0.24, '#F2CE6D');
+    grad.addColorStop(0.5, '#10B981');
+    grad.addColorStop(0.76, '#FFF8D2');
+    grad.addColorStop(1, '#F2CE6D');
   } else {
     grad.addColorStop(0, secondary);
     grad.addColorStop(0.36, primary);
@@ -835,6 +885,52 @@ export function drawCanvasPhotoBezel(params: {
         ctx.stroke();
       }
     }
+  } else if (isCanvasPrestigeStyle(style)) {
+    if (level <= 2) {
+      ctx.beginPath();
+      ctx.arc(cx, cy - bezelR, Math.max(2.0, r * 0.036), 0, Math.PI * 2);
+      ctx.fillStyle = secondary;
+      ctx.fill();
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 0.7;
+      ctx.stroke();
+    } else {
+      for (const deg of cardinals) {
+        const rad = ((deg - 90) * Math.PI) / 180;
+        ctx.save();
+        ctx.translate(cx + Math.cos(rad) * bezelR, cy + Math.sin(rad) * bezelR);
+        ctx.rotate(rad + Math.PI / 2);
+        drawDiamond(
+          ctx,
+          0,
+          0,
+          Math.max(3.2, r * (level >= 6 ? 0.068 : 0.056)),
+          Math.max(4.4, r * (level >= 6 ? 0.095 : 0.078)),
+          level >= 6 ? '#FFFFFF' : metallicGrad,
+          accent,
+          0.95,
+        );
+        ctx.restore();
+      }
+      if (level >= 4) {
+        for (const deg of diags) {
+          const rad = (deg * Math.PI) / 180;
+          ctx.beginPath();
+          ctx.arc(
+            cx + Math.cos(rad) * bezelR,
+            cy + Math.sin(rad) * bezelR,
+            Math.max(2.1, r * (level >= 6 ? 0.044 : 0.036)),
+            0,
+            Math.PI * 2,
+          );
+          ctx.fillStyle = secondary;
+          ctx.fill();
+          ctx.strokeStyle = innerTrack;
+          ctx.lineWidth = 0.7;
+          ctx.stroke();
+        }
+      }
+    }
   } else if (style === 'celestial_crown' || style === 'sovereign_halo') {
     for (const deg of cardinals) {
       const rad = ((deg - 90) * Math.PI) / 180;
@@ -844,7 +940,7 @@ export function drawCanvasPhotoBezel(params: {
       drawDiamond(ctx, 0, 0, Math.max(3.0, r * 0.058), Math.max(4.0, r * 0.08), metallicGrad, secondary, 0.9);
       ctx.restore();
     }
-  } else {
+  } else if (!(style === 'classic_bezel' && level === 1)) {
     for (const deg of diags) {
       const rad = (deg * Math.PI) / 180;
       ctx.beginPath();
@@ -1277,6 +1373,59 @@ function drawCardCornerFlourish(
       ctx.lineWidth = 0.8;
       ctx.stroke();
     }
+  } else if (isCanvasPrestigeStyle(style)) {
+    const isSupreme = style === 'mestre_supreme_1' || (style === 'history_chronicle' && (frame.historyLevel ?? 1) === 12);
+    if (level <= 2) {
+      ctx.beginPath();
+      ctx.moveTo(2.5, 19);
+      ctx.bezierCurveTo(2.5, 8, 8, 2.5, 19, 2.5);
+      ctx.strokeStyle = primary;
+      ctx.lineWidth = 1.85;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(6.2, 6.2, 1.35, 0, Math.PI * 2);
+      ctx.fillStyle = secondary;
+      ctx.fill();
+    } else if (level <= 4) {
+      ctx.beginPath();
+      ctx.moveTo(1.8, 25);
+      ctx.lineTo(1.8, 8);
+      ctx.quadraticCurveTo(1.8, 1.8, 8, 1.8);
+      ctx.lineTo(25, 1.8);
+      ctx.strokeStyle = metallicGrad;
+      ctx.lineWidth = 2.8;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(6.2, 18);
+      ctx.quadraticCurveTo(7.5, 7.5, 18, 6.2);
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      drawDiamond(ctx, 6.5, 6.5, 4.4, 4.4, accent, secondary, 0.85);
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(1, 31);
+      ctx.lineTo(1, 9.5);
+      ctx.quadraticCurveTo(1, 1, 9.5, 1);
+      ctx.lineTo(31, 1);
+      ctx.strokeStyle = metallicGrad;
+      ctx.lineWidth = isSupreme ? 3.8 : 3.2;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(6, 24);
+      ctx.bezierCurveTo(6.5, 12, 12, 6.5, 24, 6);
+      ctx.strokeStyle = isSupreme ? '#FFFFFF' : secondary;
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+      drawDiamond(ctx, 7.2, 7.2, 5.8, 5.8, isSupreme ? '#FFFFFF' : accent, secondary, 0.95);
+      ctx.beginPath();
+      ctx.arc(7.2, 7.2, 2.0, 0, Math.PI * 2);
+      ctx.fillStyle = accent;
+      ctx.fill();
+    }
   } else if (style === 'celestial_crown' || style === 'sovereign_halo') {
     ctx.beginPath();
     ctx.moveTo(2, 26);
@@ -1371,6 +1520,16 @@ function drawCardCornerFlourish(
     ctx.lineWidth = 2.4;
     ctx.stroke();
     drawDiamond(ctx, 5.5, 5.5, 3.5, 3.5, secondary, innerTrack, 0.6);
+  } else if (level === 1 && style === 'classic_bezel') {
+    ctx.beginPath();
+    ctx.moveTo(2.5, 11);
+    ctx.lineTo(2.5, 6);
+    ctx.quadraticCurveTo(2.5, 2.5, 6, 2.5);
+    ctx.lineTo(11, 2.5);
+    ctx.strokeStyle = primary;
+    ctx.lineWidth = 1.6;
+    ctx.lineCap = 'round';
+    ctx.stroke();
   } else {
     ctx.beginPath();
     ctx.moveTo(2.5, 14);
@@ -1501,14 +1660,208 @@ export function drawCanvasCardOrnamentalFrame(params: {
   // 7. Centered top apex crest anchored neatly on the top rim (inside canvas bounds!)
   const cx = width / 2;
   const crestScale =
-    style === 'celestial_crown' || style === 'donor_sanctuary' || style === 'diamond_crystal'
+    style === 'celestial_crown' ||
+    style === 'donor_sanctuary' ||
+    style === 'diamond_crystal' ||
+    style === 'mestre_supreme_1' ||
+    style === 'mestre_grand_2' ||
+    style === 'lider_sovereign' ||
+    (isCanvasPrestigeStyle(style) && level >= 5)
       ? 1.75
       : 1.5;
   ctx.save();
   ctx.translate(cx, fy + 2);
   ctx.scale(crestScale, crestScale);
 
-  if (
+  if (isCanvasPrestigeStyle(style)) {
+    if (
+      style === 'mestre_supreme_1' ||
+      (style === 'history_chronicle' && (frame.historyLevel ?? 1) === 12) ||
+      (style === 'activity_constancy' && (frame.activityLevel ?? 1) === 7)
+    ) {
+      // Supreme 7-point heirloom crown + wings + rays + center gem
+      ctx.beginPath();
+      ctx.arc(0, 4, 30, Math.PI, 0, false);
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 1.25;
+      ctx.stroke();
+
+      ctx.strokeStyle = '#FFFDF5';
+      ctx.lineWidth = 1.15;
+      ctx.lineCap = 'round';
+      for (const [x1, y1, x2, y2] of [
+        [0, -10, 0, -21],
+        [-9, -8, -15, -17],
+        [9, -8, 15, -17],
+      ]) {
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.moveTo(-36, 4);
+      ctx.bezierCurveTo(-26, -10, -14, -10, -6, -1);
+      ctx.bezierCurveTo(-16, 4, -26, 6, -36, 4);
+      ctx.closePath();
+      ctx.fillStyle = metallicGrad;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(36, 4);
+      ctx.bezierCurveTo(26, -10, 14, -10, 6, -1);
+      ctx.bezierCurveTo(16, 4, 26, 6, 36, 4);
+      ctx.closePath();
+      ctx.fillStyle = metallicGrad;
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(-26, 5);
+      ctx.lineTo(-21, -7);
+      ctx.lineTo(-13, -1);
+      ctx.lineTo(-7, -11);
+      ctx.lineTo(-3, -3);
+      ctx.lineTo(0, -16);
+      ctx.lineTo(3, -3);
+      ctx.lineTo(7, -11);
+      ctx.lineTo(13, -1);
+      ctx.lineTo(21, -7);
+      ctx.lineTo(26, 5);
+      ctx.quadraticCurveTo(0, 1, -26, 5);
+      ctx.closePath();
+      ctx.fillStyle = metallicGrad;
+      ctx.fill();
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+      drawDiamond(ctx, 0, -18, 4.8, 6.2, '#FFFFFF', accent, 0.85);
+      drawDiamond(ctx, 0, -2.5, 3.2, 4.4, accent, '#FFFFFF', 0.75);
+    } else if (
+      style === 'lider_sovereign' ||
+      style === 'celestial_crown' ||
+      style === 'mestre_grand_2' ||
+      style === 'subscriber_imperial'
+    ) {
+      // Sovereign / Imperial Winged Crown + Sapphire/Gold Keystone
+      ctx.beginPath();
+      ctx.moveTo(-34, 4);
+      ctx.bezierCurveTo(-24, -8, -14, -8, -5, 0);
+      ctx.bezierCurveTo(-14, 3.5, -24, 5, -34, 4);
+      ctx.closePath();
+      ctx.fillStyle = metallicGrad;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(34, 4);
+      ctx.bezierCurveTo(24, -8, 14, -8, 5, 0);
+      ctx.bezierCurveTo(14, 3.5, 24, 5, 34, 4);
+      ctx.closePath();
+      ctx.fillStyle = metallicGrad;
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(-22, 5);
+      ctx.lineTo(-16, -8);
+      ctx.lineTo(-8, -1);
+      ctx.lineTo(0, -13);
+      ctx.lineTo(8, -1);
+      ctx.lineTo(16, -8);
+      ctx.lineTo(22, 5);
+      ctx.quadraticCurveTo(0, 1, -22, 5);
+      ctx.closePath();
+      ctx.fillStyle = metallicGrad;
+      ctx.fill();
+      ctx.strokeStyle = '#FFF8D8';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+      drawDiamond(ctx, 0, -14.5, 3.8, 5.2, accent, '#FFFFFF', 0.8);
+      drawDiamond(ctx, 0, -2, 2.8, 3.8, accent, '#FFFFFF', 0.7);
+    } else if (style === 'community_alpha_relic' || style === 'community_beta_seal') {
+      const symbol = style === 'community_alpha_relic' ? 'α' : 'β';
+      ctx.beginPath();
+      ctx.moveTo(-28, 4);
+      ctx.bezierCurveTo(-20, -6, -12, -7, -6, 0);
+      ctx.bezierCurveTo(-12, 3, -20, 4.5, -28, 4);
+      ctx.closePath();
+      ctx.fillStyle = metallicGrad;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(28, 4);
+      ctx.bezierCurveTo(20, -6, 12, -7, 6, 0);
+      ctx.bezierCurveTo(12, 3, 20, 4.5, 28, 4);
+      ctx.closePath();
+      ctx.fillStyle = metallicGrad;
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(-12, -11);
+      ctx.lineTo(12, -11);
+      ctx.lineTo(13, 0);
+      ctx.quadraticCurveTo(11, 8, 0, 11);
+      ctx.quadraticCurveTo(-11, 8, -13, 0);
+      ctx.closePath();
+      ctx.fillStyle = metallicGrad;
+      ctx.fill();
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+      ctx.fillStyle = innerTrack;
+      ctx.font = '800 13px Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(symbol, 0, 0);
+    } else if (style === 'subscriber_editorial') {
+      ctx.beginPath();
+      ctx.moveTo(-10, -10);
+      ctx.lineTo(10, -10);
+      ctx.lineTo(10, 4);
+      ctx.lineTo(0, 10);
+      ctx.lineTo(-10, 4);
+      ctx.closePath();
+      ctx.fillStyle = metallicGrad;
+      ctx.fill();
+      ctx.strokeStyle = '#FFF8DE';
+      ctx.lineWidth = 1.0;
+      ctx.stroke();
+      drawDiamond(ctx, 0, -2, 3.6, 4.8, innerTrack, '#FFF8DE', 0.8);
+    } else if (level >= 5) {
+      // Activity V-VI / History VII-XI winged seal crest
+      ctx.beginPath();
+      ctx.moveTo(-26, 4);
+      ctx.bezierCurveTo(-18, -6, -10, -7, -5, 0);
+      ctx.bezierCurveTo(-11, 3, -18, 4, -26, 4);
+      ctx.closePath();
+      ctx.fillStyle = metallicGrad;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(26, 4);
+      ctx.bezierCurveTo(18, -6, 10, -7, 5, 0);
+      ctx.bezierCurveTo(11, 3, 18, 4, 26, 4);
+      ctx.closePath();
+      ctx.fillStyle = metallicGrad;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(0, -1, 8.5, 0, Math.PI * 2);
+      ctx.fillStyle = metallicGrad;
+      ctx.fill();
+      ctx.strokeStyle = '#FFFDF5';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+      drawDiamond(ctx, 0, -1, 3.6, 4.8, accent, '#FFFDF5', 0.75);
+    } else if (level >= 3) {
+      drawDiamond(ctx, 0, -1, 8.2, 8.2, metallicGrad, secondary, 1.0);
+      ctx.beginPath();
+      ctx.arc(0, -1, 2.2, 0, Math.PI * 2);
+      ctx.fillStyle = accent;
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.arc(0, 0, 4.8, 0, Math.PI * 2);
+      ctx.fillStyle = primary;
+      ctx.fill();
+      ctx.strokeStyle = secondary;
+      ctx.lineWidth = 0.9;
+      ctx.stroke();
+    }
+  } else if (
     style === 'celestial_crown' ||
     (level >= 6 && style !== 'donor_sanctuary' && style !== 'diamond_crystal')
   ) {
@@ -1806,21 +2159,26 @@ export function drawCanvasCardOrnamentalFrame(params: {
   }
   ctx.restore();
 
-  // 8. Bottom rim hallmark (`DOADOR DO TEVOK`) and/or discreet ranking badge pill
+  // 8. Bottom rim hallmark (`DOADOR DO TEVOK`, `LÍDER I`, `MESTRE I`, `10 ANOS TEVOK`, etc.) and/or ranking badge pill
   const rankingBadge = showRankingBadge ? formatRankingPositionBadge(rankingPosition) : null;
-  const showDonorPill = isDonor && showDonorHallmark;
-  if (showDonorPill || rankingBadge) {
+  const showHallmarkPill = (isDonor && showDonorHallmark) || (!isDonor && Boolean(frame.hallmarkLabel));
+  if (showHallmarkPill || rankingBadge) {
     const pills: Array<{ label: string; w: number; fill: string; stroke: string; textColor: string; diamond?: boolean }> = [];
     ctx.font = `700 17px ${fontFamily ?? '"IBM Plex Mono", sans-serif'}`;
-    if (showDonorPill) {
-      const label = frame.hallmarkLabel ?? 'DOADOR DO TEVOK';
+    if (showHallmarkPill) {
+      const label = (frame.hallmarkLabel ?? 'DOADOR DO TEVOK').toUpperCase();
       const w = ctx.measureText(label).width + 44;
+      const isSupreme =
+        (isDonor && (frame.donorLevel ?? 1) >= 9) ||
+        style === 'mestre_supreme_1' ||
+        (style === 'history_chronicle' && (frame.historyLevel ?? 1) === 12) ||
+        (style === 'activity_constancy' && (frame.activityLevel ?? 1) === 7);
       pills.push({
         label,
         w,
         fill: innerTrack,
-        stroke: (frame.donorLevel ?? 1) >= 9 ? '#FFFFFF' : secondary,
-        textColor: (frame.donorLevel ?? 1) >= 9 ? '#FFFFFF' : secondary,
+        stroke: isSupreme ? '#FFFFFF' : secondary,
+        textColor: isSupreme ? '#FFFFFF' : secondary,
         diamond: true,
       });
     }

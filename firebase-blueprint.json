@@ -66,7 +66,7 @@
         "lastActiveDate": { "type": "string" },
         "lastDailyReadingDate": { "type": "string" },
         "minutesStudiedToday": { "type": "integer" },
-        "activeStudyDates": { "type": "array", "items": { "type": "string" } },
+        "activeStudyDates": { "type": "array", "maxItems": 500, "items": { "type": "string" } },
         "xpHistory": { "type": "array", "items": { "type": "object" } },
         "rankHistory": { "type": "array", "items": { "type": "object" } },
         "tutorialSeen": { "type": "boolean" },

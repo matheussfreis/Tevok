@@ -318,7 +318,7 @@ service cloud.firestore {
         && isBoundedString(data.lastActiveDate, 20)
         && (!('lastDailyReadingDate' in data) || isBoundedString(data.lastDailyReadingDate, 20))
         && isBoundedInt(data.minutesStudiedToday, 0, 1440)
-        && data.activeStudyDates is list && data.activeStudyDates.size() <= 366
+        && data.activeStudyDates is list && data.activeStudyDates.size() <= 500
         && data.xpHistory is list && data.xpHistory.size() <= 60
         && data.rankHistory is list && data.rankHistory.size() <= 50
         && data.tutorialSeen is bool
