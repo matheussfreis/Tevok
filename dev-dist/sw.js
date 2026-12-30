@@ -70,7 +70,7 @@ if (!self.define) {
 define(['./workbox-e29fee8a'], (function (workbox) { 'use strict';
 
   workbox.setCacheNameDetails({
-    prefix: "tevok-pwa-v17"
+    prefix: "tevok-pwa-v18"
   });
   self.addEventListener('message', event => {
     if (event.data && event.data.type === 'SKIP_WAITING') {
@@ -88,7 +88,7 @@ define(['./workbox-e29fee8a'], (function (workbox) { 'use strict';
     "revision": "3ca0b8505b4bec776b69afdba2768812"
   }, {
     "url": "/index.html",
-    "revision": "0.n3t47pdmo68"
+    "revision": "0.8cvc67dvq28"
   }], {});
   workbox.cleanupOutdatedCaches();
   workbox.registerRoute(new workbox.NavigationRoute(workbox.createHandlerBoundToURL("/index.html"), {
@@ -98,7 +98,7 @@ define(['./workbox-e29fee8a'], (function (workbox) { 'use strict';
   workbox.registerRoute(/\/connectivity\.json(\?.*)?$/i, new workbox.NetworkOnly(), 'GET');
   workbox.registerRoute(/^https:\/\/(cdn\.jsdelivr\.net\/gh\/thiagobodruk\/bible|raw\.githubusercontent\.com\/thiagobodruk\/bible)\/.*/i, new workbox.NetworkOnly(), 'GET');
   workbox.registerRoute(/^https:\/\/fonts\.googleapis\.com\/.*/i, new workbox.StaleWhileRevalidate({
-    "cacheName": "tevok-google-fonts-css-v17",
+    "cacheName": "tevok-google-fonts-css-v18",
     plugins: [new workbox.ExpirationPlugin({
       maxEntries: 10,
       maxAgeSeconds: 2592000
@@ -107,7 +107,7 @@ define(['./workbox-e29fee8a'], (function (workbox) { 'use strict';
     })]
   }), 'GET');
   workbox.registerRoute(/^https:\/\/fonts\.gstatic\.com\/.*/i, new workbox.CacheFirst({
-    "cacheName": "tevok-google-fonts-files-v17",
+    "cacheName": "tevok-google-fonts-files-v18",
     plugins: [new workbox.ExpirationPlugin({
       maxEntries: 20,
       maxAgeSeconds: 31536000

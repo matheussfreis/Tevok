@@ -270,6 +270,46 @@ export function normalizeReligiousPromptState(raw: unknown): ReligiousPromptStat
 }
 
 /**
+ * Semantic equality check for ReligiousPreference (ignores updatedAtIso and undefined vs null).
+ */
+export function areReligiousPreferencesEqual(
+  a: ReligiousPreference | null | undefined,
+  b: ReligiousPreference | null | undefined,
+): boolean {
+  const na = normalizeReligiousPreference(a);
+  const nb = normalizeReligiousPreference(b);
+  if (!na && !nb) return true;
+  if (!na || !nb) return false;
+  return (
+    na.traditionId === nb.traditionId &&
+    (na.denominationId ?? null) === (nb.denominationId ?? null) &&
+    (na.customLabel ?? '') === (nb.customLabel ?? '') &&
+    na.visibility === nb.visibility
+  );
+}
+
+/**
+ * Ensures profiles that already have a persisted religiousPreference are always recognized
+ * as having completed the prompt — including legacy records saved without religiousPromptState.
+ */
+export function resolveEffectiveReligiousPromptState(
+  pref: ReligiousPreference | null | undefined,
+  promptState: ReligiousPromptState | null | undefined,
+  fallbackNow?: Date,
+): ReligiousPromptState {
+  const normalizedPref = normalizeReligiousPreference(pref);
+  const normalizedPrompt = normalizeReligiousPromptState(promptState);
+  if (normalizedPref && normalizedPrompt.status !== 'completed') {
+    const parsedTs = Date.parse(normalizedPref.updatedAtIso);
+    const refDate = Number.isFinite(parsedTs)
+      ? new Date(parsedTs)
+      : fallbackNow ?? new Date();
+    return buildCompletedReligiousPromptState(normalizedPrompt, refDate);
+  }
+  return normalizedPrompt;
+}
+
+/**
  * Formats the user's chosen tradition/denomination cleanly for private display.
  * Returns null if not set or if user chose "Prefiro não informar".
  */

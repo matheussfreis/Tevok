@@ -19,6 +19,7 @@ import {
   normalizeProfilePhotoMeta,
   type ProfilePhotoDraft,
 } from '../utils/profilePhoto';
+import { areReligiousPreferencesEqual } from '../data/religiousTraditionsData';
 import { ProfilePhotoEditor } from './ProfilePhotoEditor';
 import { ReligiousPreferenceSelector } from './ReligiousPreferenceSelector';
 
@@ -195,8 +196,10 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
       photoDraft.showPhotoInRanking !== initialPhoto.showPhotoInRanking ||
       photoDraft.googlePhotoUrl !== initialPhoto.googlePhotoUrl ||
       photoDraft.customPhotoDataUrl !== initialPhoto.customPhotoDataUrl;
-    const religiousChanged =
-      JSON.stringify(editReligiousPref ?? null) !== JSON.stringify(religiousPreference ?? null);
+    const religiousChanged = !areReligiousPreferencesEqual(
+      editReligiousPref,
+      religiousPreference,
+    );
 
     if (!nameChanged && !birthDateChanged && !photoChanged && !religiousChanged) {
       onClose();

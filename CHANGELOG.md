@@ -1,9 +1,23 @@
 # Tevok — CHANGELOG
 
-Versão atual: 0.5.7
+Versão atual: 0.5.8
 
 Registro oficial, permanente e cronológico das alterações concluídas no Tevok.
 Padrão de versionamento: `MAJOR.MINOR.PATCH` (dígitos de `0` a `9` em cada posição, incremento único por ciclo concluído).
+
+---
+
+## [0.5.8] — 29/12/2026
+
+### Fixed
+- **Persistência Real da Tradição Cristã, Denominação e Estado do Convite** (`src/services/tevokRepository.ts`): identificada e corrigida a causa raiz — `buildStudyBucketPayload` (`case 'library'`) omitia `religiousPreference` e `religiousPromptState`, descartando ambos silenciosamente em toda gravação no Cloud Firestore mesmo com `detectDirtyScopes` e `firestore.rules` já configurados. Agora ambos são normalizados e gravados explicitamente no bucket `library` (`isOwner(uid)` apenas), inclusive gravando `religiousPreference: null` na remoção intencional, e `updateProfileIdentity` devolve `religiousPromptState` para sincronização imediata do estado local e cache. — *Módulo: Perfil / Persistência Firestore · Impacto: Alto*
+- **Consistência `null` vs `undefined` & Reconhecimento de Perfis Legados** (`src/data/religiousTraditionsData.ts`, `src/engine/storage.ts`, `src/services/conflictResolver.ts`, `src/components/EditProfileModal.tsx`, `src/App.tsx`): introduzidos `areReligiousPreferencesEqual` (igualdade semântica ignorando `updatedAtIso` e `undefined` vs `null`) e `resolveEffectiveReligiousPromptState` (reconhece automaticamente perfis antigos com `religiousPreference` preenchida como `completed`, evitando reexibir o convite). — *Módulo: Perfil / Sincronização · Impacto: Alto*
+
+### Improved
+- **Gating Estrito de Notificação e Banners Pós-Carregamento** (`src/engine/notificationsEngine.ts`, `src/components/Dashboard.tsx`, `src/components/ProfileModule.tsx`, `src/App.tsx`): a notificação `notif-profile-religious-tradition-v056` e os banners de convite em Início e Perfil passaram a exigir `profileLoaded === true`, impedindo que estados temporários de carregamento ou falha de leitura sejam tratados como "não preenchido". Escolha `"Prefiro não informar"`, edição, remoção, adiamento e dispensa permanecem respeitados após fechar/reabrir ou logout/login. — *Módulo: Notificações / Perfil · Impacto: Médio*
+
+### Security, Quality & Versioning
+- **Blueprint, ESLint de Regras, Suíte `v0.5.8` & Documentação** (`firebase-blueprint.json`, `src/utils/v058ReligiousPersistence.test.ts`, `src/config/versioning.ts`, `src/config/versioning.test.ts`, `DOSSIE_TECNICO_TEVOK.md`, `src/config/technicalDossierData.ts`, `package.json`): `religiousPreference` e `religiousPromptState` documentados no bucket owner-only `library`; `firestore.rules` auditado com ESLint (`0` erros/avisos, sem enfraquecimento); nova suíte cobrindo todos os `9` cenários obrigatórios (novo cadastro, fechar/reabrir, supressão pós-salvamento, logout/login, edição preservando biblioteca, `"nao_informar"`/remoção, propagação de falha, perfil legado e convite apenas após carregamento); versão oficial atualizada de `0.5.7` para `0.5.8` (esquema PWA `v18`). — *Módulo: Qualidade / Segurança · Impacto: Médio*
 
 ---
 

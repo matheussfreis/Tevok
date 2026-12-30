@@ -114,6 +114,14 @@
         "quickStudyReconciliations": { "type": "array", "maxItems": 50, "items": { "type": "object" } },
         "christianFormationProgress": { "type": "object" },
         "christianFormationDiary": { "type": "array", "maxItems": 500, "items": { "type": "object" } },
+        "religiousPreference": {
+          "type": ["object", "null"],
+          "description": "Dado sensível protegido (LGPD Art. 5º, II), isolado exclusivamente no bucket owner-only 'library' (nunca exposto no ranking, compartilhamentos, analytics ou painel admin)."
+        },
+        "religiousPromptState": {
+          "type": "object",
+          "description": "Estado persistido do convite opcional de tradição cristã (pending, snoozed, dismissed, completed), evitando repetição após resposta."
+        },
         "dailyActivityCounts": { "type": "object" },
         "dailyTaskHistory": { "type": "array", "maxItems": 35, "items": { "type": "object" } },
         "collectiblesData": { "type": "object" },

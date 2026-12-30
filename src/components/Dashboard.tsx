@@ -74,6 +74,7 @@ interface DashboardProps {
   onOpenReligiousPreference?: () => void;
   onSnoozeReligiousInvite?: () => void;
   onDismissReligiousInvite?: () => void;
+  profileLoaded?: boolean;
 }
 
 export const Dashboard: React.FC<DashboardProps> = ({
@@ -86,6 +87,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onOpenReligiousPreference,
   onSnoozeReligiousInvite,
   onDismissReligiousInvite,
+  profileLoaded = true,
 }) => {
   const [showIdentityDetails, setShowIdentityDetails] = useUiPref('dash:identity', false);
   const [showEssential, setShowEssential] = useUiPref('dash:essential', true);
@@ -146,12 +148,13 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const essentialRec = useMemo(() => recommendEssentialStudy(state), [state]);
   const showReligiousInvite = useMemo(
     () =>
+      profileLoaded !== false &&
       Boolean(onOpenReligiousPreference) &&
       shouldShowReligiousUpdateInvite(
         state.religiousPreference,
         state.religiousPromptState,
       ),
-    [onOpenReligiousPreference, state.religiousPreference, state.religiousPromptState],
+    [profileLoaded, onOpenReligiousPreference, state.religiousPreference, state.religiousPromptState],
   );
   const activeFormationTopic = useMemo(() => {
     const cf = normalizeFormationProgress(state.christianFormationProgress);

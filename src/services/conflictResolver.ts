@@ -20,6 +20,10 @@ import { TeolearnState } from '../types/teolearn';
 import type { FormationTopicProgress } from '../data/christianFormationTypes';
 import { FORMATION_JOURNEYS, FORMATION_TOPIC_BY_ID } from '../data/christianFormationData';
 import { mergeGiftsProgressStates } from '../data/giftsThemesData';
+import {
+  areReligiousPreferencesEqual,
+  normalizeReligiousPreference,
+} from '../data/religiousTraditionsData';
 import { hydrateState } from '../engine/storage';
 import { canonicalizeStudiedCharacterIds } from '../utils/characterProgress';
 import { SyncOperationType } from './encryptedSyncQueue';
@@ -838,10 +842,12 @@ export function mergeTeolearnStates(
       ),
     },
     giftsProgress: mergeGiftsProgressStates(remote.giftsProgress, local.giftsProgress),
-    religiousPreference:
-      JSON.stringify(local.religiousPreference) !== JSON.stringify(base.religiousPreference)
-        ? local.religiousPreference ?? null
-        : remote.religiousPreference ?? null,
+    religiousPreference: !areReligiousPreferencesEqual(
+      local.religiousPreference,
+      base.religiousPreference,
+    )
+      ? normalizeReligiousPreference(local.religiousPreference) ?? null
+      : normalizeReligiousPreference(remote.religiousPreference) ?? null,
     religiousPromptState: (() => {
       const rank: Record<string, number> = {
         pending: 0,

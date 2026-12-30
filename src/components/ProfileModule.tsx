@@ -150,6 +150,7 @@ export interface ProfileModuleProps {
   onUpdateReligiousPreference?: (next: ReligiousPreference | null) => void;
   onSnoozeReligiousInvite?: () => void;
   onDismissReligiousInvite?: () => void;
+  profileLoaded?: boolean;
   onOpenSettings?: () => void;
   onUpdateProfile: (partial: Partial<TeolearnState['profile']>) => void;
   onToggleTheme: () => void;
@@ -184,6 +185,7 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
   onUpdateReligiousPreference,
   onSnoozeReligiousInvite,
   onDismissReligiousInvite,
+  profileLoaded = true,
   onOpenSettings,
   onUpdateProfile,
   onToggleTheme,
@@ -299,11 +301,12 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
   );
   const showReligiousInvite = useMemo(
     () =>
+      profileLoaded !== false &&
       shouldShowReligiousUpdateInvite(
         state.religiousPreference,
         state.religiousPromptState,
       ),
-    [state.religiousPreference, state.religiousPromptState],
+    [profileLoaded, state.religiousPreference, state.religiousPromptState],
   );
   const joinedDateLabel = useMemo(
     () => resolveProfileCreationDateLabel(state.profile),

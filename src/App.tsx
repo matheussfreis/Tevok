@@ -1197,10 +1197,10 @@ export default function App() {
               profile: nextProfile,
             };
             if (extras && 'religiousPreference' in extras) {
-              next.religiousPreference = updated.religiousPreference ?? undefined;
-              next.religiousPromptState = buildCompletedReligiousPromptState(
-                prev.religiousPromptState,
-              );
+              next.religiousPreference = updated.religiousPreference ?? null;
+              next.religiousPromptState =
+                updated.religiousPromptState ??
+                buildCompletedReligiousPromptState(prev.religiousPromptState);
             }
             lastQueuedStateRef.current = next;
             void queueMyLeaderboardWrite({
@@ -1492,8 +1492,14 @@ export default function App() {
     setRewardToast(next);
   }, []);
 
+  const isProfileHydrated = Boolean(
+    activeProfileSlot && activeProfileMeta && !loadingProfiles && !restoringSession,
+  );
   const readChapterTestaments = useMemo(() => getChapterTestamentMap(), []);
-  const smartNotifications = useMemo(() => buildSmartNotifications(state), [state]);
+  const smartNotifications = useMemo(
+    () => buildSmartNotifications(state, { profileLoaded: isProfileHydrated }),
+    [state, isProfileHydrated],
+  );
   const notificationsRef = useRef(smartNotifications);
   useEffect(() => {
     notificationsRef.current = smartNotifications;
@@ -4246,7 +4252,7 @@ export default function App() {
   };
 
   const handleUpdateReligiousPreference = (nextPref: ReligiousPreference | null) => {
-    const normalized = nextPref ? normalizeReligiousPreference(nextPref) : undefined;
+    const normalized = nextPref ? normalizeReligiousPreference(nextPref) : null;
     mutateState(
       (prev) => ({
         ...prev,
@@ -5182,6 +5188,7 @@ export default function App() {
             onOpenReligiousPreference={handleOpenReligiousPreference}
             onSnoozeReligiousInvite={handleSnoozeReligiousInvite}
             onDismissReligiousInvite={handleDismissReligiousInvite}
+            profileLoaded={isProfileHydrated}
           />
         )}
 
@@ -6364,6 +6371,7 @@ export default function App() {
           onUpdateReligiousPreference={handleUpdateReligiousPreference}
           onSnoozeReligiousInvite={handleSnoozeReligiousInvite}
           onDismissReligiousInvite={handleDismissReligiousInvite}
+          profileLoaded={isProfileHydrated}
           onOpenSettings={() => handleOpenModule('configuracoes')}
           onOpenConquistas={() => handleOpenModule('conquistas')}
           onOpenRanks={() => handleOpenModule('gamificacao')}

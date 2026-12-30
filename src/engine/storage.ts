@@ -17,7 +17,7 @@ import { normalizeCollectiblesState } from '../data/collectiblesRegistry';
 import { createEmptyGiftsProgress, normalizeGiftsProgress } from '../data/giftsThemesData';
 import {
   normalizeReligiousPreference,
-  normalizeReligiousPromptState,
+  resolveEffectiveReligiousPromptState,
 } from '../data/religiousTraditionsData';
 import { createDefaultProfilePhotoMeta, normalizeProfilePhotoMeta } from '../utils/profilePhoto';
 import { sanitizeDailyGoalConfig } from './dailyGoals';
@@ -422,6 +422,9 @@ export function hydrateState(parsed: Partial<TeolearnState>): TeolearnState {
           .slice(0, 120)
       : [],
     religiousPreference: normalizeReligiousPreference(parsed.religiousPreference),
-    religiousPromptState: normalizeReligiousPromptState(parsed.religiousPromptState),
+    religiousPromptState: resolveEffectiveReligiousPromptState(
+      parsed.religiousPreference,
+      parsed.religiousPromptState,
+    ),
   };
 }

@@ -33,23 +33,50 @@ export interface StructuredChangelogEntry {
  * Padrão obrigatório: MAJOR.MINOR.PATCH, onde cada posição assume valores de 0 a 9.
  * Incremento único por ciclo de atualização concluído.
  */
-export const PREVIOUS_APP_VERSION = '0.5.6';
-export const APP_VERSION = '0.5.7';
+export const PREVIOUS_APP_VERSION = '0.5.7';
+export const APP_VERSION = '0.5.8';
 export const APP_RELEASE_DATE = '29/12/2026';
 export const APP_VERSION_COMPATIBILITY =
-  'Compatível retroativamente com 100% dos perfis existentes: preserva integralmente contas, progresso, histórico, XP, conquistas (mantendo seleções anteriores de até 3 destaques e permitindo escolher a 4ª conquista desbloqueada), colecionáveis, sermões, foto de perfil, preferência religiosa privada e diário privado; amplia o limite de conquistas em destaque de 3 para 4 em armazenamento, sincronização, ranking, perfil e regras Firestore, reformula o cartão compartilhável de perfil com hierarquia Navy & Gold profissional (foto/iniciais, nível/rank em destaque, XP acumulado + barra de progresso + XP restante, posição no ranking visualmente separada e grade de até 4 conquistas em 1:1, 9:16 e 4:5) e adiciona controles de prévia não destrutivos no editor de compartilhamento.';
+  'Compatível retroativamente com 100% dos perfis existentes: corrige definitivamente a persistência real de tradição cristã, denominação/comunidade e estado de preenchimento do convite no bucket privado owner-only library do Cloud Firestore, impede que notificações e banners disparem antes do carregamento concluído do perfil, preserva integralmente contas, progresso, histórico, XP, conquistas (até 4 em destaque), colecionáveis, foto de perfil e diário privado, e mantém inalteradas as regras de segurança LGPD e a doutrina central do Tevok.';
 
 /**
  * Versão interna de esquema de cache do PWA (Workbox/Cache Storage).
  * Mantida separada de APP_VERSION para nunca confundir a versão oficial do aplicativo
  * com a versão interna do armazenamento de cache.
  */
-export const PWA_CACHE_SCHEMA_VERSION = 'v17';
+export const PWA_CACHE_SCHEMA_VERSION = 'v18';
 
 /**
  * Histórico estruturado recente (categorias padronizadas) para consulta no Painel Admin.
  */
 export const STRUCTURED_CHANGELOG_ENTRIES: readonly StructuredChangelogEntry[] = [
+  {
+    version: '0.5.8',
+    date: '29/12/2026',
+    category: 'Fixed',
+    module: 'Persistência da Tradição Cristã & Denominação (Bucket library)',
+    description:
+      'Corrigida a causa raiz em src/services/tevokRepository.ts (buildStudyBucketPayload, caso library): religiousPreference e religiousPromptState não eram incluídos no payload gravado no Firestore, sendo descartados silenciosamente em toda gravação mesmo com detecção de alteração e regras Firestore já habilitadas. Ambos os campos agora são normalizados, persistidos explicitamente (incluindo null na remoção intencional) e devolvidos no bundle de atualização/cache.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.5.8',
+    date: '29/12/2026',
+    category: 'Improved',
+    module: 'Carregamento, Igualdade Semântica & Convites sem Falso Positivo',
+    description:
+      'Adicionados areReligiousPreferencesEqual e resolveEffectiveReligiousPromptState (religiousTraditionsData.ts), eliminando falsos conflitos entre undefined/null/timestamps em EditProfileModal e conflictResolver e reconhecendo perfis legados com tradição já preenchida como concluídos em storage.ts. Convite (notif-profile-religious-tradition-v056) e banners em Dashboard e ProfileModule agora aguardam profileLoaded === true (nunca disparam durante loading/erro) e respeitam salvar, editar, remover, adiar, dispensar e "Prefiro não informar".',
+    impact: 'Alto',
+  },
+  {
+    version: '0.5.8',
+    date: '29/12/2026',
+    category: 'Technical',
+    module: 'Blueprint Firestore, Suíte v0.5.8 (9 Cenários) & Documentação',
+    description:
+      'Documentados religiousPreference e religiousPromptState no bucket owner-only library em firebase-blueprint.json (firestore.rules validado com ESLint: 0 erros/avisos); criada a suíte v058ReligiousPersistence.test.ts cobrindo todos os 9 cenários obrigatórios; atualizados CHANGELOG, Dossiê Técnico e versão oficial de 0.5.7 para 0.5.8 (esquema PWA v18).',
+    impact: 'Médio',
+  },
   {
     version: '0.5.7',
     date: '29/12/2026',
@@ -695,6 +722,18 @@ export const STRUCTURED_CHANGELOG_ENTRIES: readonly StructuredChangelogEntry[] =
  * Histórico resumido das versões oficiais concluídas (mais recente primeiro).
  */
 export const OFFICIAL_RELEASE_HISTORY: readonly VersionReleaseMeta[] = [
+  {
+    version: '0.5.8',
+    date: '29/12/2026',
+    summary:
+      'Correção Definitiva da Persistência da Tradição Cristã & Denominação (+0.0.1, esquema PWA v18): corrigida a omissão de religiousPreference e religiousPromptState em buildStudyBucketPayload (bucket owner-only library) em tevokRepository.ts; padronizada a igualdade semântica e o reconhecimento automático de perfis legados já preenchidos (storage.ts, conflictResolver.ts, EditProfileModal.tsx, App.tsx); travados a notificação notif-profile-religious-tradition-v056 e os banners de Dashboard/Perfil para avaliar somente após carregamento real do perfil; sincronizado firebase-blueprint.json; adicionada a suíte de testes v058ReligiousPersistence.test.ts (9 cenários) e atualizados CHANGELOG e Dossiê Técnico.',
+  },
+  {
+    version: '0.5.7',
+    date: '29/12/2026',
+    summary:
+      'Reformulação do Compartilhamento de Perfil & 4 Conquistas em Destaque (+0.0.1, esquema PWA v17): limite de conquistas em destaque elevado de 3 para 4 em armazenamento, ranking, UI e regras Firestore; novo cartão compartilhável de perfil Navy & Gold em 1:1, 9:16 e 4:5 com nível/rank em destaque, XP acumulado + barra + restante, posição de ranking separada sem inventar posições e grade 2×2 para até 4 conquistas; controles não destrutivos de prévia no ShareStudyModal.',
+  },
   {
     version: '0.5.6',
     date: '29/12/2026',

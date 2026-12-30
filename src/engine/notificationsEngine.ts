@@ -84,6 +84,7 @@ export interface BuildNotificationsOptions {
   todayStr?: string;
   now?: Date;
   disabledCategories?: string[];
+  profileLoaded?: boolean;
 }
 
 export function buildSmartNotifications(
@@ -443,7 +444,9 @@ export function buildSmartNotifications(
   }
 
   // Convite discreto e opcional para usuários existentes atualizarem tradição cristã no perfil
+  // Somente avaliado após o carregamento real do perfil (nunca durante loading/erro)
   if (
+    options?.profileLoaded !== false &&
     shouldShowReligiousUpdateInvite(
       state.religiousPreference,
       state.religiousPromptState,

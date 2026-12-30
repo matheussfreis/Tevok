@@ -44,7 +44,9 @@ import {
 import {
   buildCompletedReligiousPromptState,
   normalizeReligiousPreference,
+  resolveEffectiveReligiousPromptState,
   type ReligiousPreference,
+  type ReligiousPromptState,
 } from '../data/religiousTraditionsData';
 import {
   createDefaultProfilePhotoMeta,
@@ -415,7 +417,12 @@ export function buildStudyBucketPayload(params: {
         giftsQuizzesCompleted: Math.max(0, Math.floor(state.giftsQuizzesCompleted || 0)),
         oratoryDrillsCompleted: Math.max(0, Math.floor(state.oratoryDrillsCompleted || 0)),
       });
-    case 'library':
+    case 'library': {
+      const normalizedRelPref = normalizeReligiousPreference(state.religiousPreference);
+      const effectivePromptState = resolveEffectiveReligiousPromptState(
+        normalizedRelPref,
+        state.religiousPromptState,
+      );
       return stripUndefined({
         ...header,
         favorites: (state.favorites ?? []).slice(0, 1000),
@@ -428,7 +435,10 @@ export function buildStudyBucketPayload(params: {
         bibliomancyAppliedIds: (state.bibliomancyAppliedIds ?? []).slice(0, 400),
         savedItems: sanitizeSavedItemsList(state.savedItems),
         christianFormationDiary: (state.christianFormationDiary ?? []).slice(0, 500),
+        religiousPreference: normalizedRelPref ?? null,
+        religiousPromptState: effectivePromptState,
       });
+    }
     case 'ministry': {
       const payload: Record<string, unknown> = {
         ...header,
@@ -1261,6 +1271,7 @@ export async function updateProfileIdentity(params: {
   profilePhotoUrl: string | null;
   rankingThumbDataUrl: string | null;
   religiousPreference?: ReligiousPreference | null;
+  religiousPromptState?: ReligiousPromptState;
   revisions: ProfileRevisions;
 }> {
   const { uid, slot, displayName, avatarId, birthDate, photoDraft, religiousPreference } = params;
@@ -1386,6 +1397,7 @@ export async function updateProfileIdentity(params: {
       profilePhotoUrl: resolvedPhoto.url,
       rankingThumbDataUrl: nextMediaDoc?.rankingThumbDataUrl ?? null,
       religiousPreference: nextState.religiousPreference,
+      religiousPromptState: nextState.religiousPromptState,
       revisions: saved.revisions,
     };
   } catch (err) {

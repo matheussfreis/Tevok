@@ -1,8 +1,8 @@
 # DOSSIÊ GERAL EDUCACIONAL E TÉCNICO — TEVOK
 
-**Versão oficial:** `0.5.7` (Alpha)  
+**Versão oficial:** `0.5.8` (Alpha)  
 **Última atualização:** `29/12/2026`  
-**Esquema de cache PWA:** `v17`  
+**Esquema de cache PWA:** `v18`  
 **Identidade editorial e teológica:** Batista Pentecostal (com apresentação respeitosa e honesta de outras tradições cristãs)  
 **Aviso de escopo:** Este documento representa fielmente o código real e a estrutura educacional do Tevok em `29/12/2026`. Nenhum segredo ou valor confidencial está registrado aqui.
 
@@ -337,6 +337,7 @@ O **Tevok** (`Te` · Teologia, `Vo` · Voz e Vida, `K` · Foco e Rocha) é um am
 - **v0.5.5:** Centralização definitiva do domínio público oficial (`https://tevok.vercel.app`) em `src/config/publicUrls.ts` e expansão unificada do Sistema de Compartilhamento (100% local, zero IA/APIs externas) para `5` arquiteturas visuais oficiais integradas a Conquistas, Cartão de Perfil, Ranking, Cursos, Escolas AT/NT, Formação Cristã, Dons Espirituais, Quizzes e Marcos (`v15`).
 - **v0.5.6:** Preferência religiosa cristã opcional em 2 níveis (privada por padrão, isolada pela LGPD no bucket `library`), contextualização cristã recolhível em `7` temas preservando integralmente a doutrina central Batista Pentecostal, convite não bloqueante/adiável/dispensável para perfis existentes, substituição dos emojis por fotos reais de perfil (`ProfileAvatar`, `ProfilePhotoEditor`, recorte quadrado + compressão WebP/JPEG em `/users/{uid}/profile_media/{slot}`), controle independente `"Exibir minha foto no ranking"` e foto opcional nos cartões de Perfil e Ranking (`v16`).
 - **v0.5.7:** Limite de conquistas em destaque elevado de `3` para `4` em toda a aplicação, ranking e regras Firestore; reformulação editorial Navy & Gold do cartão compartilhável de perfil (nível/rank central, XP + barra de progresso + XP restante, bloco separado de Ranking Global sem inventar posições e grade `2×2` de até `4` conquistas em `1:1`, `9:16` e `4:5`) e toggles não destrutivos de prévia no `ShareStudyModal` (`v17`).
+- **v0.5.8:** Correção definitiva da persistência real de `religiousPreference` e `religiousPromptState` no bucket owner-only `library` (`tevokRepository.ts`), igualdade semântica (`areReligiousPreferencesEqual`), reconhecimento automático de perfis legados (`resolveEffectiveReligiousPromptState`), gating estrito de convite/notificação após `profileLoaded === true` e nova suíte `v058ReligiousPersistence.test.ts` com 9 cenários (`v18`).
 
 ---
 
@@ -402,3 +403,15 @@ O **Tevok** (`Te` · Teologia, `Vo` · Voz e Vida, `K` · Foco e Rocha) é um am
 - **Limite de destaques ampliado (`3 → 4`):** `MAX_FEATURED_ACHIEVEMENTS = 4` sincronizado em `achievementsData.ts`, `storage.ts`, `tevokRepository.ts`, `conflictResolver.ts`, `leaderboardService.ts`, `utils/leaderboard.ts`, `App.tsx`, `AchievementsModule.tsx`, `ProfileModule.tsx`, `LeaderboardProfileModal.tsx`, `firestore.rules` e `firebase-blueprint.json`. Seleções anteriores (`0–3`) permanecem preservadas; conquistas bloqueadas continuam impedidas.
 - **Novo cartão visual de Perfil (`renderProfileBody` em `shareCardCanvas.ts`):** hierarquia clara nos formatos `1:1` (`1080×1080`), `9:16` (`1080×1920`) e `4:5` (`1080×1350`) com foto real (ou monograma Navy & Gold com iniciais), bloco central de nível/rank, XP acumulado + barra de progresso + XP restante (tratando `Patamar máximo` e `blockedByMastery` com transparência), bloco independente de posição e faixa no Ranking Global (omitido se indisponível, anônimo ou oculto) e grade `2×2` para até `4` conquistas em destaque.
 - **Controles de prévia não destrutivos (`ShareStudyModal.tsx`):** toggles exclusivos para cartões de perfil (`Exibir foto`, `Exibir XP e barra de progresso`, `Exibir posição no ranking` quando válida e seleção individual das conquistas destacadas no cartão), preservando integralmente a privacidade (zero e-mail, UID, nascimento, diário ou tradição religiosa automática).
+
+---
+
+## 11. Correção Definitiva da Persistência da Tradição Cristã & Denominação (v0.5.8)
+
+- **Causa raiz identificada:** em `src/services/tevokRepository.ts` (`buildStudyBucketPayload`, `case 'library'`), os campos `religiousPreference` e `religiousPromptState` eram **omitidos do payload enviado ao Cloud Firestore**, mesmo com `detectDirtyScopes` marcando `'library'` como alterado e `firestore.rules` já validando ambos os campos no bucket privado `library` (`isOwner(uid)` apenas). Toda gravação sobrescrevia o documento sem esses campos, fazendo com que reabrir o app ou refazer login carregasse o perfil como não preenchido.
+- **Esquema persistido (`users/{uid}/profiles/{slot}/study_data/library`):**
+  - `religiousPreference`: objeto normalizado (`traditionId`, `denominationId`, `customLabel?`, `visibility`, `updatedAtIso`) ou `null` explícito após remoção intencional.
+  - `religiousPromptState`: `{ status: 'pending' | 'snoozed' | 'dismissed' | 'completed', snoozedUntilIso?, dismissedAtIso?, respondedAtIso?, promptShownCount? }`.
+- **Consistência, segurança e carregamento:** adicionados `areReligiousPreferencesEqual` e `resolveEffectiveReligiousPromptState` (`religiousTraditionsData.ts`) para evitar falsos diffs (`undefined`/`null`/timestamps) e reconhecer automaticamente perfis legados já preenchidos como `completed`. Notificação (`notif-profile-religious-tradition-v056`) e banners de `Dashboard` e `ProfileModule` passaram a exigir `profileLoaded === true`. Documentado em `firebase-blueprint.json`; `firestore.rules` mantido sem enfraquecimento e validado via ESLint (`0` erros/avisos).
+- **Cobertura automatizada (`src/utils/v058ReligiousPersistence.test.ts`):** `9` cenários obrigatórios validados — novo usuário, fechar/reabrir, supressão pós-salvamento, logout/login, edição preservando biblioteca, `"nao_informar"` e remoção explícita, propagação de erro em falha de rede, reconhecimento de perfil legado e convite apenas após carregamento concluído — mais teste de merge semântico no `conflictResolver`.
+
