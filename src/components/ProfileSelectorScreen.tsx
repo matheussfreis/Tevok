@@ -28,6 +28,14 @@ import {
 import { LegacyLocalSummary } from '../services/legacyMigration';
 import { LegalTabId } from './LegalModal';
 import { ProfileCreationWizard } from './ProfileCreationWizard';
+import { ProfileAvatar } from './ProfileAvatar';
+import { ProfilePhotoEditor } from './ProfilePhotoEditor';
+import { EditProfileModalExtras } from './EditProfileModal';
+import {
+  isSafeHttpsPhotoUrl,
+  normalizeProfilePhotoMeta,
+  type ProfilePhotoDraft,
+} from '../utils/profilePhoto';
 
 interface ProfileSelectorScreenProps {
   user: User;
@@ -39,7 +47,12 @@ interface ProfileSelectorScreenProps {
   legacyData: LegacyLocalSummary | null;
   onSelectProfile: (slot: ProfileSlot) => Promise<void>;
   onCreateProfile: (input: CreateProfileInput, useLegacyMigration?: boolean) => Promise<void>;
-  onUpdateProfileIdentity: (slot: ProfileSlot, displayName: string, avatarId: string) => Promise<void>;
+  onUpdateProfileIdentity: (
+    slot: ProfileSlot,
+    displayName: string,
+    avatarId: string,
+    extras?: EditProfileModalExtras,
+  ) => Promise<void>;
   onDeleteProfile: (slot: ProfileSlot) => Promise<void>;
   onDeleteAccount: () => Promise<void>;
   onDismissLegacyBanner: () => void;
@@ -83,6 +96,13 @@ export const ProfileSelectorScreen: React.FC<ProfileSelectorScreenProps> = ({
   const [editingProfile, setEditingProfile] = useState<ProfileSummaryCard | null>(null);
   const [editName, setEditName] = useState('');
   const [editAvatarId, setEditAvatarId] = useState<string>(PROFILE_AVATARS[0].id);
+  const [editPhotoDraft, setEditPhotoDraft] = useState<ProfilePhotoDraft>({
+    source: 'none',
+    googlePhotoUrl: undefined,
+    customPhotoDataUrl: null,
+    rankingThumbDataUrl: null,
+    showPhotoInRanking: false,
+  });
 
   // Secure delete profile modal state
   const [deletingProfile, setDeletingProfile] = useState<ProfileSummaryCard | null>(null);
@@ -142,7 +162,9 @@ export const ProfileSelectorScreen: React.FC<ProfileSelectorScreenProps> = ({
   const handleSubmitEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingProfile || !editName.trim()) return;
-    await onUpdateProfileIdentity(editingProfile.slot, editName.trim(), editAvatarId);
+    await onUpdateProfileIdentity(editingProfile.slot, editName.trim(), editAvatarId, {
+      photoDraft: editPhotoDraft,
+    });
     setEditingProfile(null);
   };
 
@@ -153,9 +175,6 @@ export const ProfileSelectorScreen: React.FC<ProfileSelectorScreenProps> = ({
 
   const canConfirmAccountDelete =
     deleteAccountAck && deleteAccountPhrase.trim().toUpperCase() === 'EXCLUIR CONTA';
-
-  const getAvatarMeta = (id: string) =>
-    PROFILE_AVATARS.find((a) => a.id === id) ?? PROFILE_AVATARS[0];
 
   // Put last-used profile first without modifying persisted order
   const orderedProfiles = [...profiles].sort((a, b) => {
@@ -318,7 +337,7 @@ export const ProfileSelectorScreen: React.FC<ProfileSelectorScreenProps> = ({
                 Nenhum perfil criado ainda
               </h2>
               <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-                Em quatro etapas rápidas você escolhe seu nome, meta diária e tradução bíblica preferida.
+                Em etapas rápidas você escolhe seu nome, foto opcional, tradição cristã, meta diária e tradução bíblica preferida.
               </p>
             </div>
             <button
@@ -335,7 +354,6 @@ export const ProfileSelectorScreen: React.FC<ProfileSelectorScreenProps> = ({
           /* Compact, Calm Profile List Focused on Selection */
           <div className="space-y-3">
             {orderedProfiles.map((p) => {
-              const avatar = getAvatarMeta(p.avatarId);
               const isLastUsed = p.slot === lastUsedSlot;
               const isBusyThis = Boolean(busyAction) && openMenuSlot === null;
               const menuOpen = openMenuSlot === p.slot;
@@ -358,12 +376,13 @@ export const ProfileSelectorScreen: React.FC<ProfileSelectorScreenProps> = ({
                     onClick={() => void onSelectProfile(p.slot)}
                     className="flex-1 min-w-0 flex items-center gap-3.5 text-left cursor-pointer disabled:opacity-60 group"
                   >
-                    <div
-                      className="w-12 h-12 rounded-xl flex items-center justify-center text-2xl shrink-0 border border-white/15"
-                      style={{ backgroundColor: `${avatar.accent}24` }}
-                    >
-                      {avatar.symbol}
-                    </div>
+                    <ProfileAvatar
+                      photoUrl={p.profilePhotoUrl}
+                      displayName={p.displayName}
+                      size="md"
+                      shape="rounded"
+                      ring
+                    />
                     <div className="min-w-0 space-y-0.5">
                       <div className="flex items-center gap-2 min-w-0">
                         <span className="font-editorial text-lg font-bold text-white truncate">
@@ -427,6 +446,20 @@ export const ProfileSelectorScreen: React.FC<ProfileSelectorScreenProps> = ({
                               setEditingProfile(p);
                               setEditName(p.displayName);
                               setEditAvatarId(p.avatarId);
+                              const meta = normalizeProfilePhotoMeta(p.photoMeta);
+                              const googleCandidate =
+                                meta.googlePhotoUrl ??
+                                (meta.source === 'google' ? user.photoURL ?? undefined : undefined);
+                              setEditPhotoDraft({
+                                source: meta.source,
+                                googlePhotoUrl: isSafeHttpsPhotoUrl(googleCandidate)
+                                  ? googleCandidate
+                                  : undefined,
+                                customPhotoDataUrl:
+                                  meta.source === 'upload' ? p.profilePhotoUrl ?? null : null,
+                                rankingThumbDataUrl: null,
+                                showPhotoInRanking: meta.showPhotoInRanking,
+                              });
                             }}
                             className="w-full px-3 py-2 rounded-lg text-left text-xs text-slate-200 hover:bg-white/10 flex items-center gap-2 cursor-pointer"
                           >
@@ -482,6 +515,7 @@ export const ProfileSelectorScreen: React.FC<ProfileSelectorScreenProps> = ({
         <ProfileCreationWizard
           initialName={wizardInitialName}
           initialTranslation={wizardInitialTranslation}
+          accountGooglePhotoUrl={user.photoURL}
           migrateMode={wizardMigrateMode}
           legacyData={legacyData}
           busy={Boolean(busyAction)}
@@ -515,36 +549,29 @@ export const ProfileSelectorScreen: React.FC<ProfileSelectorScreenProps> = ({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="space-y-1.5">
-              <label htmlFor="edit-profile-name" className="text-xs font-semibold text-slate-200 block">
-                Nome
-              </label>
-              <input
-                id="edit-profile-name"
-                type="text"
-                required
-                maxLength={60}
-                value={editName}
-                onChange={(e) => setEditName(e.target.value)}
-                className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#0B1424] border border-white/15 focus:border-amber-400 outline-none text-sm text-white"
+            <div className="max-h-[60dvh] overflow-y-auto pr-0.5 space-y-4">
+              <div className="space-y-1.5">
+                <label htmlFor="edit-profile-name" className="text-xs font-semibold text-slate-200 block">
+                  Nome
+                </label>
+                <input
+                  id="edit-profile-name"
+                  type="text"
+                  required
+                  maxLength={60}
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#0B1424] border border-white/15 focus:border-amber-400 outline-none text-sm text-white"
+                />
+              </div>
+              <ProfilePhotoEditor
+                draft={editPhotoDraft}
+                displayName={editName}
+                accountGooglePhotoUrl={user.photoURL}
+                onChange={setEditPhotoDraft}
+                showRankingToggle
+                compact
               />
-            </div>
-            <div className="grid grid-cols-2 min-[360px]:grid-cols-3 gap-2">
-              {PROFILE_AVATARS.map((av) => (
-                <button
-                  key={av.id}
-                  type="button"
-                  onClick={() => setEditAvatarId(av.id)}
-                  className={`p-2.5 rounded-xl border text-center cursor-pointer transition-colors ${
-                    editAvatarId === av.id
-                      ? 'bg-amber-400/15 border-amber-400 text-white'
-                      : 'bg-[#0B1424] border-white/10 text-slate-300'
-                  }`}
-                >
-                  <span className="text-lg block">{av.symbol}</span>
-                  <span className="text-[10px]">{av.label}</span>
-                </button>
-              ))}
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <button

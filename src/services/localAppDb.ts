@@ -34,6 +34,7 @@ export interface QueuedLeaderboardWritePayload {
   isAnonymous: boolean;
   displayName: string;
   avatarId: string;
+  photoUrl?: string;
   xp: number;
   rankBadgeLabel: string;
   rankTitle: string;
@@ -67,6 +68,7 @@ export interface LocalLeaderboardCacheRecord {
     entryId: string;
     displayName: string;
     avatarId: string;
+    photoUrl?: string;
     isAnonymous: boolean;
     xp: number;
     rankBadgeLabel: string;

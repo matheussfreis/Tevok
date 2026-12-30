@@ -5,6 +5,11 @@ import type {
   FormationSelfReflectionRecord,
 } from '../data/christianFormationTypes';
 import type { GiftsProgressState } from '../data/giftsThemesTypes';
+import type {
+  ReligiousPreference,
+  ReligiousPromptState,
+} from '../data/religiousTraditionsData';
+import type { ProfilePhotoMeta } from '../utils/profilePhoto';
 
 export type {
   ChristianFormationProgress,
@@ -12,6 +17,9 @@ export type {
   FormationPersonalGoal,
   FormationSelfReflectionRecord,
   GiftsProgressState,
+  ProfilePhotoMeta,
+  ReligiousPreference,
+  ReligiousPromptState,
 };
 
 export type MinistryCategory =
@@ -359,6 +367,8 @@ export interface UserProfile {
   createdLocalDate?: string;
   /** Private birth date in YYYY-MM-DD format used strictly for dynamic client-side age calculation. Never exposed publicly. */
   birthDate?: string;
+  /** Compact profile photo metadata (Google photo URL or upload pointer + independent ranking visibility toggle). */
+  photoMeta?: ProfilePhotoMeta;
 }
 
 export type AchievementRarity = 'Comum' | 'Rara' | 'Épica' | 'Lendária';
@@ -553,6 +563,10 @@ export interface TeolearnState {
   collectiblesData?: CollectiblesUserState;
   /** Thematic & per-gift 7-step study progress for Dons Espirituais (v0.5.4). */
   giftsProgress?: GiftsProgressState;
+  /** Sensitive LGPD optional religious preference (stored strictly in owner-only library bucket, never public/admin). */
+  religiousPreference?: ReligiousPreference | null;
+  /** Lifecycle state for the discreet existing-user religious tradition update invite (stored in owner-only library bucket). */
+  religiousPromptState?: ReligiousPromptState;
 }
 
 export interface DailyTaskModulePreference {

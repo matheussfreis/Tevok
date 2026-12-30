@@ -38,10 +38,15 @@ import { useLocalDateKey } from '../hooks/useLocalDateKey';
 import { ProfileSlot } from '../services/tevokRepository';
 import {
   computeAgeFromBirthDate,
-  resolveProfileAvatar,
   resolveProfileCreationDateLabel,
 } from '../utils/profileIdentity';
-import { EditProfileModal } from './EditProfileModal';
+import { formatReligiousPreferenceLabel } from '../data/religiousTraditionsData';
+import {
+  normalizeProfilePhotoMeta,
+  resolveEffectiveProfilePhoto,
+} from '../utils/profilePhoto';
+import { EditProfileModal, type EditProfileModalExtras } from './EditProfileModal';
+import { ProfileAvatar } from './ProfileAvatar';
 import { PWAInstallButton } from './PWAInstallButton';
 import { createDefaultPwaSnapshot } from '../utils/pwaManager';
 import { LegalTabId } from './LegalModal';
@@ -53,6 +58,7 @@ import {
   LineHeightMode,
   NotificationIntervalMinutes,
   PaperTone,
+  ReligiousPreference,
   TeolearnState,
   TranslationId,
   VersesPerSlide,
@@ -67,12 +73,16 @@ interface SettingsModuleProps {
   activeProfileSlot?: ProfileSlot | null;
   activeProfileDisplayName?: string | null;
   activeProfileAvatarId?: string | null;
+  activeProfilePhotoUrl?: string | null;
+  activeRankingThumbDataUrl?: string | null;
+  accountGooglePhotoUrl?: string | null;
   onUpdateProfileIdentity?: (
     slot: ProfileSlot,
     displayName: string,
     avatarId: string,
-    extras?: { birthDate?: string | null },
+    extras?: EditProfileModalExtras,
   ) => Promise<{ ok: boolean; error?: string }>;
+  onUpdateReligiousPreference?: (next: ReligiousPreference | null) => void;
   onOpenAdminPanel?: () => void;
   onBack: () => void;
   onUpdatePreferences: (partial: Partial<AppPreferences>) => void;
@@ -199,7 +209,11 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
   activeProfileSlot = null,
   activeProfileDisplayName = null,
   activeProfileAvatarId = null,
+  activeProfilePhotoUrl = null,
+  activeRankingThumbDataUrl = null,
+  accountGooglePhotoUrl = null,
   onUpdateProfileIdentity,
+  onUpdateReligiousPreference,
   onOpenAdminPanel,
   onBack,
   onUpdatePreferences,
@@ -232,7 +246,13 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
   const todayLocalKey = useLocalDateKey();
   const pwaSnapshot = pwa?.snapshot ?? createDefaultPwaSnapshot();
   const { preferences, profile } = state;
-  const resolvedAvatar = resolveProfileAvatar(activeProfileAvatarId);
+  const photoMeta = normalizeProfilePhotoMeta(profile.photoMeta);
+  const effectivePhoto = resolveEffectiveProfilePhoto({
+    photoMeta,
+    customPhotoDataUrl: activeProfilePhotoUrl,
+    accountGooglePhotoUrl,
+  });
+  const religiousLabel = formatReligiousPreferenceLabel(state.religiousPreference);
   const activeName =
     activeProfileDisplayName?.trim() || profile.name?.trim() || 'Estudante Tevok';
   const createdDateLabel = resolveProfileCreationDateLabel(profile);
@@ -319,13 +339,13 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
         className="bg-white dark:bg-[#0E1A2E] border border-slate-200 dark:border-white/10 rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3"
       >
         <div className="flex items-center gap-3 min-w-0">
-          <div
-            className="w-11 h-11 rounded-xl bg-slate-100 dark:bg-white/[0.06] border border-slate-200/80 dark:border-white/10 flex items-center justify-center text-xl shrink-0"
-            role="img"
-            aria-label={`Ícone do perfil: ${resolvedAvatar.label}`}
-          >
-            <span>{resolvedAvatar.symbol}</span>
-          </div>
+          <ProfileAvatar
+            photoUrl={effectivePhoto.url}
+            displayName={activeName}
+            size="md"
+            shape="rounded"
+            ring
+          />
           <div className="min-w-0">
             <h2 className="text-sm font-semibold text-slate-900 dark:text-white leading-tight truncate">
               {activeName}
@@ -334,7 +354,8 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
               Criado em {createdDateLabel}
               {computedAge !== null
                 ? ` · ${computedAge} ${computedAge === 1 ? 'ano' : 'anos'}`
-                : ' · Data de nascimento não informada'}
+                : ''}
+              {religiousLabel ? ` · ${religiousLabel}` : ''}
             </p>
           </div>
         </div>
@@ -1155,7 +1176,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
               }`}
             >
               <div className="text-xs font-semibold">Mostrar meu nome</div>
-              <div className="text-[11px] opacity-80">Nome e avatar do perfil visíveis</div>
+              <div className="text-[11px] opacity-80">Nome visível (foto controlada abaixo)</div>
             </button>
 
             <button
@@ -1186,8 +1207,8 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
             >
               <p className="text-xs text-amber-900 dark:text-amber-100 font-medium leading-relaxed">
                 {pendingRankingVisibility === 'anonymous'
-                  ? 'Confirmar participação anônima? Seu nome e ícone deixarão de aparecer no Top 100, exibindo apenas “Perfil anônimo”.'
-                  : 'Confirmar exibição pública do perfil? Seu nome e ícone escolhidos voltarão a aparecer no ranking global.'}
+                  ? 'Confirmar participação anônima? Seu nome e foto deixarão de aparecer no Top 100, exibindo apenas “Perfil anônimo”.'
+                  : 'Confirmar exibição pública do perfil? Seu nome voltará a aparecer no ranking global (sua foto segue o controle abaixo).'}
               </p>
               <div className="flex flex-wrap items-center gap-2">
                 <button
@@ -1217,6 +1238,40 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
               </div>
             </div>
           )}
+
+          {/* Controle independente: Exibir minha foto no ranking */}
+          <label className="flex items-center justify-between gap-3 py-1.5 cursor-pointer select-none">
+            <div className="min-w-0">
+              <div className="text-xs font-medium text-slate-800 dark:text-slate-200">
+                Exibir minha foto no ranking
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                {state.profile.rankingVisibility === 'anonymous'
+                  ? 'Desativado automaticamente enquanto o modo anônimo estiver ligado.'
+                  : 'Quando desativado, o Top 100 exibe o avatar neutro sem remover sua foto privada.'}
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              data-testid="ranking-show-photo-toggle"
+              checked={photoMeta.showPhotoInRanking}
+              onChange={(e) => {
+                onUpdateProfile({
+                  photoMeta: {
+                    ...photoMeta,
+                    showPhotoInRanking: e.target.checked,
+                  },
+                });
+                playSoundCue('tap', preferences.soundEffects);
+                notify(
+                  e.target.checked
+                    ? 'Foto visível no ranking'
+                    : 'Foto ocultada no ranking (avatar neutro)',
+                );
+              }}
+              className="w-5 h-5 accent-[#C89E3C] cursor-pointer shrink-0"
+            />
+          </label>
 
           <label className="flex items-center justify-between gap-3 py-1.5 cursor-pointer select-none">
             <div className="min-w-0">
@@ -1490,11 +1545,16 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
         open={editProfileOpen}
         onClose={() => setEditProfileOpen(false)}
         profile={profile}
+        religiousPreference={state.religiousPreference}
         activeProfileSlot={activeProfileSlot}
         activeProfileDisplayName={activeProfileDisplayName}
         activeProfileAvatarId={activeProfileAvatarId}
+        activeProfilePhotoUrl={activeProfilePhotoUrl}
+        activeRankingThumbDataUrl={activeRankingThumbDataUrl}
+        accountGooglePhotoUrl={accountGooglePhotoUrl}
         onUpdateProfileIdentity={onUpdateProfileIdentity}
         onUpdateProfile={onUpdateProfile}
+        onUpdateReligiousPreference={onUpdateReligiousPreference}
         onSaved={notify}
       />
     </div>

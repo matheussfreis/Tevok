@@ -19,6 +19,7 @@
  */
 
 import { getPublicShareHostLabel } from '../config/publicUrls';
+import { isSafeProfilePhotoUrl } from './profilePhoto';
 import {
   composeShareCard,
   computeCardTypographyPlan,
@@ -575,12 +576,14 @@ function toComposedCard(
 export async function loadSafeAvatarImage(url: string | null | undefined): Promise<HTMLImageElement | null> {
   if (!url || typeof Image === 'undefined') return null;
   const trimmed = url.trim();
-  if (!/^https?:\/\//i.test(trimmed)) return null;
+  if (!isSafeProfilePhotoUrl(trimmed)) return null;
 
   return new Promise((resolve) => {
     let settled = false;
     const img = new Image();
-    img.crossOrigin = 'anonymous';
+    if (/^https:\/\//i.test(trimmed)) {
+      img.crossOrigin = 'anonymous';
+    }
     const timer = window.setTimeout(() => {
       if (!settled) {
         settled = true;
@@ -1039,6 +1042,7 @@ function renderRankingBody(
   contentWidth: number,
   availableTop: number,
   availableBottom: number,
+  avatarImg: HTMLImageElement | null = null,
 ) {
   const { width } = card;
   const isStories = card.format === 'stories';
@@ -1097,7 +1101,27 @@ function renderRankingBody(
 
   y += crestH + (isStories ? 34 : 22);
 
-  // Student Name
+  // Optional real profile avatar (when opted-in and available) + Student Name
+  if (avatarImg) {
+    const r = isStories ? 44 : 36;
+    const ay = y + r - 4;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(centerX, ay, r, 0, Math.PI * 2);
+    ctx.clip();
+    const scale = Math.max((r * 2) / avatarImg.width, (r * 2) / avatarImg.height);
+    const dw = avatarImg.width * scale;
+    const dh = avatarImg.height * scale;
+    ctx.drawImage(avatarImg, centerX - dw / 2, ay - dh / 2, dw, dh);
+    ctx.restore();
+    ctx.beginPath();
+    ctx.arc(centerX, ay, r, 0, Math.PI * 2);
+    ctx.strokeStyle = pal.accent;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    y = ay + r + (isStories ? 20 : 14);
+  }
+
   if (card.title) {
     const titleSize = isStories ? 46 : 38;
     ctx.font = `700 ${titleSize}px ${SERIF_FONT}`;
@@ -1442,7 +1466,16 @@ export function renderShareCardCanvas(
       options?.preloadedAvatarImage ?? null,
     );
   } else if (card.visualKind === 'ranking') {
-    renderRankingBody(ctx, card, pal, padX, contentWidth, availableTop, availableBottom);
+    renderRankingBody(
+      ctx,
+      card,
+      pal,
+      padX,
+      contentWidth,
+      availableTop,
+      availableBottom,
+      options?.preloadedAvatarImage ?? null,
+    );
   } else if (card.visualKind === 'progress') {
     renderProgressBody(ctx, card, pal, padX, contentWidth, availableTop, availableBottom);
   } else {
@@ -1593,10 +1626,13 @@ export async function renderShareCardDataUrlAsync(
   options?: RenderShareCardOptions,
 ): Promise<string> {
   const card = toComposedCard(payload, options);
-  const avatarImg =
-    card.visualKind === 'profile' && card.visualData.avatarPhotoUrl && !options?.preloadedAvatarImage
-      ? await loadSafeAvatarImage(card.visualData.avatarPhotoUrl)
-      : options?.preloadedAvatarImage ?? null;
+  const shouldLoadAvatar =
+    (card.visualKind === 'profile' || card.visualKind === 'ranking') &&
+    Boolean(card.visualData.avatarPhotoUrl) &&
+    !options?.preloadedAvatarImage;
+  const avatarImg = shouldLoadAvatar
+    ? await loadSafeAvatarImage(card.visualData.avatarPhotoUrl)
+    : options?.preloadedAvatarImage ?? null;
   const canvas = renderShareCardCanvas(card, { ...options, preloadedAvatarImage: avatarImg });
   return canvas.toDataURL('image/png', 1.0);
 }
@@ -1616,10 +1652,13 @@ export async function renderShareCardBlobAsync(
   options?: RenderShareCardOptions,
 ): Promise<Blob | null> {
   const card = toComposedCard(payload, options);
-  const avatarImg =
-    card.visualKind === 'profile' && card.visualData.avatarPhotoUrl && !options?.preloadedAvatarImage
-      ? await loadSafeAvatarImage(card.visualData.avatarPhotoUrl)
-      : options?.preloadedAvatarImage ?? null;
+  const shouldLoadAvatar =
+    (card.visualKind === 'profile' || card.visualKind === 'ranking') &&
+    Boolean(card.visualData.avatarPhotoUrl) &&
+    !options?.preloadedAvatarImage;
+  const avatarImg = shouldLoadAvatar
+    ? await loadSafeAvatarImage(card.visualData.avatarPhotoUrl)
+    : options?.preloadedAvatarImage ?? null;
   const canvas = renderShareCardCanvas(card, { ...options, preloadedAvatarImage: avatarImg });
   return new Promise((resolve) => {
     canvas.toBlob((blob) => resolve(blob), 'image/png', 1.0);

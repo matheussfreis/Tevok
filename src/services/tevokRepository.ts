@@ -41,6 +41,21 @@ import {
   PROFILE_AVATAR_CATALOG,
   validateBirthDate,
 } from '../utils/profileIdentity';
+import {
+  buildCompletedReligiousPromptState,
+  normalizeReligiousPreference,
+  type ReligiousPreference,
+} from '../data/religiousTraditionsData';
+import {
+  createDefaultProfilePhotoMeta,
+  isSafeProfilePhotoDataUrl,
+  MAX_RANKING_THUMB_DATA_URL_LEN,
+  normalizeProfilePhotoMeta,
+  resolveEffectiveProfilePhoto,
+  type ProfilePhotoDraft,
+  type ProfilePhotoMediaDoc,
+  type ProfilePhotoMeta,
+} from '../utils/profilePhoto';
 import { sanitizeSavedItemsList } from '../utils/savedItems';
 import { getLocalDateKey } from '../utils/localDate';
 import { clearAdminAccessCache } from './adminAccess';
@@ -66,6 +81,9 @@ export interface ProfileSummaryCard {
   slot: ProfileSlot;
   displayName: string;
   avatarId: string;
+  photoMeta?: ProfilePhotoMeta;
+  profilePhotoUrl?: string | null;
+  rankingThumbDataUrl?: string | null;
   xp: number;
   rankTitle: string;
   streakDays: number;
@@ -87,6 +105,8 @@ export interface LoadedProfileBundle {
   slot: ProfileSlot;
   displayName: string;
   avatarId: string;
+  profilePhotoUrl?: string | null;
+  rankingThumbDataUrl?: string | null;
   state: TeolearnState;
   revisions: ProfileRevisions;
   migrationApplied: boolean;
@@ -98,6 +118,8 @@ export interface CreateProfileInput {
   defaultTranslation: TranslationId;
   dailyMinutes?: number;
   goal?: string;
+  photoDraft?: ProfilePhotoDraft;
+  religiousPreference?: ReligiousPreference | null;
 }
 
 export const SCHEMA_VERSION = 1;
@@ -106,6 +128,7 @@ const PROFILE_LIST_CACHE_TTL_MS = 2 * 60_000;
 const PROFILE_BUNDLE_CACHE_TTL_MS = 5 * 60_000;
 const profileListCache = new Map<string, { items: ProfileSummaryCard[]; fetchedAt: number }>();
 const profileBundleCache = new Map<string, { bundle: LoadedProfileBundle; fetchedAt: number }>();
+const profileMediaCache = new Map<string, ProfilePhotoMediaDoc | null>();
 const verifiedSessionAccounts = new Set<string>();
 const verifiedAccountConsentSignatures = new Map<string, string>();
 const lastKnownActiveSlots = new Map<string, string>();
@@ -117,6 +140,53 @@ const inFlightProfileLoads = new Map<string, Promise<LoadedProfileBundle>>();
 
 function bundleCacheKey(uid: string, slot: ProfileSlot): string {
   return `${uid}:${slot}`;
+}
+
+export function getCachedProfilePhotoMedia(
+  uid: string,
+  slot: ProfileSlot,
+): ProfilePhotoMediaDoc | null | undefined {
+  return profileMediaCache.get(bundleCacheKey(uid, slot));
+}
+
+export async function loadProfilePhotoMedia(
+  uid: string,
+  slot: ProfileSlot,
+): Promise<ProfilePhotoMediaDoc | null> {
+  const key = bundleCacheKey(uid, slot);
+  if (profileMediaCache.has(key)) {
+    return profileMediaCache.get(key) ?? null;
+  }
+  try {
+    const snap = await getDoc(doc(db, 'users', uid, 'profile_media', slot));
+    if (!snap.exists()) {
+      profileMediaCache.set(key, null);
+      return null;
+    }
+    const d = snap.data();
+    const profilePhotoDataUrl = isSafeProfilePhotoDataUrl(d.profilePhotoDataUrl)
+      ? d.profilePhotoDataUrl
+      : '';
+    const rankingThumbDataUrl = isSafeProfilePhotoDataUrl(
+      d.rankingThumbDataUrl,
+      MAX_RANKING_THUMB_DATA_URL_LEN,
+    )
+      ? d.rankingThumbDataUrl
+      : '';
+    if (!profilePhotoDataUrl || !rankingThumbDataUrl) {
+      profileMediaCache.set(key, null);
+      return null;
+    }
+    const parsed: ProfilePhotoMediaDoc = {
+      profilePhotoDataUrl,
+      rankingThumbDataUrl,
+      updatedAtIso: typeof d.updatedAtIso === 'string' ? d.updatedAtIso : '',
+    };
+    profileMediaCache.set(key, parsed);
+    return parsed;
+  } catch {
+    return null;
+  }
 }
 
 export function getCachedProfileBundle(
@@ -461,7 +531,9 @@ export function detectDirtyScopes(
     prev.bibliomancySavedIds !== next.bibliomancySavedIds ||
     prev.bibliomancyAppliedIds !== next.bibliomancyAppliedIds ||
     prev.savedItems !== next.savedItems ||
-    prev.christianFormationDiary !== next.christianFormationDiary
+    prev.christianFormationDiary !== next.christianFormationDiary ||
+    prev.religiousPreference !== next.religiousPreference ||
+    prev.religiousPromptState !== next.religiousPromptState
   ) {
     buckets.push('library');
   }
@@ -701,10 +773,15 @@ export async function listUserProfiles(
         const slot = docSnap.id as ProfileSlot;
         if (!PROFILE_SLOTS.includes(slot)) return;
         const d = docSnap.data();
+        const photoMeta = normalizeProfilePhotoMeta(d.profile?.photoMeta);
         items.push({
           slot,
           displayName: String(d.displayName || d.profile?.name || 'Perfil'),
           avatarId: String(d.avatarId || 'scroll-gold'),
+          photoMeta,
+          profilePhotoUrl:
+            photoMeta.source === 'google' ? (photoMeta.googlePhotoUrl ?? null) : null,
+          rankingThumbDataUrl: null,
           xp: typeof d.xp === 'number' ? d.xp : 0,
           rankTitle: String(d.profile?.algorithmRankTitle || 'Novo Convertido'),
           streakDays: typeof d.streakDays === 'number' ? d.streakDays : 1,
@@ -714,6 +791,19 @@ export async function listUserProfiles(
           updatedAtIso: timestampToIso(d.updatedAt),
         });
       });
+
+      // Hydrate custom uploaded photos only for profiles with photoMeta.source === 'upload' (cached, max 3 slots)
+      await Promise.all(
+        items.map(async (item) => {
+          if (item.photoMeta?.source !== 'upload') return;
+          const media = await loadProfilePhotoMedia(uid, item.slot);
+          if (media) {
+            item.profilePhotoUrl = media.profilePhotoDataUrl;
+            item.rankingThumbDataUrl = media.rankingThumbDataUrl;
+          }
+        }),
+      );
+
       const sorted = items.sort((a, b) => PROFILE_SLOTS.indexOf(a.slot) - PROFILE_SLOTS.indexOf(b.slot));
       profileListCache.set(uid, { items: sorted, fetchedAt: Date.now() });
       void flushQueuedLeaderboardOperations({ uid, trigger: 'read' }).catch(() => {});
@@ -760,6 +850,35 @@ export async function createUserProfile(
     baseState.profile.createdLocalDate = creationTs.createdLocalDate;
   }
 
+  const nowIso = new Date().toISOString();
+  const normalizedRelPref = normalizeReligiousPreference(input.religiousPreference, nowIso);
+  if (normalizedRelPref) {
+    baseState.religiousPreference = normalizedRelPref;
+    baseState.religiousPromptState = buildCompletedReligiousPromptState(
+      baseState.religiousPromptState,
+    );
+  }
+
+  const hasValidUpload =
+    input.photoDraft?.source === 'upload' &&
+    isSafeProfilePhotoDataUrl(input.photoDraft.customPhotoDataUrl) &&
+    isSafeProfilePhotoDataUrl(
+      input.photoDraft.rankingThumbDataUrl,
+      MAX_RANKING_THUMB_DATA_URL_LEN,
+    );
+
+  const nextPhotoMeta = createDefaultProfilePhotoMeta({
+    source: hasValidUpload
+      ? 'upload'
+      : input.photoDraft?.source === 'google'
+      ? 'google'
+      : 'none',
+    googlePhotoUrl: input.photoDraft?.googlePhotoUrl,
+    showPhotoInRanking: Boolean(input.photoDraft?.showPhotoInRanking),
+    updatedAtIso: nowIso,
+  });
+  baseState.profile.photoMeta = nextPhotoMeta;
+
   const migrationApplied = Boolean(migratedState);
   const profilePath = `users/${uid}/profiles/${nextSlot}`;
 
@@ -779,6 +898,18 @@ export async function createUserProfile(
         isCreate: true,
       }),
     );
+
+    if (hasValidUpload && input.photoDraft?.customPhotoDataUrl && input.photoDraft?.rankingThumbDataUrl) {
+      const mediaRef = doc(db, 'users', uid, 'profile_media', nextSlot);
+      batch.set(mediaRef, {
+        ownerUid: uid,
+        slot: nextSlot,
+        profilePhotoDataUrl: input.photoDraft.customPhotoDataUrl,
+        rankingThumbDataUrl: input.photoDraft.rankingThumbDataUrl,
+        updatedAtIso: nowIso,
+        updatedAt: serverTimestamp(),
+      });
+    }
 
     for (const bucket of STUDY_BUCKETS) {
       const bucketRef = doc(db, 'users', uid, 'profiles', nextSlot, 'study_data', bucket);
@@ -804,16 +935,33 @@ export async function createUserProfile(
     handleFirestoreError(err, OperationType.CREATE, profilePath);
   }
 
+  if (hasValidUpload && input.photoDraft?.customPhotoDataUrl && input.photoDraft?.rankingThumbDataUrl) {
+    profileMediaCache.set(bundleCacheKey(uid, nextSlot), {
+      profilePhotoDataUrl: input.photoDraft.customPhotoDataUrl,
+      rankingThumbDataUrl: input.photoDraft.rankingThumbDataUrl,
+      updatedAtIso: nowIso,
+    });
+  } else {
+    profileMediaCache.set(bundleCacheKey(uid, nextSlot), null);
+  }
+
   await recordSecurityEvent(
     uid,
     migrationApplied ? 'migration_completed' : 'profile_created',
   ).catch(() => {});
+
+  const resolvedPhoto = resolveEffectiveProfilePhoto({
+    photoMeta: nextPhotoMeta,
+    customPhotoDataUrl: hasValidUpload ? input.photoDraft?.customPhotoDataUrl : null,
+    displayName: cleanName,
+  });
 
   await queueMyLeaderboardWrite({
     uid,
     slot: nextSlot,
     displayName: cleanName,
     avatarId: input.avatarId || 'scroll-gold',
+    rankingThumbDataUrl: hasValidUpload ? input.photoDraft?.rankingThumbDataUrl : null,
     state: baseState,
   }).catch(() => {});
   void flushQueuedLeaderboardOperations({ uid, trigger: 'write' }).catch(() => {});
@@ -822,6 +970,8 @@ export async function createUserProfile(
     slot: nextSlot,
     displayName: cleanName,
     avatarId: input.avatarId || 'scroll-gold',
+    profilePhotoUrl: resolvedPhoto.url,
+    rankingThumbDataUrl: hasValidUpload ? input.photoDraft?.rankingThumbDataUrl ?? null : null,
     state: baseState,
     revisions: { profile: 1, progress: 1, quizzes: 1, library: 1, ministry: 1 },
     migrationApplied,
@@ -938,6 +1088,16 @@ export async function loadProfileState(
       const hydrated = hydrateState(merged as Partial<TeolearnState>);
       hydrated.profile.onboardingComplete = true;
 
+      let mediaDoc: ProfilePhotoMediaDoc | null = null;
+      if (hydrated.profile.photoMeta?.source === 'upload') {
+        mediaDoc = await loadProfilePhotoMedia(uid, slot);
+      }
+      const resolvedPhoto = resolveEffectiveProfilePhoto({
+        photoMeta: hydrated.profile.photoMeta,
+        customPhotoDataUrl: mediaDoc?.profilePhotoDataUrl ?? null,
+        displayName: String(pData.displayName || hydrated.profile.name || 'Perfil'),
+      });
+
       // Only write activeProfileSlot when explicitly selecting a DIFFERENT profile slot
       if (options?.touchActiveSlot === true && lastKnownActiveSlots.get(uid) !== slot) {
         await updateDoc(doc(db, 'users', uid), {
@@ -951,6 +1111,8 @@ export async function loadProfileState(
         slot,
         displayName: String(pData.displayName || hydrated.profile.name || 'Perfil'),
         avatarId: String(pData.avatarId || 'scroll-gold'),
+        profilePhotoUrl: resolvedPhoto.url,
+        rankingThumbDataUrl: mediaDoc?.rankingThumbDataUrl ?? null,
         state: hydrated,
         revisions,
         migrationApplied: Boolean(pData.migrationApplied),
@@ -1045,10 +1207,18 @@ export async function saveProfileState(params: {
     }
 
     await batch.commit();
+    const cachedMedia = getCachedProfilePhotoMedia(uid, slot);
+    const resolvedPhoto = resolveEffectiveProfilePhoto({
+      photoMeta: state.profile.photoMeta,
+      customPhotoDataUrl: cachedMedia?.profilePhotoDataUrl ?? null,
+      displayName: state.profile.name || displayName,
+    });
     const updatedBundle: LoadedProfileBundle = {
       slot,
       displayName: state.profile.name || displayName,
       avatarId,
+      profilePhotoUrl: resolvedPhoto.url,
+      rankingThumbDataUrl: cachedMedia?.rankingThumbDataUrl ?? null,
       state,
       revisions: nextRevisions,
       migrationApplied,
@@ -1060,6 +1230,7 @@ export async function saveProfileState(params: {
         slot,
         displayName: state.profile.name || displayName,
         avatarId,
+        rankingThumbDataUrl: cachedMedia?.rankingThumbDataUrl ?? null,
         state,
       }).catch(() => {});
     }
@@ -1080,13 +1251,19 @@ export async function updateProfileIdentity(params: {
   displayName: string;
   avatarId: string;
   birthDate?: string | null;
+  photoDraft?: ProfilePhotoDraft;
+  religiousPreference?: ReligiousPreference | null;
 }): Promise<{
   displayName: string;
   avatarId: string;
   birthDate?: string;
+  photoMeta: ProfilePhotoMeta;
+  profilePhotoUrl: string | null;
+  rankingThumbDataUrl: string | null;
+  religiousPreference?: ReligiousPreference | null;
   revisions: ProfileRevisions;
 }> {
-  const { uid, slot, displayName, avatarId, birthDate } = params;
+  const { uid, slot, displayName, avatarId, birthDate, photoDraft, religiousPreference } = params;
   const cleanName = displayName.trim().slice(0, 60);
   if (!cleanName) throw new Error('O nome do perfil não pode ficar vazio.');
 
@@ -1103,6 +1280,7 @@ export async function updateProfileIdentity(params: {
   try {
     // Reuse fresh in-memory bundle (0 reads) before falling back to a network load
     const bundle = getCachedProfileBundle(uid, slot) ?? (await loadProfileState(uid, slot));
+    const nowIso = new Date().toISOString();
     const updatedProfile = {
       ...bundle.state.profile,
       name: cleanName,
@@ -1113,10 +1291,74 @@ export async function updateProfileIdentity(params: {
       updatedProfile.birthDate = nextBirthDate;
     }
 
+    let nextPhotoMeta = normalizeProfilePhotoMeta(updatedProfile.photoMeta);
+    let nextMediaDoc: ProfilePhotoMediaDoc | null =
+      getCachedProfilePhotoMedia(uid, slot) ??
+      (nextPhotoMeta.source === 'upload' ? await loadProfilePhotoMedia(uid, slot) : null);
+
+    if (photoDraft) {
+      const hasValidNewUpload =
+        photoDraft.source === 'upload' &&
+        isSafeProfilePhotoDataUrl(photoDraft.customPhotoDataUrl) &&
+        isSafeProfilePhotoDataUrl(photoDraft.rankingThumbDataUrl, MAX_RANKING_THUMB_DATA_URL_LEN);
+
+      if (photoDraft.source === 'upload' && hasValidNewUpload) {
+        const mediaRef = doc(db, 'users', uid, 'profile_media', slot);
+        await setDoc(mediaRef, {
+          ownerUid: uid,
+          slot,
+          profilePhotoDataUrl: photoDraft.customPhotoDataUrl!,
+          rankingThumbDataUrl: photoDraft.rankingThumbDataUrl!,
+          updatedAtIso: nowIso,
+          updatedAt: serverTimestamp(),
+        });
+        nextMediaDoc = {
+          profilePhotoDataUrl: photoDraft.customPhotoDataUrl!,
+          rankingThumbDataUrl: photoDraft.rankingThumbDataUrl!,
+          updatedAtIso: nowIso,
+        };
+        profileMediaCache.set(bundleCacheKey(uid, slot), nextMediaDoc);
+      } else if (photoDraft.source !== 'upload') {
+        // Clean up cold media document if user removed photo or switched to Google photo
+        if (nextPhotoMeta.source === 'upload' || nextMediaDoc) {
+          const delBatch = writeBatch(db);
+          delBatch.delete(doc(db, 'users', uid, 'profile_media', slot));
+          await delBatch.commit().catch(() => {});
+        }
+        nextMediaDoc = null;
+        profileMediaCache.set(bundleCacheKey(uid, slot), null);
+      }
+
+      nextPhotoMeta = createDefaultProfilePhotoMeta({
+        source:
+          photoDraft.source === 'upload' && nextMediaDoc
+            ? 'upload'
+            : photoDraft.source === 'google'
+            ? 'google'
+            : 'none',
+        googlePhotoUrl: photoDraft.googlePhotoUrl,
+        showPhotoInRanking: Boolean(photoDraft.showPhotoInRanking),
+        updatedAtIso: nowIso,
+      });
+      updatedProfile.photoMeta = nextPhotoMeta;
+    }
+
+    const dirtyBuckets: StudyBucketId[] = [];
     const nextState: TeolearnState = {
       ...bundle.state,
       profile: updatedProfile,
     };
+
+    if (religiousPreference !== undefined) {
+      nextState.religiousPreference = religiousPreference
+        ? normalizeReligiousPreference(religiousPreference, nowIso)
+        : null;
+      nextState.religiousPromptState = buildCompletedReligiousPromptState(
+        bundle.state.religiousPromptState,
+      );
+      dirtyBuckets.push('library');
+    }
+
     const saved = await saveProfileState({
       uid,
       slot,
@@ -1126,13 +1368,24 @@ export async function updateProfileIdentity(params: {
       revisions: bundle.revisions,
       migrationApplied: bundle.migrationApplied,
       dirtyProfile: true,
-      dirtyBuckets: [],
+      dirtyBuckets,
     });
     invalidateProfileListCache(uid);
+
+    const resolvedPhoto = resolveEffectiveProfilePhoto({
+      photoMeta: nextPhotoMeta,
+      customPhotoDataUrl: nextMediaDoc?.profilePhotoDataUrl ?? null,
+      displayName: cleanName,
+    });
+
     return {
       displayName: cleanName,
       avatarId,
       birthDate: updatedProfile.birthDate,
+      photoMeta: nextPhotoMeta,
+      profilePhotoUrl: resolvedPhoto.url,
+      rankingThumbDataUrl: nextMediaDoc?.rankingThumbDataUrl ?? null,
+      religiousPreference: nextState.religiousPreference,
       revisions: saved.revisions,
     };
   } catch (err) {
@@ -1147,6 +1400,7 @@ export async function deleteProfileCascade(uid: string, slot: ProfileSlot): Prom
     for (const bucket of STUDY_BUCKETS) {
       batch.delete(doc(db, 'users', uid, 'profiles', slot, 'study_data', bucket));
     }
+    batch.delete(doc(db, 'users', uid, 'profile_media', slot));
     batch.delete(doc(db, 'users', uid, 'profiles', slot));
     batch.update(doc(db, 'users', uid), {
       activeProfileSlot: '',
@@ -1161,6 +1415,7 @@ export async function deleteProfileCascade(uid: string, slot: ProfileSlot): Prom
     }
 
     lastKnownActiveSlots.set(uid, '');
+    profileMediaCache.delete(bundleCacheKey(uid, slot));
     invalidateProfileBundleCache(uid, slot);
     invalidateProfileListCache(uid);
     await deleteMyLeaderboardEntry(uid, slot);
@@ -1183,6 +1438,7 @@ export async function deleteAccountCascade(user: User): Promise<void> {
       for (const bucket of STUDY_BUCKETS) {
         batch.delete(doc(db, 'users', uid, 'profiles', slot, 'study_data', bucket));
       }
+      batch.delete(doc(db, 'users', uid, 'profile_media', slot));
       batch.delete(doc(db, 'users', uid, 'profiles', slot));
     }
     for (const privateDoc of ['account_pii', 'migration_log', 'security_events']) {

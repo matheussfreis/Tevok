@@ -19,6 +19,7 @@ import {
 } from '../data/collectiblesRegistry';
 import { MESSAGE_PERSPECTIVES } from '../data/messagePerspectivesData';
 import { getNextNTLesson, NT_CURRICULUM } from '../data/ntCurriculumData';
+import { shouldShowReligiousUpdateInvite } from '../data/religiousTraditionsData';
 import { evaluateRankProgress } from './adaptiveEngine';
 import { evaluateDailyGoalsProgress } from './dailyGoals';
 import {
@@ -438,6 +439,29 @@ export function buildSmartNotifications(
       message: 'Personalize seus interesses no Início para adaptar as sugestões de estudo à sua jornada.',
       actionLabel: 'Personalizar no Início',
       targetTab: 'inicio',
+    });
+  }
+
+  // Convite discreto e opcional para usuários existentes atualizarem tradição cristã no perfil
+  if (
+    shouldShowReligiousUpdateInvite(
+      state.religiousPreference,
+      state.religiousPromptState,
+      options?.now,
+    ) &&
+    !readSet.has('notif-profile-religious-tradition-v056')
+  ) {
+    push({
+      id: 'notif-profile-religious-tradition-v056',
+      category: 'evolution',
+      groupCategory: 'novidades',
+      priority: 'low',
+      title: 'Atualize sua tradição cristã no perfil (opcional)',
+      message:
+        'Se desejar, informe sua tradição cristã no perfil para ver contextualizações respeitosas em temas de estudo. Este dado é privado e opcional.',
+      actionLabel: 'Configurar no perfil',
+      targetTab: 'perfil',
+      targetId: 'edit-tradition',
     });
   }
 

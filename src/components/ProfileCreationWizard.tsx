@@ -11,16 +11,22 @@ import {
 } from 'lucide-react';
 import { ALL_TRANSLATIONS } from '../engine/bibleLibrary';
 import { TranslationId } from '../types/teolearn';
-import {
-  CreateProfileInput,
-  PROFILE_AVATARS,
-} from '../services/tevokRepository';
+import { CreateProfileInput, PROFILE_AVATARS } from '../services/tevokRepository';
 import { LegacyLocalSummary } from '../services/legacyMigration';
+import {
+  formatReligiousPreferenceLabel,
+  type ReligiousPreference,
+} from '../data/religiousTraditionsData';
+import { isSafeHttpsPhotoUrl, type ProfilePhotoDraft } from '../utils/profilePhoto';
+import { ProfileAvatar } from './ProfileAvatar';
+import { ProfilePhotoEditor } from './ProfilePhotoEditor';
+import { ReligiousPreferenceSelector } from './ReligiousPreferenceSelector';
 import { TranslationDescriptionExpander } from './TranslationDescriptionExpander';
 
 interface ProfileCreationWizardProps {
   initialName?: string;
   initialTranslation?: TranslationId;
+  accountGooglePhotoUrl?: string | null;
   migrateMode?: boolean;
   legacyData?: LegacyLocalSummary | null;
   busy?: boolean;
@@ -30,26 +36,32 @@ interface ProfileCreationWizardProps {
 }
 
 const FEATURED_TRANSLATION_IDS: TranslationId[] = ['kja', 'nvi', 'ntlh', 'arc', 'ara', 'nvt'];
-const TOTAL_STEPS = 4;
+const TOTAL_STEPS = 5;
 
 const STEP_META = [
   {
     step: 1,
-    title: 'Identidade do perfil',
-    subtitle: 'Escolha um nome e um emblema para reconhecer seu espaço de estudo.',
+    title: 'Identidade e foto do perfil',
+    subtitle: 'Informe seu nome e, se desejar, escolha uma foto de perfil ou mantenha o padrão neutro.',
   },
   {
     step: 2,
+    title: 'Tradição cristã (opcional)',
+    subtitle:
+      'Ajuda a contextualizar perspectivas cristãs históricas em temas específicos, sem alterar a doutrina do Tevok.',
+  },
+  {
+    step: 3,
     title: 'Seu ritmo diário',
     subtitle: 'Defina uma meta leve que caiba na sua rotina — você pode mudar depois.',
   },
   {
-    step: 3,
+    step: 4,
     title: 'Tradução bíblica padrão',
     subtitle: 'A KJA já vem pronta como padrão. Escolha a leitura mais confortável para você.',
   },
   {
-    step: 4,
+    step: 5,
     title: 'Tudo pronto para começar',
     subtitle: 'Revise suas escolhas e finalize a criação do seu perfil na nuvem.',
   },
@@ -58,6 +70,7 @@ const STEP_META = [
 export const ProfileCreationWizard: React.FC<ProfileCreationWizardProps> = ({
   initialName = '',
   initialTranslation = 'kja',
+  accountGooglePhotoUrl = null,
   migrateMode = false,
   legacyData = null,
   busy = false,
@@ -65,9 +78,20 @@ export const ProfileCreationWizard: React.FC<ProfileCreationWizardProps> = ({
   onClose,
   onSubmit,
 }) => {
+  const validGooglePhoto = isSafeHttpsPhotoUrl(accountGooglePhotoUrl)
+    ? accountGooglePhotoUrl.trim()
+    : null;
+
   const [step, setStep] = useState<number>(1);
   const [name, setName] = useState(initialName);
-  const [avatarId, setAvatarId] = useState<string>(PROFILE_AVATARS[0].id);
+  const [photoDraft, setPhotoDraft] = useState<ProfilePhotoDraft>({
+    source: validGooglePhoto ? 'google' : 'none',
+    googlePhotoUrl: validGooglePhoto ?? undefined,
+    customPhotoDataUrl: null,
+    rankingThumbDataUrl: null,
+    showPhotoInRanking: false,
+  });
+  const [religiousPreference, setReligiousPreference] = useState<ReligiousPreference | null>(null);
   const [dailyMinutes, setDailyMinutes] = useState<number>(15);
   const [translation, setTranslation] = useState<TranslationId>(initialTranslation);
   const [showAllTranslations, setShowAllTranslations] = useState(false);
@@ -98,8 +122,16 @@ export const ProfileCreationWizard: React.FC<ProfileCreationWizardProps> = ({
     [translation],
   );
 
-  const activeAvatar =
-    PROFILE_AVATARS.find((a) => a.id === avatarId) ?? PROFILE_AVATARS[0];
+  const previewPhotoUrl =
+    photoDraft.source === 'upload'
+      ? photoDraft.customPhotoDataUrl ?? null
+      : photoDraft.source === 'google'
+      ? photoDraft.googlePhotoUrl ?? validGooglePhoto
+      : null;
+
+  const traditionSummary = formatReligiousPreferenceLabel(religiousPreference, {
+    includeNotInformed: true,
+  });
 
   const trimmedName = name.trim();
   const canAdvance = step === 1 ? trimmedName.length >= 2 : true;
@@ -110,9 +142,11 @@ export const ProfileCreationWizard: React.FC<ProfileCreationWizardProps> = ({
     await onSubmit(
       {
         displayName: trimmedName,
-        avatarId,
+        avatarId: PROFILE_AVATARS[0].id,
         defaultTranslation: translation,
         dailyMinutes,
+        photoDraft,
+        religiousPreference,
       },
       migrateMode,
     );
@@ -126,7 +160,7 @@ export const ProfileCreationWizard: React.FC<ProfileCreationWizardProps> = ({
       data-testid="create-profile-wizard"
       className="fixed inset-0 z-[115] bg-[#070F1B]/85 backdrop-blur-sm flex items-center justify-center p-4"
     >
-      <div className="w-full max-w-md rounded-2xl bg-[#111C30] border border-white/12 shadow-2xl overflow-hidden flex flex-col max-h-[90dvh] animate-teolearn-modal">
+      <div className="w-full max-w-lg rounded-2xl bg-[#111C30] border border-white/12 shadow-2xl overflow-hidden flex flex-col max-h-[90dvh] animate-teolearn-modal text-white">
         {/* Top Progress Bar & Header */}
         <div className="px-5 pt-4 pb-3 border-b border-white/10 space-y-3 shrink-0">
           <div className="flex items-center justify-between gap-3">
@@ -149,8 +183,8 @@ export const ProfileCreationWizard: React.FC<ProfileCreationWizardProps> = ({
             )}
           </div>
 
-          {/* Discreet 4-step segmented indicator */}
-          <div className="grid grid-cols-4 gap-1.5" aria-hidden="true">
+          {/* Discreet 5-step segmented indicator */}
+          <div className="grid grid-cols-5 gap-1.5" aria-hidden="true">
             {STEP_META.map((item) => (
               <div
                 key={item.step}
@@ -177,7 +211,7 @@ export const ProfileCreationWizard: React.FC<ProfileCreationWizardProps> = ({
               </p>
             </div>
 
-            {/* STEP 1: Identity */}
+            {/* STEP 1: Name & Real Profile Photo */}
             {step === 1 && (
               <div className="space-y-4 pt-1">
                 <div className="space-y-1.5">
@@ -212,39 +246,38 @@ export const ProfileCreationWizard: React.FC<ProfileCreationWizardProps> = ({
                   )}
                 </div>
 
-                <div className="space-y-2">
+                <div className="space-y-1.5">
                   <span className="block text-xs font-semibold text-slate-200">
-                    Escolha um emblema
+                    Foto de perfil <span className="font-normal text-slate-400">(opcional)</span>
                   </span>
-                  <div className="grid grid-cols-3 gap-2">
-                    {PROFILE_AVATARS.map((av) => {
-                      const selected = avatarId === av.id;
-                      return (
-                        <button
-                          key={av.id}
-                          type="button"
-                          onClick={() => setAvatarId(av.id)}
-                          aria-pressed={selected}
-                          className={`p-3 rounded-xl border text-center transition-all cursor-pointer ${
-                            selected
-                              ? 'bg-amber-400/15 border-amber-400 text-white'
-                              : 'bg-[#0B1424] border-white/10 text-slate-300 hover:border-white/25'
-                          }`}
-                        >
-                          <span className="text-xl block leading-none">{av.symbol}</span>
-                          <span className="text-[11px] mt-1.5 block leading-snug break-words">
-                            {av.label}
-                          </span>
-                        </button>
-                      );
-                    })}
+                  <div className="dark">
+                    <ProfilePhotoEditor
+                      draft={photoDraft}
+                      displayName={trimmedName}
+                      accountGooglePhotoUrl={validGooglePhoto}
+                      onChange={setPhotoDraft}
+                      showRankingToggle
+                      compact
+                    />
                   </div>
                 </div>
               </div>
             )}
 
-            {/* STEP 2: Daily Pace */}
+            {/* STEP 2: Optional Christian Tradition / Denomination */}
             {step === 2 && (
+              <div className="pt-1 dark">
+                <ReligiousPreferenceSelector
+                  value={religiousPreference}
+                  onChange={setReligiousPreference}
+                  showVisibilityControl
+                  compact
+                />
+              </div>
+            )}
+
+            {/* STEP 3: Daily Pace */}
+            {step === 3 && (
               <div className="space-y-3 pt-1">
                 <div className="grid grid-cols-2 gap-2.5">
                   {[
@@ -280,8 +313,8 @@ export const ProfileCreationWizard: React.FC<ProfileCreationWizardProps> = ({
               </div>
             )}
 
-            {/* STEP 3: Bible Translation */}
-            {step === 3 && (
+            {/* STEP 4: Bible Translation */}
+            {step === 4 && (
               <div className="space-y-3 pt-1">
                 <div className="space-y-2 max-h-[340px] overflow-y-auto pr-1">
                   {(showAllTranslations
@@ -357,22 +390,26 @@ export const ProfileCreationWizard: React.FC<ProfileCreationWizardProps> = ({
               </div>
             )}
 
-            {/* STEP 4: Summary */}
-            {step === 4 && (
+            {/* STEP 5: Summary */}
+            {step === 5 && (
               <div className="space-y-3 pt-1">
                 <div className="rounded-xl bg-[#0B1424] border border-white/10 p-4 flex items-center gap-3.5">
-                  <div
-                    className="w-12 h-12 rounded-xl flex items-center justify-center text-2xl shrink-0 border border-white/15"
-                    style={{ backgroundColor: `${activeAvatar.accent}28` }}
-                  >
-                    {activeAvatar.symbol}
-                  </div>
+                  <ProfileAvatar
+                    photoUrl={previewPhotoUrl}
+                    displayName={trimmedName}
+                    size="lg"
+                    ring
+                  />
                   <div className="min-w-0 space-y-1">
                     <div className="font-editorial text-lg font-bold text-white leading-snug break-words">
                       {trimmedName}
                     </div>
                     <div className="text-xs text-slate-300 leading-relaxed">
                       {dailyMinutes} min/dia · {activeTranslationMeta.short} ({activeTranslationMeta.style})
+                    </div>
+                    <div className="text-[11px] text-slate-400">
+                      Tradição cristã: {traditionSummary ?? 'Não informada (opcional)'} · Foto no ranking:{' '}
+                      {photoDraft.showPhotoInRanking ? 'Ativada' : 'Oculta'}
                     </div>
                   </div>
                 </div>
@@ -421,38 +458,51 @@ export const ProfileCreationWizard: React.FC<ProfileCreationWizardProps> = ({
             <span />
           )}
 
-          {step < TOTAL_STEPS ? (
-            <button
-              type="button"
-              data-testid="wizard-next-btn"
-              disabled={!canAdvance || busy}
-              onClick={() => setStep((s) => Math.min(TOTAL_STEPS, s + 1))}
-              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#0C1829] font-bold text-xs sm:text-sm inline-flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-            >
-              <span>Continuar</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              data-testid="submit-create-profile-btn"
-              disabled={busy || !trimmedName}
-              onClick={() => void handleConfirm()}
-              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#0C1829] font-bold text-xs sm:text-sm inline-flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
-            >
-              {busy ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Salvando...</span>
-                </>
-              ) : (
-                <>
-                  <span>{migrateMode ? 'Migrar e entrar' : 'Criar e começar'}</span>
-                  <ArrowRight className="w-4 h-4" />
-                </>
-              )}
-            </button>
-          )}
+          <div className="flex items-center gap-2">
+            {step === 2 && !religiousPreference && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setStep(3)}
+                className="min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+              >
+                Pular por agora
+              </button>
+            )}
+
+            {step < TOTAL_STEPS ? (
+              <button
+                type="button"
+                data-testid="wizard-next-btn"
+                disabled={!canAdvance || busy}
+                onClick={() => setStep((s) => Math.min(TOTAL_STEPS, s + 1))}
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#0C1829] font-bold text-xs sm:text-sm inline-flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+              >
+                <span>Continuar</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                data-testid="submit-create-profile-btn"
+                disabled={busy || !trimmedName}
+                onClick={() => void handleConfirm()}
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#0C1829] font-bold text-xs sm:text-sm inline-flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {busy ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Salvando...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>{migrateMode ? 'Migrar e entrar' : 'Criar e começar'}</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </>
+                )}
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>

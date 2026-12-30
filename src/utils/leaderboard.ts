@@ -19,6 +19,7 @@ import {
   type ResolvedProfileAvatar,
 } from './profileIdentity';
 import { computeAccumulatedStudyDays } from './profileStats';
+import { isSafeProfilePhotoUrl, MAX_RANKING_THUMB_DATA_URL_LEN } from './profilePhoto';
 
 export const LEADERBOARD_MAX_ENTRIES = 100;
 export const ANONYMOUS_DISPLAY_NAME = 'Perfil anônimo';
@@ -78,6 +79,7 @@ export interface RawLeaderboardEntry {
   readonly entryId: string;
   readonly displayName: string;
   readonly avatarId: string;
+  readonly photoUrl?: string;
   readonly isAnonymous: boolean;
   readonly xp: number;
   readonly rankBadgeLabel: string;
@@ -99,6 +101,7 @@ export interface PublicLeaderboardEntry {
   readonly position: number;
   readonly displayName: string;
   readonly avatar: ResolvedProfileAvatar;
+  readonly photoUrl: string | null;
   readonly isAnonymous: boolean;
   readonly isCurrentUser: boolean;
   readonly xp: number;
@@ -371,6 +374,10 @@ export function projectPublicProfile(
   const resolvedAvatar = isAnonymous
     ? ANONYMOUS_AVATAR
     : resolveProfileAvatar(raw.avatarId);
+  const safePhotoUrl =
+    !isAnonymous && isSafeProfilePhotoUrl(raw.photoUrl, MAX_RANKING_THUMB_DATA_URL_LEN)
+      ? raw.photoUrl
+      : null;
 
   const bestResolved = resolveBestMedalHistory(
     raw.bestRankingPosition,
@@ -400,6 +407,7 @@ export function projectPublicProfile(
     position,
     displayName: safeName,
     avatar: resolvedAvatar,
+    photoUrl: safePhotoUrl,
     isAnonymous,
     isCurrentUser: Boolean(options.viewerEntryId && raw.entryId === options.viewerEntryId),
     xp: Math.max(0, Math.floor(Number.isFinite(raw.xp) ? raw.xp : 0)),
@@ -484,6 +492,7 @@ export function groupEntriesByTier(
 export function computeLeaderboardSyncFingerprint(params: {
   displayName: string;
   avatarId: string;
+  photoUrl?: string | null;
   visibility: RankingVisibility;
   xp: number;
   rankBadgeLabel: string;
@@ -501,6 +510,7 @@ export function computeLeaderboardSyncFingerprint(params: {
   const effectiveName =
     params.visibility === 'anonymous' ? ANONYMOUS_DISPLAY_NAME : params.displayName.trim().slice(0, 60);
   const effectiveAvatar = params.visibility === 'anonymous' ? ANONYMOUS_AVATAR_ID : params.avatarId;
+  const effectivePhoto = params.visibility === 'anonymous' ? '' : (params.photoUrl ?? '');
   const featured = Array.isArray(params.featuredAchievementIds)
     ? params.featuredAchievementIds.slice(0, 3)
     : [];
@@ -508,6 +518,7 @@ export function computeLeaderboardSyncFingerprint(params: {
     params.visibility,
     effectiveName,
     effectiveAvatar,
+    effectivePhoto,
     Math.max(0, Math.floor(params.xp)),
     params.rankBadgeLabel,
     params.rankTitle,

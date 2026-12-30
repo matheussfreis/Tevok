@@ -31,6 +31,7 @@ import {
 } from '../utils/profileIdentity';
 import { useLocalDateKey } from '../hooks/useLocalDateKey';
 import { LeaderboardProfileModal } from './LeaderboardProfileModal';
+import { ProfileAvatar } from './ProfileAvatar';
 import { RankingMedalBadge } from './RankingMedalBadge';
 import { ShareStudyButton } from './ShareStudyModal';
 import { buildRankingShareInput } from '../utils/shareBuilders';
@@ -478,23 +479,32 @@ export const LeaderboardSection: React.FC<LeaderboardSectionProps> = ({
                   <RankingMedalBadge medal={entry.currentMedal} size="xs" />
                 </div>
 
-                <div className="space-y-0.5 min-w-0">
-                  <div className="text-sm font-semibold truncate flex items-center gap-1.5">
-                    <span className="truncate">{entry.displayName}</span>
-                    {entry.isCurrentUser && (
-                      <span className="text-[10px] font-semibold text-emerald-300 shrink-0">· Você</span>
-                    )}
-                  </div>
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-mono font-bold text-[#E5C66B] tabular-nums">
-                      {entry.xp.toLocaleString('pt-BR')} XP
-                    </span>
-                    {entry.featuredAchievementIds.length > 0 && (
-                      <span className="inline-flex items-center gap-0.5 text-[10px] font-mono text-[#DFB858]">
-                        <Star className="w-3 h-3 fill-current" />
-                        <span>{entry.featuredAchievementIds.length}</span>
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <ProfileAvatar
+                    photoUrl={entry.photoUrl}
+                    displayName={entry.displayName}
+                    anonymous={entry.isAnonymous}
+                    size="sm"
+                    ring
+                  />
+                  <div className="space-y-0.5 min-w-0 flex-1">
+                    <div className="text-sm font-semibold truncate flex items-center gap-1.5">
+                      <span className="truncate">{entry.displayName}</span>
+                      {entry.isCurrentUser && (
+                        <span className="text-[10px] font-semibold text-emerald-300 shrink-0">· Você</span>
+                      )}
+                    </div>
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-mono font-bold text-[#E5C66B] tabular-nums">
+                        {entry.xp.toLocaleString('pt-BR')} XP
                       </span>
-                    )}
+                      {entry.featuredAchievementIds.length > 0 && (
+                        <span className="inline-flex items-center gap-0.5 text-[10px] font-mono text-[#DFB858]">
+                          <Star className="w-3 h-3 fill-current" />
+                          <span>{entry.featuredAchievementIds.length}</span>
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
               </button>
@@ -550,8 +560,15 @@ export const LeaderboardSection: React.FC<LeaderboardSectionProps> = ({
                         {renderPositionMarker(entry.position)}
                       </span>
 
-                      {/* Name (single compact line) */}
-                      <span className="min-w-0 flex items-center gap-1.5">
+                      {/* Avatar + Name (single compact line) */}
+                      <span className="min-w-0 flex items-center gap-2">
+                        <ProfileAvatar
+                          photoUrl={entry.photoUrl}
+                          displayName={entry.displayName}
+                          anonymous={entry.isAnonymous}
+                          size="xs"
+                          ring={false}
+                        />
                         <span className="text-xs sm:text-sm font-medium truncate">
                           {entry.displayName}
                         </span>

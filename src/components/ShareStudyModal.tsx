@@ -29,6 +29,7 @@ import {
   SHARE_TEMPLATES,
   toggleDraftField,
   toggleDraftMetric,
+  toggleDraftProfilePhoto,
   updateDraftFieldText,
   type ShareCardInput,
   type ShareFieldKey,
@@ -175,6 +176,11 @@ export const ShareStudyModal: React.FC<ShareStudyModalProps> = ({ open, input, o
 
   const handleToggleIncludeDescription = () => {
     setDraft((prev) => ({ ...prev, includeDescription: !prev.includeDescription }));
+    setFeedback(null);
+  };
+
+  const handleToggleProfilePhoto = () => {
+    setDraft((prev) => toggleDraftProfilePhoto(prev));
     setFeedback(null);
   };
 
@@ -619,13 +625,48 @@ export const ShareStudyModal: React.FC<ShareStudyModalProps> = ({ open, input, o
                     </div>
                   )}
 
+                  {/* Opt-in profile photo toggle for Profile / Ranking cards */}
+                  {(draft.visualKind === 'profile' || draft.visualKind === 'ranking') &&
+                    Boolean(draft.visualData.avatarPhotoUrl) && (
+                      <div className="space-y-2 pt-1">
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                          Foto de perfil
+                        </span>
+                        <div>
+                          <button
+                            type="button"
+                            role="checkbox"
+                            aria-checked={draft.includeProfilePhoto}
+                            data-testid="share-toggle-profile-photo"
+                            onClick={handleToggleProfilePhoto}
+                            className={`min-h-[40px] px-3.5 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer ${
+                              draft.includeProfilePhoto
+                                ? 'bg-[#0C1829] text-[#F7E5AE] border-[#0C1829] dark:bg-amber-400 dark:text-slate-950 dark:border-amber-400'
+                                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-amber-400/70'
+                            }`}
+                          >
+                            <span
+                              className={`w-4 h-4 rounded border flex items-center justify-center ${
+                                draft.includeProfilePhoto
+                                  ? 'border-amber-300 dark:border-slate-950'
+                                  : 'border-slate-400 dark:border-slate-500'
+                              }`}
+                            >
+                              {draft.includeProfilePhoto && <Check className="w-3 h-3 stroke-[3]" />}
+                            </span>
+                            <span>Incluir foto de perfil</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
                   {/* Honest privacy note for profile visual cards */}
                   {draft.visualKind === 'profile' && !draft.visualData.hasDirectPublicRoute && (
                     <div className="flex items-start gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-white/[0.02] px-3 py-2.5 text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
                       <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                       <span>
                         Compartilhamento seguro como cartão visual com o link oficial ({composed.displayHost}). E-mail,
-                        UID, diário pessoal e histórico privado nunca são incluídos.
+                        UID, diário pessoal, histórico privado e tradição religiosa nunca são incluídos automaticamente.
                       </span>
                     </div>
                   )}

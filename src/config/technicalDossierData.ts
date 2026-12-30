@@ -197,7 +197,7 @@ export const MODULE_DETAILED_DOSSIER: readonly DetailedModuleDossier[] = [
 ];
 
 export const VERIFIED_TEST_SUITES_SUMMARY =
-  'Testes automatizados executados via node:test (tsx --test) e ESLint de regras Firebase (@firebase/eslint-plugin-security-rules), cobrindo versionamento (0.5.5 / v15), centralização única do domínio público (src/config/publicUrls.ts), Sistema Unificado de Compartilhamento (5 layouts, 3 formatos × 4 modelos, bloqueio de conquistas não obtidas, coleção 1–6, privacidade LGPD no perfil/ranking e descrição opcional desmarcada por padrão), reconstrução de Dons Espirituais (4 jornadas, 24 dons × 7 etapas, 84 questões), 356 conquistas (<= 400), Central de Revisão Adaptativa, Colecionáveis, cursos progressivos (Idiomas 12, Pregador 10, Oratória 8), Provérbios (93 perspectivas), Bibliomancia (400 versículos), Formação Cristã, 120 Personagens, Central Administrativa e regras Firestore.';
+  'Testes automatizados executados via node:test (tsx --test) e ESLint de regras Firebase (@firebase/eslint-plugin-security-rules), cobrindo versionamento (0.5.6 / v16), preferência religiosa opcional e isolamento LGPD, integridade doutrinária nos 7 temas de contextualização, fotos reais de perfil (validação de URLs, recorte, compressão, privacidade independente no ranking), centralização única do domínio público (src/config/publicUrls.ts), Sistema Unificado de Compartilhamento (5 layouts, 3 formatos × 4 modelos, foto opcional), reconstrução de Dons Espirituais (4 jornadas, 24 dons × 7 etapas, 84 questões), 356 conquistas (<= 400), Central de Revisão Adaptativa, Colecionáveis, cursos progressivos, Provérbios (93 perspectivas), Bibliomancia (400 versículos), Formação Cristã, 120 Personagens, Central Administrativa e regras Firestore.';
 
 export function formatEmissionDateTime(now: Date = new Date()): string {
   return now.toLocaleString('pt-BR', {
@@ -522,6 +522,10 @@ export function buildTechnicalDossier(
         {
           label: 'Sistema Unificado de Compartilhamento & Domínio Centralizado (v0.5.5)',
           value: 'Fonte única de domínio em src/config/publicUrls.ts (https://tevok.vercel.app) desacoplada de window.location.origin; 5 arquiteturas visuais locais em Canvas 2D (Bíblico, Conquista individual/coleção 1–6, Cartão de Perfil público sem PII, Ranking Global e Progresso/Jornadas/Marcos) nos 3 formatos (1:1, 9:16, 4:5) e 4 modelos Tevok, com métricas selecionáveis, Copiar Imagem e Copiar Link integrados a Conquistas, Perfil, Ranking, Cursos, Escolas AT/NT, Formação Cristã, Dons, Quizzes e Marcos.',
+        },
+        {
+          label: 'Preferência Religiosa Opcional & Fotos Reais de Perfil (v0.5.6)',
+          value: 'Seletor opcional em 2 níveis (privado por padrão, isolado pela LGPD no bucket library apenas para o titular) sem alterar a doutrina central Batista Pentecostal; painel recolhível de contextualização cristã em 7 temas (Teologia e Dons); convite não bloqueante/adiável/dispensável; fotos reais (conta Google ou upload com recorte quadrado/compressão WebP-JPEG em profile_media/{slot}) substituindo emojis; controle independente "Exibir minha foto no ranking" validado em firestore.rules; e foto opcional nos cartões de Perfil e Ranking.',
         },
         {
           label: 'Auditoria de Responsividade Global (v0.5.4)',

@@ -33,23 +33,50 @@ export interface StructuredChangelogEntry {
  * Padrão obrigatório: MAJOR.MINOR.PATCH, onde cada posição assume valores de 0 a 9.
  * Incremento único por ciclo de atualização concluído.
  */
-export const PREVIOUS_APP_VERSION = '0.5.4';
-export const APP_VERSION = '0.5.5';
+export const PREVIOUS_APP_VERSION = '0.5.5';
+export const APP_VERSION = '0.5.6';
 export const APP_RELEASE_DATE = '29/12/2026';
 export const APP_VERSION_COMPATIBILITY =
-  'Compatível retroativamente com 100% dos perfis existentes: preserva integralmente contas, progresso, histórico, XP, conquistas, colecionáveis, sermões e simulações; centraliza o domínio oficial público em src/config/publicUrls.ts (https://tevok.vercel.app) sem URLs espalhadas; e expande o Editor Inteligente de Compartilhamento (100% local, sem IA nem APIs externas) com 5 layouts visuais oficiais (Bíblico, Conquista individual/seleção 1–6, Cartão de Perfil público sem PII, Ranking Global e Progresso/Jornadas/Marcos) integrado a Conquistas, Perfil, Ranking, Escolas Bíblicas AT/NT, Formação Cristã, Dons Espirituais, Pregador, Oratória, Idiomas Originais, Resultados de Quiz e Marcos de Recompensa, com botões Copiar Imagem e Copiar Link.';
+  'Compatível retroativamente com 100% dos perfis existentes: preserva integralmente contas, progresso, histórico, XP, conquistas, colecionáveis, sermões e diário privado; adiciona preferência religiosa cristã opcional em dois níveis (isolada pela LGPD no bucket library apenas para o titular, sem jamais alterar a doutrina central Batista Pentecostal do Tevok), painel recolhível de contextualização cristã em 7 temas, convite não bloqueante com adiar/dispensar para perfis existentes, substituição dos emojis por fotos reais de perfil (reuso da conta Google ou upload com recorte quadrado/compressão WebP-JPEG em profile_media/{slot} e padrão neutro com iniciais), controle independente "Exibir minha foto no ranking" e foto opcional nos cartões de Perfil e Ranking.';
 
 /**
  * Versão interna de esquema de cache do PWA (Workbox/Cache Storage).
  * Mantida separada de APP_VERSION para nunca confundir a versão oficial do aplicativo
  * com a versão interna do armazenamento de cache.
  */
-export const PWA_CACHE_SCHEMA_VERSION = 'v15';
+export const PWA_CACHE_SCHEMA_VERSION = 'v16';
 
 /**
  * Histórico estruturado recente (categorias padronizadas) para consulta no Painel Admin.
  */
 export const STRUCTURED_CHANGELOG_ENTRIES: readonly StructuredChangelogEntry[] = [
+  {
+    version: '0.5.6',
+    date: '29/12/2026',
+    category: 'Added',
+    module: 'Preferência Religiosa Opcional (2 Níveis) & Contextualização Doutrinária',
+    description:
+      'Adicionado seletor opcional, editável e removível de tradição cristã/denominação em dois níveis no cadastro e edição do perfil (Católico, Evangélico com denominações Batista, Assembleia de Deus, Presbiteriano, Metodista, Pentecostal, Luterano, Adventista, sem denominação e outra; Outra tradição; Prefiro não informar), com visibilidade privada por padrão e isolamento LGPD no bucket library (acessível apenas ao titular). Integrado TraditionContextPanel recolhível em Teologia e Dons Espirituais para 7 temas de divergência, mantendo integralmente a doutrina central Batista Pentecostal do Tevok.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.5.6',
+    date: '29/12/2026',
+    category: 'Improved',
+    module: 'Fotos Reais de Perfil, Recorte Quadrado & Privacidade Independente no Ranking',
+    description:
+      'Substituídos os antigos ícones emoji por fotos reais de perfil (ProfileAvatar e ProfilePhotoEditor): reaproveitamento seguro da foto da conta Google, upload do dispositivo com recorte quadrado/zoom/enquadramento e compressão client-side (256×256 <= 64 KB + miniatura 96×96 <= 15.5 KB em /users/{uid}/profile_media/{slot}), prévia antes de salvar, substituição/remoção e padrão neutro Navy & Gold com iniciais. Adicionado controle independente "Exibir minha foto no ranking" (validado também em firestore.rules) e suporte opcional a foto real nos cartões de Perfil e Ranking (sem jamais incluir tradição religiosa automaticamente).',
+    impact: 'Alto',
+  },
+  {
+    version: '0.5.6',
+    date: '29/12/2026',
+    category: 'Security',
+    module: 'LGPD, Firestore Rules, Convite Não Bloqueante & Suíte v0.5.6',
+    description:
+      'Adicionado convite discreto, adiável (14 dias) e dispensável para perfis existentes (notif-profile-religious-tradition-v056 + banners em Dashboard e Perfil). Regras Firestore atualizadas para photoMeta, /profile_media/{slot} isOwner-only e verificação de showPhotoInRanking/!isAnonymous em leaderboard_entries; validação estrita de URLs (https:// e Data URLs raster apenas, bloqueando blob:, svg+xml e javascript:); nova suíte de testes v056ProfilePhotoAndTradition.test.ts e atualização do CHANGELOG e Dossiê Técnico para 0.5.6 (esquema PWA v16).',
+    impact: 'Alto',
+  },
   {
     version: '0.5.5',
     date: '29/12/2026',
@@ -641,6 +668,12 @@ export const STRUCTURED_CHANGELOG_ENTRIES: readonly StructuredChangelogEntry[] =
  * Histórico resumido das versões oficiais concluídas (mais recente primeiro).
  */
 export const OFFICIAL_RELEASE_HISTORY: readonly VersionReleaseMeta[] = [
+  {
+    version: '0.5.6',
+    date: '29/12/2026',
+    summary:
+      'Preferência Religiosa Opcional, Contextualização Cristã & Fotos Reais de Perfil (+0.0.1, esquema PWA v16): adição de seletor opcional, editável e removível de tradição cristã/denominação em dois níveis (privado por padrão e isolado pela LGPD no bucket library apenas para o titular) sem jamais alterar a doutrina central Batista Pentecostal do Tevok; painel recolhível de contextualização cristã (TraditionContextPanel) em 7 temas de divergência em Teologia e Dons Espirituais; convite não bloqueante, adiável e dispensável para perfis existentes; substituição dos emojis por fotos reais de perfil (foto da conta Google ou upload com recorte quadrado/compressão WebP-JPEG em profile_media/{slot} e padrão neutro Navy & Gold com iniciais); controle independente "Exibir minha foto no ranking" validado em cliente e firestore.rules; e integração opcional da foto real nos cartões de Perfil e Ranking do Editor de Compartilhamento.',
+  },
   {
     version: '0.5.5',
     date: '29/12/2026',

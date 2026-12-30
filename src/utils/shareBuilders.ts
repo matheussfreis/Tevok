@@ -237,7 +237,7 @@ export function buildProfileShareInput(opts: ProfileShareOptions): ShareCardInpu
     visualData: {
       badgeIcon: 'award',
       badgeLabel: rank.badgeLabel,
-      avatarSymbol: avatar.symbol,
+      avatarSymbol: '',
       avatarPhotoUrl: avatarPhotoUrl ?? null,
       avatarLabel: avatar.label,
       rankTitle: rank.fullTitle,
@@ -317,7 +317,8 @@ export function buildRankingShareInput(entry: PublicLeaderboardEntry): ShareCard
     visualData: {
       badgeIcon: entry.position <= 3 ? 'crown' : 'trophy',
       badgeLabel: entry.currentMedal.label,
-      avatarSymbol: entry.avatar.symbol,
+      avatarSymbol: '',
+      avatarPhotoUrl: entry.isAnonymous ? null : (entry.photoUrl ?? null),
       avatarLabel: entry.avatar.label,
       rankTitle: entry.rankTitle,
       rankBadge: entry.rankBadgeLabel,

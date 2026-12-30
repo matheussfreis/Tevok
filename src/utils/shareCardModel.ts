@@ -22,6 +22,7 @@ import {
   PUBLIC_PROFILE_ROUTE_ENABLED,
   type PublicLinkContext,
 } from '../config/publicUrls';
+import { isSafeProfilePhotoUrl } from './profilePhoto';
 
 export type ShareCardOrigin =
   | 'proverbios'
@@ -415,6 +416,8 @@ export interface ShareStudioDraft {
   outputMode: ShareOutputMode;
   /** MUST ALWAYS start `false` by default */
   includeDescription: boolean;
+  /** Opt-in toggle to show real profile/ranking photo inside the card (when available). */
+  includeProfilePhoto: boolean;
   fields: ShareDraftField[];
   presets: ShareModulePreset[];
   activePresetId: string | null;
@@ -1210,8 +1213,7 @@ function normalizeVisualData(
             : 'book';
 
   const photo =
-    typeof raw?.avatarPhotoUrl === 'string' &&
-    /^https?:\/\//i.test(raw.avatarPhotoUrl.trim())
+    typeof raw?.avatarPhotoUrl === 'string' && isSafeProfilePhotoUrl(raw.avatarPhotoUrl)
       ? raw.avatarPhotoUrl.trim()
       : null;
 
@@ -1362,6 +1364,7 @@ export function createShareStudioDraft(
     templateId: defaultTemplate,
     outputMode: 'image',
     includeDescription: false, // STRICTLY unchecked by default
+    includeProfilePhoto: Boolean(visualData.avatarPhotoUrl),
     fields,
     presets,
     activePresetId: matchActivePresetId(fields, presets),
@@ -1399,6 +1402,14 @@ export function toggleDraftMetric(draft: ShareStudioDraft, metricId: string): Sh
       ...draft.visualData,
       metrics: nextMetrics,
     },
+  };
+}
+
+export function toggleDraftProfilePhoto(draft: ShareStudioDraft): ShareStudioDraft {
+  if (!draft.visualData.avatarPhotoUrl) return draft;
+  return {
+    ...draft,
+    includeProfilePhoto: !draft.includeProfilePhoto,
   };
 }
 
@@ -1447,6 +1458,7 @@ export function resetShareDraft(draft: ShareStudioDraft): ShareStudioDraft {
   }));
   return {
     ...draft,
+    includeProfilePhoto: Boolean(draft.visualData.avatarPhotoUrl),
     fields: nextFields,
     activePresetId: matchActivePresetId(nextFields, draft.presets),
     visualData: {
@@ -1459,7 +1471,8 @@ export function resetShareDraft(draft: ShareStudioDraft): ShareStudioDraft {
 export function isShareDraftModified(draft: ShareStudioDraft): boolean {
   return (
     draft.fields.some((f) => f.value !== f.originalValue || f.enabled !== f.defaultEnabled) ||
-    draft.visualData.metrics.some((m) => m.enabled !== m.defaultEnabled)
+    draft.visualData.metrics.some((m) => m.enabled !== m.defaultEnabled) ||
+    draft.includeProfilePhoto !== Boolean(draft.visualData.avatarPhotoUrl)
   );
 }
 
@@ -1580,6 +1593,11 @@ export function composeShareCard(draft: ShareStudioDraft): ComposedShareCard {
   const extra = extraField ? extraField.value.trim() : '';
   const extraLabel = extraField?.sectionLabel ?? schema.extraLabel;
 
+  const effectiveVisualData: ShareVisualData =
+    draft.includeProfilePhoto
+      ? draft.visualData
+      : { ...draft.visualData, avatarPhotoUrl: null };
+
   const copyableText = buildCopyableShareText({
     visualKind: draft.visualKind,
     moduleLabel: draft.moduleLabel,
@@ -1594,7 +1612,7 @@ export function composeShareCard(draft: ShareStudioDraft): ComposedShareCard {
     prayerLabel,
     extra,
     extraLabel,
-    visualData: draft.visualData,
+    visualData: effectiveVisualData,
   });
 
   const slug = slugifyFilePart(reference || title || draft.moduleLabel) || 'estudo';
@@ -1618,9 +1636,9 @@ export function composeShareCard(draft: ShareStudioDraft): ComposedShareCard {
     prayerLabel,
     extra,
     extraLabel,
-    visualData: draft.visualData,
-    shareUrl: draft.visualData.shareUrl,
-    displayHost: draft.visualData.displayHost,
+    visualData: effectiveVisualData,
+    shareUrl: effectiveVisualData.shareUrl,
+    displayHost: effectiveVisualData.displayHost,
     copyableText,
     companionDescription: copyableText,
     includeDescription: draft.includeDescription,

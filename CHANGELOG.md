@@ -1,9 +1,24 @@
 # Tevok — CHANGELOG
 
-Versão atual: 0.5.5
+Versão atual: 0.5.6
 
 Registro oficial, permanente e cronológico das alterações concluídas no Tevok.
 Padrão de versionamento: `MAJOR.MINOR.PATCH` (dígitos de `0` a `9` em cada posição, incremento único por ciclo concluído).
+
+---
+
+## [0.5.6] — 29/12/2026
+
+### Added
+- **Preferência Religiosa Cristã Opcional (2 Níveis) & Contextualização Doutrinária** (`src/data/religiousTraditionsData.ts`, `src/components/ReligiousPreferenceSelector.tsx`, `src/components/TraditionContextPanel.tsx`, `src/components/TheologyModule.tsx`, `src/components/GiftsModule.tsx`): seletor opcional, editável e removível no cadastro e edição de perfil (`Católico`, `Evangélico` → `Batista`, `Assembleia de Deus`, `Presbiteriano`, `Metodista`, `Pentecostal`, `Luterano`, `Adventista`, `Evangélico sem denominação específica`, `Outra denominação evangélica`; `Outra denominação ou tradição`; `Prefiro não informar`), com privacidade padrão `'private'` e isolamento LGPD no bucket `library` (`isOwner(uid)` apenas). Painel recolhível de contextualização cristã em `7` temas (`dons_espirituais`, `batismo_espirito`, `manifestacoes_espirituais`, `escatologia`, `sacramentos_ordenancas`, `eclesiologia_ministerios`, `interpretacao_passagens`) preservando integralmente a doutrina central Batista Pentecostal do Tevok. — *Módulo: Perfil / Doutrina · Impacto: Alto*
+- **Convite Discreto para Perfis Existentes** (`src/engine/notificationsEngine.ts`, `src/components/Dashboard.tsx`, `src/components/ProfileModule.tsx`): notificação e banner não bloqueantes, adiáveis (`14` dias) e dispensáveis (`notif-profile-religious-tradition-v056`) direcionando para Perfil → Tradição Cristã sem jamais presumir a religião do usuário. — *Módulo: Notificações / Perfil · Impacto: Médio*
+
+### Improved
+- **Fotos Reais de Perfil & Privacidade Independente no Ranking** (`src/utils/profilePhoto.ts`, `src/components/ProfileAvatar.tsx`, `src/components/ProfilePhotoEditor.tsx`, `src/components/ProfileSelectorScreen.tsx`, `src/components/ProfileCreationWizard.tsx`, `src/components/EditProfileModal.tsx`, `src/components/ProfileModule.tsx`, `src/components/SettingsModule.tsx`, `src/components/LeaderboardSection.tsx`, `src/components/LeaderboardProfileModal.tsx`, `src/services/leaderboardService.ts`): substituição dos emojis legados por fotos reais (reaproveitamento validado da foto Google ou upload com recorte quadrado, zoom/pan e compressão WebP/JPEG em `/users/{uid}/profile_media/{slot}`: `256×256 <= 64 KB` + miniatura `96×96 <= 15.5 KB`), fallback neutro Navy & Gold com iniciais e controle independente **"Exibir minha foto no ranking"** respeitado no cliente e em `firestore.rules`. — *Módulo: Perfil / Ranking · Impacto: Alto*
+- **Fotos Opcionais no Editor de Compartilhamento** (`src/utils/shareBuilders.ts`, `src/utils/shareCardModel.ts`, `src/utils/shareCardCanvas.ts`, `src/components/ShareStudyModal.tsx`): suporte seguro a URLs `https://` e Data URLs raster comprimidas nos cartões de Perfil e Ranking, remoção de emojis antigos (`avatarSymbol`), opção **"Incluir foto de perfil"** no Passo 1 e garantia de que tradição religiosa nunca é incluída automaticamente. — *Módulo: Compartilhamento · Impacto: Médio*
+
+### Security & Quality
+- **Validação de URLs, Regras Firestore & Suíte `v0.5.6`** (`firestore.rules`, `firebase-blueprint.json`, `src/utils/v056ProfilePhotoAndTradition.test.ts`, `src/config/versioning.ts`, `src/config/versioning.test.ts`, `DOSSIE_TECNICO_TEVOK.md`, `src/config/technicalDossierData.ts`, `package.json`): bloqueio estrito de `blob:`, `http://`, `javascript:` e `data:image/svg+xml`; isolamento de `religiousPreference` no bucket `library`; checagem de `showPhotoInRanking` e `!isAnonymous` em `leaderboard_entries`; e atualização da versão oficial de `0.5.5` para `0.5.6` (esquema PWA `v16`). — *Módulo: Segurança / Qualidade · Impacto: Alto*
 
 ---
 

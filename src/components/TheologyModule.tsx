@@ -29,12 +29,29 @@ import {
   resolveRelatedCharacters,
   resolveRelatedTerms,
 } from '../utils/bibleCrossRefs';
-import { TranslationId } from '../types/teolearn';
+import { TranslationId, type ReligiousPreference } from '../types/teolearn';
+import type { DoctrinalContextTopicId } from '../data/religiousTraditionsData';
 import { makeStudyActionKey, STUDY_XP_RULES, type StudyRewardRequest } from '../utils/studyXp';
 import { ArrowCarousel } from './ArrowCarousel';
 import { InfoPopover } from './InfoPopover';
 import { ShareStudyButton } from './ShareStudyModal';
 import { RichBibleText } from './RichBibleText';
+import { TraditionContextPanel } from './TraditionContextPanel';
+
+function resolveDoctrinalContextTopic(item: ComparativePerspective): DoctrinalContextTopicId {
+  const hay = `${item.category} ${item.topic} ${item.id}`.toLowerCase();
+  if (/arrebat|mil[eê]ni|tribula|escatolog|parusia|ju[ií]zo/.test(hay)) return 'escatologia';
+  if (/batismo no esp[ií]rito|enchimento|glossolalia/.test(hay)) return 'batismo_espirito';
+  if (/l[ií]nguas|profecia|cura|manifesta/.test(hay)) return 'manifestacoes_espirituais';
+  if (/dom\b|dons|continu|cessacion|carism/.test(hay)) return 'dons_espirituais';
+  if (/ceia|batismo\b|sacramento|ordenan|eucarist|pedobatis|credobatis/.test(hay)) {
+    return 'sacramentos_ordenancas';
+  }
+  if (/igreja|minist[eé]rio|presb[ií]tero|bispo|di[aá]cono|governo|eclesiolog|mulher/.test(hay)) {
+    return 'eclesiologia_ministerios';
+  }
+  return 'interpretacao_passagens';
+}
 
 interface TheologyModuleProps {
   onBack: () => void;
@@ -51,6 +68,7 @@ interface TheologyModuleProps {
   onOpenCharacter?: (characterId: string) => void;
   onOpenTerm?: (termId: string) => void;
   onOpenBookStudies?: (bookId: string, studyId?: string) => void;
+  religiousPreference?: ReligiousPreference | null;
 }
 
 export const TheologyModule: React.FC<TheologyModuleProps> = ({
@@ -68,6 +86,7 @@ export const TheologyModule: React.FC<TheologyModuleProps> = ({
   onOpenCharacter,
   onOpenTerm,
   onOpenBookStudies,
+  religiousPreference = null,
 }) => {
   const [tab, setTab] = useState<'mensagem' | 'tradicoes'>('mensagem');
   const [passageIdx, setPassageIdx] = useState(0);
@@ -629,6 +648,11 @@ export const TheologyModule: React.FC<TheologyModuleProps> = ({
                         Praticar no quiz →
                       </button>
                     </div>
+
+                    <TraditionContextPanel
+                      topicId={resolveDoctrinalContextTopic(item)}
+                      religiousPreference={religiousPreference}
+                    />
                   </article>
                 );
               }}
@@ -734,6 +758,11 @@ export const TheologyModule: React.FC<TheologyModuleProps> = ({
                     <p>{modalItem.openQuestions}</p>
                   </div>
                 </div>
+
+                <TraditionContextPanel
+                  topicId={resolveDoctrinalContextTopic(modalItem)}
+                  religiousPreference={religiousPreference}
+                />
 
                 {(() => {
                   const ext = modalItem as Partial<import('../data/theologicalPerspectivesV040').ExtendedComparativePerspectiveV040>;

@@ -838,6 +838,23 @@ export function mergeTeolearnStates(
       ),
     },
     giftsProgress: mergeGiftsProgressStates(remote.giftsProgress, local.giftsProgress),
+    religiousPreference:
+      JSON.stringify(local.religiousPreference) !== JSON.stringify(base.religiousPreference)
+        ? local.religiousPreference ?? null
+        : remote.religiousPreference ?? null,
+    religiousPromptState: (() => {
+      const rank: Record<string, number> = {
+        pending: 0,
+        snoozed: 1,
+        dismissed: 2,
+        completed: 3,
+      };
+      const l = local.religiousPromptState;
+      const r = remote.religiousPromptState;
+      if (!l) return r;
+      if (!r) return l;
+      return (rank[l.status] ?? 0) >= (rank[r.status] ?? 0) ? l : r;
+    })(),
   });
 
   return {

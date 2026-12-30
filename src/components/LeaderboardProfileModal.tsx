@@ -15,6 +15,7 @@ import {
 import { resolveFeaturedAchievements } from '../data/achievementsData';
 import { useModalViewportLock } from '../hooks/useModalViewportLock';
 import type { PublicLeaderboardEntry } from '../utils/leaderboard';
+import { ProfileAvatar } from './ProfileAvatar';
 import { RankingMedalBadge } from './RankingMedalBadge';
 import { ShareStudyButton } from './ShareStudyModal';
 import { buildRankingShareInput } from '../utils/shareBuilders';
@@ -116,17 +117,14 @@ export const LeaderboardProfileModal: React.FC<LeaderboardProfileModalProps> = (
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 space-y-5">
           {/* Identity */}
           <div className="flex items-center gap-4">
-            <div
-              className={`w-16 h-16 rounded-2xl border flex items-center justify-center text-3xl shrink-0 ${
-                entry.isAnonymous
-                  ? 'bg-slate-800/80 border-slate-600/50 text-slate-300'
-                  : 'bg-gradient-to-br from-[#162742] to-[#0E1A2E] border-[#C89E3C]/40'
-              }`}
-              role="img"
-              aria-label={`Avatar: ${entry.avatar.label}`}
-            >
-              <span>{entry.avatar.symbol}</span>
-            </div>
+            <ProfileAvatar
+              photoUrl={entry.photoUrl}
+              displayName={entry.displayName}
+              anonymous={entry.isAnonymous}
+              size="xl"
+              shape="rounded"
+              ring
+            />
 
             <div className="min-w-0 space-y-1.5">
               <h2

@@ -40,6 +40,7 @@ import { PendingLogoutModal } from './components/PendingLogoutModal';
 import { PrayersModule } from './components/PrayersModule';
 import { PreacherModule } from './components/PreacherModule';
 import { ProfileModule } from './components/ProfileModule';
+import type { EditProfileModalExtras } from './components/EditProfileModal';
 import { ProfileSelectorScreen } from './components/ProfileSelectorScreen';
 import { ProverbsModule } from './components/ProverbsModule';
 import { PWABanners } from './components/PWABanners';
@@ -210,6 +211,12 @@ import {
 } from './data/collectiblesRegistry';
 import { migrateLegacyFlashcardsToCollectibles } from './utils/collectiblesMigration';
 import {
+  buildCompletedReligiousPromptState,
+  buildDismissedReligiousPromptState,
+  buildSnoozedReligiousPromptState,
+  normalizeReligiousPreference,
+} from './data/religiousTraditionsData';
+import {
   type DailyTaskModuleId,
   evaluateDailyGoalsProgress,
   recordDailyModuleActivity,
@@ -281,6 +288,7 @@ import {
   QuizAttempt,
   QuizQuestion,
   ReadingViewMode,
+  ReligiousPreference,
   RewardNotification,
   SavedContentItem,
   SermonOutline,
@@ -455,8 +463,13 @@ export default function App() {
   const [activeProfileMeta, setActiveProfileMeta] = useState<{
     displayName: string;
     avatarId: string;
+    profilePhotoUrl?: string | null;
+    rankingThumbDataUrl?: string | null;
     migrationApplied: boolean;
   } | null>(null);
+  const [profileEditSectionPreset, setProfileEditSectionPreset] = useState<
+    'general' | 'photo' | 'tradition' | null
+  >(null);
   const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
   const [cloudSyncPending, setCloudSyncPending] = useState(false);
 
@@ -892,6 +905,8 @@ export default function App() {
       setActiveProfileMeta({
         displayName: bundle.displayName,
         avatarId: bundle.avatarId,
+        profilePhotoUrl: bundle.profilePhotoUrl ?? null,
+        rankingThumbDataUrl: bundle.rankingThumbDataUrl ?? null,
         migrationApplied: bundle.migrationApplied,
       });
       setState(finalHydratedState);
@@ -1134,7 +1149,7 @@ export default function App() {
       slot: ProfileSlot,
       displayName: string,
       avatarId: string,
-      extras?: { birthDate?: string | null },
+      extras?: EditProfileModalExtras,
     ): Promise<{ ok: boolean; error?: string }> => {
       if (!firebaseUser) {
         return { ok: false, error: 'Sessão não autenticada.' };
@@ -1148,18 +1163,30 @@ export default function App() {
           displayName,
           avatarId,
           birthDate: extras?.birthDate,
+          photoDraft: extras?.photoDraft,
+          religiousPreference: extras?.religiousPreference,
         });
         const refreshed = await listUserProfiles(firebaseUser.uid);
         setProfiles(refreshed);
         if (activeProfileSlot === slot) {
           setActiveProfileMeta((prev) =>
             prev
-              ? { ...prev, displayName: updated.displayName, avatarId: updated.avatarId }
+              ? {
+                  ...prev,
+                  displayName: updated.displayName,
+                  avatarId: updated.avatarId,
+                  profilePhotoUrl: updated.profilePhotoUrl,
+                  rankingThumbDataUrl: updated.rankingThumbDataUrl,
+                }
               : prev
           );
           revisionsRef.current = updated.revisions;
           setState((prev) => {
-            const nextProfile = { ...prev.profile, name: updated.displayName };
+            const nextProfile = {
+              ...prev.profile,
+              name: updated.displayName,
+              photoMeta: updated.photoMeta,
+            };
             if (updated.birthDate) {
               nextProfile.birthDate = updated.birthDate;
             } else if (extras && 'birthDate' in extras && !extras.birthDate) {
@@ -1169,7 +1196,22 @@ export default function App() {
               ...prev,
               profile: nextProfile,
             };
+            if (extras && 'religiousPreference' in extras) {
+              next.religiousPreference = updated.religiousPreference ?? undefined;
+              next.religiousPromptState = buildCompletedReligiousPromptState(
+                prev.religiousPromptState,
+              );
+            }
             lastQueuedStateRef.current = next;
+            void queueMyLeaderboardWrite({
+              uid: firebaseUser.uid,
+              slot,
+              displayName: updated.displayName,
+              avatarId: updated.avatarId,
+              rankingThumbDataUrl: updated.rankingThumbDataUrl,
+              accountGooglePhotoUrl: firebaseUser.photoURL ?? null,
+              state: next,
+            }).catch(() => {});
             return next;
           });
         }
@@ -1699,6 +1741,8 @@ export default function App() {
           slot: activeProfileSlot,
           displayName: targetState.profile.name || activeProfileMeta.displayName,
           avatarId: activeProfileMeta.avatarId,
+          rankingThumbDataUrl: activeProfileMeta.rankingThumbDataUrl ?? null,
+          accountGooglePhotoUrl: firebaseUser.photoURL ?? null,
           state: targetState,
         }).catch(() => {});
       }
@@ -4201,8 +4245,50 @@ export default function App() {
     );
   };
 
+  const handleUpdateReligiousPreference = (nextPref: ReligiousPreference | null) => {
+    const normalized = nextPref ? normalizeReligiousPreference(nextPref) : undefined;
+    mutateState(
+      (prev) => ({
+        ...prev,
+        religiousPreference: normalized,
+        religiousPromptState: buildCompletedReligiousPromptState(prev.religiousPromptState),
+      }),
+      true,
+    );
+  };
+
+  const handleSnoozeReligiousInvite = () => {
+    mutateState(
+      (prev) => ({
+        ...prev,
+        religiousPromptState: buildSnoozedReligiousPromptState(prev.religiousPromptState),
+      }),
+      true,
+    );
+  };
+
+  const handleDismissReligiousInvite = () => {
+    mutateState(
+      (prev) => ({
+        ...prev,
+        religiousPromptState: buildDismissedReligiousPromptState(prev.religiousPromptState),
+      }),
+      true,
+    );
+  };
+
+  const handleOpenReligiousPreference = () => {
+    setProfileEditSectionPreset('tradition');
+    handleNavigateTab('perfil');
+  };
+
   const handleOpenNotification = (n: SmartNotification) => {
     handleMarkNotificationRead(n.id);
+    if (n.targetTab === 'perfil' && n.targetId === 'edit-tradition') {
+      setProfileEditSectionPreset('tradition');
+      handleNavigateTab('perfil');
+      return;
+    }
     if (n.targetModule === 'biblia' && n.targetId) {
       handleOpenBibleChapter(n.targetId);
       return;
@@ -4778,8 +4864,8 @@ export default function App() {
           legacyData={legacyData}
           onSelectProfile={handleSelectProfile}
           onCreateProfile={handleCreateProfile}
-          onUpdateProfileIdentity={async (slot, displayName, avatarId) => {
-            await handleUpdateProfileIdentity(slot, displayName, avatarId);
+          onUpdateProfileIdentity={async (slot, displayName, avatarId, extras) => {
+            await handleUpdateProfileIdentity(slot, displayName, avatarId, extras);
           }}
           onDeleteProfile={handleDeleteProfile}
           onDeleteAccount={handleDeleteAccount}
@@ -5093,6 +5179,9 @@ export default function App() {
                 };
               }, true);
             }}
+            onOpenReligiousPreference={handleOpenReligiousPreference}
+            onSnoozeReligiousInvite={handleSnoozeReligiousInvite}
+            onDismissReligiousInvite={handleDismissReligiousInvite}
           />
         )}
 
@@ -5887,6 +5976,7 @@ export default function App() {
           translation={state.preferences.defaultTranslation}
           glossaryPopovers={state.preferences.glossaryPopovers}
           scripturePopovers={state.preferences.scripturePopovers}
+          religiousPreference={state.religiousPreference}
           onOpenBibleChapter={handleOpenBibleChapter}
           onOpenAtlasPlace={handleOpenAtlasPlace}
           onOpenCharacter={handleOpenCharacter}
@@ -5914,7 +6004,11 @@ export default function App() {
           activeProfileSlot={activeProfileSlot}
           activeProfileDisplayName={activeProfileMeta?.displayName}
           activeProfileAvatarId={activeProfileMeta?.avatarId}
+          activeProfilePhotoUrl={activeProfileMeta?.profilePhotoUrl ?? null}
+          activeRankingThumbDataUrl={activeProfileMeta?.rankingThumbDataUrl ?? null}
+          accountGooglePhotoUrl={firebaseUser?.photoURL ?? null}
           onUpdateProfileIdentity={handleUpdateProfileIdentity}
+          onUpdateReligiousPreference={handleUpdateReligiousPreference}
           onOpenAdminPanel={isVerifiedAdmin ? () => handleOpenModule('admin') : undefined}
           onBack={() => setActiveTab('inicio')}
           onUpdatePreferences={(partial: Partial<AppPreferences>) =>
@@ -6259,10 +6353,17 @@ export default function App() {
           state={state}
           activeAccountUid={firebaseUser?.uid ?? null}
           activeAccountPhotoUrl={firebaseUser?.photoURL ?? null}
+          activeProfilePhotoUrl={activeProfileMeta?.profilePhotoUrl ?? null}
+          activeRankingThumbDataUrl={activeProfileMeta?.rankingThumbDataUrl ?? null}
           activeProfileSlot={activeProfileSlot}
           activeProfileAvatarId={activeProfileMeta?.avatarId}
           activeProfileDisplayName={activeProfileMeta?.displayName}
+          initialEditSection={profileEditSectionPreset}
+          onConsumeInitialEditSection={() => setProfileEditSectionPreset(null)}
           onUpdateProfileIdentity={handleUpdateProfileIdentity}
+          onUpdateReligiousPreference={handleUpdateReligiousPreference}
+          onSnoozeReligiousInvite={handleSnoozeReligiousInvite}
+          onDismissReligiousInvite={handleDismissReligiousInvite}
           onOpenSettings={() => handleOpenModule('configuracoes')}
           onOpenConquistas={() => handleOpenModule('conquistas')}
           onOpenRanks={() => handleOpenModule('gamificacao')}

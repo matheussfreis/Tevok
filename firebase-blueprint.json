@@ -281,6 +281,7 @@
         "isAnonymous": { "type": "boolean" },
         "displayName": { "type": "string" },
         "avatarId": { "type": "string" },
+        "photoUrl": { "type": "string", "maxLength": 15500 },
         "xp": { "type": "integer" },
         "rankBadgeLabel": { "type": "string" },
         "rankTitle": { "type": "string" },
@@ -294,6 +295,20 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerUid", "profileSlot", "isPublic", "isAnonymous", "displayName", "avatarId", "xp", "rankBadgeLabel", "rankTitle", "createdAtIso", "schemaVersion", "updatedAt"]
+    },
+    "ProfileMedia": {
+      "title": "ProfileMedia",
+      "description": "Armazenamento frio e exclusivo do titular para foto de perfil recortada e comprimida (WebP/JPEG).",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "slot": { "type": "string", "enum": ["slot_1", "slot_2", "slot_3"] },
+        "profilePhotoDataUrl": { "type": "string", "maxLength": 64000 },
+        "rankingThumbDataUrl": { "type": "string", "maxLength": 15500 },
+        "updatedAtIso": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "slot", "profilePhotoDataUrl", "rankingThumbDataUrl", "updatedAtIso", "updatedAt"]
     },
     "UserRecognition": {
       "title": "UserRecognition",
@@ -337,7 +352,11 @@
     },
     "/users/{uid}/profiles/{profileId}/study_data/{bucketId}": {
       "schema": { "$ref": "#/entities/ProfileStudyBucket" },
-      "description": "Dados particionados de estudo. O bucket 'library' (diários e notas pessoais) é estritamente inacessível a administradores."
+      "description": "Dados particionados de estudo. O bucket 'library' (diários, notas pessoais e preferência religiosa sensível LGPD) é estritamente inacessível a administradores."
+    },
+    "/users/{uid}/profile_media/{profileId}": {
+      "schema": { "$ref": "#/entities/ProfileMedia" },
+      "description": "Foto de perfil recortada/comprimida por slot (leitura e escrita estritamente isOwner-only)."
     },
     "/admins/{uid}": {
       "schema": { "$ref": "#/entities/AdminRole" },

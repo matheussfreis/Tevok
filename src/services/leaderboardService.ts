@@ -46,6 +46,11 @@ import {
 } from '../utils/leaderboard';
 import { resolveCreationDateKey } from '../utils/profileIdentity';
 import {
+  isSafeProfilePhotoUrl,
+  MAX_RANKING_THUMB_DATA_URL_LEN,
+  resolveRankingPhotoUrl,
+} from '../utils/profilePhoto';
+import {
   localAppDb,
   type LocalLeaderboardCacheRecord,
   type QueuedLeaderboardWritePayload,
@@ -108,6 +113,8 @@ export interface QueueLeaderboardWriteParams {
   readonly slot: ProfileSlot;
   readonly displayName: string;
   readonly avatarId: string;
+  readonly rankingThumbDataUrl?: string | null;
+  readonly accountGooglePhotoUrl?: string | null;
   readonly state: TeolearnState;
   readonly force?: boolean;
 }
@@ -134,6 +141,10 @@ async function fetchRemoteTop100FromFirestore(): Promise<RawLeaderboardEntry[]> 
       entryId: docSnap.id,
       displayName: typeof d.displayName === 'string' ? d.displayName : 'Estudante Tevok',
       avatarId: typeof d.avatarId === 'string' ? d.avatarId : 'scroll-gold',
+      photoUrl:
+        !d.isAnonymous && isSafeProfilePhotoUrl(d.photoUrl, MAX_RANKING_THUMB_DATA_URL_LEN)
+          ? d.photoUrl
+          : undefined,
       isAnonymous: Boolean(d.isAnonymous),
       xp: typeof d.xp === 'number' && Number.isFinite(d.xp) ? Math.max(0, Math.floor(d.xp)) : 0,
       rankBadgeLabel: typeof d.rankBadgeLabel === 'string' ? d.rankBadgeLabel : 'Rank 8',
@@ -221,9 +232,18 @@ export function buildQueuedLeaderboardWrite(params: QueueLeaderboardWriteParams)
     .filter((id) => typeof id === 'string' && unlockedSet.has(id))
     .slice(0, 3);
 
+  const isAnonymous = visibility === 'anonymous';
+  const safePhotoUrl = resolveRankingPhotoUrl({
+    photoMeta: state.profile.photoMeta,
+    rankingThumbDataUrl: params.rankingThumbDataUrl,
+    accountGooglePhotoUrl: params.accountGooglePhotoUrl,
+    isAnonymous,
+  });
+
   const fingerprint = computeLeaderboardSyncFingerprint({
     displayName: state.profile.name || displayName,
     avatarId,
+    photoUrl: safePhotoUrl ?? undefined,
     visibility,
     xp: effectiveXp,
     rankBadgeLabel: level.badgeLabel,
@@ -235,7 +255,6 @@ export function buildQueuedLeaderboardWrite(params: QueueLeaderboardWriteParams)
     ...publicStats,
   });
 
-  const isAnonymous = visibility === 'anonymous';
   const safeDisplayName = isAnonymous
     ? ANONYMOUS_DISPLAY_NAME
     : (state.profile.name || displayName || 'Estudante Tevok').trim().slice(0, 60);
@@ -256,6 +275,7 @@ export function buildQueuedLeaderboardWrite(params: QueueLeaderboardWriteParams)
     isAnonymous,
     displayName: safeDisplayName,
     avatarId: safeAvatarId,
+    ...(safePhotoUrl ? { photoUrl: safePhotoUrl } : {}),
     xp: effectiveXp,
     rankBadgeLabel: safeBadge,
     rankTitle: safeTitle,
@@ -279,6 +299,7 @@ export function buildQueuedLeaderboardWrite(params: QueueLeaderboardWriteParams)
     entryId,
     displayName: safeDisplayName,
     avatarId: safeAvatarId,
+    ...(safePhotoUrl ? { photoUrl: safePhotoUrl } : {}),
     isAnonymous,
     xp: effectiveXp,
     rankBadgeLabel: safeBadge,
@@ -664,6 +685,7 @@ export function createLeaderboardLoader(deps: LeaderboardServiceDeps) {
               entryId: writeRec.entryId,
               displayName: writeRec.payload.displayName,
               avatarId: writeRec.payload.avatarId,
+              ...(writeRec.payload.photoUrl ? { photoUrl: writeRec.payload.photoUrl } : {}),
               isAnonymous: writeRec.payload.isAnonymous,
               xp: writeRec.payload.xp,
               rankBadgeLabel: writeRec.payload.rankBadgeLabel,
@@ -673,6 +695,7 @@ export function createLeaderboardLoader(deps: LeaderboardServiceDeps) {
               bestRankingPosition: writeRec.payload.bestRankingPosition,
               bestRankingMedalId: writeRec.payload.bestRankingMedalId,
               publicStats: writeRec.payload.publicStats,
+              featuredAchievementIds: writeRec.payload.featuredAchievementIds,
             });
             if (patched) {
               workingRecord.entries = patched;

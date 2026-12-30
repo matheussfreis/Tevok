@@ -15,6 +15,11 @@ import { normalizeCompletedUnitIds } from '../data/ntLessonMigration';
 import { normalizeFormationProgress } from '../data/christianFormationData';
 import { normalizeCollectiblesState } from '../data/collectiblesRegistry';
 import { createEmptyGiftsProgress, normalizeGiftsProgress } from '../data/giftsThemesData';
+import {
+  normalizeReligiousPreference,
+  normalizeReligiousPromptState,
+} from '../data/religiousTraditionsData';
+import { createDefaultProfilePhotoMeta, normalizeProfilePhotoMeta } from '../utils/profilePhoto';
 import { sanitizeDailyGoalConfig } from './dailyGoals';
 import { sanitizeNotificationPreferences } from './notificationPrefs';
 
@@ -47,6 +52,7 @@ export function createInitialState(): TeolearnState {
       createdLocalDate: creationTs.createdLocalDate,
       onboardingComplete: false,
       diagnosticComplete: false,
+      photoMeta: createDefaultProfilePhotoMeta(),
     },
     preferences: {
       theme: 'dark',
@@ -141,6 +147,8 @@ export function createInitialState(): TeolearnState {
     dailyTaskHistory: [],
     collectiblesData: normalizeCollectiblesState(),
     giftsProgress: createEmptyGiftsProgress(),
+    religiousPreference: null,
+    religiousPromptState: { status: 'pending', promptShownCount: 0 },
   };
 }
 
@@ -227,6 +235,7 @@ export function hydrateState(parsed: Partial<TeolearnState>): TeolearnState {
       joinedAt: resolvedJoinedAt,
       createdLocalDate: resolvedCreatedLocalDate,
       birthDate: resolvedBirthDate,
+      photoMeta: normalizeProfilePhotoMeta(parsed.profile?.photoMeta),
     },
     preferences: {
       ...base.preferences,
@@ -412,5 +421,7 @@ export function hydrateState(parsed: Partial<TeolearnState>): TeolearnState {
           )
           .slice(0, 120)
       : [],
+    religiousPreference: normalizeReligiousPreference(parsed.religiousPreference),
+    religiousPromptState: normalizeReligiousPromptState(parsed.religiousPromptState),
   };
 }

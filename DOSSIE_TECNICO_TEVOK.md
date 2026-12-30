@@ -1,8 +1,8 @@
 # DOSSIÊ GERAL EDUCACIONAL E TÉCNICO — TEVOK
 
-**Versão oficial:** `0.5.5` (Alpha)  
+**Versão oficial:** `0.5.6` (Alpha)  
 **Última atualização:** `29/12/2026`  
-**Esquema de cache PWA:** `v15`  
+**Esquema de cache PWA:** `v16`  
 **Identidade editorial e teológica:** Batista Pentecostal (com apresentação respeitosa e honesta de outras tradições cristãs)  
 **Aviso de escopo:** Este documento representa fielmente o código real e a estrutura educacional do Tevok em `29/12/2026`. Nenhum segredo ou valor confidencial está registrado aqui.
 
@@ -335,6 +335,7 @@ O **Tevok** (`Te` · Teologia, `Vo` · Voz e Vida, `K` · Foco e Rocha) é um am
 - **v0.5.3:** Central de Revisão Adaptativa baseada apenas em conteúdo estudado, correção integral de Colecionáveis, aprofundamento de Idiomas Originais (`12` etapas), cursos progressivos de Pregador (`10` etapas), Oratória (`8` etapas) e Dons Espirituais (`6` etapas), orientação responsável na Bibliomancia, Pódio Top 3 no Ranking e Conquistas (`350/400`).
 - **v0.5.4:** Reconstrução completa de Dons Espirituais em `4` jornadas bíblicas temáticas × `24` páginas individuais em `7` etapas (`84` questões com `"Não sei"` separado, `giftsProgress` no bucket `ministry`, `+6` conquistas → `356/400`) e Auditoria + Correção Geral de Responsividade em todo o aplicativo (`v14`).
 - **v0.5.5:** Centralização definitiva do domínio público oficial (`https://tevok.vercel.app`) em `src/config/publicUrls.ts` e expansão unificada do Sistema de Compartilhamento (100% local, zero IA/APIs externas) para `5` arquiteturas visuais oficiais integradas a Conquistas, Cartão de Perfil, Ranking, Cursos, Escolas AT/NT, Formação Cristã, Dons Espirituais, Quizzes e Marcos (`v15`).
+- **v0.5.6:** Preferência religiosa cristã opcional em 2 níveis (privada por padrão, isolada pela LGPD no bucket `library`), contextualização cristã recolhível em `7` temas preservando integralmente a doutrina central Batista Pentecostal, convite não bloqueante/adiável/dispensável para perfis existentes, substituição dos emojis por fotos reais de perfil (`ProfileAvatar`, `ProfilePhotoEditor`, recorte quadrado + compressão WebP/JPEG em `/users/{uid}/profile_media/{slot}`), controle independente `"Exibir minha foto no ranking"` e foto opcional nos cartões de Perfil e Ranking (`v16`).
 
 ---
 
@@ -378,3 +379,17 @@ O **Tevok** (`Te` · Teologia, `Vo` · Voz e Vida, `K` · Foco e Rocha) é um am
 - **Perfil (`ProfileModule.tsx`):** cartão visual de identidade pública e progresso geral (sem e-mail, UID, data de nascimento, diário privado, histórico detalhado ou flags administrativas), respeitando anonimato e `hideRankingBadgeOnProfile`.
 - **Ranking Global (`LeaderboardSection.tsx`, `LeaderboardProfileModal.tsx`):** compartilhamento da posição do usuário e do cartão de perfil público no ranking.
 - **Jornadas, Cursos, Escolas e Marcos (`BibleSchoolModule.tsx`, `OTBibleSchoolModule.tsx`, `ChristianFormationModule.tsx`, `GiftsModule.tsx`, `PreacherModule.tsx`, `OratoryModule.tsx`, `LanguagesModule.tsx`, `QuizResultModal.tsx`, `RewardModal.tsx`):** botões discretos e contextuais de progresso e marcos, preservando todos os compartilhamentos bíblicos e de colecionáveis já existentes.
+
+---
+
+## 9. Preferência Religiosa Opcional, Contextualização Cristã & Fotos Reais de Perfil (v0.5.6)
+
+### 9.1. Preferência Religiosa & Salvaguardas Doutrinárias/LGPD
+- **Seletor em 2 níveis (`src/data/religiousTraditionsData.ts`, `src/components/ReligiousPreferenceSelector.tsx`):** opcional, editável e removível no cadastro e edição de perfil, com `visibility` padrão `'private'`.
+- **Isolamento LGPD (Art. 5º, II):** armazenada dentro de `/users/{uid}/profiles/{slot}/study_data/library` (`isOwner(uid)`-only, inacessível a administradores e outros usuários), nunca exposta automaticamente em ranking, compartilhamentos ou analytics.
+- **Integridade doutrinária:** `TraditionContextPanel` apresenta sempre a posição oficial Batista Pentecostal do Tevok primeiro em `7` temas de divergência (`Teologia` e `Dons Espirituais`), diferenciando-a claramente de outras perspectivas históricas cristãs.
+- **Convite não bloqueante:** perfis existentes recebem convite discreto, adiável (`14` dias) e dispensável (`notif-profile-religious-tradition-v056` + banners em `Dashboard` e `ProfileModule`).
+
+### 9.2. Fotos Reais de Perfil & Privacidade Independente no Ranking
+- **Fontes suportadas (`src/utils/profilePhoto.ts`, `src/components/ProfileAvatar.tsx`, `src/components/ProfilePhotoEditor.tsx`):** foto validada da conta Google (`https://`, sem duplicação), upload local com recorte quadrado/zoom/enquadramento e compressão client-side (`256×256 <= 64 KB` + miniatura `96×96 <= 15.5 KB` gravadas em `/users/{uid}/profile_media/{slot}` sem depender de bucket Storage não provisionado), ou padrão neutro Navy & Gold com iniciais. Zero `blob:` URLs persistidas; bloqueio de `svg+xml` e `javascript:`.
+- **Controle independente `"Exibir minha foto no ranking"`:** desligar oculta apenas a foto no ranking público (mantendo a foto privada intacta no perfil e respeitando a opção manual `"Incluir foto de perfil"` nos cartões de compartilhamento de Perfil/Ranking). Aplicado no cliente (`resolveRankingPhotoUrl`) e nas regras `firestore.rules`.

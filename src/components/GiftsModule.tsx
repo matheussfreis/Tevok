@@ -21,6 +21,7 @@ import { GiftsStepQuiz } from './GiftsStepQuiz';
 import { InlineDomainQuiz } from './InlineDomainQuiz';
 import { RichBibleText } from './RichBibleText';
 import { ShareStudyButton } from './ShareStudyModal';
+import { TraditionContextPanel } from './TraditionContextPanel';
 import { buildProgressShareInput } from '../utils/shareBuilders';
 import { PRACTICAL_SCENARIOS, SPIRIT_FRUIT } from '../data/giftsData';
 import { STRUCTURED_GIFTS_LIBRARY } from '../data/giftsStructuredData';
@@ -1464,6 +1465,26 @@ export const GiftsModule: React.FC<GiftsModuleProps> = ({
             </div>
           )}
         </section>
+
+        <div className="space-y-3">
+          {activeTheme.id === 'tema-manifestacao' ? (
+            <>
+              <TraditionContextPanel
+                topicId="manifestacoes_espirituais"
+                religiousPreference={state.religiousPreference}
+              />
+              <TraditionContextPanel
+                topicId="batismo_espirito"
+                religiousPreference={state.religiousPreference}
+              />
+            </>
+          ) : (
+            <TraditionContextPanel
+              topicId="dons_espirituais"
+              religiousPreference={state.religiousPreference}
+            />
+          )}
+        </div>
       </div>
     );
   }
@@ -1894,6 +1915,11 @@ export const GiftsModule: React.FC<GiftsModuleProps> = ({
           </div>
         )}
       </section>
+
+      <TraditionContextPanel
+        topicId="dons_espirituais"
+        religiousPreference={state.religiousPreference}
+      />
     </div>
   );
 };

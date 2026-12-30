@@ -16,6 +16,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Target,
+  X,
   Zap,
 } from 'lucide-react';
 import {
@@ -25,6 +26,7 @@ import {
 import { NT_CURRICULUM } from '../data/ntCurriculumData';
 import { normalizeCompletedUnitIds } from '../data/ntLessonMigration';
 import { PRAYERS_LIBRARY } from '../data/prayersData';
+import { shouldShowReligiousUpdateInvite } from '../data/religiousTraditionsData';
 import {
   computeRetentionProfile,
   evaluateRankProgress,
@@ -69,6 +71,9 @@ interface DashboardProps {
   onMarkDailyPsalmPrayed?: (psalmNumber: number, chapterId: string) => void;
   onUpdateDailyGoalConfig?: (config: DailyGoalConfig) => void;
   onOpenTutorial?: () => void;
+  onOpenReligiousPreference?: () => void;
+  onSnoozeReligiousInvite?: () => void;
+  onDismissReligiousInvite?: () => void;
 }
 
 export const Dashboard: React.FC<DashboardProps> = ({
@@ -78,6 +83,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onOpenBibleChapter,
   onStartDailyQuestion,
   onUpdateDailyGoalConfig,
+  onOpenReligiousPreference,
+  onSnoozeReligiousInvite,
+  onDismissReligiousInvite,
 }) => {
   const [showIdentityDetails, setShowIdentityDetails] = useUiPref('dash:identity', false);
   const [showEssential, setShowEssential] = useUiPref('dash:essential', true);
@@ -136,6 +144,15 @@ export const Dashboard: React.FC<DashboardProps> = ({
   );
 
   const essentialRec = useMemo(() => recommendEssentialStudy(state), [state]);
+  const showReligiousInvite = useMemo(
+    () =>
+      Boolean(onOpenReligiousPreference) &&
+      shouldShowReligiousUpdateInvite(
+        state.religiousPreference,
+        state.religiousPromptState,
+      ),
+    [onOpenReligiousPreference, state.religiousPreference, state.religiousPromptState],
+  );
   const activeFormationTopic = useMemo(() => {
     const cf = normalizeFormationProgress(state.christianFormationProgress);
     const done = new Set(cf.completedTopicIds);
@@ -399,6 +416,57 @@ export const Dashboard: React.FC<DashboardProps> = ({
           </div>
         )}
       </header>
+
+      {showReligiousInvite && (
+        <section
+          data-testid="dashboard-religious-invite"
+          aria-label="Atualizar tradição cristã no perfil"
+          className="bg-amber-50/70 dark:bg-[#111E34] border border-[#C89E3C]/35 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          <div className="flex items-start gap-2.5 min-w-0">
+            <span className="w-8 h-8 rounded-xl bg-[#C89E3C]/15 text-[#9A7420] dark:text-[#DFB858] flex items-center justify-center shrink-0 mt-0.5">
+              <Sparkles className="w-4 h-4" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-xs sm:text-sm font-semibold text-navy-950 dark:text-white">
+                Informe sua tradição cristã no perfil (opcional)
+              </div>
+              <p className="text-[11px] sm:text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                Privado (LGPD). Destaca contextualizações respeitosas em temas com diferentes tradições, sem alterar a doutrina central.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              data-testid="dashboard-religious-invite-open"
+              onClick={onOpenReligiousPreference}
+              className="min-h-[36px] px-3 py-1.5 rounded-xl bg-[#C89E3C] hover:brightness-105 text-[#0B1628] text-xs font-bold cursor-pointer"
+            >
+              Informar agora
+            </button>
+            {onSnoozeReligiousInvite && (
+              <button
+                type="button"
+                onClick={onSnoozeReligiousInvite}
+                className="min-h-[36px] px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-white/15 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-white/60 dark:hover:bg-white/[0.06] cursor-pointer"
+              >
+                Depois
+              </button>
+            )}
+            {onDismissReligiousInvite && (
+              <button
+                type="button"
+                aria-label="Dispensar convite de tradição cristã"
+                onClick={onDismissReligiousInvite}
+                className="w-8 h-8 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 text-slate-500 dark:text-slate-400 flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        </section>
+      )}
 
       {activeFormationTopic && (
         <section

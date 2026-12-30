@@ -4,22 +4,26 @@ import {
   Award,
   BarChart3,
   BookOpen,
+  Camera,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   ChevronUp,
   Clock,
   Download,
+  Eye,
   Flame,
   GraduationCap,
   Heart,
   HelpCircle,
   Loader2,
+  Lock,
   Moon,
   NotebookPen,
   Pencil,
   Settings,
   SlidersHorizontal,
+  Sparkles,
   Star,
   Sun,
   Target,
@@ -58,12 +62,22 @@ import {
   JournalEntry,
   MainTab,
   ModuleId,
+  ReligiousPreference,
   SavedContentItem,
   TeolearnState,
 } from '../types/teolearn';
 import { APP_COPYRIGHT, APP_VERSION_LABEL } from '../config/appMeta';
-import { EditProfileModal } from './EditProfileModal';
+import {
+  formatReligiousPreferenceLabel,
+  shouldShowReligiousUpdateInvite,
+} from '../data/religiousTraditionsData';
+import {
+  normalizeProfilePhotoMeta,
+  resolveEffectiveProfilePhoto,
+} from '../utils/profilePhoto';
+import { EditProfileModal, type EditProfileModalExtras } from './EditProfileModal';
 import { InfoPopover } from './InfoPopover';
+import { ProfileAvatar } from './ProfileAvatar';
 import { RichBibleText } from './RichBibleText';
 import { RankingMedalBadge } from './RankingMedalBadge';
 import { SavedLibrarySection } from './SavedLibrarySection';
@@ -120,15 +134,22 @@ export interface ProfileModuleProps {
   state: TeolearnState;
   activeAccountUid?: string | null;
   activeAccountPhotoUrl?: string | null;
+  activeProfilePhotoUrl?: string | null;
+  activeRankingThumbDataUrl?: string | null;
   activeProfileSlot?: ProfileSlot | null;
   activeProfileAvatarId?: string | null;
   activeProfileDisplayName?: string | null;
+  initialEditSection?: 'general' | 'photo' | 'tradition' | null;
+  onConsumeInitialEditSection?: () => void;
   onUpdateProfileIdentity?: (
     slot: ProfileSlot,
     displayName: string,
     avatarId: string,
-    extras?: { birthDate?: string | null },
+    extras?: EditProfileModalExtras,
   ) => Promise<{ ok: boolean; error?: string }>;
+  onUpdateReligiousPreference?: (next: ReligiousPreference | null) => void;
+  onSnoozeReligiousInvite?: () => void;
+  onDismissReligiousInvite?: () => void;
   onOpenSettings?: () => void;
   onUpdateProfile: (partial: Partial<TeolearnState['profile']>) => void;
   onToggleTheme: () => void;
@@ -152,10 +173,17 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
   state,
   activeAccountUid = null,
   activeAccountPhotoUrl = null,
+  activeProfilePhotoUrl = null,
+  activeRankingThumbDataUrl = null,
   activeProfileSlot = null,
   activeProfileAvatarId = null,
   activeProfileDisplayName = null,
+  initialEditSection = null,
+  onConsumeInitialEditSection,
   onUpdateProfileIdentity,
+  onUpdateReligiousPreference,
+  onSnoozeReligiousInvite,
+  onDismissReligiousInvite,
   onOpenSettings,
   onUpdateProfile,
   onToggleTheme,
@@ -177,6 +205,16 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
 
   // Edit profile modal state
   const [editOpen, setEditOpen] = useState(false);
+  const [editInitialSection, setEditInitialSection] = useState<'general' | 'photo' | 'tradition'>(
+    'general',
+  );
+
+  useEffect(() => {
+    if (!initialEditSection) return;
+    setEditInitialSection(initialEditSection);
+    setEditOpen(true);
+    onConsumeInitialEditSection?.();
+  }, [initialEditSection, onConsumeInitialEditSection]);
 
   // Journal form state
   const [jTitle, setJTitle] = useState('');
@@ -239,13 +277,31 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
   const todayLocalKey = useLocalDateKey();
   const displayName =
     activeProfileDisplayName?.trim() || state.profile.name?.trim() || 'Estudante Tevok';
-  const resolvedAvatar = useMemo(
-    () => resolveProfileAvatar(activeProfileAvatarId),
-    [activeProfileAvatarId]
+  const photoMeta = useMemo(
+    () => normalizeProfilePhotoMeta(state.profile.photoMeta),
+    [state.profile.photoMeta],
   );
-  const avatarSurface = resolvedAvatar.isFallback
-    ? AVATAR_SURFACE_CLASS['legacy-fallback']
-    : AVATAR_SURFACE_CLASS[resolvedAvatar.id] ?? AVATAR_SURFACE_CLASS['legacy-fallback'];
+  const effectivePhoto = useMemo(
+    () =>
+      resolveEffectiveProfilePhoto({
+        photoMeta,
+        customPhotoDataUrl: activeProfilePhotoUrl,
+        accountGooglePhotoUrl: activeAccountPhotoUrl,
+      }),
+    [photoMeta, activeProfilePhotoUrl, activeAccountPhotoUrl],
+  );
+  const religiousLabel = useMemo(
+    () => formatReligiousPreferenceLabel(state.religiousPreference),
+    [state.religiousPreference],
+  );
+  const showReligiousInvite = useMemo(
+    () =>
+      shouldShowReligiousUpdateInvite(
+        state.religiousPreference,
+        state.religiousPromptState,
+      ),
+    [state.religiousPreference, state.religiousPromptState],
+  );
   const joinedDateLabel = useMemo(
     () => resolveProfileCreationDateLabel(state.profile),
     [state.profile.createdLocalDate, state.profile.joinedAt]
@@ -275,10 +331,10 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
         state,
         displayName,
         avatarId: activeProfileAvatarId,
-        avatarPhotoUrl: activeAccountPhotoUrl,
+        avatarPhotoUrl: effectivePhoto.url,
         rankingEntry: cachedRankingEntry,
       }),
-    [state, displayName, activeProfileAvatarId, activeAccountPhotoUrl, cachedRankingEntry],
+    [state, displayName, activeProfileAvatarId, effectivePhoto.url, cachedRankingEntry],
   );
   const progressShareInput = useMemo(
     () =>
@@ -348,7 +404,8 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
 
   const xpBarPercent = Math.min(100, Math.max(0, Math.round(level.progressPercent)));
 
-  const openEditModal = () => {
+  const openEditModal = (section: 'general' | 'photo' | 'tradition' = 'general') => {
+    setEditInitialSection(section);
     setEditOpen(true);
   };
 
@@ -419,15 +476,25 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
 
         <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-5">
           <div className="flex items-start sm:items-center gap-4 min-w-0">
-            {/* Avatar exatamente escolhido pelo usuário (ou fallback neutro seguro para perfis legados) */}
-            <div
-              className={`w-16 h-16 sm:w-20 sm:h-20 rounded-2xl border flex items-center justify-center shrink-0 text-3xl sm:text-4xl shadow-inner ${avatarSurface}`}
-              role="img"
-              aria-label={`Ícone do perfil: ${resolvedAvatar.label}`}
-              title={resolvedAvatar.label}
+            {/* Foto real do perfil ou avatar neutro com iniciais */}
+            <button
+              type="button"
+              onClick={() => openEditModal('photo')}
+              aria-label="Editar foto de perfil"
+              title="Alterar foto de perfil"
+              className="relative group shrink-0 rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#DFB858] cursor-pointer"
             >
-              <span>{resolvedAvatar.symbol}</span>
-            </div>
+              <ProfileAvatar
+                photoUrl={effectivePhoto.url}
+                displayName={displayName}
+                size="xl"
+                shape="rounded"
+                ring
+              />
+              <span className="absolute -bottom-1 -right-1 w-7 h-7 rounded-lg bg-[#0B1628]/90 border border-[#C89E3C]/60 text-[#F0CF77] flex items-center justify-center shadow-md group-hover:bg-[#C89E3C] group-hover:text-[#0B1628] transition-colors">
+                <Camera className="w-3.5 h-3.5" />
+              </span>
+            </button>
 
             <div className="min-w-0 space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
@@ -435,10 +502,25 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
                   Perfil ativo
                 </span>
-                {resolvedAvatar.isFallback && (
-                  <span className="text-[11px] text-slate-300/90">
-                    Ícone padrão
-                  </span>
+                {religiousLabel && (
+                  <button
+                    type="button"
+                    data-testid="profile-religious-tradition-badge"
+                    onClick={() => openEditModal('tradition')}
+                    title={
+                      state.religiousPreference?.visibility === 'public'
+                        ? 'Tradição cristã informada (visível no perfil) — clique para editar ou remover'
+                        : 'Tradição cristã informada (privada, visível apenas para você) — clique para editar ou remover'
+                    }
+                    className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-[11px] font-medium text-slate-200 transition-colors cursor-pointer"
+                  >
+                    {state.religiousPreference?.visibility === 'public' ? (
+                      <Eye className="w-3 h-3 text-[#DFB858] shrink-0" />
+                    ) : (
+                      <Lock className="w-3 h-3 text-slate-300 shrink-0" />
+                    )}
+                    <span className="truncate max-w-[200px]">{religiousLabel}</span>
+                  </button>
                 )}
                 {showCurrentRankingMedal && cachedRankingEntry && (
                   <span
@@ -544,7 +626,7 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
             />
             <button
               type="button"
-              onClick={openEditModal}
+              onClick={() => openEditModal('general')}
               className="flex-1 sm:flex-none min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#C89E3C] text-[#0B1628] hover:brightness-105 text-xs sm:text-sm font-bold cursor-pointer transition whitespace-nowrap"
             >
               <Pencil className="w-4 h-4 shrink-0" />
@@ -561,6 +643,59 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
           </div>
         </div>
       </section>
+
+      {/* Convite discreto e opcional para atualizar tradição cristã (usuários existentes) */}
+      {showReligiousInvite && (
+        <section
+          data-testid="profile-religious-invite-banner"
+          aria-label="Personalizar tradição cristã no perfil"
+          className="rounded-2xl bg-amber-50/70 dark:bg-[#111E34] border border-[#C89E3C]/35 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          <div className="flex items-start gap-3 min-w-0">
+            <span className="w-9 h-9 rounded-xl bg-[#C89E3C]/15 text-[#9A7420] dark:text-[#DFB858] flex items-center justify-center shrink-0 mt-0.5">
+              <Sparkles className="w-4 h-4" />
+            </span>
+            <div className="min-w-0 space-y-0.5">
+              <h2 className="text-sm font-semibold text-navy-950 dark:text-white">
+                Deseja informar sua tradição cristã? (Opcional)
+              </h2>
+              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                Opcional e privado (LGPD). Ajuda o Tevok a destacar notas contextuais respeitosas
+                quando surgirem temas com diferentes tradições — sem alterar a doutrina central.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              data-testid="profile-religious-invite-accept"
+              onClick={() => openEditModal('tradition')}
+              className="min-h-[38px] px-3.5 py-2 rounded-xl bg-[#C89E3C] hover:brightness-105 text-[#0B1628] text-xs font-bold cursor-pointer"
+            >
+              Informar tradição
+            </button>
+            {onSnoozeReligiousInvite && (
+              <button
+                type="button"
+                onClick={onSnoozeReligiousInvite}
+                className="min-h-[38px] px-3 py-2 rounded-xl border border-slate-300 dark:border-white/15 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-white/60 dark:hover:bg-white/[0.06] cursor-pointer"
+              >
+                Depois
+              </button>
+            )}
+            {onDismissReligiousInvite && (
+              <button
+                type="button"
+                aria-label="Dispensar convite de tradição cristã"
+                onClick={onDismissReligiousInvite}
+                className="min-h-[38px] px-2.5 py-2 rounded-xl text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+              >
+                Não perguntar
+              </button>
+            )}
+          </div>
+        </section>
+      )}
 
       {/* B. MEU PROGRESSO */}
       <section aria-labelledby="profile-progress-heading" className="space-y-3.5">
@@ -1249,10 +1384,10 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
         </div>
 
         <div className="rounded-2xl bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800/90 divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden">
-          {/* Row 1: Editar nome e ícone */}
+          {/* Row 1: Editar perfil, foto e tradição */}
           <button
             type="button"
-            onClick={openEditModal}
+            onClick={() => openEditModal('general')}
             className="w-full min-h-[58px] px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50 dark:hover:bg-white/[0.03] cursor-pointer transition"
           >
             <div className="flex items-center gap-3 min-w-0">
@@ -1261,15 +1396,64 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
               </span>
               <div className="min-w-0">
                 <div className="text-sm font-semibold text-navy-950 dark:text-white">
-                  Editar nome e ícone
+                  Editar perfil, foto e tradição
                 </div>
                 <div className="text-[11px] text-slate-500 dark:text-slate-400 break-words">
-                  Atual: {displayName} · {resolvedAvatar.label}
+                  {displayName} ·{' '}
+                  {effectivePhoto.url ? 'Foto de perfil configurada' : 'Avatar padrão com iniciais'}
+                  {religiousLabel ? ` · ${religiousLabel}` : ''}
                 </div>
               </div>
             </div>
             <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
           </button>
+
+          {/* Row 1b: Visibilidade independente da foto no ranking */}
+          <div className="px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-white/[0.06] text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
+                <Camera className="w-4 h-4" />
+              </span>
+              <div className="min-w-0">
+                <div className="text-sm font-semibold text-navy-950 dark:text-white">
+                  Exibir minha foto no ranking
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                  {state.profile.rankingVisibility === 'anonymous'
+                    ? 'Oculta enquanto o modo anônimo no ranking estiver ativo.'
+                    : photoMeta.showPhotoInRanking
+                    ? 'Sua foto aparece no Top 100. Desative a qualquer momento sem apagar sua foto.'
+                    : 'No ranking aparece apenas o avatar neutro. Sua foto privada permanece intacta aqui.'}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              data-testid="profile-ranking-photo-toggle"
+              aria-checked={photoMeta.showPhotoInRanking}
+              aria-label="Exibir minha foto no ranking"
+              onClick={() =>
+                onUpdateProfile({
+                  photoMeta: {
+                    ...photoMeta,
+                    showPhotoInRanking: !photoMeta.showPhotoInRanking,
+                  },
+                })
+              }
+              className={`relative w-12 h-7 rounded-full transition-colors shrink-0 cursor-pointer ${
+                photoMeta.showPhotoInRanking
+                  ? 'bg-navy-900 dark:bg-[#C89E3C]'
+                  : 'bg-slate-300 dark:bg-slate-700'
+              }`}
+            >
+              <span
+                className={`absolute top-1 left-1 w-5 h-5 rounded-full bg-white transition-transform shadow-sm ${
+                  photoMeta.showPhotoInRanking ? 'translate-x-5' : ''
+                }`}
+              />
+            </button>
+          </div>
 
           {/* Row 2: Preferências de estudo (recolhido por padrão) */}
           <div>
@@ -1537,16 +1721,22 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({
         Tevok · Versão {APP_VERSION_LABEL} · {APP_COPYRIGHT}
       </footer>
 
-      {/* Modal compartilhado: Editar perfil (nome, ícone e data de nascimento) */}
+      {/* Modal compartilhado: Editar perfil (nome, foto, tradição cristã e nascimento) */}
       <EditProfileModal
         open={editOpen}
         onClose={() => setEditOpen(false)}
         profile={state.profile}
+        religiousPreference={state.religiousPreference}
         activeProfileSlot={activeProfileSlot}
         activeProfileDisplayName={activeProfileDisplayName}
         activeProfileAvatarId={activeProfileAvatarId}
+        activeProfilePhotoUrl={activeProfilePhotoUrl}
+        activeRankingThumbDataUrl={activeRankingThumbDataUrl}
+        accountGooglePhotoUrl={activeAccountPhotoUrl}
+        initialSection={editInitialSection}
         onUpdateProfileIdentity={onUpdateProfileIdentity}
         onUpdateProfile={onUpdateProfile}
+        onUpdateReligiousPreference={onUpdateReligiousPreference}
       />
     </div>
   );
