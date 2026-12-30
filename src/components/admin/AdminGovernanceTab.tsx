@@ -2,12 +2,16 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Cloud,
   Download,
   FileSpreadsheet,
   FileText,
+  FolderDown,
   History,
   Lock,
+  Package,
   RefreshCw,
   RotateCcw,
   Settings2,
@@ -64,7 +68,26 @@ import {
 import {
   AnalyticsOverviewSummary,
   AnalyticsPeriod,
+  ExecutiveAnalyticsSnapshot,
 } from '../../utils/analyticsAggregation';
+import { TechnicalHealthSnapshot } from '../../utils/adminIntelligence';
+import {
+  AdminExpenseItem,
+  FinanceSummarySnapshot,
+} from '../../utils/adminFinance';
+import {
+  GrowthInfraSimulationResult,
+  MonetizationSimulationResult,
+  SavedAdminSimulation,
+} from '../../utils/adminSimulators';
+import {
+  AdminRoadmapTask,
+  RoadmapSummarySnapshot,
+} from '../../utils/adminRoadmap';
+import {
+  buildChatGptAnalysisPackage,
+  ChatGptPackageBundle,
+} from '../../utils/chatgptExportPackage';
 import { downloadAuditPdf } from '../../utils/auditPdfGenerator';
 import {
   createDefaultPwaSnapshot,
@@ -83,6 +106,17 @@ interface AdminGovernanceTabProps {
   auditLoading: boolean;
   analyticsSummary: AnalyticsOverviewSummary | null;
   analyticsPeriod: AnalyticsPeriod;
+  periodLabelOverride?: string;
+  executiveSnapshot?: ExecutiveAnalyticsSnapshot | null;
+  technicalHealth?: TechnicalHealthSnapshot | null;
+  financeSummary?: FinanceSummarySnapshot | null;
+  expenses?: readonly AdminExpenseItem[];
+  growthSimulation?: GrowthInfraSimulationResult | null;
+  monetizationSimulation?: MonetizationSimulationResult | null;
+  savedSimulations?: readonly SavedAdminSimulation[];
+  roadmapTasks?: readonly AdminRoadmapTask[];
+  roadmapSummary?: RoadmapSummarySnapshot | null;
+  planningLoading?: boolean;
   users: AdminUserDiagnosticRow[];
   leaderboardEntries: Array<{
     displayName: string;
@@ -118,6 +152,17 @@ export const AdminGovernanceTab: React.FC<AdminGovernanceTabProps> = ({
   auditLoading,
   analyticsSummary,
   analyticsPeriod,
+  periodLabelOverride,
+  executiveSnapshot,
+  technicalHealth,
+  financeSummary,
+  expenses = [],
+  growthSimulation,
+  monetizationSimulation,
+  savedSimulations = [],
+  roadmapTasks = [],
+  roadmapSummary,
+  planningLoading = false,
   users,
   leaderboardEntries,
   sessionLogs,
@@ -161,6 +206,16 @@ export const AdminGovernanceTab: React.FC<AdminGovernanceTabProps> = ({
   const [exportPeriod, setExportPeriod] = useState<AnalyticsPeriod>(analyticsPeriod);
   const [detailLevel, setDetailLevel] = useState<AdminReportDetailLevel>('padrao');
   const [exportingFmt, setExportingFmt] = useState<AdminExportFormat | null>(null);
+
+  // ChatGPT synchronized package states
+  const [excludedSimIds, setExcludedSimIds] = useState<Record<string, boolean>>({});
+  const [generatingChatGptZip, setGeneratingChatGptZip] = useState(false);
+  const [lastChatGptBundle, setLastChatGptBundle] = useState<ChatGptPackageBundle | null>(null);
+  const [showIndividualFiles, setShowIndividualFiles] = useState(false);
+
+  useEffect(() => {
+    setExportPeriod(analyticsPeriod);
+  }, [analyticsPeriod]);
 
   const cloudSummary = getCloudArchitectureSummary();
   const pwaSnapshot = pwa?.snapshot ?? createDefaultPwaSnapshot();
@@ -788,8 +843,18 @@ export const AdminGovernanceTab: React.FC<AdminGovernanceTabProps> = ({
       buildAdminReportDataset({
         reportType,
         period: exportPeriod,
+        periodLabelOverride: exportPeriod === analyticsPeriod ? periodLabelOverride : undefined,
         detailLevel,
         analyticsSummary,
+        executiveSnapshot,
+        technicalHealth,
+        financeSummary,
+        expenses,
+        growthSimulation,
+        monetizationSimulation,
+        savedSimulations,
+        roadmapTasks,
+        roadmapSummary,
         users,
         leaderboardEntries,
         appConfig,
@@ -800,8 +865,19 @@ export const AdminGovernanceTab: React.FC<AdminGovernanceTabProps> = ({
     [
       reportType,
       exportPeriod,
+      analyticsPeriod,
+      periodLabelOverride,
       detailLevel,
       analyticsSummary,
+      executiveSnapshot,
+      technicalHealth,
+      financeSummary,
+      expenses,
+      growthSimulation,
+      monetizationSimulation,
+      savedSimulations,
+      roadmapTasks,
+      roadmapSummary,
       users,
       leaderboardEntries,
       appConfig,
@@ -810,6 +886,79 @@ export const AdminGovernanceTab: React.FC<AdminGovernanceTabProps> = ({
       auditLogs,
     ],
   );
+
+  const selectedSimulationsForPackage = useMemo(
+    () => savedSimulations.filter((sim) => !excludedSimIds[sim.id]),
+    [savedSimulations, excludedSimIds],
+  );
+
+  const canBuildChatGptPackage = Boolean(
+    canGenerateExports &&
+      executiveSnapshot &&
+      technicalHealth &&
+      financeSummary &&
+      growthSimulation &&
+      monetizationSimulation &&
+      roadmapSummary,
+  );
+
+  const handleExportChatGptPackage = async () => {
+    if (
+      !canBuildChatGptPackage ||
+      !executiveSnapshot ||
+      !technicalHealth ||
+      !financeSummary ||
+      !growthSimulation ||
+      !monetizationSimulation ||
+      !roadmapSummary
+    ) {
+      return;
+    }
+    setGeneratingChatGptZip(true);
+    try {
+      const bundle = buildChatGptAnalysisPackage({
+        periodLabel: periodLabelOverride || executiveSnapshot.periodLabel,
+        analyticsSummary,
+        executiveSnapshot,
+        technicalHealth,
+        financeSummary,
+        expenses,
+        growthSimulation,
+        monetizationSimulation,
+        selectedSimulations: selectedSimulationsForPackage,
+        roadmapTasks,
+        roadmapSummary,
+      });
+      setLastChatGptBundle(bundle);
+      setShowIndividualFiles(true);
+      triggerBrowserFileDownload(bundle.zipFilename, bundle.zipBytes, 'application/zip');
+
+      if (actorUid) {
+        await recordAdminExportHistory({
+          actorUid,
+          reportType: 'pacote_chatgpt',
+          format: 'zip',
+          period: exportPeriod,
+          recordCount: bundle.files.length,
+          detailLevel: 'completo',
+          summary: `Exportou Pacote ChatGPT (.zip) com ${bundle.files.length} arquivos sincronizados (${selectedSimulationsForPackage.length} simulações).`,
+        });
+        onRefreshExportHistory();
+        onRefreshAudit();
+      }
+      setFeedback({
+        ok: true,
+        text: `Pacote ChatGPT gerado (${bundle.zipFilename} · ${bundle.files.length} arquivos sincronizados). Você também pode baixar qualquer arquivo individual abaixo.`,
+      });
+    } catch (err) {
+      setFeedback({
+        ok: false,
+        text: `Erro ao montar Pacote ChatGPT: ${err instanceof Error ? err.message : String(err)}`,
+      });
+    } finally {
+      setGeneratingChatGptZip(false);
+    }
+  };
 
   const handleDownload = async (format: AdminExportFormat) => {
     if (!canGenerateExports) return;
@@ -865,10 +1014,10 @@ export const AdminGovernanceTab: React.FC<AdminGovernanceTabProps> = ({
       <div>
         <h2 className="font-serif text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
           <FileSpreadsheet className="w-5 h-5 text-[#C89E3C]" />
-          Central de Relatórios &amp; Exportações (4 Formatos)
+          Central de Relatórios ({ADMIN_REPORT_CATALOG.length} Relatórios) &amp; Pacote ChatGPT
         </h2>
         <p className="text-xs text-slate-500 dark:text-slate-400">
-          Gere 15 relatórios oficiais com pré-visualização ao vivo e exportação em PDF, Excel (.xlsx), CSV UTF-8 ou JSON estruturado — sem dados privados ou diários íntimos.
+          Gere {ADMIN_REPORT_CATALOG.length} relatórios oficiais (PDF, Excel .xlsx, CSV UTF-8, JSON) ou exporte o pacote sincronizado completo em .zip pronto para análise estratégica no ChatGPT — zero PII sensível.
         </p>
       </div>
 
@@ -883,6 +1032,147 @@ export const AdminGovernanceTab: React.FC<AdminGovernanceTabProps> = ({
         </div>
       )}
 
+      {/* EXPORTAR PACOTE PARA ANÁLISE COM CHATGPT (.zip + arquivos individuais) */}
+      <section className="rounded-2xl border border-[#C89E3C]/50 bg-gradient-to-br from-[#0C1829] via-[#132540] to-[#0C1829] text-white p-5 space-y-4 shadow-md">
+        <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#C89E3C]/20 border border-[#C89E3C]/50 text-[#DFB858] text-[10px] font-bold uppercase tracking-wider">
+                <Package className="w-3 h-3" />
+                Snapshot Único Sincronizado
+              </span>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[10px] font-bold">
+                <ShieldCheck className="w-3 h-3" />
+                LGPD-Safe · Sem PII/Diários/Senhas
+              </span>
+            </div>
+            <h3 className="font-serif text-lg sm:text-xl font-bold text-white">
+              Exportar Pacote para Análise com ChatGPT (.zip)
+            </h3>
+            <p className="text-xs text-slate-300 max-w-2xl leading-relaxed">
+              Empacota em um único arquivo <code className="font-mono text-[#DFB858]">.zip</code> todos os dados do mesmo período ({periodLabelOverride || executiveSnapshot?.periodLabel || exportPeriod}): Dossiê Executivo PDF, Planilha Excel (.xlsx) multi-abas, JSON estruturado, 6 CSVs, Metodologia &amp; Fórmulas, Fontes &amp; Limitações, Simulações selecionadas, Resumo de Infra/Roadmap e o guia pronto <code className="font-mono text-[#DFB858]">00_LEIA_ME_PROMPT_CHATGPT.md</code>.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            disabled={!canBuildChatGptPackage || generatingChatGptZip || planningLoading}
+            onClick={() => void handleExportChatGptPackage()}
+            className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#C89E3C] hover:bg-[#DFB858] text-[#08101C] text-xs font-extrabold uppercase tracking-wide transition-colors cursor-pointer disabled:opacity-50 shrink-0 shadow-sm"
+          >
+            <FolderDown className="w-4 h-4" />
+            <span>
+              {generatingChatGptZip
+                ? 'Empacotando .zip...'
+                : planningLoading
+                  ? 'Carregando base...'
+                  : 'Exportar Pacote ChatGPT (.zip)'}
+            </span>
+          </button>
+        </div>
+
+        {/* 8 Deliverables Checklist */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-[11px] text-slate-200">
+          {[
+            '00. Prompt & guia de leitura (.md)',
+            '01. Dossiê Executivo completo (.pdf)',
+            '02. Planilha multi-abas (.xlsx)',
+            '03. Dados estruturados (.json)',
+            '04. 6 tabelas essenciais (.csv)',
+            '05. Metodologia e fórmulas (.md)',
+            '06. Fontes e limitações (.md)',
+            '07/08. Simulações + Infra/Roadmap',
+          ].map((item) => (
+            <div
+              key={item}
+              className="px-2.5 py-1.5 rounded-lg bg-white/5 border border-white/10 flex items-center gap-1.5"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#DFB858] shrink-0" />
+              <span className="truncate">{item}</span>
+            </div>
+          ))}
+        </div>
+
+        {/* Optional saved simulations selector */}
+        {savedSimulations.length > 0 && (
+          <div className="pt-2 border-t border-white/10 space-y-2">
+            <span className="text-[11px] font-semibold text-slate-300 block">
+              Simulações salvas incluídas em <code className="font-mono">07_simulacoes_selecionadas.json</code> ({selectedSimulationsForPackage.length}/{savedSimulations.length}):
+            </span>
+            <div className="flex flex-wrap gap-2">
+              {savedSimulations.map((sim) => {
+                const checked = !excludedSimIds[sim.id];
+                return (
+                  <label
+                    key={sim.id}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] cursor-pointer ${
+                      checked
+                        ? 'bg-[#C89E3C]/20 border-[#C89E3C]/60 text-white'
+                        : 'bg-white/5 border-white/10 text-slate-400'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={(e) =>
+                        setExcludedSimIds((prev) => ({
+                          ...prev,
+                          [sim.id]: !e.target.checked,
+                        }))
+                      }
+                    />
+                    <span className="truncate max-w-[200px]">{sim.name}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Individual file downloads from the exact same generated snapshot */}
+        {lastChatGptBundle && (
+          <div className="pt-3 border-t border-white/10 space-y-2">
+            <button
+              type="button"
+              onClick={() => setShowIndividualFiles((v) => !v)}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#DFB858] hover:underline cursor-pointer"
+            >
+              {showIndividualFiles ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+              <span>
+                Baixar arquivos individuais deste mesmo snapshot ({lastChatGptBundle.files.length} arquivos · {lastChatGptBundle.generatedAtIso.slice(11, 19)} UTC)
+              </span>
+            </button>
+            {showIndividualFiles && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                {lastChatGptBundle.files.map((f) => (
+                  <button
+                    key={f.path}
+                    type="button"
+                    onClick={() =>
+                      triggerBrowserFileDownload(
+                        f.path.replace(/\//g, '_'),
+                        f.bytes,
+                        f.mimeType,
+                      )
+                    }
+                    className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-left flex items-center justify-between gap-2 text-[11px] cursor-pointer"
+                  >
+                    <div className="min-w-0">
+                      <span className="font-semibold text-white block truncate">{f.label}</span>
+                      <span className="font-mono text-[10px] text-slate-300 truncate block">
+                        {f.path} · {(f.bytes.byteLength / 1024).toFixed(1)} KB
+                      </span>
+                    </div>
+                    <Download className="w-3.5 h-3.5 text-[#DFB858] shrink-0" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* Individual 22-Report Builder */}
       <div className="grid sm:grid-cols-3 gap-2.5">
         <select
           aria-label="Tipo de relatório"
@@ -907,7 +1197,9 @@ export const AdminGovernanceTab: React.FC<AdminGovernanceTabProps> = ({
           <option value="7d">Últimos 7 dias</option>
           <option value="30d">Últimos 30 dias</option>
           <option value="90d">Últimos 90 dias</option>
+          <option value="12m">Últimos 12 meses</option>
           <option value="all">Todo o período</option>
+          <option value="custom">Período personalizado</option>
         </select>
 
         <select

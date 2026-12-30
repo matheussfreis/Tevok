@@ -1,13 +1,15 @@
 /**
- * TEVOK v0.4.9 — Motor Puro de Analytics de Módulos (Agregação, Deduplicação e Privacidade)
+ * TEVOK v0.6.1 — Motor Puro de Analytics Executivo e de Módulos
  *
  * Princípios obrigatórios:
- * - Zero dados pessoais sensíveis (PII), zero texto de diário, zero respostas reflexivas.
+ * - Zero dados pessoais sensíveis (PII), zero texto de diário, zero respostas reflexivas,
+ *   zero preferência religiosa sensível.
  * - Allowlist estrita de módulos e chaves de funcionalidades sanitizadas.
  * - Deduplicação de sessão para evitar contagem inflada por re-render ou reload rápido.
- * - Agregação exata de usuários únicos, sessões, inícios, conclusões, taxa de conclusão,
- *   retorno, série temporal diária, distribuição por categoria e comparativo entre períodos
- *   (24h, 7d, 30d, 90d, todo o período).
+ * - Períodos completos: 24h, 7d, 30d, 90d, 12m (365d), all (todo o histórico) e custom (intervalo livre).
+ * - Indicadores executivos reais: DAU, WAU, MAU, Retenção D1/D7/D30 (somente quando há coorte elegível),
+ *   reativação, novos cadastros, funis de utilização e classificação explícita de confiabilidade:
+ *   REAL | ESTIMADO | SIMULADO | INDISPONIVEL.
  */
 
 export type AnalyticsEventType =
@@ -18,7 +20,23 @@ export type AnalyticsEventType =
   | 'activity_return'
   | 'feature_use';
 
-export type AnalyticsPeriod = '24h' | '7d' | '30d' | '90d' | 'all';
+export type AnalyticsPeriod = '24h' | '7d' | '30d' | '90d' | '12m' | 'all' | 'custom';
+
+export interface AnalyticsCustomRange {
+  startDateKey: string; // YYYY-MM-DD
+  endDateKey: string;   // YYYY-MM-DD
+}
+
+export type DataClassification = 'REAL' | 'ESTIMADO' | 'SIMULADO' | 'INDISPONIVEL';
+
+export interface MetricProvenanceMeta {
+  classification: DataClassification;
+  source: string;
+  periodLabel: string;
+  updatedAtIso: string;
+  method: string;
+  limitation?: string;
+}
 
 export type AnalyticsSortKey =
   | 'opens'
@@ -80,6 +98,8 @@ const FORBIDDEN_ANALYTICS_KEY_PATTERNS = [
   /note/i,
   /content/i,
   /journal/i,
+  /relig/i,
+  /denom/i,
 ];
 
 export interface AnalyticsModuleCounters {
@@ -236,7 +256,7 @@ export function mergeAnalyticsEventIntoDailyDoc(
   return base;
 }
 
-function shiftDateKey(dateKey: string, deltaDays: number): string {
+export function shiftDateKey(dateKey: string, deltaDays: number): string {
   const [y, m, d] = dateKey.split('-').map(Number);
   const dt = new Date(Date.UTC(y, (m || 1) - 1, d || 1));
   dt.setUTCDate(dt.getUTCDate() + deltaDays);
@@ -244,6 +264,32 @@ function shiftDateKey(dateKey: string, deltaDays: number): string {
   const mm = String(dt.getUTCMonth() + 1).padStart(2, '0');
   const dd = String(dt.getUTCDate()).padStart(2, '0');
   return `${yy}-${mm}-${dd}`;
+}
+
+export function diffDateKeysDays(startDateKey: string, endDateKey: string): number {
+  const [sy, sm, sd] = startDateKey.split('-').map(Number);
+  const [ey, em, ed] = endDateKey.split('-').map(Number);
+  const startMs = Date.UTC(sy, (sm || 1) - 1, sd || 1);
+  const endMs = Date.UTC(ey, (em || 1) - 1, ed || 1);
+  return Math.round((endMs - startMs) / 86_400_000);
+}
+
+export function isValidDateKey(raw: string | null | undefined): raw is string {
+  return typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw);
+}
+
+export function formatPeriodHumanLabel(
+  period: AnalyticsPeriod,
+  periodStart: string | null,
+  periodEnd: string,
+): string {
+  if (period === '24h') return `Últimas 24h (${periodEnd})`;
+  if (period === '7d') return `Últimos 7 dias (${periodStart ?? ''} a ${periodEnd})`;
+  if (period === '30d') return `Últimos 30 dias (${periodStart ?? ''} a ${periodEnd})`;
+  if (period === '90d') return `Últimos 90 dias (${periodStart ?? ''} a ${periodEnd})`;
+  if (period === '12m') return `Últimos 12 meses (${periodStart ?? ''} a ${periodEnd})`;
+  if (period === 'custom') return `Personalizado (${periodStart ?? ''} a ${periodEnd})`;
+  return `Todo o histórico até ${periodEnd}`;
 }
 
 export interface ModuleDailyPoint {
@@ -311,25 +357,45 @@ export function aggregateAnalyticsByPeriod(
   rows: readonly AnalyticsUserDailyDoc[],
   period: AnalyticsPeriod,
   referenceDateKey: string,
+  customRange?: AnalyticsCustomRange | null,
 ): AnalyticsOverviewSummary {
-  const periodDays =
-    period === '24h'
-      ? 1
-      : period === '7d'
-        ? 7
-        : period === '30d'
-          ? 30
-          : period === '90d'
-            ? 90
-            : null;
-  const periodStart = periodDays ? shiftDateKey(referenceDateKey, -(periodDays - 1)) : null;
+  let effectiveEnd = referenceDateKey;
+  let periodStart: string | null = null;
+  let periodDays: number | null = null;
+
+  if (period === 'custom' && customRange && isValidDateKey(customRange.startDateKey) && isValidDateKey(customRange.endDateKey)) {
+    const start = customRange.startDateKey <= customRange.endDateKey
+      ? customRange.startDateKey
+      : customRange.endDateKey;
+    const end = customRange.startDateKey <= customRange.endDateKey
+      ? customRange.endDateKey
+      : customRange.startDateKey;
+    periodStart = start;
+    effectiveEnd = end;
+    periodDays = Math.max(1, diffDateKeysDays(start, end) + 1);
+  } else {
+    periodDays =
+      period === '24h'
+        ? 1
+        : period === '7d'
+          ? 7
+          : period === '30d'
+            ? 30
+            : period === '90d'
+              ? 90
+              : period === '12m'
+                ? 365
+                : null;
+    periodStart = periodDays ? shiftDateKey(referenceDateKey, -(periodDays - 1)) : null;
+  }
+
   const prevPeriodStart = periodDays && periodStart ? shiftDateKey(periodStart, -periodDays) : null;
   const prevPeriodEnd = periodStart ? shiftDateKey(periodStart, -1) : null;
 
   const currentRows = rows.filter((r) => {
     if (!r?.dateKey || !r?.ownerUid) return false;
     if (periodStart && r.dateKey < periodStart) return false;
-    return r.dateKey <= referenceDateKey;
+    return r.dateKey <= effectiveEnd;
   });
 
   const previousRows =
@@ -575,7 +641,7 @@ export function aggregateAnalyticsByPeriod(
   return {
     period,
     periodStart,
-    periodEnd: referenceDateKey,
+    periodEnd: effectiveEnd,
     activeUsers: allActiveUsers.size,
     previousActiveUsers: prevActiveUsers.size,
     availableModulesCount: ANALYTICS_TRACKED_MODULES.length,
@@ -604,4 +670,668 @@ export function sortAggregatedModules(
     if (diff !== 0) return diff;
     return a.label.localeCompare(b.label, 'pt-BR');
   });
+}
+
+// ── Executive Intelligence Engine (v0.6.1) ──────────────────────────────────
+
+export interface CohortRetentionMetric {
+  dayOffset: 1 | 7 | 30;
+  label: string;
+  eligibleUsers: number;
+  retainedUsers: number;
+  ratePercent: number | null; // null => INDISPONIVEL
+  classification: DataClassification;
+  method: string;
+  limitation?: string;
+}
+
+export interface FunnelStepMetric {
+  id: string;
+  label: string;
+  count: number;
+  conversionFromPreviousPct: number | null;
+  conversionFromStartPct: number | null;
+  classification: DataClassification;
+}
+
+export interface ExecutiveUserInput {
+  uid: string;
+  accountStatus: 'active' | 'suspended';
+  activeProfileSlot?: string;
+  createdAtIso?: string;
+  updatedAtIso?: string;
+}
+
+export interface ExecutiveLeaderboardInput {
+  xp: number;
+  rankTitle: string;
+  streakDays: number;
+  achievementsCount: number;
+  completedLessonsCount: number;
+}
+
+export interface ExecutiveErrorInput {
+  severity: 'info' | 'warn' | 'error';
+  category: string;
+  createdAtIso: string;
+}
+
+export interface ExecutiveKpiIndicator {
+  id: string;
+  label: string;
+  valueDisplay: string;
+  numericValue: number | null;
+  deltaPercent: number | null;
+  provenance: MetricProvenanceMeta;
+}
+
+export interface ExecutiveAnalyticsSnapshot {
+  generatedAtIso: string;
+  period: AnalyticsPeriod;
+  periodStart: string | null;
+  periodEnd: string;
+  periodLabel: string;
+  historySpanDays: number;
+  // Core engagement
+  dau: number;
+  wau: number;
+  mau: number;
+  stickinessDauMauPct: number | null;
+  // Growth & Accounts
+  loadedAccountsCount: number;
+  activeAccountsCount: number;
+  suspendedAccountsCount: number;
+  newSignupsInPeriod: number;
+  newSignupsPreviousPeriod: number;
+  profilesObservedCount: number | null;
+  // Retention & Reactivation
+  retentionD1: CohortRetentionMetric;
+  retentionD7: CohortRetentionMetric;
+  retentionD30: CohortRetentionMetric;
+  reactivatedUsers: number | null;
+  reactivationClassification: DataClassification;
+  // Learning & Gamification
+  christianFormationOpens: number;
+  christianFormationCompletes: number;
+  dailyTasksOpens: number;
+  dailyTasksCompletes: number;
+  collectiblesOpens: number;
+  quizzesStarts: number;
+  quizzesCompletes: number;
+  schoolsCompletes: number;
+  leaderboardSampleCount: number;
+  averageLeaderboardXp: number | null;
+  totalLeaderboardAchievements: number;
+  rankDistribution: Array<{ category: string; count: number; sharePct: number }>;
+  // Funnels
+  primaryStudyFunnel: FunnelStepMetric[];
+  // Technical health slice
+  errorsInPeriod: number;
+  syncErrorsInPeriod: number;
+  authErrorsInPeriod: number;
+  // Standardized KPI registry (every metric carries classification + provenance)
+  kpis: ExecutiveKpiIndicator[];
+}
+
+function extractDateKeyFromIso(iso?: string): string | null {
+  if (!iso || typeof iso !== 'string') return null;
+  const match = iso.match(/^(\d{4}-\d{2}-\d{2})/);
+  return match ? match[1] : null;
+}
+
+function extractRankCategoryName(rankTitle: string): string {
+  const clean = (rankTitle || '').trim();
+  if (!clean) return 'Sem rank';
+  const firstWord = clean.split(/\s+/)[0];
+  return firstWord || 'Sem rank';
+}
+
+function computeCohortRetention(
+  userDatesMap: Map<string, Set<string>>,
+  referenceDateKey: string,
+  dayOffset: 1 | 7 | 30,
+  windowToleranceDays: number,
+): CohortRetentionMetric {
+  const cutoffDateKey = shiftDateKey(referenceDateKey, -dayOffset);
+  let eligibleUsers = 0;
+  let retainedUsers = 0;
+
+  for (const dates of userDatesMap.values()) {
+    const sorted = Array.from(dates).sort();
+    if (sorted.length === 0) continue;
+    const firstDate = sorted[0];
+    if (firstDate <= cutoffDateKey) {
+      eligibleUsers += 1;
+      const targetStart = shiftDateKey(firstDate, dayOffset);
+      const targetEnd = shiftDateKey(firstDate, dayOffset + windowToleranceDays);
+      const returned = sorted.some((d) => d >= targetStart && d <= targetEnd);
+      if (returned) {
+        retainedUsers += 1;
+      }
+    }
+  }
+
+  const windowDesc =
+    windowToleranceDays === 0
+      ? `D+${dayOffset}`
+      : `D+${dayOffset} a D+${dayOffset + windowToleranceDays}`;
+
+  if (eligibleUsers === 0) {
+    return {
+      dayOffset,
+      label: `Retenção D${dayOffset}`,
+      eligibleUsers: 0,
+      retainedUsers: 0,
+      ratePercent: null,
+      classification: 'INDISPONIVEL',
+      method: `Usuários com primeiro uso em <= ${cutoffDateKey} que retornaram em ${windowDesc} (/analytics_user_daily).`,
+      limitation: `Sem coorte elegível com pelo menos ${dayOffset} dia(s) de histórico observado.`,
+    };
+  }
+
+  return {
+    dayOffset,
+    label: `Retenção D${dayOffset}`,
+    eligibleUsers,
+    retainedUsers,
+    ratePercent: Math.round((retainedUsers / eligibleUsers) * 100),
+    classification: 'REAL',
+    method: `${retainedUsers} de ${eligibleUsers} usuários elegíveis (primeiro acesso <= ${cutoffDateKey}) ativos novamente em ${windowDesc}.`,
+    limitation:
+      eligibleUsers < 10
+        ? `Amostra estatística reduzida (${eligibleUsers} usuário(s) elegível(is)).`
+        : undefined,
+  };
+}
+
+export function computeExecutiveAnalyticsSnapshot(params: {
+  rows: readonly AnalyticsUserDailyDoc[];
+  analyticsOverview: AnalyticsOverviewSummary;
+  users: readonly ExecutiveUserInput[];
+  leaderboard: readonly ExecutiveLeaderboardInput[];
+  errors: readonly ExecutiveErrorInput[];
+  referenceDateKey: string;
+  customRange?: AnalyticsCustomRange | null;
+  nowIso?: string;
+  usersHasMore?: boolean;
+}): ExecutiveAnalyticsSnapshot {
+  const nowIso = params.nowIso ?? new Date().toISOString();
+  const { analyticsOverview, referenceDateKey } = params;
+  const periodLabel = formatPeriodHumanLabel(
+    analyticsOverview.period,
+    analyticsOverview.periodStart,
+    analyticsOverview.periodEnd,
+  );
+
+  // Build full user -> active dates map across all loaded analytics rows
+  const userAllDates = new Map<string, Set<string>>();
+  let earliestDateKey: string | null = null;
+  const dauSet = new Set<string>();
+  const wauSet = new Set<string>();
+  const mauSet = new Set<string>();
+
+  const wauStart = shiftDateKey(referenceDateKey, -6);
+  const mauStart = shiftDateKey(referenceDateKey, -29);
+
+  for (const row of params.rows) {
+    if (!row?.ownerUid || !isValidDateKey(row.dateKey)) continue;
+    if (row.dateKey > referenceDateKey) continue;
+    if (!earliestDateKey || row.dateKey < earliestDateKey) {
+      earliestDateKey = row.dateKey;
+    }
+    let set = userAllDates.get(row.ownerUid);
+    if (!set) {
+      set = new Set<string>();
+      userAllDates.set(row.ownerUid, set);
+    }
+    set.add(row.dateKey);
+
+    if (row.dateKey === referenceDateKey) dauSet.add(row.ownerUid);
+    if (row.dateKey >= wauStart) wauSet.add(row.ownerUid);
+    if (row.dateKey >= mauStart) mauSet.add(row.ownerUid);
+  }
+
+  const historySpanDays = earliestDateKey
+    ? Math.max(1, diffDateKeysDays(earliestDateKey, referenceDateKey) + 1)
+    : 0;
+
+  const dau = dauSet.size;
+  const wau = wauSet.size;
+  const mau = mauSet.size;
+  const stickinessDauMauPct = mau > 0 ? Math.round((dau / mau) * 100) : null;
+
+  // Cohort retention (D1 exact day, D7 [D+7..D+8], D30 [D+28..D+32])
+  const retentionD1 = computeCohortRetention(userAllDates, referenceDateKey, 1, 0);
+  const retentionD7 = computeCohortRetention(userAllDates, referenceDateKey, 7, 1);
+  const retentionD30 = computeCohortRetention(userAllDates, referenceDateKey, 30, 2);
+
+  // Reactivation: active in current window, absent for >= 14 days before their current-period activity, yet had prior activity
+  let reactivatedUsers: number | null = null;
+  let reactivationClassification: DataClassification = 'INDISPONIVEL';
+  const windowStart = analyticsOverview.periodStart ?? shiftDateKey(analyticsOverview.periodEnd, -29);
+  if (historySpanDays >= 15) {
+    const gapStart = shiftDateKey(windowStart, -14);
+    let reactivated = 0;
+    for (const dates of userAllDates.values()) {
+      const sorted = Array.from(dates).sort();
+      const activeInWindow = sorted.some(
+        (d) => d >= windowStart && d <= analyticsOverview.periodEnd,
+      );
+      if (!activeInWindow) continue;
+      const activeInGap = sorted.some((d) => d >= gapStart && d < windowStart);
+      const activeBeforeGap = sorted.some((d) => d < gapStart);
+      if (!activeInGap && activeBeforeGap) {
+        reactivated += 1;
+      }
+    }
+    reactivatedUsers = reactivated;
+    reactivationClassification = 'REAL';
+  }
+
+  // Accounts & New Signups
+  const loadedAccountsCount = params.users.length;
+  const activeAccountsCount = params.users.filter((u) => u.accountStatus !== 'suspended').length;
+  const suspendedAccountsCount = loadedAccountsCount - activeAccountsCount;
+  const profilesWithSlot = params.users.filter((u) => Boolean(u.activeProfileSlot?.trim())).length;
+
+  const currentPeriodStart = analyticsOverview.periodStart;
+  const currentPeriodEnd = analyticsOverview.periodEnd;
+  const spanDaysForPrev = currentPeriodStart
+    ? Math.max(1, diffDateKeysDays(currentPeriodStart, currentPeriodEnd) + 1)
+    : null;
+  const prevSignupStart =
+    spanDaysForPrev && currentPeriodStart
+      ? shiftDateKey(currentPeriodStart, -spanDaysForPrev)
+      : null;
+  const prevSignupEnd = currentPeriodStart ? shiftDateKey(currentPeriodStart, -1) : null;
+
+  let newSignupsInPeriod = 0;
+  let newSignupsPreviousPeriod = 0;
+  for (const user of params.users) {
+    const createdKey = extractDateKeyFromIso(user.createdAtIso);
+    if (!createdKey) continue;
+    if ((!currentPeriodStart || createdKey >= currentPeriodStart) && createdKey <= currentPeriodEnd) {
+      newSignupsInPeriod += 1;
+    } else if (prevSignupStart && prevSignupEnd && createdKey >= prevSignupStart && createdKey <= prevSignupEnd) {
+      newSignupsPreviousPeriod += 1;
+    }
+  }
+
+  // Module spotlights
+  const modById = new Map(analyticsOverview.modules.map((m) => [m.moduleId, m]));
+  const formacaoMod = modById.get('formacao_crista');
+  const tarefasMod = modById.get('tarefas_diarias');
+  const colecionaveisMod = modById.get('colecionaveis');
+  const quizzesMod = modById.get('quizzes');
+  const escolaAt = modById.get('escola_at');
+  const escolaNt = modById.get('escola_nt');
+  const estudosRapidos = modById.get('estudos_rapidos');
+
+  // Leaderboard XP / Ranks / Achievements
+  const leaderboardSampleCount = params.leaderboard.length;
+  const averageLeaderboardXp =
+    leaderboardSampleCount > 0
+      ? Math.round(
+          params.leaderboard.reduce((acc, item) => acc + Math.max(0, item.xp || 0), 0) /
+            leaderboardSampleCount,
+        )
+      : null;
+  const totalLeaderboardAchievements = params.leaderboard.reduce(
+    (acc, item) => acc + Math.max(0, item.achievementsCount || 0),
+    0,
+  );
+  const rankCounts = new Map<string, number>();
+  for (const entry of params.leaderboard) {
+    const cat = extractRankCategoryName(entry.rankTitle);
+    rankCounts.set(cat, (rankCounts.get(cat) ?? 0) + 1);
+  }
+  const rankDistribution = Array.from(rankCounts.entries())
+    .map(([category, count]) => ({
+      category,
+      count,
+      sharePct:
+        leaderboardSampleCount > 0 ? Math.round((count / leaderboardSampleCount) * 100) : 0,
+    }))
+    .sort((a, b) => b.count - a.count);
+
+  // Funnels
+  const opens = analyticsOverview.totalSessions;
+  const starts = analyticsOverview.totalStarts;
+  const completes = analyticsOverview.totalCompletes;
+  const primaryStudyFunnel: FunnelStepMetric[] = [
+    {
+      id: 'active_users',
+      label: 'Usuários ativos no período',
+      count: analyticsOverview.activeUsers,
+      conversionFromPreviousPct: null,
+      conversionFromStartPct: analyticsOverview.activeUsers > 0 ? 100 : null,
+      classification: 'REAL',
+    },
+    {
+      id: 'module_opens',
+      label: 'Aberturas de módulos',
+      count: opens,
+      conversionFromPreviousPct: null,
+      conversionFromStartPct: opens > 0 ? 100 : null,
+      classification: 'REAL',
+    },
+    {
+      id: 'activity_starts',
+      label: 'Atividades iniciadas',
+      count: starts,
+      conversionFromPreviousPct: opens > 0 ? Math.min(100, Math.round((starts / opens) * 100)) : null,
+      conversionFromStartPct: opens > 0 ? Math.min(100, Math.round((starts / opens) * 100)) : null,
+      classification: 'REAL',
+    },
+    {
+      id: 'activity_completes',
+      label: 'Atividades concluídas',
+      count: completes,
+      conversionFromPreviousPct:
+        starts > 0 ? Math.min(100, Math.round((completes / starts) * 100)) : null,
+      conversionFromStartPct:
+        opens > 0 ? Math.min(100, Math.round((completes / opens) * 100)) : null,
+      classification: 'REAL',
+    },
+  ];
+
+  // Technical errors in period
+  const filteredErrors = params.errors.filter((e) => {
+    const dk = extractDateKeyFromIso(e.createdAtIso);
+    if (!dk) return true;
+    if (currentPeriodStart && dk < currentPeriodStart) return false;
+    return dk <= currentPeriodEnd;
+  });
+  const errorsInPeriod = filteredErrors.filter((e) => e.severity === 'error').length;
+  const syncErrorsInPeriod = filteredErrors.filter(
+    (e) => e.severity === 'error' && /firestore|sync|load/i.test(e.category),
+  ).length;
+  const authErrorsInPeriod = filteredErrors.filter(
+    (e) => e.severity === 'error' && /auth/i.test(e.category),
+  ).length;
+
+  const activeDelta =
+    analyticsOverview.period === 'all'
+      ? null
+      : analyticsOverview.previousActiveUsers > 0
+        ? Math.round(
+            ((analyticsOverview.activeUsers - analyticsOverview.previousActiveUsers) /
+              analyticsOverview.previousActiveUsers) *
+              100,
+          )
+        : analyticsOverview.activeUsers > 0
+          ? 100
+          : 0;
+
+  const signupDelta =
+    analyticsOverview.period === 'all'
+      ? null
+      : newSignupsPreviousPeriod > 0
+        ? Math.round(
+            ((newSignupsInPeriod - newSignupsPreviousPeriod) / newSignupsPreviousPeriod) * 100,
+          )
+        : newSignupsInPeriod > 0
+          ? 100
+          : 0;
+
+  const accountsLimitation = params.usersHasMore
+    ? 'Amostra paginada carregada na sessão; carregue mais páginas em Usuários para contagem integral.'
+    : undefined;
+
+  const kpis: ExecutiveKpiIndicator[] = [
+    {
+      id: 'accounts_total',
+      label: 'Contas carregadas',
+      valueDisplay: `${loadedAccountsCount}${params.usersHasMore ? '+' : ''}`,
+      numericValue: loadedAccountsCount,
+      deltaPercent: null,
+      provenance: {
+        classification: 'REAL',
+        source: 'Firestore /users',
+        periodLabel: 'Estado atual',
+        updatedAtIso: nowIso,
+        method: 'Contagem direta de documentos em /users (sem PII).',
+        limitation: accountsLimitation,
+      },
+    },
+    {
+      id: 'profiles_observed',
+      label: 'Perfis ativos (slot principal)',
+      valueDisplay: loadedAccountsCount > 0 ? String(profilesWithSlot) : 'INDISPONÍVEL',
+      numericValue: loadedAccountsCount > 0 ? profilesWithSlot : null,
+      deltaPercent: null,
+      provenance: {
+        classification: loadedAccountsCount > 0 ? 'ESTIMADO' : 'INDISPONIVEL',
+        source: 'Firestore /users.activeProfileSlot',
+        periodLabel: 'Estado atual',
+        updatedAtIso: nowIso,
+        method: 'Contas com slot ativo definido (limite inferior: cada conta suporta até 3 perfis em subcoleção /profiles).',
+        limitation: 'Contagem exata de todos os slots secundários requer consulta agregada server-side (Cloud Functions).',
+      },
+    },
+    {
+      id: 'new_signups',
+      label: 'Novos cadastros',
+      valueDisplay: String(newSignupsInPeriod),
+      numericValue: newSignupsInPeriod,
+      deltaPercent: signupDelta,
+      provenance: {
+        classification: 'REAL',
+        source: 'Firestore /users (createdAt)',
+        periodLabel,
+        updatedAtIso: nowIso,
+        method: 'Contas cujo createdAt cai no intervalo selecionado comparado ao intervalo imediatamente anterior.',
+        limitation: accountsLimitation,
+      },
+    },
+    {
+      id: 'dau',
+      label: 'DAU (Ativos hoje)',
+      valueDisplay: String(dau),
+      numericValue: dau,
+      deltaPercent: null,
+      provenance: {
+        classification: 'REAL',
+        source: 'Firestore /analytics_user_daily',
+        periodLabel: `Dia ${referenceDateKey}`,
+        updatedAtIso: nowIso,
+        method: 'UIDs distintos com registro em /analytics_user_daily na data de referência.',
+      },
+    },
+    {
+      id: 'wau',
+      label: 'WAU (Ativos 7d)',
+      valueDisplay: String(wau),
+      numericValue: wau,
+      deltaPercent: null,
+      provenance: {
+        classification: 'REAL',
+        source: 'Firestore /analytics_user_daily',
+        periodLabel: `${wauStart} a ${referenceDateKey}`,
+        updatedAtIso: nowIso,
+        method: 'UIDs distintos com pelo menos 1 sessão nos últimos 7 dias.',
+      },
+    },
+    {
+      id: 'mau',
+      label: 'MAU (Ativos 30d)',
+      valueDisplay: String(mau),
+      numericValue: mau,
+      deltaPercent: activeDelta,
+      provenance: {
+        classification: 'REAL',
+        source: 'Firestore /analytics_user_daily',
+        periodLabel: `${mauStart} a ${referenceDateKey}`,
+        updatedAtIso: nowIso,
+        method: 'UIDs distintos com pelo menos 1 sessão nos últimos 30 dias.',
+      },
+    },
+    {
+      id: 'stickiness',
+      label: 'Stickiness (DAU/MAU)',
+      valueDisplay: stickinessDauMauPct !== null ? `${stickinessDauMauPct}%` : 'INDISPONÍVEL',
+      numericValue: stickinessDauMauPct,
+      deltaPercent: null,
+      provenance: {
+        classification: stickinessDauMauPct !== null ? 'REAL' : 'INDISPONIVEL',
+        source: 'Firestore /analytics_user_daily',
+        periodLabel: `Ref. ${referenceDateKey}`,
+        updatedAtIso: nowIso,
+        method: 'Fórmula (DAU / MAU) × 100.',
+        limitation: stickinessDauMauPct === null ? 'Necessário MAU > 0 para calcular aderência.' : undefined,
+      },
+    },
+    {
+      id: 'retention_d1',
+      label: 'Retenção D1',
+      valueDisplay: retentionD1.ratePercent !== null ? `${retentionD1.ratePercent}%` : 'INDISPONÍVEL',
+      numericValue: retentionD1.ratePercent,
+      deltaPercent: null,
+      provenance: {
+        classification: retentionD1.classification,
+        source: 'Firestore /analytics_user_daily',
+        periodLabel: `Coorte até ${shiftDateKey(referenceDateKey, -1)}`,
+        updatedAtIso: nowIso,
+        method: retentionD1.method,
+        limitation: retentionD1.limitation,
+      },
+    },
+    {
+      id: 'retention_d7',
+      label: 'Retenção D7',
+      valueDisplay: retentionD7.ratePercent !== null ? `${retentionD7.ratePercent}%` : 'INDISPONÍVEL',
+      numericValue: retentionD7.ratePercent,
+      deltaPercent: null,
+      provenance: {
+        classification: retentionD7.classification,
+        source: 'Firestore /analytics_user_daily',
+        periodLabel: `Coorte até ${shiftDateKey(referenceDateKey, -7)}`,
+        updatedAtIso: nowIso,
+        method: retentionD7.method,
+        limitation: retentionD7.limitation,
+      },
+    },
+    {
+      id: 'retention_d30',
+      label: 'Retenção D30',
+      valueDisplay: retentionD30.ratePercent !== null ? `${retentionD30.ratePercent}%` : 'INDISPONÍVEL',
+      numericValue: retentionD30.ratePercent,
+      deltaPercent: null,
+      provenance: {
+        classification: retentionD30.classification,
+        source: 'Firestore /analytics_user_daily',
+        periodLabel: `Coorte até ${shiftDateKey(referenceDateKey, -30)}`,
+        updatedAtIso: nowIso,
+        method: retentionD30.method,
+        limitation: retentionD30.limitation,
+      },
+    },
+    {
+      id: 'reactivation',
+      label: 'Reativações (14d+ inativo)',
+      valueDisplay: reactivatedUsers !== null ? String(reactivatedUsers) : 'INDISPONÍVEL',
+      numericValue: reactivatedUsers,
+      deltaPercent: null,
+      provenance: {
+        classification: reactivationClassification,
+        source: 'Firestore /analytics_user_daily',
+        periodLabel,
+        updatedAtIso: nowIso,
+        method: 'Usuários ativos no período que ficaram >= 14 dias sem atividade após um acesso anterior.',
+        limitation:
+          reactivatedUsers === null
+            ? 'Necessário histórico mínimo de 15 dias em /analytics_user_daily.'
+            : undefined,
+      },
+    },
+    {
+      id: 'completion_rate',
+      label: 'Taxa global de conclusão',
+      valueDisplay: analyticsOverview.totalStarts > 0 ? `${analyticsOverview.overallCompletionRate}%` : 'INDISPONÍVEL',
+      numericValue: analyticsOverview.totalStarts > 0 ? analyticsOverview.overallCompletionRate : null,
+      deltaPercent: null,
+      provenance: {
+        classification: analyticsOverview.totalStarts > 0 ? 'REAL' : 'INDISPONIVEL',
+        source: 'Firestore /analytics_user_daily',
+        periodLabel,
+        updatedAtIso: nowIso,
+        method: '(Atividades concluídas / Atividades iniciadas) × 100.',
+        limitation:
+          analyticsOverview.totalStarts === 0
+            ? 'Nenhuma atividade iniciada registrada no período.'
+            : undefined,
+      },
+    },
+    {
+      id: 'xp_avg_ranking',
+      label: 'XP médio (Ranking Top 100)',
+      valueDisplay: averageLeaderboardXp !== null ? `${averageLeaderboardXp.toLocaleString('pt-BR')} XP` : 'INDISPONÍVEL',
+      numericValue: averageLeaderboardXp,
+      deltaPercent: null,
+      provenance: {
+        classification: averageLeaderboardXp !== null ? 'REAL' : 'INDISPONIVEL',
+        source: 'Firestore /leaderboard_entries (Top 100)',
+        periodLabel: 'Snapshot atual',
+        updatedAtIso: nowIso,
+        method: 'Média aritmética do XP dos perfis públicos participantes do Ranking Global.',
+        limitation: 'Inclui apenas usuários que optaram por participar do ranking público.',
+      },
+    },
+    {
+      id: 'errors_period',
+      label: 'Erros técnicos persistidos',
+      valueDisplay: String(errorsInPeriod),
+      numericValue: errorsInPeriod,
+      deltaPercent: null,
+      provenance: {
+        classification: 'REAL',
+        source: 'Firestore /admin_error_logs',
+        periodLabel,
+        updatedAtIso: nowIso,
+        method: 'Contagem de registros com severidade "error" gravados no período (sem PII).',
+      },
+    },
+  ];
+
+  return {
+    generatedAtIso: nowIso,
+    period: analyticsOverview.period,
+    periodStart: analyticsOverview.periodStart,
+    periodEnd: analyticsOverview.periodEnd,
+    periodLabel,
+    historySpanDays,
+    dau,
+    wau,
+    mau,
+    stickinessDauMauPct,
+    loadedAccountsCount,
+    activeAccountsCount,
+    suspendedAccountsCount,
+    newSignupsInPeriod,
+    newSignupsPreviousPeriod,
+    profilesObservedCount: loadedAccountsCount > 0 ? profilesWithSlot : null,
+    retentionD1,
+    retentionD7,
+    retentionD30,
+    reactivatedUsers,
+    reactivationClassification,
+    christianFormationOpens: formacaoMod?.opens ?? 0,
+    christianFormationCompletes: formacaoMod?.completes ?? 0,
+    dailyTasksOpens: tarefasMod?.opens ?? 0,
+    dailyTasksCompletes: tarefasMod?.completes ?? 0,
+    collectiblesOpens: colecionaveisMod?.opens ?? 0,
+    quizzesStarts: quizzesMod?.starts ?? 0,
+    quizzesCompletes: quizzesMod?.completes ?? 0,
+    schoolsCompletes:
+      (escolaAt?.completes ?? 0) + (escolaNt?.completes ?? 0) + (estudosRapidos?.completes ?? 0),
+    leaderboardSampleCount,
+    averageLeaderboardXp,
+    totalLeaderboardAchievements,
+    rankDistribution,
+    primaryStudyFunnel,
+    errorsInPeriod,
+    syncErrorsInPeriod,
+    authErrorsInPeriod,
+    kpis,
+  };
 }

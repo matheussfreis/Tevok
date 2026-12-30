@@ -1,9 +1,25 @@
 # Tevok — CHANGELOG
 
-Versão atual: 0.6.0
+Versão atual: 0.6.1
 
 Registro oficial, permanente e cronológico das alterações concluídas no Tevok.
 Padrão de versionamento: `MAJOR.MINOR.PATCH` (dígitos de `0` a `9` em cada posição, incremento único por ciclo concluído).
+
+---
+
+## [0.6.1] — 30/12/2026
+
+### Added
+- **Expansão da Central Administrativa (14 → 19 Áreas Integradas)** (`src/components/AdminPanelModule.tsx`, `src/components/admin/AdminTechnicalHealthTab.tsx`, `src/components/admin/AdminFinanceTab.tsx`, `src/components/admin/AdminSimulatorsTab.tsx`, `src/components/admin/AdminRoadmapTab.tsx`): preservadas integralmente todas as 14 áreas anteriores, os 6 papéis RBAC e o modo Dry-Run, incorporando 5 novas áreas sob o grupo **Inteligência & Finanças** com carregamento sob demanda (lazy-load sem polling):
+  - **Saúde & Firebase** (`src/utils/adminIntelligence.ts`, `src/services/runtimeLogger.ts`): separa explicitamente telemetria real coletada pelo app na sessão (leituras/escritas/erros Firestore por coleção, PWA, latência) das métricas oficiais de Cloud Monitoring / Cloud Billing (marcadas como `INDISPONIVEL` até integração server-side externa), exibindo referências Spark vs Blaze, App Check, Play Integrity e prontidão Android/Capacitor.
+  - **Central Financeira** (`src/utils/adminFinance.ts`, `src/services/adminPlanningService.ts`): cadastro/edição/exclusão auditada de despesas manuais (BRL e USD com conversão explícita marcada como `ESTIMADO`) em `/admin_expenses` e teto de orçamento/câmbio em `/admin_finance_config/budget_settings`, separando estritamente orçamento configurado de gasto real pago, recorrente vs pontual e custo por MAU (ou `INDISPONÍVEL` quando MAU = 0).
+  - **Simuladores Isolados & Monetização** (`src/utils/adminSimulators.ts`): 3 simuladores 100% isolados de produção (zero mutação de contas/receitas reais) — Crescimento & Infraestrutura (horizontes 3/6/12/24 meses, migração Spark → Blaze e gargalos), Cenários Financeiros (Conservador, Moderado, Acelerado, Personalizado) e Monetização & Break-Even (mensal/anual, churn, taxas de loja/gateway, receita líquida, resultado operacional e ponto de equilíbrio) com salvamento em `/admin_simulations` e exportação JSON.
+  - **Roadmap Estratégico em 9 Frentes** (`src/utils/adminRoadmap.ts`): gestão de tarefas em `/admin_roadmap` cobrindo Infraestrutura, Firebase, Android, Segurança, LGPD, Monetização, UX, Marketing e Lançamento, com prioridade, status, dependências, prazo, responsável, custo planejado vs real, critérios de conclusão e backlog realista inicial (nunca marcado automaticamente como concluído).
+- **Dashboard Executivo & Analytics Ampliado** (`src/utils/analyticsAggregation.ts`, `src/components/admin/AdminOverviewTab.tsx`, `src/components/admin/AdminAnalyticsFullTab.tsx`): adicionados períodos `12m` e `custom` (intervalo livre), cálculo real de **DAU / WAU / MAU**, Stickiness, **Retenção de Coorte D1 / D7 / D30** (retornando `INDISPONÍVEL` quando não há coorte elegível), **Reativação 14d**, novos cadastros, distribuição de Ranks no ranking público e painel de proveniência exibindo classificação (`REAL` / `ESTIMADO` / `SIMULADO` / `INDISPONÍVEL`), fonte, período, cálculo e limitações.
+- **22 Relatórios Oficiais & "Exportar Pacote para Análise com ChatGPT (.zip)"** (`src/utils/adminExports.ts`, `src/utils/chatgptExportPackage.ts`, `src/utils/xlsxGenerator.ts`, `src/components/admin/AdminGovernanceTab.tsx`): catálogo ampliado de 15 para **22 relatórios** (PDF, Excel `.xlsx` multi-abas, CSV UTF-8 e JSON) e criação do gerador sincronizado de pacote `.zip` com 14 arquivos gerados a partir de um único snapshot (mesma data/hora e período): `00_LEIA_ME_PROMPT_CHATGPT.md`, `01_dossie_executivo_tevok.pdf`, `02_planilha_completa_tevok.xlsx`, `03_dados_estruturados_tevok.json`, 6 tabelas em `04_csv/*.csv`, `05_metodologia_e_formulas.md`, `06_fontes_e_limitacoes.md`, `07_simulacoes_selecionadas.json` e `08_resumo_infraestrutura_e_roadmap.md`, além de botão para baixar qualquer arquivo individual do mesmo snapshot.
+
+### Security & Quality
+- **RBAC Expandido (24 Permissões), Regras Firestore Implantadas & Suíte `v0.6.1`** (`src/services/adminAccess.ts`, `firestore.rules`, `firebase-blueprint.json`, `src/utils/v061AdminExpansion.test.ts`): adicionadas 6 novas permissões (`health:view`, `finance:view`, `finance:manage`, `simulators:use`, `roadmap:view`, `roadmap:manage`) aos 6 papéis existentes, regras endurecidas para `/admin_expenses`, `/admin_finance_config`, `/admin_simulations`, `/admin_roadmap` e formato `zip` em `/admin_reports` (ESLint `0` erros/avisos e implantadas), garantia absoluta de isolamento LGPD (zero acesso/exportação de `/private/*`, `study_data/library`, diários pessoais, senhas, tokens ou preferência religiosa) e elevação da versão oficial para `0.6.1` (esquema PWA `v21`). — *Módulo: Central Administrativa / Segurança / Qualidade · Impacto: Alto*
 
 ---
 

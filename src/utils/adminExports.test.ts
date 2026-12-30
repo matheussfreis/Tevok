@@ -112,8 +112,8 @@ function buildFixtureInput(): BuildReportInput {
   };
 }
 
-test('ADMIN_REPORT_CATALOG defines 15 distinct reports and every report builds valid 4-format exports', () => {
-  assert.equal(ADMIN_REPORT_CATALOG.length, 15);
+test('ADMIN_REPORT_CATALOG defines 22 distinct reports and every report builds valid 4-format exports', () => {
+  assert.equal(ADMIN_REPORT_CATALOG.length, 22);
   const base = buildFixtureInput();
 
   for (const def of ADMIN_REPORT_CATALOG) {
@@ -153,7 +153,7 @@ test('ADMIN_REPORT_CATALOG defines 15 distinct reports and every report builds v
       reportId: string;
       records: unknown[];
     };
-    assert.equal(parsed.schemaVersion, '1.0');
+    assert.equal(parsed.schemaVersion, '1.1');
     assert.equal(parsed.reportId, def.id);
     assert.ok(Array.isArray(parsed.records));
   }
@@ -181,5 +181,5 @@ test('XLSX export preserves Portuguese UTF-8 accents intact in sharedStrings and
   const fcDataset = buildAdminReportDataset({ ...base, reportType: 'formacao_crista' });
   const fcJson = buildReportJsonString(fcDataset).toLowerCase();
   assert.equal(fcJson.includes('christianformationdiary'), false);
-  assert.equal(fcJson.includes('diário pessoal'), true); // only in methodology note explaining exclusion
+  assert.equal(fcJson.includes('diários privados'), true); // only in methodology note explaining exclusion
 });

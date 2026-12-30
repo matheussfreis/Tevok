@@ -20,7 +20,28 @@ import { RuntimeLogEntry } from '../services/runtimeLogger';
 import {
   AnalyticsOverviewSummary,
   AnalyticsPeriod,
+  ExecutiveAnalyticsSnapshot,
 } from './analyticsAggregation';
+import { TechnicalHealthSnapshot } from './adminIntelligence';
+import {
+  AdminExpenseItem,
+  EXPENSE_CATEGORY_LABELS,
+  EXPENSE_PERIODICITY_LABELS,
+  EXPENSE_STATUS_LABELS,
+  FinanceSummarySnapshot,
+} from './adminFinance';
+import {
+  GrowthInfraSimulationResult,
+  MonetizationSimulationResult,
+  SavedAdminSimulation,
+} from './adminSimulators';
+import {
+  AdminRoadmapTask,
+  ROADMAP_CATEGORY_LABELS,
+  ROADMAP_PRIORITY_LABELS,
+  ROADMAP_STATUS_LABELS,
+  RoadmapSummarySnapshot,
+} from './adminRoadmap';
 import { buildXlsxWorkbookBytes, XlsxSheetInput } from './xlsxGenerator';
 
 export type AdminReportTypeId =
@@ -38,7 +59,14 @@ export type AdminReportTypeId =
   | 'traducoes'
   | 'erros'
   | 'auditoria'
-  | 'desempenho';
+  | 'desempenho'
+  | 'saude_firebase'
+  | 'custos_despesas'
+  | 'projecoes_simulacoes'
+  | 'monetizacao'
+  | 'escalabilidade'
+  | 'roadmap_pendencias'
+  | 'auditoria_dados';
 
 export type AdminExportFormat = 'pdf' | 'xlsx' | 'csv' | 'json';
 export type AdminReportDetailLevel = 'resumido' | 'padrao' | 'completo';
@@ -57,7 +85,7 @@ export const ADMIN_REPORT_CATALOG: readonly AdminReportCatalogDef[] = [
     title: '1. Relatório Geral da Plataforma',
     description: 'Síntese executiva de usuários, módulos ativos, traduções, engajamento e saúde operacional.',
     category: 'Executivo',
-    defaultColumns: ['indicador', 'valor', 'categoria', 'observacao'],
+    defaultColumns: ['indicador', 'valor', 'classificacao', 'categoria', 'observacao'],
   },
   {
     id: 'usuarios',
@@ -90,7 +118,7 @@ export const ADMIN_REPORT_CATALOG: readonly AdminReportCatalogDef[] = [
   {
     id: 'conquistas',
     title: '6. Conquistas e Catálogo',
-    description: 'Distribuição das 340 conquistas por categoria, raridade e recompensa XP.',
+    description: 'Distribuição das conquistas oficiais por categoria, raridade e recompensa XP.',
     category: 'Gamificação',
     defaultColumns: ['category', 'quantidade', 'xpTotalCategoria', 'raridades'],
   },
@@ -157,6 +185,55 @@ export const ADMIN_REPORT_CATALOG: readonly AdminReportCatalogDef[] = [
     category: 'Operações',
     defaultColumns: ['indicador', 'valor', 'status', 'recomendacao'],
   },
+  {
+    id: 'saude_firebase',
+    title: '16. Saúde Técnica e Firebase',
+    description: 'Serviços ativos, cotas Spark/Blaze, telemetria local de sessão vs APIs Cloud oficiais pendentes.',
+    category: 'Infraestrutura',
+    defaultColumns: ['servico', 'categoria', 'estado', 'classificacao', 'origem', 'resumo'],
+  },
+  {
+    id: 'custos_despesas',
+    title: '17. Custos, Despesas e Orçamento',
+    description: 'Despesas reais/planejadas em BRL/USD, recorrentes vs pontuais e orçamento configurado vs realizado.',
+    category: 'Financeiro',
+    defaultColumns: ['data', 'titulo', 'categoria', 'valorOriginal', 'moeda', 'periodicidade', 'status', 'classificacao'],
+  },
+  {
+    id: 'projecoes_simulacoes',
+    title: '18. Projeções e Simulações (Crescimento & Infra)',
+    description: 'Horizontes de 3, 6, 12 e 24 meses de usuários, consumo Firestore, custos estimados e gargalos (SIMULADO).',
+    category: 'Simulações',
+    defaultColumns: ['mes', 'usuariosTotais', 'mau', 'leiturasDia', 'escritasDia', 'storageGib', 'planoSugerido', 'custoTotalBrl', 'classificacao'],
+  },
+  {
+    id: 'monetizacao',
+    title: '19. Simulação de Monetização e Break-Even',
+    description: 'Receita bruta, taxas de loja/gateway, receita líquida, resultado operacional e ponto de equilíbrio (SIMULADO).',
+    category: 'Monetização',
+    defaultColumns: ['mes', 'ativos', 'pagantes', 'receitaBrutaBrl', 'taxasBrl', 'receitaLiquidaBrl', 'despesasBrl', 'resultadoBrl', 'classificacao'],
+  },
+  {
+    id: 'escalabilidade',
+    title: '20. Escalabilidade, Cotas e Prontidão Android',
+    description: 'Limites de cota Spark/Blaze, pontos de atenção de escala e checklist técnico Android/Play Integrity.',
+    category: 'Infraestrutura',
+    defaultColumns: ['item', 'tipo', 'status', 'detalhe', 'proximoPasso'],
+  },
+  {
+    id: 'roadmap_pendencias',
+    title: '21. Roadmap Estratégico e Pendências',
+    description: 'Tarefas das 9 frentes estratégicas, prioridades, bloqueios, dependências e custos planejados vs reais.',
+    category: 'Planejamento',
+    defaultColumns: ['titulo', 'frente', 'prioridade', 'status', 'responsavel', 'prazo', 'custoPlanejadoBrl', 'custoRealBrl'],
+  },
+  {
+    id: 'auditoria_dados',
+    title: '22. Auditoria e Qualidade dos Dados (REAL vs ESTIMADO)',
+    description: 'Matriz de confiabilidade de todos os KPIs executivos com fonte, período, cálculo e limitações explícitas.',
+    category: 'Governança',
+    defaultColumns: ['indicador', 'valor', 'classificacao', 'fonte', 'periodo', 'metodo', 'limitacao'],
+  },
 ];
 
 export interface ReportDataset {
@@ -176,10 +253,20 @@ export interface ReportDataset {
 export interface BuildReportInput {
   reportType: AdminReportTypeId;
   period: AnalyticsPeriod;
+  periodLabelOverride?: string;
   detailLevel: AdminReportDetailLevel;
   moduleFilterIds?: string[];
   selectedFieldKeys?: string[];
   analyticsSummary: AnalyticsOverviewSummary | null;
+  executiveSnapshot?: ExecutiveAnalyticsSnapshot | null;
+  technicalHealth?: TechnicalHealthSnapshot | null;
+  financeSummary?: FinanceSummarySnapshot | null;
+  expenses?: readonly AdminExpenseItem[];
+  growthSimulation?: GrowthInfraSimulationResult | null;
+  monetizationSimulation?: MonetizationSimulationResult | null;
+  savedSimulations?: readonly SavedAdminSimulation[];
+  roadmapTasks?: readonly AdminRoadmapTask[];
+  roadmapSummary?: RoadmapSummarySnapshot | null;
   users: AdminUserDiagnosticRow[];
   leaderboardEntries: Array<{
     displayName: string;
@@ -195,6 +282,7 @@ export interface BuildReportInput {
   sessionLogs: RuntimeLogEntry[];
   persistentErrors: PersistentErrorLogEntry[];
   auditLogs: AdminAuditLogEntry[];
+  generatedAtIsoOverride?: string;
 }
 
 const PERIOD_LABELS: Record<AnalyticsPeriod, string> = {
@@ -202,15 +290,18 @@ const PERIOD_LABELS: Record<AnalyticsPeriod, string> = {
   '7d': 'Últimos 7 dias',
   '30d': 'Últimos 30 dias',
   '90d': 'Últimos 90 dias',
+  '12m': 'Últimos 12 meses',
   all: 'Todo o período disponível',
+  custom: 'Período personalizado',
 };
 
 export function buildAdminReportDataset(input: BuildReportInput): ReportDataset {
-  const nowIso = new Date().toISOString();
+  const nowIso = input.generatedAtIsoOverride ?? new Date().toISOString();
   const def =
     ADMIN_REPORT_CATALOG.find((r) => r.id === input.reportType) ?? ADMIN_REPORT_CATALOG[0];
-  const periodLabel = PERIOD_LABELS[input.period] ?? input.period;
+  const periodLabel = input.periodLabelOverride || PERIOD_LABELS[input.period] || input.period;
   const analytics = input.analyticsSummary;
+  const exec = input.executiveSnapshot;
   const modFilterSet =
     input.moduleFilterIds && input.moduleFilterIds.length > 0
       ? new Set(input.moduleFilterIds)
@@ -232,29 +323,31 @@ export function buildAdminReportDataset(input: BuildReportInput): ReportDataset 
   switch (input.reportType) {
     case 'geral': {
       summaryKpis = [
-        { label: 'Usuários carregados', value: String(input.users.length) },
-        { label: 'Usuários ativos (período)', value: String(analytics?.activeUsers ?? 0) },
-        { label: 'Sessões totais', value: String(analytics?.totalSessions ?? 0) },
-        { label: 'Conclusões registradas', value: String(analytics?.totalCompletes ?? 0) },
+        { label: 'Usuários carregados (REAL)', value: String(input.users.length) },
+        { label: 'DAU / WAU / MAU (REAL)', value: exec ? `${exec.dau} / ${exec.wau} / ${exec.mau}` : String(analytics?.activeUsers ?? 0) },
+        { label: 'Sessões totais (REAL)', value: String(analytics?.totalSessions ?? 0) },
+        { label: 'Conclusões (REAL)', value: String(analytics?.totalCompletes ?? 0) },
         { label: 'Módulos gerenciáveis', value: String(MANAGED_MODULES.length) },
-        { label: 'Erros abertos', value: String(input.persistentErrors.filter((e) => e.status !== 'resolved').length) },
+        { label: 'Erros abertos (REAL)', value: String(input.persistentErrors.filter((e) => e.status !== 'resolved').length) },
       ];
       columns = [
         { key: 'indicador', label: 'Indicador' },
         { key: 'valor', label: 'Valor' },
+        { key: 'classificacao', label: 'Classificação' },
         { key: 'categoria', label: 'Categoria' },
         { key: 'observacao', label: 'Observação' },
       ];
       rows = [
-        { indicador: 'Versão oficial', valor: APP_VERSION_LABEL, categoria: 'Plataforma', observacao: 'Fonte versioning.ts' },
-        { indicador: 'Contas carregadas', valor: input.users.length, categoria: 'Usuários', observacao: 'Paginação Firestore /users' },
-        { indicador: 'Usuários ativos no período', valor: analytics?.activeUsers ?? 0, categoria: 'Analytics', observacao: periodLabel },
-        { indicador: 'Sessões / Aberturas', valor: analytics?.totalSessions ?? 0, categoria: 'Analytics', observacao: 'Deduplicado por sessão' },
-        { indicador: 'Atividades concluídas', valor: analytics?.totalCompletes ?? 0, categoria: 'Analytics', observacao: `Taxa ${analytics?.overallCompletionRate ?? 0}%` },
-        { indicador: 'Taxa de retorno', valor: `${analytics?.overallReturnRate ?? 0}%`, categoria: 'Retenção', observacao: 'Usuários recorrentes' },
-        { indicador: 'Traduções remotas', valor: input.appConfig.translationsEnabled ? 'Ativas' : 'Pausadas', categoria: 'Operações', observacao: `Modo ${input.appConfig.translationMode}` },
-        { indicador: 'Modo manutenção', valor: input.appConfig.maintenanceMode ? 'Ativo' : 'Desativado', categoria: 'Operações', observacao: 'Acesso admin preservado' },
-        { indicador: 'Registros de auditoria', valor: input.auditLogs.length, categoria: 'Segurança', observacao: 'Trilha /admin_logs' },
+        { indicador: 'Versão oficial', valor: APP_VERSION_LABEL, classificacao: 'REAL', categoria: 'Plataforma', observacao: 'Fonte versioning.ts' },
+        { indicador: 'Contas carregadas', valor: input.users.length, classificacao: 'REAL', categoria: 'Usuários', observacao: 'Paginação Firestore /users' },
+        { indicador: 'Usuários ativos no período', valor: analytics?.activeUsers ?? 0, classificacao: 'REAL', categoria: 'Analytics', observacao: periodLabel },
+        { indicador: 'DAU / WAU / MAU', valor: exec ? `${exec.dau} / ${exec.wau} / ${exec.mau}` : 'INDISPONÍVEL', classificacao: exec ? 'REAL' : 'INDISPONIVEL', categoria: 'Engajamento', observacao: 'Firestore /analytics_user_daily' },
+        { indicador: 'Retenção D1 / D7 / D30', valor: exec ? `${exec.retentionD1.ratePercent ?? 'INDISPONÍVEL'}% / ${exec.retentionD7.ratePercent ?? 'INDISPONÍVEL'}% / ${exec.retentionD30.ratePercent ?? 'INDISPONÍVEL'}%` : 'INDISPONÍVEL', classificacao: exec?.retentionD1.classification ?? 'INDISPONIVEL', categoria: 'Retenção', observacao: 'Coorte real observada' },
+        { indicador: 'Sessões / Aberturas', valor: analytics?.totalSessions ?? 0, classificacao: 'REAL', categoria: 'Analytics', observacao: 'Deduplicado por sessão' },
+        { indicador: 'Atividades concluídas', valor: analytics?.totalCompletes ?? 0, classificacao: 'REAL', categoria: 'Analytics', observacao: `Taxa ${analytics?.overallCompletionRate ?? 0}%` },
+        { indicador: 'Traduções remotas', valor: input.appConfig.translationsEnabled ? 'Ativas' : 'Pausadas', classificacao: 'REAL', categoria: 'Operações', observacao: `Modo ${input.appConfig.translationMode}` },
+        { indicador: 'Despesas pagas acumuladas (manual)', valor: input.financeSummary ? `R$ ${input.financeSummary.accumulatedPaidBrl.toFixed(2)}` : 'INDISPONÍVEL', classificacao: input.financeSummary ? 'REAL' : 'INDISPONIVEL', categoria: 'Financeiro', observacao: 'Não inclui fatura Cloud Billing externa' },
+        { indicador: 'Registros de auditoria', valor: input.auditLogs.length, classificacao: 'REAL', categoria: 'Segurança', observacao: 'Trilha /admin_logs' },
       ];
       chartBars = (analytics?.modules ?? [])
         .slice()
@@ -452,10 +545,7 @@ export function buildAdminReportDataset(input: BuildReportInput): ReportDataset 
         { label: 'Participantes públicos', value: String(input.leaderboardEntries.length) },
         { label: 'XP agregado (Top 100)', value: totalXp.toLocaleString('pt-BR') },
         { label: 'Média XP', value: avgXp.toLocaleString('pt-BR') },
-        {
-          label: 'Maior XP',
-          value: String(input.leaderboardEntries[0]?.xp ?? 0),
-        },
+        { label: 'Maior XP', value: String(input.leaderboardEntries[0]?.xp ?? 0) },
       ];
       columns = [
         { key: 'posicao', label: 'Posição' },
@@ -698,6 +788,261 @@ export function buildAdminReportDataset(input: BuildReportInput): ReportDataset 
       ];
       break;
     }
+
+    case 'saude_firebase': {
+      const th = input.technicalHealth;
+      summaryKpis = [
+        { label: 'Projeto Firebase', value: th?.projectId ?? 'N/D' },
+        { label: 'App Check Web', value: th?.appCheckStatus === 'active' ? 'Ativo' : 'Aguardando site key' },
+        { label: 'Leituras sessão local', value: String(th?.sessionTelemetry.reads ?? 0) },
+        { label: 'Escritas sessão local', value: String(th?.sessionTelemetry.writes ?? 0) },
+        { label: 'Cloud Billing/Monitoring', value: 'INDISPONÍVEL' },
+      ];
+      columns = [
+        { key: 'servico', label: 'Serviço / Integração' },
+        { key: 'categoria', label: 'Categoria' },
+        { key: 'estado', label: 'Estado' },
+        { key: 'classificacao', label: 'Classificação' },
+        { key: 'origem', label: 'Origem' },
+        { key: 'resumo', label: 'Resumo Técnico' },
+      ];
+      rows = (th?.services ?? []).map((s) => ({
+        servico: s.name,
+        categoria: s.category,
+        estado: s.state,
+        classificacao: s.classification,
+        origem: s.origin === 'app_coletado' ? 'Coletado pelo App' : 'Cloud Oficial Requerido',
+        resumo: s.summary,
+      }));
+      if (th?.quotaReferences) {
+        extraSheets.push({
+          name: 'Cotas_Firebase',
+          columns: ['Recurso', 'Franquia Spark', 'Tarifa Blaze (USD)', 'Observado Sessão', 'Status Oficial Cloud'],
+          rows: th.quotaReferences.map((q) => [
+            q.resource,
+            q.sparkLimitLabel,
+            q.blazeUnitPriceUsd,
+            q.appObservedValue,
+            q.officialCloudStatus,
+          ]),
+        });
+      }
+      break;
+    }
+
+    case 'custos_despesas': {
+      const fin = input.financeSummary;
+      const list = input.expenses ?? [];
+      summaryKpis = [
+        { label: 'Pago mês atual (REAL)', value: fin ? `R$ ${fin.paidCurrentMonthBrl.toFixed(2)}` : 'R$ 0,00' },
+        { label: 'Acumulado pago (REAL)', value: fin ? `R$ ${fin.accumulatedPaidBrl.toFixed(2)}` : 'R$ 0,00' },
+        { label: 'Recorrente mensal', value: fin ? `R$ ${fin.monthlyRecurringRunRateBrl.toFixed(2)}` : 'R$ 0,00' },
+        { label: 'Orçamento mensal config.', value: fin ? `R$ ${fin.configuredMonthlyBudgetBrl.toFixed(2)}` : 'R$ 0,00' },
+        {
+          label: 'Custo / usuário ativo',
+          value: fin && fin.costPerActiveUserBrl !== null ? `R$ ${fin.costPerActiveUserBrl.toFixed(2)} (${fin.costPerActiveUserClassification})` : 'INDISPONÍVEL',
+        },
+      ];
+      columns = [
+        { key: 'data', label: 'Data' },
+        { key: 'titulo', label: 'Despesa' },
+        { key: 'categoria', label: 'Categoria' },
+        { key: 'valorOriginal', label: 'Valor' },
+        { key: 'moeda', label: 'Moeda' },
+        { key: 'periodicidade', label: 'Periodicidade' },
+        { key: 'status', label: 'Status' },
+        { key: 'classificacao', label: 'Classificação' },
+      ];
+      rows = list.slice(0, limitByDetail(list.length)).map((e) => ({
+        data: e.dateIso,
+        titulo: e.title,
+        categoria: EXPENSE_CATEGORY_LABELS[e.category] ?? e.category,
+        valorOriginal: e.amount,
+        moeda: e.currency,
+        periodicidade: EXPENSE_PERIODICITY_LABELS[e.periodicity] ?? e.periodicity,
+        status: EXPENSE_STATUS_LABELS[e.status] ?? e.status,
+        classificacao: e.status === 'pago' ? 'REAL' : e.status === 'planejado' ? 'ESTIMADO' : 'REAL',
+      }));
+      break;
+    }
+
+    case 'projecoes_simulacoes': {
+      const sim = input.growthSimulation;
+      summaryKpis = [
+        { label: 'Classificação', value: 'SIMULADO' },
+        { label: 'Usuários M12', value: sim ? String(sim.horizons.m12.totalUsers) : 'N/D' },
+        { label: 'Custo Mensal M12', value: sim ? `R$ ${sim.horizons.m12.totalMonthlyCostBrl.toFixed(2)}` : 'N/D' },
+        { label: 'Usuários M24', value: sim ? String(sim.horizons.m24.totalUsers) : 'N/D' },
+        {
+          label: 'Migração Blaze prevista',
+          value: sim?.firstBlazeMigrationMonth ? `Mês ${sim.firstBlazeMigrationMonth}` : 'Dentro do Spark (24m)',
+        },
+      ];
+      columns = [
+        { key: 'mes', label: 'Mês' },
+        { key: 'usuariosTotais', label: 'Usuários Totais' },
+        { key: 'mau', label: 'MAU Estimado' },
+        { key: 'leiturasDia', label: 'Leituras/Dia' },
+        { key: 'escritasDia', label: 'Escritas/Dia' },
+        { key: 'storageGib', label: 'Storage (GiB)' },
+        { key: 'planoSugerido', label: 'Plano Firebase' },
+        { key: 'custoTotalBrl', label: 'Custo Total (R$)' },
+        { key: 'classificacao', label: 'Classificação' },
+      ];
+      rows = (sim?.timeline24m ?? []).map((p) => ({
+        mes: `M${p.month}`,
+        usuariosTotais: p.totalUsers,
+        mau: p.mau,
+        leiturasDia: p.avgDailyReads,
+        escritasDia: p.avgDailyWrites,
+        storageGib: p.storageGib,
+        planoSugerido: p.recommendedTier,
+        custoTotalBrl: p.totalMonthlyCostBrl,
+        classificacao: 'SIMULADO',
+      }));
+      if (sim) {
+        chartBars = [sim.horizons.m3, sim.horizons.m6, sim.horizons.m12, sim.horizons.m24].map((h) => ({
+          label: `Mês ${h.month} (${h.mau} MAU)`,
+          value: Math.round(h.totalMonthlyCostBrl),
+        }));
+      }
+      break;
+    }
+
+    case 'monetizacao': {
+      const mon = input.monetizationSimulation;
+      summaryKpis = [
+        { label: 'Classificação', value: 'SIMULADO' },
+        { label: 'Receita Bruta M1', value: mon ? `R$ ${mon.grossTotalRevenueBrl.toFixed(2)}` : 'N/D' },
+        { label: 'Receita Líquida M1', value: mon ? `R$ ${mon.netRevenueBrl.toFixed(2)}` : 'N/D' },
+        { label: 'Resultado Operacional', value: mon ? `R$ ${mon.operatingResultBrl.toFixed(2)}` : 'N/D' },
+        { label: 'Break-even (pagantes)', value: mon?.breakEvenPayingUsers ? String(mon.breakEvenPayingUsers) : 'N/D' },
+        { label: 'Break-even (base total)', value: mon?.breakEvenTotalUsers ? String(mon.breakEvenTotalUsers) : 'N/D' },
+      ];
+      columns = [
+        { key: 'mes', label: 'Mês' },
+        { key: 'ativos', label: 'Usuários Ativos' },
+        { key: 'pagantes', label: 'Pagantes' },
+        { key: 'receitaBrutaBrl', label: 'Receita Bruta (R$)' },
+        { key: 'taxasBrl', label: 'Taxas (R$)' },
+        { key: 'receitaLiquidaBrl', label: 'Receita Líquida (R$)' },
+        { key: 'despesasBrl', label: 'Despesas (R$)' },
+        { key: 'resultadoBrl', label: 'Resultado (R$)' },
+        { key: 'classificacao', label: 'Classificação' },
+      ];
+      rows = (mon?.projection12m ?? []).map((p) => ({
+        mes: `M${p.month}`,
+        ativos: p.activeUsers,
+        pagantes: p.payingUsers,
+        receitaBrutaBrl: p.grossRevenueBrl,
+        taxasBrl: p.platformFeesBrl,
+        receitaLiquidaBrl: p.netRevenueBrl,
+        despesasBrl: p.totalExpensesBrl,
+        resultadoBrl: p.operatingResultBrl,
+        classificacao: 'SIMULADO',
+      }));
+      break;
+    }
+
+    case 'escalabilidade': {
+      const th = input.technicalHealth;
+      const androidItems = th?.androidReadiness ?? [];
+      const extItems = th?.externalIntegrationsNeeded ?? [];
+      summaryKpis = [
+        { label: 'Checklist Android', value: `${androidItems.filter((a) => a.status === 'pronto').length}/${androidItems.length} prontos` },
+        { label: 'Integrações externas pendentes', value: String(extItems.length) },
+        {
+          label: 'Gargalos simulados (24m)',
+          value: String(input.growthSimulation?.criticalBottlenecksSummary.length ?? 0),
+        },
+      ];
+      columns = [
+        { key: 'item', label: 'Item de Escalabilidade' },
+        { key: 'tipo', label: 'Frente' },
+        { key: 'status', label: 'Status' },
+        { key: 'detalhe', label: 'Diagnóstico' },
+        { key: 'proximoPasso', label: 'Próximo Passo' },
+      ];
+      rows = [
+        ...androidItems.map((a) => ({
+          item: a.area,
+          tipo: 'Android / Mobile',
+          status: a.status,
+          detalhe: a.detail,
+          proximoPasso: a.nextStep,
+        })),
+        ...extItems.map((e) => ({
+          item: e.name,
+          tipo: 'Integração Cloud / Externa',
+          status: 'pendente_config_externa',
+          detalhe: e.purpose,
+          proximoPasso: e.prerequisite,
+        })),
+      ];
+      break;
+    }
+
+    case 'roadmap_pendencias': {
+      const tasks = input.roadmapTasks ?? [];
+      const rm = input.roadmapSummary;
+      summaryKpis = [
+        { label: 'Tarefas totais', value: String(rm?.totalTasks ?? tasks.length) },
+        { label: 'Progresso concluído', value: `${rm?.completionPercent ?? 0}%` },
+        { label: 'Bloqueadas', value: String(rm?.blockedCount ?? 0) },
+        { label: 'Custo planejado', value: `R$ ${(rm?.totalPlannedCostBrl ?? 0).toFixed(2)}` },
+        { label: 'Custo real', value: `R$ ${(rm?.totalActualCostBrl ?? 0).toFixed(2)}` },
+      ];
+      columns = [
+        { key: 'titulo', label: 'Tarefa' },
+        { key: 'frente', label: 'Frente' },
+        { key: 'prioridade', label: 'Prioridade' },
+        { key: 'status', label: 'Status' },
+        { key: 'responsavel', label: 'Responsável' },
+        { key: 'prazo', label: 'Prazo' },
+        { key: 'custoPlanejadoBrl', label: 'Custo Planejado (R$)' },
+        { key: 'custoRealBrl', label: 'Custo Real (R$)' },
+      ];
+      rows = tasks.slice(0, limitByDetail(tasks.length)).map((t) => ({
+        titulo: t.title,
+        frente: ROADMAP_CATEGORY_LABELS[t.category] ?? t.category,
+        prioridade: ROADMAP_PRIORITY_LABELS[t.priority] ?? t.priority,
+        status: ROADMAP_STATUS_LABELS[t.status] ?? t.status,
+        responsavel: t.owner || '-',
+        prazo: t.dueDateIso || '-',
+        custoPlanejadoBrl: t.plannedCostBrl,
+        custoRealBrl: t.actualCostBrl,
+      }));
+      break;
+    }
+
+    case 'auditoria_dados': {
+      const kpis = exec?.kpis ?? [];
+      summaryKpis = [
+        { label: 'Indicadores auditados', value: String(kpis.length) },
+        { label: 'Classificados REAL', value: String(kpis.filter((k) => k.provenance.classification === 'REAL').length) },
+        { label: 'ESTIMADO', value: String(kpis.filter((k) => k.provenance.classification === 'ESTIMADO').length) },
+        { label: 'INDISPONÍVEL', value: String(kpis.filter((k) => k.provenance.classification === 'INDISPONIVEL').length) },
+      ];
+      columns = [
+        { key: 'indicador', label: 'Indicador' },
+        { key: 'valor', label: 'Valor' },
+        { key: 'classificacao', label: 'Classificação' },
+        { key: 'fonte', label: 'Fonte' },
+        { key: 'periodo', label: 'Período' },
+        { key: 'metodo', label: 'Cálculo / Metodologia' },
+        { key: 'limitacao', label: 'Limitação / Observação' },
+      ];
+      rows = kpis.map((k) => ({
+        indicador: k.label,
+        valor: k.valueDisplay,
+        classificacao: k.provenance.classification,
+        fonte: k.provenance.source,
+        periodo: k.provenance.periodLabel,
+        metodo: k.provenance.method,
+        limitacao: k.provenance.limitation ?? 'Sem limitações críticas conhecidas.',
+      }));
+      break;
+    }
   }
 
   // Apply custom field filter if user selected specific columns
@@ -716,7 +1061,7 @@ export function buildAdminReportDataset(input: BuildReportInput): ReportDataset 
     periodLabel,
     generatedAtIso: nowIso,
     methodologyNote:
-      'Relatório gerado a partir de dados reais auditados no Tevok. Dados estritamente privados (diário pessoal, reflexões íntimas, senhas, tokens e e-mails privados) são excluídos por design.',
+      'Relatório gerado a partir de snapshot unificado do Tevok. Dados reais, estimados, simulados e indisponíveis são classificados explicitamente. Diários privados, notas pessoais, senhas, tokens, e-mails privados e convicção religiosa sensível nunca são exportados.',
     summaryKpis,
     columns,
     rows,
@@ -743,7 +1088,7 @@ export function buildReportCsvString(dataset: ReportDataset): string {
 export function buildReportJsonString(dataset: ReportDataset): string {
   return JSON.stringify(
     {
-      schemaVersion: '1.0',
+      schemaVersion: '1.1',
       application: APP_NAME,
       appVersion: APP_VERSION_LABEL,
       reportId: dataset.reportId,
@@ -858,8 +1203,8 @@ export function buildReportPdfBytes(dataset: ReportDataset): Uint8Array {
 
       doc.setTextColor(12, 24, 41);
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(10);
-      doc.text(pdfSafe(kpi.value).slice(0, 22), bx + 2.5, by + 11);
+      doc.setFontSize(9.5);
+      doc.text(pdfSafe(kpi.value).slice(0, 24), bx + 2.5, by + 11);
     });
 
     const totalKpiRows = Math.ceil(dataset.summaryKpis.length / cols);

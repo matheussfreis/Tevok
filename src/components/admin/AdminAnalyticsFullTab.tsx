@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   ArrowDownUp,
+  Award,
   BarChart3,
   Download,
   RefreshCw,
@@ -8,9 +9,12 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import {
+  AnalyticsCustomRange,
   AnalyticsOverviewSummary,
   AnalyticsPeriod,
   AnalyticsSortKey,
+  DataClassification,
+  ExecutiveAnalyticsSnapshot,
 } from '../../utils/analyticsAggregation';
 import {
   AdminCategoryBreakdownChart,
@@ -22,7 +26,10 @@ import {
 interface AdminAnalyticsFullTabProps {
   period: AnalyticsPeriod;
   onChangePeriod: (p: AnalyticsPeriod) => void;
+  customRange: AnalyticsCustomRange;
+  onChangeCustomRange: (r: AnalyticsCustomRange) => void;
   summary: AnalyticsOverviewSummary | null;
+  executiveSnapshot: ExecutiveAnalyticsSnapshot;
   loading: boolean;
   onRefresh: () => void;
   onOpenExports: () => void;
@@ -30,16 +37,34 @@ interface AdminAnalyticsFullTabProps {
 
 const PERIOD_OPTIONS: Array<{ id: AnalyticsPeriod; label: string }> = [
   { id: '24h', label: '24h' },
-  { id: '7d', label: '7 dias' },
-  { id: '30d', label: '30 dias' },
-  { id: '90d', label: '90 dias' },
-  { id: 'all', label: 'Todo período' },
+  { id: '7d', label: '7d' },
+  { id: '30d', label: '30d' },
+  { id: '90d', label: '90d' },
+  { id: '12m', label: '12m' },
+  { id: 'all', label: 'Tudo' },
+  { id: 'custom', label: 'Custom' },
 ];
+
+function badgeStyle(c: DataClassification): string {
+  switch (c) {
+    case 'REAL':
+      return 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800';
+    case 'ESTIMADO':
+      return 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800';
+    case 'SIMULADO':
+      return 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800';
+    default:
+      return 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700';
+  }
+}
 
 export const AdminAnalyticsFullTab: React.FC<AdminAnalyticsFullTabProps> = ({
   period,
   onChangePeriod,
+  customRange,
+  onChangeCustomRange,
   summary,
+  executiveSnapshot,
   loading,
   onRefresh,
   onOpenExports,
@@ -75,27 +100,34 @@ export const AdminAnalyticsFullTab: React.FC<AdminAnalyticsFullTabProps> = ({
     secondary: `${m.completionRate}% concl.`,
   }));
 
+  const rankBars = executiveSnapshot.rankDistribution.map((r) => ({
+    id: r.category,
+    label: r.category,
+    value: r.count,
+    secondary: `${r.sharePct}%`,
+  }));
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="font-serif text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <BarChart3 className="w-5 h-5 text-[#C89E3C]" />
-            Analytics Completo da Plataforma
+            Analytics Completo &amp; Retenção
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Métricas reais de abertura, início, conclusão, retorno e variação comparativa (zero dados fabricados)
+            {executiveSnapshot.periodLabel} · DAU/WAU/MAU, coortes D1/D7/D30, reativação, funis e módulos (zero dados fabricados)
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0E1D33] p-1">
+          <div className="inline-flex flex-wrap rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0E1D33] p-1">
             {PERIOD_OPTIONS.map((opt) => (
               <button
                 key={opt.id}
                 type="button"
                 onClick={() => onChangePeriod(opt.id)}
-                className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                className={`px-2 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
                   period === opt.id
                     ? 'bg-[#0C1829] text-[#DFB858] dark:bg-[#C89E3C] dark:text-[#08101C]'
                     : 'text-slate-600 dark:text-slate-300'
@@ -120,41 +152,130 @@ export const AdminAnalyticsFullTab: React.FC<AdminAnalyticsFullTabProps> = ({
             className="min-h-[38px] inline-flex items-center gap-1.5 px-3 rounded-xl bg-[#0C1829] text-[#DFB858] dark:bg-[#C89E3C] dark:text-[#08101C] text-xs font-semibold cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
-            <span>Exportar relatórios</span>
+            <span>Exportar / ChatGPT</span>
           </button>
         </div>
       </div>
 
-      {/* Summary KPIs */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0E1D33] p-3.5">
-          <span className="text-slate-500 block">Usuários ativos</span>
-          <strong className="font-mono text-xl tabular-nums mt-1 block">
-            {summary?.activeUsers ?? 0}
-          </strong>
+      {period === 'custom' && (
+        <div className="rounded-2xl border border-[#C89E3C]/40 bg-white dark:bg-[#0E1D33] p-3.5 flex flex-wrap items-center gap-3 text-xs">
+          <span className="font-semibold text-slate-800 dark:text-slate-200">Período personalizado:</span>
+          <input
+            type="date"
+            value={customRange.startDateKey}
+            onChange={(e) => onChangeCustomRange({ ...customRange, startDateKey: e.target.value })}
+            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0A1424] font-mono text-xs"
+          />
+          <span className="text-slate-400">até</span>
+          <input
+            type="date"
+            value={customRange.endDateKey}
+            onChange={(e) => onChangeCustomRange({ ...customRange, endDateKey: e.target.value })}
+            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0A1424] font-mono text-xs"
+          />
         </div>
+      )}
+
+      {/* Executive Cohort & Engagement KPIs */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3 text-xs">
         <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0E1D33] p-3.5">
-          <span className="text-slate-500 block">Aberturas</span>
-          <strong className="font-mono text-xl tabular-nums mt-1 block">
-            {summary?.totalSessions ?? 0}
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-slate-500">DAU / WAU / MAU</span>
+            <span className={`px-1 py-0.5 rounded border text-[9px] font-bold ${badgeStyle('REAL')}`}>REAL</span>
+          </div>
+          <strong className="font-mono text-base sm:text-lg tabular-nums mt-1.5 block">
+            {executiveSnapshot.dau}/{executiveSnapshot.wau}/{executiveSnapshot.mau}
           </strong>
+          <span className="text-[10px] text-slate-400">
+            Stickiness: {executiveSnapshot.stickinessDauMauPct !== null ? `${executiveSnapshot.stickinessDauMauPct}%` : 'INDISP.'}
+          </span>
         </div>
+
+        {([executiveSnapshot.retentionD1, executiveSnapshot.retentionD7, executiveSnapshot.retentionD30]).map(
+          (ret) => (
+            <div
+              key={ret.label}
+              className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0E1D33] p-3.5"
+            >
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-slate-500">{ret.label}</span>
+                <span className={`px-1 py-0.5 rounded border text-[9px] font-bold ${badgeStyle(ret.classification)}`}>
+                  {ret.classification === 'INDISPONIVEL' ? 'INDISP.' : ret.classification}
+                </span>
+              </div>
+              <strong className="font-mono text-lg tabular-nums mt-1.5 block">
+                {ret.ratePercent !== null ? `${ret.ratePercent}%` : 'INDISPONÍVEL'}
+              </strong>
+              <span className="text-[10px] text-slate-400">
+                {ret.eligibleUsers > 0
+                  ? `${ret.retainedUsers}/${ret.eligibleUsers} elegíveis`
+                  : 'Sem coorte elegível'}
+              </span>
+            </div>
+          ),
+        )}
+
         <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0E1D33] p-3.5">
-          <span className="text-slate-500 block">Inícios</span>
-          <strong className="font-mono text-xl tabular-nums mt-1 block">
-            {summary?.totalStarts ?? 0}
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-slate-500">Reativação (14d)</span>
+            <span className={`px-1 py-0.5 rounded border text-[9px] font-bold ${badgeStyle(executiveSnapshot.reactivationClassification)}`}>
+              {executiveSnapshot.reactivationClassification === 'INDISPONIVEL' ? 'INDISP.' : 'REAL'}
+            </span>
+          </div>
+          <strong className="font-mono text-lg tabular-nums mt-1.5 block">
+            {executiveSnapshot.reactivatedUsers !== null ? executiveSnapshot.reactivatedUsers : 'INDISPONÍVEL'}
           </strong>
+          <span className="text-[10px] text-slate-400">
+            Histórico: {executiveSnapshot.historySpanDays} dia(s)
+          </span>
         </div>
+
         <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0E1D33] p-3.5">
-          <span className="text-slate-500 block">Conclusões</span>
-          <strong className="font-mono text-xl tabular-nums mt-1 block text-emerald-600 dark:text-emerald-400">
-            {summary?.totalCompletes ?? 0}
-          </strong>
-        </div>
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0E1D33] p-3.5 col-span-2 sm:col-span-1">
-          <span className="text-slate-500 block">Taxa de retorno</span>
-          <strong className="font-mono text-xl tabular-nums mt-1 block text-[#9E781E] dark:text-[#DFB858]">
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-slate-500">Taxa de retorno</span>
+            <span className={`px-1 py-0.5 rounded border text-[9px] font-bold ${badgeStyle('REAL')}`}>REAL</span>
+          </div>
+          <strong className="font-mono text-lg tabular-nums mt-1.5 block text-[#9E781E] dark:text-[#DFB858]">
             {summary?.overallReturnRate ?? 0}%
+          </strong>
+          <span className="text-[10px] text-slate-400">
+            {summary?.totalCompletes ?? 0} conclusões ({summary?.overallCompletionRate ?? 0}%)
+          </span>
+        </div>
+      </div>
+
+      {/* Pedagogical Spotlight Strip */}
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs">
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0E1D33] p-3">
+          <span className="text-[11px] text-slate-500 block">Formação Cristã</span>
+          <strong className="font-mono tabular-nums text-slate-900 dark:text-white">
+            {executiveSnapshot.christianFormationOpens} abert. · {executiveSnapshot.christianFormationCompletes} concl.
+          </strong>
+        </div>
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0E1D33] p-3">
+          <span className="text-[11px] text-slate-500 block">Tarefas Diárias</span>
+          <strong className="font-mono tabular-nums text-slate-900 dark:text-white">
+            {executiveSnapshot.dailyTasksOpens} abert. · {executiveSnapshot.dailyTasksCompletes} concl.
+          </strong>
+        </div>
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0E1D33] p-3">
+          <span className="text-[11px] text-slate-500 block">Quizzes &amp; Escolas</span>
+          <strong className="font-mono tabular-nums text-slate-900 dark:text-white">
+            {executiveSnapshot.quizzesCompletes} quizzes · {executiveSnapshot.schoolsCompletes} aulas
+          </strong>
+        </div>
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0E1D33] p-3">
+          <span className="text-[11px] text-slate-500 block">Colecionáveis</span>
+          <strong className="font-mono tabular-nums text-slate-900 dark:text-white">
+            {executiveSnapshot.collectiblesOpens} acessos
+          </strong>
+        </div>
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0E1D33] p-3 col-span-2 sm:col-span-1">
+          <span className="text-[11px] text-slate-500 block">XP Médio (Ranking)</span>
+          <strong className="font-mono tabular-nums text-[#9E781E] dark:text-[#DFB858]">
+            {executiveSnapshot.averageLeaderboardXp !== null
+              ? `${executiveSnapshot.averageLeaderboardXp.toLocaleString('pt-BR')} XP`
+              : 'INDISPONÍVEL'}
           </strong>
         </div>
       </div>
@@ -189,10 +310,19 @@ export const AdminAnalyticsFullTab: React.FC<AdminAnalyticsFullTabProps> = ({
         </div>
 
         <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0E1D33] p-5 space-y-3">
-          <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-            Distribuição por categoria pedagógica
+          <h3 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+            <Award className="w-4 h-4 text-[#C89E3C]" />
+            Distribuição por categoria pedagógica &amp; Ranks
           </h3>
           <AdminCategoryBreakdownChart categories={summary?.categoryDistribution ?? []} />
+          {rankBars.length > 0 && (
+            <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
+              <p className="text-[11px] font-semibold text-slate-500 mb-2">
+                Distribuição de Ranks no Ranking Público ({executiveSnapshot.leaderboardSampleCount} perfis)
+              </p>
+              <AdminHorizontalBarChart items={rankBars} />
+            </div>
+          )}
         </div>
       </div>
 

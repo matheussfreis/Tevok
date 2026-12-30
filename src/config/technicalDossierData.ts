@@ -532,6 +532,10 @@ export function buildTechnicalDossier(
           value: 'Validação e correções em Desktop (1440px), Tablet (768px), Mobile (390px), Android (360px), compacto (320px) e Mobile horizontal (800×360): overflow-x: clip global, modais em dvh dinâmico, safe-area insets na barra inferior, modo compacto em paisagem, grades responsivas sem aperto e alvos de toque confortáveis (>= 40–44px).',
         },
         {
+          label: 'Expansão da Central Administrativa — Inteligência, Finanças, Simuladores, Roadmap & ChatGPT (v0.6.1)',
+          value: '19 áreas administrativas integradas (preservando as 14 anteriores, 6 papéis RBAC agora com 24 permissões e Dry-Run), Analytics Executivo (DAU/WAU/MAU, Retenção D1/D7/D30, reativação 14d, períodos 12m/custom e selos REAL/ESTIMADO/SIMULADO/INDISPONÍVEL), Saúde & Firebase separando telemetria real de sessão de lacunas Cloud Billing/Monitoring, Central Financeira (/admin_expenses e /admin_finance_config), Simuladores isolados (/admin_simulations), Roadmap em 9 frentes (/admin_roadmap), 22 relatórios (PDF/XLSX/CSV/JSON) e Pacote Sincronizado para Análise com ChatGPT (.zip) sem PII.',
+        },
+        {
           label: 'Testes Automatizados Verificados',
           value: VERIFIED_TEST_SUITES_SUMMARY,
         },
@@ -582,7 +586,7 @@ export function buildTechnicalDossier(
   ];
 
   const closingOpinion =
-    `Na versão ${APP_VERSION}, o ${APP_NAME} consolida as correções do sistema de ranking (esquema PWA ${PWA_CACHE_SCHEMA_VERSION}): categoria Mestre ajustada exclusivamente para 3 divisões (III: 145k, II: 170k, I: 195k+ rank máximo, totalizando 38 faixas oficiais sem Mestre IV/V), painel "Todas as 8 Categorias" conectado à fonte única de cálculo de XP com detalhamento por divisão e barras de progresso, redesenho completo do cartão compartilhável de Ranking em 1:1, 9:16 e 4:5 com hierarquia equilibrada para o pódio, e compartilhamento isolado/memoizado ao abrir qualquer perfil no ranking.`;
+    `Na versão ${APP_VERSION}, o ${APP_NAME} eleva a Central Administrativa a uma plataforma completa de inteligência, monitoramento técnico, planejamento financeiro e governança (esquema PWA ${PWA_CACHE_SCHEMA_VERSION}): preserva 100% das 14 áreas anteriores, RBAC de 6 papéis (agora 24 permissões) e Dry-Run; expande para 19 áreas com Dashboard Executivo (DAU/WAU/MAU, D1/D7/D30, reativação e classificação REAL/ESTIMADO/SIMULADO/INDISPONÍVEL), Saúde & Firebase, Central Financeira persistida, Simuladores 100% isolados (Crescimento/Infra, Cenários Financeiros e Monetização/Break-Even), Roadmap em 9 frentes, 22 relatórios em 4 formatos e exportação sincronizada "Pacote para Análise com ChatGPT (.zip)" com isolamento absoluto LGPD.`;
 
   return {
     appName: APP_NAME,

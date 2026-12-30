@@ -88,6 +88,20 @@ service cloud.firestore {
       return val is int && val >= minVal && val <= maxVal;
     }
 
+    function isBoundedNumber(val, minVal, maxVal) {
+      return (val is int || val is float) && val >= minVal && val <= maxVal;
+    }
+
+    function hasAdminRole(allowedRoles) {
+      return isSuperAdmin()
+        || (
+          isAdmin()
+          && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+          && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.isAdmin == true
+          && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role in allowedRoles
+        );
+    }
+
     function isValidCookiePrefs(prefs) {
       return prefs is map
         && prefs.keys().hasOnly(['essential', 'preferences', 'analytics', 'updatedAt'])
@@ -637,7 +651,7 @@ service cloud.firestore {
         ])
         && data.isAdmin == true
         && data.role in ['super_admin', 'users_admin', 'content_admin', 'analytics_admin', 'support_admin', 'operations_admin']
-        && data.permissions is list && data.permissions.size() <= 25
+        && data.permissions is list && data.permissions.size() <= 35
         && isBoundedString(data.displayName, 80)
         && data.grantedByUid == request.auth.uid
         && isBoundedString(data.grantedAtIso, 40)
@@ -762,7 +776,7 @@ service cloud.firestore {
         && data.kind == 'export_history'
         && data.actorUid == request.auth.uid
         && isNonEmptyString(data.reportType, 60)
-        && data.format in ['pdf', 'xlsx', 'csv', 'json']
+        && data.format in ['pdf', 'xlsx', 'csv', 'json', 'zip']
         && isBoundedString(data.period, 24)
         && isBoundedInt(data.recordCount, 0, 100000)
         && isBoundedString(data.detailLevel, 24)
@@ -1061,6 +1075,161 @@ service cloud.firestore {
         && request.resource.data.dateKey == resource.data.dateKey
         && isValidAnalyticsUserDaily(request.resource.data, docId);
       allow delete: if isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // /admin_expenses/{expenseId} — Central Financeira (despesas manuais)
+    // -------------------------------------------------------------------------
+    function isValidAdminExpense(data) {
+      return data.keys().hasAll([
+          'title', 'category', 'amount', 'currency', 'dateIso',
+          'periodicity', 'status', 'notes', 'createdAtIso',
+          'updatedAtIso', 'createdByUid', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'category', 'amount', 'currency', 'dateIso',
+          'periodicity', 'status', 'notes', 'createdAtIso',
+          'updatedAtIso', 'createdByUid', 'updatedAt'
+        ])
+        && isNonEmptyString(data.title, 120)
+        && data.category in [
+          'dominio', 'infraestrutura', 'firebase', 'ferramentas',
+          'servicos_externos', 'publicacao_lojas', 'marketing',
+          'juridico_lgpd', 'design_conteudo', 'outros'
+        ]
+        && isBoundedNumber(data.amount, 0, 10000000)
+        && data.currency in ['BRL', 'USD']
+        && data.dateIso is string && data.dateIso.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.periodicity in ['pontual', 'mensal', 'anual']
+        && data.status in ['planejado', 'pago', 'pendente', 'cancelado']
+        && isBoundedString(data.notes, 400)
+        && isBoundedString(data.createdAtIso, 40)
+        && isBoundedString(data.updatedAtIso, 40)
+        && data.createdByUid == request.auth.uid
+        && data.updatedAt == request.time;
+    }
+
+    match /admin_expenses/{expenseId} {
+      allow get: if isValidId(expenseId) && hasAdminRole(['operations_admin', 'analytics_admin']);
+      allow list: if hasAdminRole(['operations_admin', 'analytics_admin']) && request.query.limit <= 150;
+      allow create, update: if isValidId(expenseId)
+        && hasAdminRole(['operations_admin'])
+        && isValidAdminExpense(request.resource.data);
+      allow delete: if isValidId(expenseId) && hasAdminRole(['operations_admin']);
+    }
+
+    // -------------------------------------------------------------------------
+    // /admin_finance_config/{docId} — Orçamento configurado e taxa USD/BRL
+    // -------------------------------------------------------------------------
+    function isValidAdminFinanceConfig(data) {
+      return data.keys().hasAll([
+          'monthlyBudgetBrl', 'annualBudgetBrl', 'usdToBrlRate',
+          'notes', 'updatedAtIso', 'updatedByUid', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'monthlyBudgetBrl', 'annualBudgetBrl', 'usdToBrlRate',
+          'notes', 'updatedAtIso', 'updatedByUid', 'updatedAt'
+        ])
+        && isBoundedNumber(data.monthlyBudgetBrl, 0, 10000000)
+        && isBoundedNumber(data.annualBudgetBrl, 0, 100000000)
+        && isBoundedNumber(data.usdToBrlRate, 1, 20)
+        && isBoundedString(data.notes, 400)
+        && isBoundedString(data.updatedAtIso, 40)
+        && data.updatedByUid == request.auth.uid
+        && data.updatedAt == request.time;
+    }
+
+    match /admin_finance_config/{docId} {
+      allow get: if docId == 'budget_settings' && hasAdminRole(['operations_admin', 'analytics_admin']);
+      allow list: if false;
+      allow create, update: if docId == 'budget_settings'
+        && hasAdminRole(['operations_admin'])
+        && isValidAdminFinanceConfig(request.resource.data);
+      allow delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // /admin_simulations/{simId} — Simulações isoladas (zero impacto em produção)
+    // -------------------------------------------------------------------------
+    function isValidAdminSimulation(data) {
+      return data.keys().hasAll([
+          'name', 'kind', 'scenarioPreset', 'notes',
+          'assumptionsJson', 'summaryJson', 'headlineMetric',
+          'createdAtIso', 'createdByUid', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'kind', 'scenarioPreset', 'notes',
+          'assumptionsJson', 'summaryJson', 'headlineMetric',
+          'createdAtIso', 'createdByUid', 'updatedAt'
+        ])
+        && isNonEmptyString(data.name, 120)
+        && data.kind in ['growth_infra', 'financial', 'monetization']
+        && data.scenarioPreset in ['conservador', 'moderado', 'acelerado', 'personalizado']
+        && isBoundedString(data.notes, 400)
+        && isBoundedString(data.assumptionsJson, 8000)
+        && isBoundedString(data.summaryJson, 12000)
+        && isBoundedString(data.headlineMetric, 180)
+        && isBoundedString(data.createdAtIso, 40)
+        && data.createdByUid == request.auth.uid
+        && data.updatedAt == request.time;
+    }
+
+    match /admin_simulations/{simId} {
+      allow get: if isValidId(simId) && hasAdminRole(['operations_admin', 'analytics_admin']);
+      allow list: if hasAdminRole(['operations_admin', 'analytics_admin']) && request.query.limit <= 50;
+      allow create: if isValidId(simId)
+        && hasAdminRole(['operations_admin', 'analytics_admin'])
+        && isValidAdminSimulation(request.resource.data);
+      allow update: if false;
+      allow delete: if isValidId(simId)
+        && hasAdminRole(['operations_admin', 'analytics_admin'])
+        && (isSuperAdmin() || resource.data.createdByUid == request.auth.uid);
+    }
+
+    // -------------------------------------------------------------------------
+    // /admin_roadmap/{taskId} — Planejamento Estratégico & Roadmap
+    // -------------------------------------------------------------------------
+    function isValidAdminRoadmapTask(data) {
+      return data.keys().hasAll([
+          'title', 'category', 'priority', 'status',
+          'description', 'dependencies', 'dueDateIso', 'owner',
+          'plannedCostBrl', 'actualCostBrl', 'completionCriteria',
+          'updatedAtIso', 'updatedByUid', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'category', 'priority', 'status',
+          'description', 'dependencies', 'dueDateIso', 'owner',
+          'plannedCostBrl', 'actualCostBrl', 'completionCriteria',
+          'updatedAtIso', 'updatedByUid', 'updatedAt'
+        ])
+        && isNonEmptyString(data.title, 140)
+        && data.category in [
+          'infraestrutura', 'firebase', 'android', 'seguranca',
+          'lgpd', 'monetizacao', 'ux', 'marketing', 'lancamento'
+        ]
+        && data.priority in ['critica', 'alta', 'media', 'baixa']
+        && data.status in ['planejada', 'em_andamento', 'bloqueada', 'concluida']
+        && isBoundedString(data.description, 600)
+        && isBoundedString(data.dependencies, 300)
+        && (data.dueDateIso == '' || (data.dueDateIso is string && data.dueDateIso.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
+        && isBoundedString(data.owner, 80)
+        && isBoundedNumber(data.plannedCostBrl, 0, 10000000)
+        && isBoundedNumber(data.actualCostBrl, 0, 10000000)
+        && isBoundedString(data.completionCriteria, 400)
+        && isBoundedString(data.updatedAtIso, 40)
+        && data.updatedByUid == request.auth.uid
+        && data.updatedAt == request.time;
+    }
+
+    match /admin_roadmap/{taskId} {
+      allow get: if isValidId(taskId)
+        && hasAdminRole(['operations_admin', 'analytics_admin', 'content_admin', 'support_admin']);
+      allow list: if hasAdminRole(['operations_admin', 'analytics_admin', 'content_admin', 'support_admin'])
+        && request.query.limit <= 100;
+      allow create, update: if isValidId(taskId)
+        && hasAdminRole(['operations_admin', 'content_admin'])
+        && isValidAdminRoadmapTask(request.resource.data);
+      allow delete: if isValidId(taskId) && hasAdminRole(['operations_admin']);
     }
 
     // -------------------------------------------------------------------------

@@ -127,3 +127,69 @@ export function installGlobalRuntimeErrorListeners(): void {
     });
   });
 }
+
+// ── Client-Session Firestore Operational Telemetry (Local Session Only) ──────
+// Strictly tracks reads/writes/deletes initiated in THIS browser session.
+// Never represents project-wide Firebase Cloud Billing / Cloud Monitoring totals.
+
+export interface SessionFirestoreTelemetry {
+  startedAtIso: string;
+  reads: number;
+  writes: number;
+  deletes: number;
+  errors: number;
+  lastOpAtIso: string | null;
+  byModule: Record<string, { reads: number; writes: number; deletes: number }>;
+}
+
+const sessionTelemetry: SessionFirestoreTelemetry = {
+  startedAtIso: new Date().toISOString(),
+  reads: 0,
+  writes: 0,
+  deletes: 0,
+  errors: 0,
+  lastOpAtIso: null,
+  byModule: {},
+};
+
+export function trackSessionFirestoreOp(
+  op: 'read' | 'write' | 'delete' | 'error',
+  moduleName: string,
+  count = 1,
+): void {
+  const safeCount = Math.max(0, Math.min(5000, Math.floor(count)));
+  if (safeCount === 0) return;
+  const modKey = sanitizeText(moduleName, 40) || 'geral';
+  sessionTelemetry.lastOpAtIso = new Date().toISOString();
+  if (op === 'error') {
+    sessionTelemetry.errors += safeCount;
+    return;
+  }
+  const bucket = sessionTelemetry.byModule[modKey] ?? { reads: 0, writes: 0, deletes: 0 };
+  if (op === 'read') {
+    sessionTelemetry.reads += safeCount;
+    bucket.reads += safeCount;
+  } else if (op === 'write') {
+    sessionTelemetry.writes += safeCount;
+    bucket.writes += safeCount;
+  } else if (op === 'delete') {
+    sessionTelemetry.deletes += safeCount;
+    bucket.deletes += safeCount;
+  }
+  sessionTelemetry.byModule[modKey] = bucket;
+}
+
+export function getSessionFirestoreTelemetry(): SessionFirestoreTelemetry {
+  return {
+    startedAtIso: sessionTelemetry.startedAtIso,
+    reads: sessionTelemetry.reads,
+    writes: sessionTelemetry.writes,
+    deletes: sessionTelemetry.deletes,
+    errors: sessionTelemetry.errors,
+    lastOpAtIso: sessionTelemetry.lastOpAtIso,
+    byModule: Object.fromEntries(
+      Object.entries(sessionTelemetry.byModule).map(([k, v]) => [k, { ...v }]),
+    ),
+  };
+}
+

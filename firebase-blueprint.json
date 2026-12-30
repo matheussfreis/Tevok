@@ -343,6 +343,81 @@
         "updatedAtIso": { "type": "string", "format": "date-time" }
       },
       "required": ["dateKey", "ownerUid", "modules", "updatedAtIso"]
+    },
+    "AdminExpense": {
+      "title": "AdminExpense",
+      "description": "Despesa operacional real ou planejada registrada manualmente na Central Financeira (/admin_expenses/{expenseId}).",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string" },
+        "amount": { "type": "number", "minimum": 0 },
+        "currency": { "type": "string", "enum": ["BRL", "USD"] },
+        "dateIso": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "periodicity": { "type": "string", "enum": ["pontual", "mensal", "anual"] },
+        "status": { "type": "string", "enum": ["planejado", "pago", "pendente", "cancelado"] },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdAtIso": { "type": "string", "format": "date-time" },
+        "updatedAtIso": { "type": "string", "format": "date-time" },
+        "createdByUid": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "category", "amount", "currency", "dateIso", "periodicity", "status", "notes", "createdAtIso", "updatedAtIso", "createdByUid", "updatedAt"]
+    },
+    "AdminFinanceConfig": {
+      "title": "AdminFinanceConfig",
+      "description": "Parâmetros de orçamento configurado e taxa de câmbio de referência (/admin_finance_config/budget_settings).",
+      "type": "object",
+      "properties": {
+        "monthlyBudgetBrl": { "type": "number", "minimum": 0 },
+        "annualBudgetBrl": { "type": "number", "minimum": 0 },
+        "usdToBrlRate": { "type": "number", "minimum": 1 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "updatedAtIso": { "type": "string", "format": "date-time" },
+        "updatedByUid": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["monthlyBudgetBrl", "annualBudgetBrl", "usdToBrlRate", "notes", "updatedAtIso", "updatedByUid", "updatedAt"]
+    },
+    "AdminSimulation": {
+      "title": "AdminSimulation",
+      "description": "Simulação isolada de crescimento/infraestrutura, cenários financeiros ou monetização (/admin_simulations/{simId}).",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 120 },
+        "kind": { "type": "string", "enum": ["growth_infra", "financial", "monetization"] },
+        "scenarioPreset": { "type": "string", "enum": ["conservador", "moderado", "acelerado", "personalizado"] },
+        "notes": { "type": "string", "maxLength": 400 },
+        "assumptionsJson": { "type": "string", "maxLength": 8000 },
+        "summaryJson": { "type": "string", "maxLength": 12000 },
+        "headlineMetric": { "type": "string", "maxLength": 180 },
+        "createdAtIso": { "type": "string", "format": "date-time" },
+        "createdByUid": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "kind", "scenarioPreset", "notes", "assumptionsJson", "summaryJson", "headlineMetric", "createdAtIso", "createdByUid", "updatedAt"]
+    },
+    "AdminRoadmapTask": {
+      "title": "AdminRoadmapTask",
+      "description": "Item de planejamento estratégico e roadmap técnico/produto (/admin_roadmap/{taskId}).",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 140 },
+        "category": { "type": "string" },
+        "priority": { "type": "string", "enum": ["critica", "alta", "media", "baixa"] },
+        "status": { "type": "string", "enum": ["planejada", "em_andamento", "bloqueada", "concluida"] },
+        "description": { "type": "string", "maxLength": 600 },
+        "dependencies": { "type": "string", "maxLength": 300 },
+        "dueDateIso": { "type": "string", "maxLength": 16 },
+        "owner": { "type": "string", "maxLength": 80 },
+        "plannedCostBrl": { "type": "number", "minimum": 0 },
+        "actualCostBrl": { "type": "number", "minimum": 0 },
+        "completionCriteria": { "type": "string", "maxLength": 400 },
+        "updatedAtIso": { "type": "string", "format": "date-time" },
+        "updatedByUid": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "category", "priority", "status", "description", "dependencies", "dueDateIso", "owner", "plannedCostBrl", "actualCostBrl", "completionCriteria", "updatedAtIso", "updatedByUid", "updatedAt"]
     }
   },
   "firestore": {
@@ -384,11 +459,27 @@
     },
     "/admin_reports/{docId}": {
       "schema": { "$ref": "#/entities/AdminReport" },
-      "description": "Histórico imutável (append-only) de exportações de relatórios administrativos."
+      "description": "Histórico imutável (append-only) de exportações de relatórios e pacotes administrativos."
     },
     "/admin_logs/{docId}": {
       "schema": { "$ref": "#/entities/AdminAuditLog" },
       "description": "Trilha imutável (append-only) de logs administrativos."
+    },
+    "/admin_expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/AdminExpense" },
+      "description": "Despesas operacionais reais/planejadas gerenciadas por administradores autorizados."
+    },
+    "/admin_finance_config/{docId}": {
+      "schema": { "$ref": "#/entities/AdminFinanceConfig" },
+      "description": "Configuração de orçamento mensal/anual e câmbio USD/BRL (budget_settings)."
+    },
+    "/admin_simulations/{simId}": {
+      "schema": { "$ref": "#/entities/AdminSimulation" },
+      "description": "Simulações isoladas de crescimento/infraestrutura, cenários financeiros e monetização."
+    },
+    "/admin_roadmap/{taskId}": {
+      "schema": { "$ref": "#/entities/AdminRoadmapTask" },
+      "description": "Tarefas estratégicas do roadmap Tevok com dependências e custos."
     },
     "/public_meta/{docId}": {
       "schema": { "$ref": "#/entities/PublicMeta" },

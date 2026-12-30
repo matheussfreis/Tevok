@@ -25,7 +25,7 @@ import {
 } from './adminConfigService';
 import { ALL_ACHIEVEMENTS } from '../data/achievementsData';
 import { getLocalDateKey } from '../utils/localDate';
-import { recordSessionLog } from './runtimeLogger';
+import { recordSessionLog, trackSessionFirestoreOp } from './runtimeLogger';
 
 export interface AdminUserProfileSummary {
   slot: 'slot_1' | 'slot_2' | 'slot_3';
@@ -145,7 +145,7 @@ export interface AdminExportHistoryEntry {
   id: string;
   actorUid: string;
   reportType: string;
-  format: 'pdf' | 'xlsx' | 'csv' | 'json';
+  format: 'pdf' | 'xlsx' | 'csv' | 'json' | 'zip';
   period: string;
   recordCount: number;
   detailLevel: string;
@@ -195,6 +195,7 @@ export async function fetchPaginatedAdminUsers(params?: {
       ? [orderBy('__name__'), startAfter(params.cursor), limit(safeLimit)]
       : [orderBy('__name__'), limit(safeLimit)];
     const snap = await getDocs(query(collection(db, 'users'), ...constraints));
+    trackSessionFirestoreOp('read', 'admin_users', Math.max(1, snap.docs.length));
     const users: AdminUserDiagnosticRow[] = snap.docs.map((d) => {
       const data = d.data() as Record<string, unknown>;
       return {
@@ -1176,7 +1177,7 @@ export async function updateDiagnosticErrorStatus(params: {
 export async function recordAdminExportHistory(params: {
   actorUid: string;
   reportType: string;
-  format: 'pdf' | 'xlsx' | 'csv' | 'json';
+  format: 'pdf' | 'xlsx' | 'csv' | 'json' | 'zip';
   period: string;
   recordCount: number;
   detailLevel: string;
@@ -1196,6 +1197,7 @@ export async function recordAdminExportHistory(params: {
       createdAtIso: nowIso,
       updatedAt: serverTimestamp(),
     });
+    trackSessionFirestoreOp('write', 'admin_reports', 1);
 
     await recordAdminAuditLog({
       actorUid: params.actorUid,
@@ -1226,6 +1228,7 @@ export async function fetchAdminExportHistory(maxItems = 30): Promise<{
     const snap = await getDocs(
       query(collection(db, 'admin_reports'), orderBy('updatedAt', 'desc'), limit(safeLimit)),
     );
+    trackSessionFirestoreOp('read', 'admin_reports', Math.max(1, snap.docs.length));
     const entries: AdminExportHistoryEntry[] = snap.docs
       .map((d) => {
         const data = d.data() as Record<string, unknown>;
@@ -1235,7 +1238,10 @@ export async function fetchAdminExportHistory(maxItems = 30): Promise<{
           actorUid: typeof data.actorUid === 'string' ? data.actorUid : '',
           reportType: typeof data.reportType === 'string' ? data.reportType : '',
           format:
-            data.format === 'xlsx' || data.format === 'csv' || data.format === 'json'
+            data.format === 'xlsx' ||
+            data.format === 'csv' ||
+            data.format === 'json' ||
+            data.format === 'zip'
               ? data.format
               : 'pdf',
           period: typeof data.period === 'string' ? data.period : '30d',

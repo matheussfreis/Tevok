@@ -47,7 +47,13 @@ export type AdminPermissionId =
   | 'logs:revert'
   | 'settings:manage'
   | 'permissions:manage'
-  | 'exports:generate';
+  | 'exports:generate'
+  | 'health:view'
+  | 'finance:view'
+  | 'finance:manage'
+  | 'simulators:use'
+  | 'roadmap:view'
+  | 'roadmap:manage';
 
 export interface AdminRoleMeta {
   id: AdminRoleId;
@@ -75,6 +81,12 @@ export const ALL_ADMIN_PERMISSIONS: readonly AdminPermissionId[] = [
   'settings:manage',
   'permissions:manage',
   'exports:generate',
+  'health:view',
+  'finance:view',
+  'finance:manage',
+  'simulators:use',
+  'roadmap:view',
+  'roadmap:manage',
 ];
 
 export const ADMIN_ROLE_DEFINITIONS: Record<AdminRoleId, AdminRoleMeta> = {
@@ -82,7 +94,7 @@ export const ADMIN_ROLE_DEFINITIONS: Record<AdminRoleId, AdminRoleMeta> = {
     id: 'super_admin',
     label: 'Super Administrador',
     description:
-      'Acesso integral à Central Administrativa, gestão de operadores, configurações críticas, reversão de ações e integridade.',
+      'Acesso integral à Central Administrativa, gestão de operadores, finanças, simuladores, roadmap, configurações críticas e integridade.',
     permissions: ALL_ADMIN_PERMISSIONS,
   },
   users_admin: {
@@ -105,12 +117,14 @@ export const ADMIN_ROLE_DEFINITIONS: Record<AdminRoleId, AdminRoleMeta> = {
     id: 'content_admin',
     label: 'Gestor de Conteúdo e Currículo',
     description:
-      'Gerencia status editorial de conteúdos, auditoria pedagógica dos 66 livros, colecionáveis, tarefas e avisos globais.',
+      'Gerencia status editorial de conteúdos, auditoria pedagógica dos 66 livros, colecionáveis, tarefas, roadmap e avisos globais.',
     permissions: [
       'overview:view',
       'content:manage',
       'tasks_collectibles:view',
       'notifications:manage',
+      'roadmap:view',
+      'roadmap:manage',
       'logs:view',
       'exports:generate',
     ],
@@ -119,11 +133,15 @@ export const ADMIN_ROLE_DEFINITIONS: Record<AdminRoleId, AdminRoleMeta> = {
     id: 'analytics_admin',
     label: 'Analista de Dados',
     description:
-      'Acesso completo aos painéis de Analytics, funis, gráficos comparativos, tarefas/colecionáveis e exportação de relatórios.',
+      'Acesso completo aos painéis de Analytics, saúde técnica, leitura financeira, simuladores, roadmap e exportação de pacotes.',
     permissions: [
       'overview:view',
       'analytics:view',
       'tasks_collectibles:view',
+      'health:view',
+      'finance:view',
+      'simulators:use',
+      'roadmap:view',
       'exports:generate',
       'logs:view',
     ],
@@ -132,12 +150,14 @@ export const ADMIN_ROLE_DEFINITIONS: Record<AdminRoleId, AdminRoleMeta> = {
     id: 'support_admin',
     label: 'Suporte e Diagnóstico',
     description:
-      'Analisa erros de sessão/persistência, verifica inconsistências de progresso sem acessar diários privados e executa reparos guiados.',
+      'Analisa saúde técnica, erros de sessão/persistência, verifica inconsistências de progresso sem acessar diários privados e executa reparos guiados.',
     permissions: [
       'overview:view',
       'users:view',
+      'health:view',
       'diagnostics:view',
       'diagnostics:repair',
+      'roadmap:view',
       'logs:view',
       'exports:generate',
     ],
@@ -146,12 +166,18 @@ export const ADMIN_ROLE_DEFINITIONS: Record<AdminRoleId, AdminRoleMeta> = {
     id: 'operations_admin',
     label: 'Operações e Plataforma',
     description:
-      'Controla estados dos módulos, bloqueio independente de traduções, notificações globais, manutenção e parâmetros operacionais.',
+      'Controla módulos, traduções, saúde técnica, central financeira, simuladores, roadmap estratégico, manutenção e parâmetros operacionais.',
     permissions: [
       'overview:view',
       'modules:manage',
       'translations:manage',
       'notifications:manage',
+      'health:view',
+      'finance:view',
+      'finance:manage',
+      'simulators:use',
+      'roadmap:view',
+      'roadmap:manage',
       'diagnostics:view',
       'logs:view',
       'logs:revert',

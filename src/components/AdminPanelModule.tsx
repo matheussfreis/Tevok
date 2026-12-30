@@ -7,7 +7,11 @@ import {
   Bell,
   BookHeart,
   BookOpen,
+  Compass,
+  Cpu,
+  DollarSign,
   FileSpreadsheet,
+  FlaskConical,
   History,
   Languages,
   Layers,
@@ -20,6 +24,7 @@ import {
   ShieldCheck,
   Terminal,
   Users,
+  Wallet,
   X,
 } from 'lucide-react';
 import type { DocumentSnapshot } from 'firebase/firestore';
@@ -49,13 +54,28 @@ import {
   fetchPersistentDiagnosticErrors,
   PersistentErrorLogEntry,
 } from '../services/adminManagementService';
+import {
+  deleteAdminExpense,
+  deleteAdminRoadmapTask,
+  deleteAdminSimulationRecord,
+  fetchAdminExpenses,
+  fetchAdminFinanceConfig,
+  fetchAdminRoadmapTasks,
+  fetchSavedAdminSimulations,
+  saveAdminExpense,
+  saveAdminFinanceConfig,
+  saveAdminRoadmapTask,
+  saveAdminSimulationRecord,
+} from '../services/adminPlanningService';
 import { fetchAdminAnalyticsRows } from '../services/analyticsService';
+import { firebaseConfigResolved, getAppCheckStatus } from '../services/firebase';
 import {
   listUserRecognitionsAdmin,
   type UserRecognitionRecord,
 } from '../services/communityRecognitionService';
 import {
   clearSessionLogs,
+  getSessionFirestoreTelemetry,
   getSessionLogs,
   RuntimeLogEntry,
   subscribeSessionLogs,
@@ -63,10 +83,35 @@ import {
 import { TeolearnState } from '../types/teolearn';
 import {
   aggregateAnalyticsByPeriod,
+  AnalyticsCustomRange,
   AnalyticsPeriod,
   AnalyticsUserDailyDoc,
+  computeExecutiveAnalyticsSnapshot,
+  shiftDateKey,
 } from '../utils/analyticsAggregation';
+import { buildTechnicalHealthSnapshot } from '../utils/adminIntelligence';
+import {
+  AdminExpenseItem,
+  AdminFinanceBudgetConfig,
+  computeFinanceSummary,
+  DEFAULT_FINANCE_BUDGET_CONFIG,
+} from '../utils/adminFinance';
+import {
+  buildDefaultGrowthInfraAssumptions,
+  buildDefaultMonetizationAssumptions,
+  GrowthInfraAssumptions,
+  MonetizationAssumptions,
+  runGrowthInfraSimulation,
+  runMonetizationSimulation,
+  SavedAdminSimulation,
+} from '../utils/adminSimulators';
+import {
+  AdminRoadmapTask,
+  computeRoadmapSummary,
+  DEFAULT_TEVOK_ROADMAP_TASKS,
+} from '../utils/adminRoadmap';
 import { AdminAnalyticsFullTab } from './admin/AdminAnalyticsFullTab';
+import { AdminFinanceTab } from './admin/AdminFinanceTab';
 import { AdminGamificationTab } from './admin/AdminGamificationTab';
 import {
   AdminGlobalSearchModal,
@@ -76,7 +121,10 @@ import { AdminGovernanceTab } from './admin/AdminGovernanceTab';
 import { AdminModulesTab } from './admin/AdminModulesTab';
 import { AdminNotificationsDiagnosticsTab } from './admin/AdminNotificationsDiagnosticsTab';
 import { AdminOverviewTab } from './admin/AdminOverviewTab';
+import { AdminRoadmapTab } from './admin/AdminRoadmapTab';
+import { AdminSimulatorsTab } from './admin/AdminSimulatorsTab';
 import { AdminTasksCollectiblesTab } from './admin/AdminTasksCollectiblesTab';
+import { AdminTechnicalHealthTab } from './admin/AdminTechnicalHealthTab';
 import { AdminTranslationsContentTab } from './admin/AdminTranslationsContentTab';
 import { AdminUsersTab } from './admin/AdminUsersTab';
 
@@ -85,6 +133,11 @@ export type AdminAreaId =
   | 'usuarios'
   | 'analytics'
   | 'modulos'
+  | 'saude_firebase'
+  | 'financeiro'
+  | 'simuladores'
+  | 'monetizacao'
+  | 'roadmap'
   | 'conquistas_xp'
   | 'tarefas_jornadas'
   | 'colecionaveis'
@@ -107,7 +160,7 @@ interface AdminPanelModuleProps {
 interface AdminNavItem {
   id: AdminAreaId;
   label: string;
-  group: 'Operação' | 'Conteúdo' | 'Governança';
+  group: 'Operação' | 'Inteligência & Finanças' | 'Conteúdo' | 'Governança';
   icon: React.ComponentType<{ className?: string }>;
   requiredPermissions: AdminPermissionId[];
 }
@@ -117,6 +170,11 @@ const ADMIN_NAV_ITEMS: readonly AdminNavItem[] = [
   { id: 'usuarios', label: 'Usuários', group: 'Operação', icon: Users, requiredPermissions: ['users:view'] },
   { id: 'analytics', label: 'Analytics', group: 'Operação', icon: BarChart3, requiredPermissions: ['analytics:view'] },
   { id: 'modulos', label: 'Módulos', group: 'Operação', icon: Layers, requiredPermissions: ['modules:manage'] },
+  { id: 'saude_firebase', label: 'Saúde & Firebase', group: 'Inteligência & Finanças', icon: Cpu, requiredPermissions: ['health:view', 'diagnostics:view'] },
+  { id: 'financeiro', label: 'Central Financeira', group: 'Inteligência & Finanças', icon: Wallet, requiredPermissions: ['finance:view', 'finance:manage'] },
+  { id: 'simuladores', label: 'Simuladores', group: 'Inteligência & Finanças', icon: FlaskConical, requiredPermissions: ['simulators:use'] },
+  { id: 'monetizacao', label: 'Monetização', group: 'Inteligência & Finanças', icon: DollarSign, requiredPermissions: ['simulators:use'] },
+  { id: 'roadmap', label: 'Roadmap Estratégico', group: 'Inteligência & Finanças', icon: Compass, requiredPermissions: ['roadmap:view', 'roadmap:manage'] },
   {
     id: 'conquistas_xp',
     label: 'Conquistas e XP',
@@ -132,8 +190,16 @@ const ADMIN_NAV_ITEMS: readonly AdminNavItem[] = [
   { id: 'diagnosticos', label: 'Diagnósticos', group: 'Governança', icon: Terminal, requiredPermissions: ['diagnostics:view'] },
   { id: 'logs_auditoria', label: 'Logs e Auditoria', group: 'Governança', icon: History, requiredPermissions: ['logs:view'] },
   { id: 'configuracoes', label: 'Configurações', group: 'Governança', icon: Settings2, requiredPermissions: ['settings:manage', 'permissions:manage', 'overview:view'] },
-  { id: 'relatorios_exportacoes', label: 'Relatórios e Exportações', group: 'Governança', icon: FileSpreadsheet, requiredPermissions: ['exports:generate'] },
+  { id: 'relatorios_exportacoes', label: 'Relatórios & ChatGPT', group: 'Governança', icon: FileSpreadsheet, requiredPermissions: ['exports:generate'] },
 ];
+
+const PLANNING_LAZY_AREAS: ReadonlySet<AdminAreaId> = new Set([
+  'financeiro',
+  'simuladores',
+  'monetizacao',
+  'roadmap',
+  'relatorios_exportacoes',
+]);
 
 const UnauthorizedAdminNotice: React.FC<{ onBack: () => void }> = ({ onBack }) => (
   <div
@@ -218,11 +284,16 @@ const AuthorizedAdminCommandCenter: React.FC<{
   const [usersLoading, setUsersLoading] = useState(false);
   const [selectedUserHint, setSelectedUserHint] = useState<string | null>(null);
 
-  // Analytics
+  // Analytics & custom period
   const [analyticsPeriod, setAnalyticsPeriod] = useState<AnalyticsPeriod>('30d');
+  const [analyticsCustomRange, setAnalyticsCustomRange] = useState<AnalyticsCustomRange>(() => ({
+    startDateKey: shiftDateKey(todayStr, -29),
+    endDateKey: todayStr,
+  }));
   const [analyticsRows, setAnalyticsRows] = useState<AnalyticsUserDailyDoc[]>([]);
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
   const [lastUpdatedIso, setLastUpdatedIso] = useState<string | null>(null);
+  const [healthTick, setHealthTick] = useState(0);
 
   // Leaderboard, Recognitions, Errors, Audit, Exports
   const [leaderboardEntries, setLeaderboardEntries] = useState<
@@ -235,6 +306,28 @@ const AuthorizedAdminCommandCenter: React.FC<{
   const [auditLoading, setAuditLoading] = useState(false);
   const [exportHistory, setExportHistory] = useState<AdminExportHistoryEntry[]>([]);
   const [exportHistoryLoading, setExportHistoryLoading] = useState(false);
+
+  // Lazy-loaded Strategic Planning State (Finance, Simulations, Roadmap)
+  const [planningLoaded, setPlanningLoaded] = useState(false);
+  const [planningLoading, setPlanningLoading] = useState(false);
+  const [expenses, setExpenses] = useState<AdminExpenseItem[]>([]);
+  const [budgetConfig, setBudgetConfig] = useState<AdminFinanceBudgetConfig>(() => ({
+    ...DEFAULT_FINANCE_BUDGET_CONFIG,
+  }));
+  const [savedSimulations, setSavedSimulations] = useState<SavedAdminSimulation[]>([]);
+  const [roadmapTasks, setRoadmapTasks] = useState<AdminRoadmapTask[]>(() => [
+    ...DEFAULT_TEVOK_ROADMAP_TASKS,
+  ]);
+  const [roadmapIsTemplate, setRoadmapIsTemplate] = useState(true);
+
+  // Isolated Simulator Assumptions
+  const [growthAssumptions, setGrowthAssumptions] = useState<GrowthInfraAssumptions>(() =>
+    buildDefaultGrowthInfraAssumptions({ usersCount: 100 }),
+  );
+  const [monetizationAssumptions, setMonetizationAssumptions] = useState<MonetizationAssumptions>(() =>
+    buildDefaultMonetizationAssumptions({ activeUsers: 100 }),
+  );
+  const [simBaselineSynced, setSimBaselineSynced] = useState(false);
 
   useEffect(() => subscribePublicAppConfig(setAppConfig), []);
   useEffect(() => subscribeSessionLogs(() => setSessionLogs(getSessionLogs())), []);
@@ -317,6 +410,40 @@ const AuthorizedAdminCommandCenter: React.FC<{
     setExportHistoryLoading(false);
   }, []);
 
+  const loadPlanningData = useCallback(async () => {
+    setPlanningLoading(true);
+    try {
+      const [expRes, cfgRes, simRes, roadRes] = await Promise.all([
+        hasAdminPermission(adminAccess, 'finance:view')
+          ? fetchAdminExpenses(150)
+          : Promise.resolve({ expenses: [] as AdminExpenseItem[] }),
+        hasAdminPermission(adminAccess, 'finance:view')
+          ? fetchAdminFinanceConfig()
+          : Promise.resolve({ config: { ...DEFAULT_FINANCE_BUDGET_CONFIG } }),
+        hasAdminPermission(adminAccess, 'simulators:use')
+          ? fetchSavedAdminSimulations(50)
+          : Promise.resolve({ simulations: [] as SavedAdminSimulation[] }),
+        hasAdminPermission(adminAccess, 'roadmap:view')
+          ? fetchAdminRoadmapTasks(100)
+          : Promise.resolve({ tasks: [] as AdminRoadmapTask[], loadedFromFirestore: false }),
+      ]);
+      setExpenses(expRes.expenses);
+      setBudgetConfig(cfgRes.config);
+      setSavedSimulations(simRes.simulations);
+      if (roadRes.loadedFromFirestore) {
+        setRoadmapTasks(roadRes.tasks);
+        setRoadmapIsTemplate(false);
+      } else {
+        setRoadmapTasks([...DEFAULT_TEVOK_ROADMAP_TASKS]);
+        setRoadmapIsTemplate(true);
+      }
+      setPlanningLoaded(true);
+      setHealthTick((t) => t + 1);
+    } finally {
+      setPlanningLoading(false);
+    }
+  }, [adminAccess]);
+
   // Initial load on Command Center open (bounded, quota-respecting)
   useEffect(() => {
     void loadPublicAppConfig();
@@ -333,16 +460,121 @@ const AuthorizedAdminCommandCenter: React.FC<{
     loadLeaderboardAndRecognitions,
   ]);
 
+  // Lazy-load planning data only when entering Finance/Simulators/Roadmap/Exports
   useEffect(() => {
+    if (PLANNING_LAZY_AREAS.has(activeArea) && !planningLoaded && !planningLoading) {
+      void loadPlanningData();
+    }
     if (activeArea === 'relatorios_exportacoes' && exportHistory.length === 0) {
       void loadExportHistory();
     }
-  }, [activeArea, exportHistory.length, loadExportHistory]);
+  }, [activeArea, planningLoaded, planningLoading, loadPlanningData, exportHistory.length, loadExportHistory]);
 
   const analyticsSummary = useMemo(
-    () => aggregateAnalyticsByPeriod(analyticsRows, analyticsPeriod, todayStr),
-    [analyticsRows, analyticsPeriod, todayStr],
+    () =>
+      aggregateAnalyticsByPeriod(
+        analyticsRows,
+        analyticsPeriod,
+        todayStr,
+        analyticsPeriod === 'custom' ? analyticsCustomRange : null,
+      ),
+    [analyticsRows, analyticsPeriod, todayStr, analyticsCustomRange],
   );
+
+  const executiveSnapshot = useMemo(
+    () =>
+      computeExecutiveAnalyticsSnapshot({
+        rows: analyticsRows,
+        analyticsOverview: analyticsSummary,
+        users,
+        leaderboard: leaderboardEntries.map((e) => ({
+          xp: e.xp,
+          rankTitle: e.rankTitle,
+          achievementsCount: e.achievementsCount,
+          completedLessonsCount: e.completedLessons,
+          streakDays: e.streakDays,
+        })),
+        errors: persistentErrors.map((e) => ({
+          severity: e.severity,
+          category: e.category,
+          createdAtIso: e.timestampIso,
+        })),
+        referenceDateKey: todayStr,
+        customRange: analyticsPeriod === 'custom' ? analyticsCustomRange : null,
+        usersHasMore,
+      }),
+    [
+      analyticsRows,
+      analyticsSummary,
+      users,
+      leaderboardEntries,
+      persistentErrors,
+      todayStr,
+      analyticsPeriod,
+      analyticsCustomRange,
+      usersHasMore,
+    ],
+  );
+
+  // Sync realistic simulator initial baseline once real metrics arrive (without overwriting manual edits)
+  useEffect(() => {
+    if (!simBaselineSynced && (users.length > 0 || executiveSnapshot.mau > 0)) {
+      const baseUsers = Math.max(users.length, executiveSnapshot.mau, 10);
+      setGrowthAssumptions((prev) => ({ ...prev, initialUsers: baseUsers }));
+      setMonetizationAssumptions((prev) => ({
+        ...prev,
+        totalActiveUsers: Math.max(executiveSnapshot.mau, baseUsers),
+      }));
+      setSimBaselineSynced(true);
+    }
+  }, [simBaselineSynced, users.length, executiveSnapshot.mau]);
+
+  const technicalHealth = useMemo(() => {
+    void healthTick;
+    const sessionErrorsCount = sessionLogs.filter((l) => l.severity === 'error').length;
+    const sessionWarningsCount = sessionLogs.filter((l) => l.severity === 'warn').length;
+    return buildTechnicalHealthSnapshot({
+      projectId: firebaseConfigResolved.projectId,
+      databaseId: firebaseConfigResolved.firestoreDatabaseId,
+      appCheckStatus: getAppCheckStatus(),
+      firebaseConnected: typeof navigator === 'undefined' ? true : navigator.onLine,
+      sessionTelemetry: getSessionFirestoreTelemetry(),
+      persistentErrorsTotal: persistentErrors.length,
+      sessionErrorsCount,
+      sessionWarningsCount,
+      syncErrorCount: executiveSnapshot.syncErrorsInPeriod,
+      authErrorCount: executiveSnapshot.authErrorsInPeriod,
+    });
+  }, [
+    healthTick,
+    sessionLogs,
+    persistentErrors.length,
+    executiveSnapshot.syncErrorsInPeriod,
+    executiveSnapshot.authErrorsInPeriod,
+  ]);
+
+  const financeSummary = useMemo(
+    () =>
+      computeFinanceSummary({
+        expenses,
+        budgetConfig,
+        activeUsersMau: executiveSnapshot.mau,
+        referenceDateIso: `${todayStr}T12:00:00.000Z`,
+      }),
+    [expenses, budgetConfig, executiveSnapshot.mau, todayStr],
+  );
+
+  const growthSimulation = useMemo(
+    () => runGrowthInfraSimulation(growthAssumptions),
+    [growthAssumptions],
+  );
+
+  const monetizationSimulation = useMemo(
+    () => runMonetizationSimulation(monetizationAssumptions),
+    [monetizationAssumptions],
+  );
+
+  const roadmapSummary = useMemo(() => computeRoadmapSummary(roadmapTasks), [roadmapTasks]);
 
   const leaderboardByUid = useMemo(() => {
     const map: Record<string, number> = {};
@@ -416,11 +648,13 @@ const AuthorizedAdminCommandCenter: React.FC<{
               void loadUsersFirstPage();
               void loadAudit();
               void loadPersistentErrors();
+              if (planningLoaded) void loadPlanningData();
+              setHealthTick((t) => t + 1);
             }}
             aria-label="Sincronizar dados do painel"
             className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-xl bg-white/10 hover:bg-white/15 cursor-pointer"
           >
-            <RefreshCw className={`w-4 h-4 text-[#DFB858] ${analyticsLoading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-4 h-4 text-[#DFB858] ${analyticsLoading || planningLoading ? 'animate-spin' : ''}`} />
           </button>
           <button
             type="button"
@@ -469,36 +703,38 @@ const AuthorizedAdminCommandCenter: React.FC<{
 
         {/* Desktop Sidebar */}
         <aside className="hidden lg:block w-60 shrink-0 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0E1D33] p-3 space-y-4 sticky top-4">
-          {(['Operação', 'Conteúdo', 'Governança'] as const).map((groupName) => {
-            const items = visibleNavItems.filter((i) => i.group === groupName);
-            if (items.length === 0) return null;
-            return (
-              <div key={groupName} className="space-y-1">
-                <span className="px-2.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                  {groupName}
-                </span>
-                {items.map((item) => {
-                  const Icon = item.icon;
-                  const active = activeArea === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => setActiveArea(item.id)}
-                      className={`w-full min-h-[38px] px-2.5 py-1.5 rounded-xl flex items-center gap-2.5 text-xs font-semibold text-left transition-colors cursor-pointer ${
-                        active
-                          ? 'bg-[#0C1829] text-[#DFB858] shadow-xs'
-                          : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5'
-                      }`}
-                    >
-                      <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[#DFB858]' : 'text-slate-400'}`} />
-                      <span className="truncate">{item.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            );
-          })}
+          {(['Operação', 'Inteligência & Finanças', 'Conteúdo', 'Governança'] as const).map(
+            (groupName) => {
+              const items = visibleNavItems.filter((i) => i.group === groupName);
+              if (items.length === 0) return null;
+              return (
+                <div key={groupName} className="space-y-1">
+                  <span className="px-2.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                    {groupName}
+                  </span>
+                  {items.map((item) => {
+                    const Icon = item.icon;
+                    const active = activeArea === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setActiveArea(item.id)}
+                        className={`w-full min-h-[38px] px-2.5 py-1.5 rounded-xl flex items-center gap-2.5 text-xs font-semibold text-left transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#0C1829] text-[#DFB858] shadow-xs'
+                            : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5'
+                        }`}
+                      >
+                        <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[#DFB858]' : 'text-slate-400'}`} />
+                        <span className="truncate">{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            },
+          )}
         </aside>
 
         {/* Active Area Canvas */}
@@ -507,7 +743,13 @@ const AuthorizedAdminCommandCenter: React.FC<{
             <AdminOverviewTab
               period={analyticsPeriod}
               onChangePeriod={setAnalyticsPeriod}
+              customRange={analyticsCustomRange}
+              onChangeCustomRange={setAnalyticsCustomRange}
               analyticsSummary={analyticsSummary}
+              executiveSnapshot={executiveSnapshot}
+              technicalHealth={technicalHealth}
+              financeSummary={planningLoaded ? financeSummary : null}
+              roadmapSummary={planningLoaded ? roadmapSummary : null}
               analyticsLoading={analyticsLoading}
               users={users}
               leaderboardCount={leaderboardEntries.length}
@@ -519,6 +761,7 @@ const AuthorizedAdminCommandCenter: React.FC<{
                 void loadAnalytics(true);
                 void loadAudit();
                 void loadPersistentErrors();
+                setHealthTick((t) => t + 1);
               }}
               onNavigateTab={(tabId) => setActiveArea(tabId as AdminAreaId)}
             />
@@ -546,7 +789,10 @@ const AuthorizedAdminCommandCenter: React.FC<{
             <AdminAnalyticsFullTab
               period={analyticsPeriod}
               onChangePeriod={setAnalyticsPeriod}
+              customRange={analyticsCustomRange}
+              onChangeCustomRange={setAnalyticsCustomRange}
               summary={analyticsSummary}
+              executiveSnapshot={executiveSnapshot}
               loading={analyticsLoading}
               onRefresh={() => void loadAnalytics(true)}
               onOpenExports={() => setActiveArea('relatorios_exportacoes')}
@@ -561,6 +807,165 @@ const AuthorizedAdminCommandCenter: React.FC<{
               canManageModules={hasAdminPermission(adminAccess, 'modules:manage')}
               onConfigSaved={setAppConfig}
               onAuditChanged={() => void loadAudit()}
+            />
+          )}
+
+          {activeArea === 'saude_firebase' && (
+            <AdminTechnicalHealthTab
+              health={technicalHealth}
+              onRefresh={() => {
+                void loadPersistentErrors();
+                setHealthTick((t) => t + 1);
+              }}
+              onOpenRoadmap={() => setActiveArea('roadmap')}
+              onOpenSimulators={() => setActiveArea('simuladores')}
+            />
+          )}
+
+          {activeArea === 'financeiro' && (
+            <AdminFinanceTab
+              expenses={expenses}
+              budgetConfig={budgetConfig}
+              summary={financeSummary}
+              canManage={hasAdminPermission(adminAccess, 'finance:manage')}
+              loading={planningLoading}
+              onRefresh={() => void loadPlanningData()}
+              onSaveExpense={async (payload) => {
+                if (!actorUid) return { ok: false, error: 'Sessão de operador inválida.' };
+                const res = await saveAdminExpense({ actorUid, ...payload });
+                if (res.ok && res.item) {
+                  setExpenses((prev) => {
+                    const filtered = prev.filter((e) => e.id !== res.item!.id);
+                    return [res.item!, ...filtered].sort((a, b) =>
+                      b.dateIso.localeCompare(a.dateIso),
+                    );
+                  });
+                  void loadAudit();
+                }
+                return { ok: res.ok, error: res.error };
+              }}
+              onDeleteExpense={async (expense) => {
+                if (!actorUid) return { ok: false, error: 'Sessão de operador inválida.' };
+                const res = await deleteAdminExpense({
+                  actorUid,
+                  expenseId: expense.id,
+                  title: expense.title,
+                });
+                if (res.ok) {
+                  setExpenses((prev) => prev.filter((e) => e.id !== expense.id));
+                  void loadAudit();
+                }
+                return res;
+              }}
+              onSaveBudgetConfig={async (payload) => {
+                if (!actorUid) return { ok: false, error: 'Sessão de operador inválida.' };
+                const res = await saveAdminFinanceConfig({ actorUid, ...payload });
+                if (res.ok && res.config) {
+                  setBudgetConfig(res.config);
+                  void loadAudit();
+                }
+                return { ok: res.ok, error: res.error };
+              }}
+            />
+          )}
+
+          {(activeArea === 'simuladores' || activeArea === 'monetizacao') && (
+            <AdminSimulatorsTab
+              key={activeArea}
+              initialMode={activeArea === 'monetizacao' ? 'monetization' : 'growth_infra'}
+              growthAssumptions={growthAssumptions}
+              onChangeGrowthAssumptions={setGrowthAssumptions}
+              monetizationAssumptions={monetizationAssumptions}
+              onChangeMonetizationAssumptions={setMonetizationAssumptions}
+              savedSimulations={savedSimulations}
+              realBaselineNote={`Base real carregada: ${users.length} contas · ${executiveSnapshot.mau} MAU · ${financeSummary.monthlyRecurringRunRateBrl.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}/mês recorrente registrado.`}
+              onSaveSimulation={async (payload) => {
+                if (!actorUid) return { ok: false, error: 'Sessão de operador inválida.' };
+                const res = await saveAdminSimulationRecord({ actorUid, ...payload });
+                if (res.ok && res.simulation) {
+                  setSavedSimulations((prev) => [res.simulation!, ...prev]);
+                  void loadAudit();
+                }
+                return { ok: res.ok, error: res.error };
+              }}
+              onDeleteSimulation={async (sim) => {
+                if (!actorUid) return { ok: false, error: 'Sessão de operador inválida.' };
+                const res = await deleteAdminSimulationRecord({
+                  actorUid,
+                  simulationId: sim.id,
+                  name: sim.name,
+                });
+                if (res.ok) {
+                  setSavedSimulations((prev) => prev.filter((s) => s.id !== sim.id));
+                  void loadAudit();
+                }
+                return res;
+              }}
+            />
+          )}
+
+          {activeArea === 'roadmap' && (
+            <AdminRoadmapTab
+              tasks={roadmapTasks}
+              summary={roadmapSummary}
+              isUsingDefaultTemplate={roadmapIsTemplate}
+              canManage={hasAdminPermission(adminAccess, 'roadmap:manage')}
+              loading={planningLoading}
+              onRefresh={() => void loadPlanningData()}
+              onInitializeDefaultTasks={async () => {
+                if (!actorUid) return;
+                const persisted: AdminRoadmapTask[] = [];
+                for (const tpl of DEFAULT_TEVOK_ROADMAP_TASKS) {
+                  const res = await saveAdminRoadmapTask({
+                    actorUid,
+                    id: tpl.id,
+                    title: tpl.title,
+                    category: tpl.category,
+                    priority: tpl.priority,
+                    status: tpl.status,
+                    description: tpl.description,
+                    dependencies: tpl.dependencies,
+                    dueDateIso: tpl.dueDateIso,
+                    owner: tpl.owner,
+                    plannedCostBrl: tpl.plannedCostBrl,
+                    actualCostBrl: tpl.actualCostBrl,
+                    completionCriteria: tpl.completionCriteria,
+                  });
+                  if (res.ok && res.task) persisted.push(res.task);
+                }
+                if (persisted.length > 0) {
+                  setRoadmapTasks(persisted);
+                  setRoadmapIsTemplate(false);
+                  void loadAudit();
+                }
+              }}
+              onSaveTask={async (payload) => {
+                if (!actorUid) return { ok: false, error: 'Sessão de operador inválida.' };
+                const res = await saveAdminRoadmapTask({ actorUid, ...payload });
+                if (res.ok && res.task) {
+                  setRoadmapTasks((prev) => {
+                    const base = roadmapIsTemplate ? [] : prev;
+                    const filtered = base.filter((t) => t.id !== res.task!.id);
+                    return [res.task!, ...filtered];
+                  });
+                  setRoadmapIsTemplate(false);
+                  void loadAudit();
+                }
+                return { ok: res.ok, error: res.error };
+              }}
+              onDeleteTask={async (task) => {
+                if (!actorUid) return { ok: false, error: 'Sessão de operador inválida.' };
+                const res = await deleteAdminRoadmapTask({
+                  actorUid,
+                  taskId: task.id,
+                  title: task.title,
+                });
+                if (res.ok) {
+                  setRoadmapTasks((prev) => prev.filter((t) => t.id !== task.id));
+                  void loadAudit();
+                }
+                return res;
+              }}
             />
           )}
 
@@ -635,6 +1040,17 @@ const AuthorizedAdminCommandCenter: React.FC<{
               auditLoading={auditLoading}
               analyticsSummary={analyticsSummary}
               analyticsPeriod={analyticsPeriod}
+              periodLabelOverride={executiveSnapshot.periodLabel}
+              executiveSnapshot={executiveSnapshot}
+              technicalHealth={technicalHealth}
+              financeSummary={financeSummary}
+              expenses={expenses}
+              growthSimulation={growthSimulation}
+              monetizationSimulation={monetizationSimulation}
+              savedSimulations={savedSimulations}
+              roadmapTasks={roadmapTasks}
+              roadmapSummary={roadmapSummary}
+              planningLoading={planningLoading}
               users={users}
               leaderboardEntries={leaderboardEntries}
               sessionLogs={sessionLogs}
@@ -663,3 +1079,4 @@ const AuthorizedAdminCommandCenter: React.FC<{
     </div>
   );
 };
+

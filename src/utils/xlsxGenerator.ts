@@ -19,6 +19,7 @@ export interface XlsxSheetInput {
   rows: Array<Array<string | number | boolean | null | undefined>>;
   freezeHeader?: boolean;
   autoFilter?: boolean;
+  highlightLastRow?: boolean;
 }
 
 const CRC_TABLE = (() => {
@@ -77,12 +78,12 @@ function columnIndexToLetters(colIndex: number): string {
   return result;
 }
 
-interface ZipEntry {
+export interface ZipEntry {
   path: string;
   data: Uint8Array;
 }
 
-function createZipArchive(entries: ZipEntry[]): Uint8Array {
+export function createZipArchive(entries: ZipEntry[]): Uint8Array {
   const encoder = new TextEncoder();
   const localParts: Uint8Array[] = [];
   const centralParts: Uint8Array[] = [];
@@ -208,10 +209,11 @@ export function buildXlsxWorkbookBytes(sheetsInput: readonly XlsxSheetInput[]): 
       rowXmlParts.push(`<row r="1" ht="22" customHeight="1">${headerCells}</row>`);
     }
 
-    // Data rows (style 2 = odd zebra, style 0 = default)
+    // Data rows (style 3 = bold total row, style 2 = odd zebra, style 0 = default)
     sheet.rows.forEach((rowVals, rIdx) => {
       const rowNum = rIdx + 2;
-      const cellStyle = rIdx % 2 === 1 ? '2' : '0';
+      const isTotalRow = Boolean(sheet.highlightLastRow && rIdx === sheet.rows.length - 1);
+      const cellStyle = isTotalRow ? '3' : rIdx % 2 === 1 ? '2' : '0';
       const cellsXml: string[] = [];
       for (let cIdx = 0; cIdx < sheet.columns.length; cIdx++) {
         const val = rowVals[cIdx];
@@ -279,25 +281,28 @@ export function buildXlsxWorkbookBytes(sheetsInput: readonly XlsxSheetInput[]): 
   const stylesXml =
     `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
     `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
-    `<fonts count="2">` +
+    `<fonts count="3">` +
     `<font><sz val="10"/><color rgb="FF111827"/><name val="Calibri"/></font>` +
     `<font><b/><sz val="10"/><color rgb="FFDFB858"/><name val="Calibri"/></font>` +
+    `<font><b/><sz val="10"/><color rgb="FF0C1829"/><name val="Calibri"/></font>` +
     `</fonts>` +
-    `<fills count="4">` +
+    `<fills count="5">` +
     `<fill><patternFill patternType="none"/></fill>` +
     `<fill><patternFill patternType="gray125"/></fill>` +
     `<fill><patternFill patternType="solid"><fgColor rgb="FF0C1829"/></patternFill></fill>` +
     `<fill><patternFill patternType="solid"><fgColor rgb="FFF8FAFC"/></patternFill></fill>` +
+    `<fill><patternFill patternType="solid"><fgColor rgb="FFFEF3C7"/></patternFill></fill>` +
     `</fills>` +
     `<borders count="2">` +
     `<border><left/><right/><top/><bottom/><diagonal/></border>` +
     `<border><left style="thin"><color rgb="FFE2E8F0"/></left><right style="thin"><color rgb="FFE2E8F0"/></right><top style="thin"><color rgb="FFE2E8F0"/></top><bottom style="thin"><color rgb="FFE2E8F0"/></bottom><diagonal/></border>` +
     `</borders>` +
     `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
-    `<cellXfs count="3">` +
+    `<cellXfs count="4">` +
     `<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0"/>` +
     `<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center"/></xf>` +
     `<xf numFmtId="0" fontId="0" fillId="3" borderId="1" xfId="0" applyFill="1"/>` +
+    `<xf numFmtId="0" fontId="2" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1"/>` +
     `</cellXfs>` +
     `</styleSheet>`;
 

@@ -33,23 +33,50 @@ export interface StructuredChangelogEntry {
  * Padrão obrigatório: MAJOR.MINOR.PATCH, onde cada posição assume valores de 0 a 9.
  * Incremento único por ciclo de atualização concluído.
  */
-export const PREVIOUS_APP_VERSION = '0.5.9';
-export const APP_VERSION = '0.6.0';
+export const PREVIOUS_APP_VERSION = '0.6.0';
+export const APP_VERSION = '0.6.1';
 export const APP_RELEASE_DATE = '30/12/2026';
 export const APP_VERSION_COMPATIBILITY =
-  'Compatível retroativamente com 100% dos perfis existentes: ajusta exclusivamente a categoria Mestre para 3 divisões (Mestre III → II → I, 145.000 / 170.000 / 195.000+ XP = rank máximo), totalizando 38 degraus oficiais sem reduzir ou perder XP/histórico; normaliza silenciosamente rótulos antigos Mestre IV/V; corrige e enriquece o painel "Todas as 8 Categorias" com XP acumulado, XP necessário por divisão, XP restante, barras de progresso e indicação explícita de rank máximo; reformula o cartão compartilhável de Ranking nos formatos 1:1, 9:16 e 4:5 com hierarquia visual equilibrada para 1º, 2º e 3º colocados; e reforça a estabilidade e privacidade do compartilhamento a partir do modal de perfil aberto no ranking.';
+  'Compatível retroativamente com 100% dos perfis, contas, XP, ranks, conquistas, colecionáveis e as 14 áreas administrativas anteriores: expande a Central Administrativa de 14 para 19 áreas integradas (adicionando Saúde & Firebase, Central Financeira, Simuladores, Monetização e Roadmap Estratégico sob o mesmo RBAC de 6 papéis agora com 24 permissões), amplia Analytics para DAU/WAU/MAU, Retenção D1/D7/D30, reativação e períodos 12m/personalizado com classificação explícita (REAL/ESTIMADO/SIMULADO/INDISPONÍVEL), eleva a central de relatórios de 15 para 22 relatórios e cria o botão "Exportar Pacote para Análise com ChatGPT (.zip)" sincronizado em snapshot único com isolamento estrito LGPD.';
 
 /**
  * Versão interna de esquema de cache do PWA (Workbox/Cache Storage).
  * Mantida separada de APP_VERSION para nunca confundir a versão oficial do aplicativo
  * com a versão interna do armazenamento de cache.
  */
-export const PWA_CACHE_SCHEMA_VERSION = 'v20';
+export const PWA_CACHE_SCHEMA_VERSION = 'v21';
 
 /**
  * Histórico estruturado recente (categorias padronizadas) para consulta no Painel Admin.
  */
 export const STRUCTURED_CHANGELOG_ENTRIES: readonly StructuredChangelogEntry[] = [
+  {
+    version: '0.6.1',
+    date: '30/12/2026',
+    category: 'Added',
+    module: 'Central Administrativa — Inteligência Executiva, Saúde Técnica, Finanças, Simuladores & Roadmap',
+    description:
+      'Expansão da Central Administrativa de 14 para 19 áreas (preservando integralmente todas as 14 anteriores, 6 papéis RBAC e Dry-Run): Dashboard Executivo com DAU/WAU/MAU, coortes D1/D7/D30, reativação 14d e períodos 12m/custom com selos explícitos REAL/ESTIMADO/SIMULADO/INDISPONÍVEL; aba Saúde & Firebase separando telemetria real de sessão de lacunas Cloud Billing/Monitoring; Central Financeira persistida em /admin_expenses e /admin_finance_config (BRL/USD, orçamento vs realizado, custo/MAU); Simuladores 100% isolados em /admin_simulations (Crescimento/Infra 3/6/12/24m, 4 Cenários Financeiros, Monetização & Break-Even); e Roadmap Estratégico em 9 frentes (/admin_roadmap) sem auto-conclusão.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.6.1',
+    date: '30/12/2026',
+    category: 'Added',
+    module: '22 Relatórios Oficiais & Pacote Sincronizado para Análise com ChatGPT (.zip)',
+    description:
+      'Central de Relatórios ampliada de 15 para 22 relatórios em PDF, XLSX, CSV e JSON (+7: Saúde Firebase, Custos/Despesas, Projeções/Simulações, Monetização, Escalabilidade, Roadmap/Pendências e Auditoria de Dados). Adicionado fluxo "Exportar Pacote para Análise com ChatGPT (.zip)" + download individual de 14 arquivos gerados do mesmo snapshot sincronizado (Prompt .md, Dossiê Executivo PDF, Excel multi-abas, JSON estruturado, 6 CSVs, Metodologia, Fontes/Limitações, Simulações selecionadas e Infra/Roadmap) com garantia estrita LGPD e registro em /admin_reports.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.6.1',
+    date: '30/12/2026',
+    category: 'Security',
+    module: 'RBAC (24 Permissões), Regras Firestore Endurecidas & Carregamento Sob Demanda',
+    description:
+      'Adicionadas 6 permissões granulares ao RBAC de 6 papéis (health:view, finance:view, finance:manage, simulators:use, roadmap:view, roadmap:manage) e regras endurecidas no Cloud Firestore para /admin_expenses, /admin_finance_config, /admin_simulations, /admin_roadmap e formato zip em /admin_reports (validadas via ESLint com 0 erros/avisos e implantadas). Consultas administrativas permanecem limitadas (limit <= 150) e sob demanda (lazy-load sem polling), preservando bloqueio absoluto de /private/* e study_data/library.',
+    impact: 'Alto',
+  },
   {
     version: '0.6.0',
     date: '30/12/2026',
@@ -776,6 +803,12 @@ export const STRUCTURED_CHANGELOG_ENTRIES: readonly StructuredChangelogEntry[] =
  * Histórico resumido das versões oficiais concluídas (mais recente primeiro).
  */
 export const OFFICIAL_RELEASE_HISTORY: readonly VersionReleaseMeta[] = [
+  {
+    version: '0.6.1',
+    date: '30/12/2026',
+    summary:
+      'Expansão da Central Administrativa — Inteligência, Analytics, Finanças, Simuladores, Roadmap & Pacote ChatGPT (+0.0.1, esquema PWA v21): preservação integral das 14 áreas anteriores, RBAC de 6 papéis e Dry-Run, somando 5 novas áreas (Saúde & Firebase, Central Financeira, Simuladores, Monetização e Roadmap Estratégico em 9 frentes); Analytics Executivo com DAU/WAU/MAU, retenção D1/D7/D30, reativação 14d, períodos 12m/personalizado e classificação explícita REAL/ESTIMADO/SIMULADO/INDISPONÍVEL; 22 relatórios oficiais (PDF/XLSX/CSV/JSON) + exportação sincronizada "Pacote para Análise com ChatGPT (.zip)" com 14 arquivos e download individual; persistência sob demanda em /admin_expenses, /admin_finance_config, /admin_simulations e /admin_roadmap com regras Firestore validadas via ESLint e implantadas; e isolamento LGPD absoluto.',
+  },
   {
     version: '0.6.0',
     date: '30/12/2026',

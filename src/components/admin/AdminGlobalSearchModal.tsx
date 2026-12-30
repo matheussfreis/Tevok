@@ -48,8 +48,50 @@ export const AdminGlobalSearchModal: React.FC<AdminGlobalSearchModalProps> = ({
     const q = query.trim().toLowerCase();
     const out: AdminSearchTarget[] = [];
 
+    const STRATEGIC_AREAS: AdminSearchTarget[] = [
+      {
+        tabId: 'saude_firebase',
+        label: 'Saúde Técnica & Firebase',
+        subtitle: 'Telemetria de sessão, cotas Spark/Blaze, App Check e prontidão Android',
+        kind: 'Inteligência',
+      },
+      {
+        tabId: 'financeiro',
+        label: 'Central Financeira & Despesas',
+        subtitle: 'Despesas manuais (BRL/USD), orçamento mensal/anual e custo por MAU',
+        kind: 'Financeiro',
+      },
+      {
+        tabId: 'simuladores',
+        label: 'Simuladores (Crescimento, Infra & Cenários)',
+        subtitle: 'Projeções isoladas de 3/6/12/24 meses sem impacto em produção',
+        kind: 'Simulador',
+      },
+      {
+        tabId: 'monetizacao',
+        label: 'Simulador de Monetização & Break-Even',
+        subtitle: 'Planos mensal/anual, taxas de loja, receita líquida e ponto de equilíbrio',
+        kind: 'Simulador',
+      },
+      {
+        tabId: 'roadmap',
+        label: 'Roadmap Estratégico (9 Frentes)',
+        subtitle: 'Infraestrutura, Firebase, Android, Segurança, LGPD, Monetização e Lançamento',
+        kind: 'Planejamento',
+      },
+      {
+        tabId: 'relatorios_exportacoes',
+        label: 'Exportar Pacote para Análise com ChatGPT (.zip)',
+        subtitle: 'Dossiê executivo PDF + XLSX + JSON + CSVs + metodologia + prompt pronto',
+        kind: 'Exportação',
+      },
+    ];
+
     if (!q) {
-      for (const r of ADMIN_REPORT_CATALOG.slice(0, 4)) {
+      for (const area of STRATEGIC_AREAS.slice(0, 4)) {
+        out.push(area);
+      }
+      for (const r of ADMIN_REPORT_CATALOG.slice(0, 3)) {
         out.push({
           tabId: 'relatorios_exportacoes',
           label: r.title,
@@ -57,7 +99,7 @@ export const AdminGlobalSearchModal: React.FC<AdminGlobalSearchModalProps> = ({
           kind: 'Relatório',
         });
       }
-      for (const m of MANAGED_MODULES.slice(0, 4)) {
+      for (const m of MANAGED_MODULES.slice(0, 3)) {
         out.push({
           tabId: 'modulos',
           label: m.name,
@@ -66,6 +108,16 @@ export const AdminGlobalSearchModal: React.FC<AdminGlobalSearchModalProps> = ({
         });
       }
       return out;
+    }
+
+    for (const area of STRATEGIC_AREAS) {
+      if (
+        area.label.toLowerCase().includes(q) ||
+        area.subtitle.toLowerCase().includes(q) ||
+        area.tabId.toLowerCase().includes(q)
+      ) {
+        out.push(area);
+      }
     }
 
     for (const u of users) {
