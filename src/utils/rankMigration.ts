@@ -18,6 +18,7 @@ import type {
   TeolearnState,
 } from '../types/teolearn';
 import {
+  isInvalidMestreDivisionString,
   isLegacyRankString,
   resolveRankFromXp,
 } from './rankSystem';
@@ -89,7 +90,12 @@ export function isLegacyProfileNeedingRankMigration(state: TeolearnState): boole
 function remapRankHistoryEntries(entries: RankHistoryEntry[] | undefined): RankHistoryEntry[] {
   if (!Array.isArray(entries) || entries.length === 0) return [];
   return entries.map((entry) => {
-    if (!isLegacyRankString(entry.rankTitle) && !isLegacyRankString(entry.badgeLabel)) {
+    const needsFix =
+      isLegacyRankString(entry.rankTitle) ||
+      isLegacyRankString(entry.badgeLabel) ||
+      isInvalidMestreDivisionString(entry.rankTitle) ||
+      isInvalidMestreDivisionString(entry.badgeLabel);
+    if (!needsFix) {
       return entry;
     }
     const recomputed = resolveRankFromXp(entry.xp);
@@ -193,12 +199,49 @@ export function migrateUserRankState(
   const safeXp = Math.max(0, Math.floor(Number.isFinite(state.xp) ? state.xp : 0));
   const computed = resolveRankFromXp(safeXp);
 
-  // Already migrated? Strict idempotent no-op!
+  // Already migrated? Strict idempotent no-op, EXCEPT silent normalization of obsolete Mestre IV/V strings
   if ((state.profile.rankMigrationVersion ?? 0) >= RANK_MIGRATION_VERSION) {
+    const hasInvalidTitle = isInvalidMestreDivisionString(state.profile.algorithmRankTitle);
+    const hasInvalidNoticeTitle =
+      isInvalidMestreDivisionString(state.profile.rankMigrationNotice?.newRankTitle);
+    const hasInvalidHistory = (state.rankHistory ?? []).some(
+      (entry) =>
+        isInvalidMestreDivisionString(entry.rankTitle) ||
+        isInvalidMestreDivisionString(entry.badgeLabel),
+    );
+    if (!hasInvalidTitle && !hasInvalidNoticeTitle && !hasInvalidHistory) {
+      return {
+        state,
+        migrated: false,
+        changed: false,
+        remappedAchievements: 0,
+        newlySyncedAchievements: 0,
+        newRankTitle: computed.fullTitle,
+      };
+    }
+    const normalizedHistory = hasInvalidHistory
+      ? remapRankHistoryEntries(state.rankHistory)
+      : state.rankHistory;
+    const normalizedNotice =
+      state.profile.rankMigrationNotice && hasInvalidNoticeTitle
+        ? {
+            ...state.profile.rankMigrationNotice,
+            newRankTitle: computed.fullTitle,
+          }
+        : state.profile.rankMigrationNotice;
     return {
-      state,
+      state: {
+        ...state,
+        rankHistory: normalizedHistory,
+        profile: {
+          ...state.profile,
+          category: computed.title,
+          algorithmRankTitle: hasInvalidTitle ? computed.fullTitle : state.profile.algorithmRankTitle,
+          ...(normalizedNotice ? { rankMigrationNotice: normalizedNotice } : {}),
+        },
+      },
       migrated: false,
-      changed: false,
+      changed: true,
       remappedAchievements: 0,
       newlySyncedAchievements: 0,
       newRankTitle: computed.fullTitle,

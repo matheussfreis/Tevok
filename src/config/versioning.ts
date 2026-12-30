@@ -33,23 +33,50 @@ export interface StructuredChangelogEntry {
  * Padrão obrigatório: MAJOR.MINOR.PATCH, onde cada posição assume valores de 0 a 9.
  * Incremento único por ciclo de atualização concluído.
  */
-export const PREVIOUS_APP_VERSION = '0.5.8';
-export const APP_VERSION = '0.5.9';
+export const PREVIOUS_APP_VERSION = '0.5.9';
+export const APP_VERSION = '0.6.0';
 export const APP_RELEASE_DATE = '30/12/2026';
 export const APP_VERSION_COMPATIBILITY =
-  'Compatível retroativamente com 100% dos perfis existentes: introduz o novo sistema ascendente de 8 categorias × 5 divisões (Ferro V → Mestre I, 40 faixas) com XP como referência oficial balanceada, migração idempotente única (rankMigrationVersion = 2) preservando integralmente XP, histórico, conquistas e recompensas sem duplicações, notificação única persistida no Firestore apenas para usuários antigos migrados, atualização das conquistas de rank mantendo IDs/datas/destaques, redesenho visual do Rank individual separado do Ranking geral, correção definitiva da ordem do pódio (1º → 2º → 3º no mobile e 2º | 1º | 3º no desktop) e manutenção da arquitetura leve com fila local em IndexedDB.';
+  'Compatível retroativamente com 100% dos perfis existentes: ajusta exclusivamente a categoria Mestre para 3 divisões (Mestre III → II → I, 145.000 / 170.000 / 195.000+ XP = rank máximo), totalizando 38 degraus oficiais sem reduzir ou perder XP/histórico; normaliza silenciosamente rótulos antigos Mestre IV/V; corrige e enriquece o painel "Todas as 8 Categorias" com XP acumulado, XP necessário por divisão, XP restante, barras de progresso e indicação explícita de rank máximo; reformula o cartão compartilhável de Ranking nos formatos 1:1, 9:16 e 4:5 com hierarquia visual equilibrada para 1º, 2º e 3º colocados; e reforça a estabilidade e privacidade do compartilhamento a partir do modal de perfil aberto no ranking.';
 
 /**
  * Versão interna de esquema de cache do PWA (Workbox/Cache Storage).
  * Mantida separada de APP_VERSION para nunca confundir a versão oficial do aplicativo
  * com a versão interna do armazenamento de cache.
  */
-export const PWA_CACHE_SCHEMA_VERSION = 'v19';
+export const PWA_CACHE_SCHEMA_VERSION = 'v20';
 
 /**
  * Histórico estruturado recente (categorias padronizadas) para consulta no Painel Admin.
  */
 export const STRUCTURED_CHANGELOG_ENTRIES: readonly StructuredChangelogEntry[] = [
+  {
+    version: '0.6.0',
+    date: '30/12/2026',
+    category: 'Changed',
+    module: 'Sistema de Ranks — Mestre em 3 Divisões (38 Faixas)',
+    description:
+      'Categoria Mestre ajustada exclusivamente para 3 divisões: Mestre III (145.000 XP), Mestre II (170.000 XP) e Mestre I (195.000+ XP, rank máximo sem divisão inexistente). As outras 7 categorias (Ferro a Líder) preservam 5 divisões (V → I). Total oficial atualizado para 38 degraus. Conquista ach-rank-mestre atualizada para Mestre III e rótulos residuais Mestre IV/V normalizados silenciosamente sem reexibir o aviso de migração da v0.5.9.',
+    impact: 'Alto',
+  },
+  {
+    version: '0.6.0',
+    date: '30/12/2026',
+    category: 'Fixed',
+    module: 'Painel de Categorias & Cálculo de XP por Divisão',
+    description:
+      'Fonte única de verdade getDivisionsForCategory() em rankSystem.ts integrada ao painel "Todas as 8 Categorias" (AdaptiveModule.tsx): exibe XP acumulado do usuário, XP necessário por divisão (com "0 XP (inicial)" em Ferro V, eliminando "/0"), XP restante não negativo, barras de progresso por categoria e divisão, destaque da divisão atual, metas recomendadas inclusive para Mestre e estado explícito de "Rank máximo alcançado · Mestre I".',
+    impact: 'Alto',
+  },
+  {
+    version: '0.6.0',
+    date: '30/12/2026',
+    category: 'Improved',
+    module: 'Cartão Compartilhável de Ranking & Modal de Perfil',
+    description:
+      'renderRankingBody em shareCardCanvas.ts redesenhado com layouts Navy & Gold dedicados para 1:1 (1080×1080), 9:16 (1080×1920) e 4:5 (1080×1350), eliminando estouros, sobreposição de texto e proporção exagerada no 1º lugar. Hierarquia clara para 1º (ouro/coroa), 2º (prata) e 3º (bronze), avatar com foto real respeitando privacidade ou monograma Navy & Gold. LeaderboardProfileModal.tsx agora memoiza o input e usa key={entry.entryId} para garantir que o compartilhamento reflita exclusivamente o perfil aberto.',
+    impact: 'Alto',
+  },
   {
     version: '0.5.9',
     date: '30/12/2026',
@@ -749,6 +776,12 @@ export const STRUCTURED_CHANGELOG_ENTRIES: readonly StructuredChangelogEntry[] =
  * Histórico resumido das versões oficiais concluídas (mais recente primeiro).
  */
 export const OFFICIAL_RELEASE_HISTORY: readonly VersionReleaseMeta[] = [
+  {
+    version: '0.6.0',
+    date: '30/12/2026',
+    summary:
+      'Correções e Aprimoramentos do Sistema de Ranking (+0.0.1 rollover, esquema PWA v20): Mestre ajustado exclusivamente para 3 divisões (Mestre III: 145k, Mestre II: 170k, Mestre I: 195k+ = rank máximo), mantendo 5 divisões de Ferro a Líder (38 faixas totais); normalização silenciosa de Mestre IV/V; ach-rank-mestre atualizada para Mestre III; painel "Todas as 8 Categorias" corrigido com detalhamento por divisão, XP acumulado/necessário/restante, barras de progresso e eliminação de "/0"; redesenho completo do cartão compartilhável de Ranking em 1:1, 9:16 e 4:5 com hierarquia equilibrada para 1º, 2º e 3º colocados e avatar com monograma/foto privada; e memoização/key por entryId no modal de perfil do ranking garantindo fidelidade do compartilhamento.',
+  },
   {
     version: '0.5.9',
     date: '30/12/2026',

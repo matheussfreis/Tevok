@@ -1,9 +1,32 @@
 # Tevok — CHANGELOG
 
-Versão atual: 0.5.9
+Versão atual: 0.6.0
 
 Registro oficial, permanente e cronológico das alterações concluídas no Tevok.
 Padrão de versionamento: `MAJOR.MINOR.PATCH` (dígitos de `0` a `9` em cada posição, incremento único por ciclo concluído).
+
+---
+
+## [0.6.0] — 30/12/2026
+
+### Changed
+- **Categoria Mestre com Exatamente 3 Divisões (38 Faixas Totais)** (`src/utils/rankSystem.ts`, `src/engine/adaptiveEngine.ts`, `src/data/achievementsData.ts`, `src/utils/rankMigration.ts`): ajustada exclusivamente a categoria **Mestre** para possuir **3 divisões** (`Mestre III → II → I`), preservando **5 divisões** (`V → I`) em todas as outras 7 categorias (`Ferro` a `Líder`). Nenhuma referência ativa a `Mestre IV` ou `Mestre V` permanece no código, tabela de XP ou conquistas (`ach-rank-mestre` atualizada para `Mestre III`):
+
+| Divisão | Faixa de XP | Requisito de entrada | Passo | Status |
+| :--- | :--- | :--- | :--- | :--- |
+| **Mestre III** | `145.000 – 169.999 XP` | `145.000 XP` | `+25.000 XP` para II | Divisão inicial |
+| **Mestre II** | `170.000 – 194.999 XP` | `170.000 XP` | `+25.000 XP` para I | Divisão intermediária |
+| **Mestre I** | `195.000+ XP` | `195.000 XP` | — | **Rank máximo** (sem próxima divisão) |
+
+- **Normalização Silenciosa de Rótulos Residuais** (`src/utils/rankMigration.ts`): perfis já migrados (`rankMigrationVersion = 2`) que possuam strings antigas `Mestre IV` ou `Mestre V` em `algorithmRankTitle`, `rankMigrationNotice` ou `rankHistory` são normalizados automaticamente a partir do `xp` preservado, sem reexibir o aviso de migração da `v0.5.9`. — *Módulo: Ranks / Migração · Impacto: Alto*
+
+### Fixed
+- **Cálculo de XP e Detalhamento por Divisão no Painel "Todas as 8 Categorias"** (`src/utils/rankSystem.ts`, `src/components/AdaptiveModule.tsx`, `src/utils/rankOverview.ts`, `src/components/RankEmblem.tsx`): criada a função centralizada `getDivisionsForCategory()` como fonte única de verdade. O painel de categorias agora exibe XP acumulado do usuário, XP necessário para cada divisão (`0 XP (inicial)` em Ferro V, eliminando exibições `/0`), XP restante não negativo, barras de progresso por categoria e divisão, destaque da divisão atual, metas recomendadas inclusive para Mestre e estado explícito **Rank máximo alcançado · Mestre I** (sem XP para divisão inexistente). — *Módulo: Ranks / Interface · Impacto: Alto*
+- **Compartilhamento a Partir do Perfil Aberto no Ranking** (`src/components/LeaderboardProfileModal.tsx`, `src/utils/shareBuilders.ts`): memoização de `buildRankingShareInput(entry)` via `useMemo` e adição de `key={entry.entryId}` em `<ShareStudyButton>`, garantindo que abrir outro perfil no ranking e tocar em Compartilhar gere sempre o cartão daquele perfil selecionado (respeitando anonimato e visibilidade da foto), sem vazamento de dados do usuário logado ou reinício indevido da edição. — *Módulo: Ranking / Compartilhamento · Impacto: Alto*
+
+### Improved
+- **Redesenho do Cartão Compartilhável de Ranking (1:1, 9:16 e 4:5)** (`src/utils/shareCardCanvas.ts`): reescrita completa de `renderRankingBody` eliminando texto estourado (`"1º lugar no Ranking"` em fonte gigante), colisões de linha de base e visual desproporcional do 1º lugar. Layouts dedicados em Navy & Gold para **Quadrado 1:1**, **Stories 9:16** e **Feed 4:5** com hierarquia clara para **1º (ouro/coroa)**, **2º (prata)** e **3º (bronze)**, avatar via `drawProfileAvatarCircle` (foto privada ou monograma Navy & Gold), rank/divisão, XP, métricas e margens seguras. — *Módulo: Compartilhamento Visual · Impacto: Alto*
+- **Cópia Consistente e Suíte de Testes `v0.6.0`** (`src/components/Layout.tsx`, `src/components/Dashboard.tsx`, `src/components/AppTutorialModal.tsx`, `src/utils/v060RankingFixes.test.ts`, `src/utils/v059RankSystem.test.ts`, `src/engine/adaptiveEngine.test.ts`): alinhados rótulos de menu/ajuda e adicionada suíte cobrindo todos os `10` cenários obrigatórios. Versão oficial elevada de `0.5.9` para `0.6.0` (esquema PWA `v20`). — *Módulo: Qualidade / Versionamento · Impacto: Médio*
 
 ---
 

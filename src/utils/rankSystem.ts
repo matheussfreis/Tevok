@@ -1,18 +1,19 @@
 /**
- * Canonical 8-category × 5-division (40-tier) ascending rank system for Tevok v0.5.9.
+ * Canonical 8-category ascending rank system for Tevok v0.6.0 (38 total tiers).
  *
  * Categories (lowest → highest):
- *   1. Ferro     (0 – 2.500 XP,       500 / divisão)
- *   2. Bronze    (2.500 – 7.500 XP,   1.000 / divisão)
- *   3. Prata     (7.500 – 16.500 XP,  1.800 / divisão)
- *   4. Ouro      (16.500 – 32.000 XP, 3.100 / divisão)
- *   5. Platina   (32.000 – 56.000 XP, 4.800 / divisão)
- *   6. Diamante  (56.000 – 92.000 XP, 7.200 / divisão)
- *   7. Líder     (92.000 – 145.000 XP, 10.600 / divisão)
- *   8. Mestre    (145.000 – 220.000 XP, 15.000 / divisão)
+ *   1. Ferro     (0 – 2.500 XP,       500 / divisão,    5 divisões: V → I)
+ *   2. Bronze    (2.500 – 7.500 XP,   1.000 / divisão,  5 divisões: V → I)
+ *   3. Prata     (7.500 – 16.500 XP,  1.800 / divisão,  5 divisões: V → I)
+ *   4. Ouro      (16.500 – 32.000 XP, 3.100 / divisão,  5 divisões: V → I)
+ *   5. Platina   (32.000 – 56.000 XP, 4.800 / divisão,  5 divisões: V → I)
+ *   6. Diamante  (56.000 – 92.000 XP, 7.200 / divisão,  5 divisões: V → I)
+ *   7. Líder     (92.000 – 145.000 XP, 10.600 / divisão, 5 divisões: V → I)
+ *   8. Mestre    (145.000 – 195.000+ XP, 25.000 / divisão, 3 divisões: III → II → I)
  *
- * Divisions inside each category (lowest → highest):
- *   V (entrada) → IV → III → II → I (máxima da categoria)
+ * Divisions:
+ *   - Ferro through Líder: V (entrada) → IV → III → II → I (máxima da categoria)
+ *   - Mestre (exclusivamente): III (145.000) → II (170.000) → I (195.000+, rank máximo)
  */
 
 import type {
@@ -23,6 +24,8 @@ import type {
 } from '../types/teolearn';
 
 export const RANK_DIVISIONS_ORDER: readonly RankDivisionNumber[] = [5, 4, 3, 2, 1];
+export const MESTRE_DIVISIONS_ORDER: readonly RankDivisionNumber[] = [3, 2, 1];
+export const TOTAL_RANK_TIERS = 38;
 
 export const DIVISION_TO_ROMAN: Record<RankDivisionNumber, RankDivisionRoman> = {
   5: 'V',
@@ -71,8 +74,10 @@ export interface RankCategorySpec {
   readonly rank: number; // 1 (Ferro) → 8 (Mestre)
   readonly id: string;
   readonly title: MinistryCategory;
+  readonly divisionCount: 3 | 5;
+  readonly divisions: readonly RankDivisionNumber[];
   readonly minXp: number;
-  readonly maxXp: number; // exclusive upper bound for division math (next category minXp)
+  readonly maxXp: number; // next category minXp (or Mestre I max threshold)
   readonly divisionStepXp: number;
   readonly suggestedDepth: AcademicDepth;
   readonly description: string;
@@ -84,6 +89,8 @@ export const RANK_CATEGORY_SPECS: readonly RankCategorySpec[] = [
     rank: 1,
     id: 'ferro',
     title: 'Ferro',
+    divisionCount: 5,
+    divisions: RANK_DIVISIONS_ORDER,
     minXp: 0,
     maxXp: 2500,
     divisionStepXp: 500,
@@ -108,6 +115,8 @@ export const RANK_CATEGORY_SPECS: readonly RankCategorySpec[] = [
     rank: 2,
     id: 'bronze',
     title: 'Bronze',
+    divisionCount: 5,
+    divisions: RANK_DIVISIONS_ORDER,
     minXp: 2500,
     maxXp: 7500,
     divisionStepXp: 1000,
@@ -132,6 +141,8 @@ export const RANK_CATEGORY_SPECS: readonly RankCategorySpec[] = [
     rank: 3,
     id: 'prata',
     title: 'Prata',
+    divisionCount: 5,
+    divisions: RANK_DIVISIONS_ORDER,
     minXp: 7500,
     maxXp: 16500,
     divisionStepXp: 1800,
@@ -156,6 +167,8 @@ export const RANK_CATEGORY_SPECS: readonly RankCategorySpec[] = [
     rank: 4,
     id: 'ouro',
     title: 'Ouro',
+    divisionCount: 5,
+    divisions: RANK_DIVISIONS_ORDER,
     minXp: 16500,
     maxXp: 32000,
     divisionStepXp: 3100,
@@ -180,6 +193,8 @@ export const RANK_CATEGORY_SPECS: readonly RankCategorySpec[] = [
     rank: 5,
     id: 'platina',
     title: 'Platina',
+    divisionCount: 5,
+    divisions: RANK_DIVISIONS_ORDER,
     minXp: 32000,
     maxXp: 56000,
     divisionStepXp: 4800,
@@ -204,6 +219,8 @@ export const RANK_CATEGORY_SPECS: readonly RankCategorySpec[] = [
     rank: 6,
     id: 'diamante',
     title: 'Diamante',
+    divisionCount: 5,
+    divisions: RANK_DIVISIONS_ORDER,
     minXp: 56000,
     maxXp: 92000,
     divisionStepXp: 7200,
@@ -228,6 +245,8 @@ export const RANK_CATEGORY_SPECS: readonly RankCategorySpec[] = [
     rank: 7,
     id: 'lider',
     title: 'Líder',
+    divisionCount: 5,
+    divisions: RANK_DIVISIONS_ORDER,
     minXp: 92000,
     maxXp: 145000,
     divisionStepXp: 10600,
@@ -252,11 +271,13 @@ export const RANK_CATEGORY_SPECS: readonly RankCategorySpec[] = [
     rank: 8,
     id: 'mestre',
     title: 'Mestre',
+    divisionCount: 3,
+    divisions: MESTRE_DIVISIONS_ORDER,
     minXp: 145000,
-    maxXp: 220000,
-    divisionStepXp: 15000,
+    maxXp: 195000,
+    divisionStepXp: 25000,
     suggestedDepth: 'Acadêmico',
-    description: 'Ápice do percurso no Tevok: perseverança extraordinária, rigor de estudo e prática fiel.',
+    description: 'Ápice do percurso no Tevok (3 divisões: III → II → I): perseverança extraordinária, rigor de estudo e prática fiel.',
     theme: {
       accentHex: '#F2CE6D',
       highlightHex: '#FFF6CF',
@@ -275,27 +296,33 @@ export const RANK_CATEGORY_SPECS: readonly RankCategorySpec[] = [
 ] as const;
 
 export interface RankDivisionThresholdRow {
-  readonly order: number; // 1..40
+  readonly order: number; // 1..38
   readonly rank: number; // 1..8
   readonly category: MinistryCategory;
   readonly division: RankDivisionNumber;
   readonly divisionRoman: RankDivisionRoman;
   readonly fullTitle: string;
   readonly minXp: number;
-  readonly nextXp: number;
+  /** XP required to advance to the next tier, or null for Mestre I (max rank) */
+  readonly nextXp: number | null;
+  readonly isMax: boolean;
 }
 
 /**
- * Generates the exact 40-tier ascending progression table (Ferro V → Mestre I).
+ * Generates the exact 38-tier ascending progression table:
+ * Ferro V → Líder I (7 × 5 = 35 tiers) + Mestre III → Mestre I (3 tiers).
  */
 export function buildFullRankThresholdTable(): RankDivisionThresholdRow[] {
   const rows: RankDivisionThresholdRow[] = [];
   let order = 1;
-  for (const cat of RANK_CATEGORY_SPECS) {
-    for (let step = 0; step < 5; step++) {
-      const division = (5 - step) as RankDivisionNumber;
+  for (let cIdx = 0; cIdx < RANK_CATEGORY_SPECS.length; cIdx++) {
+    const cat = RANK_CATEGORY_SPECS[cIdx];
+    const isTopCategory = cIdx === RANK_CATEGORY_SPECS.length - 1;
+    for (let step = 0; step < cat.divisionCount; step++) {
+      const division = (cat.divisionCount - step) as RankDivisionNumber;
       const minXp = cat.minXp + step * cat.divisionStepXp;
-      const nextXp = cat.minXp + (step + 1) * cat.divisionStepXp;
+      const isMax = isTopCategory && division === 1;
+      const nextXp = isMax ? null : cat.minXp + (step + 1) * cat.divisionStepXp;
       rows.push({
         order: order++,
         rank: cat.rank,
@@ -305,6 +332,7 @@ export function buildFullRankThresholdTable(): RankDivisionThresholdRow[] {
         fullTitle: `${cat.title} ${DIVISION_TO_ROMAN[division]}`,
         minXp,
         nextXp,
+        isMax,
       });
     }
   }
@@ -338,14 +366,29 @@ export function formatRankFullTitle(
   return `${category} ${DIVISION_TO_ROMAN[division]}`;
 }
 
+export function formatCategoryRangeLabel(spec: Pick<RankCategorySpec, 'divisionCount'>): string {
+  return spec.divisionCount === 3 ? 'III → I' : 'V → I';
+}
+
+export function formatCategoryXpSpanLabel(
+  spec: Pick<RankCategorySpec, 'minXp' | 'maxXp' | 'divisionCount'>,
+): string {
+  const minLabel = spec.minXp.toLocaleString('pt-BR');
+  const maxLabel = spec.maxXp.toLocaleString('pt-BR');
+  return spec.divisionCount === 3
+    ? `${minLabel}–${maxLabel}+ XP`
+    : `${minLabel}–${maxLabel} XP`;
+}
+
 export interface ComputedRankDivision {
   readonly level: number; // 1 (Ferro) → 8 (Mestre)
   readonly orderIndex: number; // 0..7
   readonly title: MinistryCategory;
-  readonly subLevel: RankDivisionNumber; // 5 (entry) → 1 (top of category)
+  readonly divisionCount: 3 | 5;
+  readonly subLevel: RankDivisionNumber; // 5→1 (common) or 3→1 (Mestre)
   readonly divisionRoman: RankDivisionRoman;
-  readonly fullTitle: string; // e.g. 'Ouro III'
-  readonly badgeLabel: string; // e.g. 'Ouro III'
+  readonly fullTitle: string; // e.g. 'Ouro III' or 'Mestre II'
+  readonly badgeLabel: string; // e.g. 'Ouro III' or 'Mestre II'
   readonly suggestedDepth: AcademicDepth;
   readonly categoryMinXp: number;
   readonly categoryMaxXp: number;
@@ -362,7 +405,8 @@ export interface ComputedRankDivision {
 
 /**
  * Pure, authoritative XP → Rank & Division resolver.
- * Never decreases XP and guarantees monotonic ascending progression across all 40 tiers.
+ * Never decreases XP and guarantees monotonic ascending progression across all 38 tiers.
+ * Mestre resolves strictly to III (145.000), II (170.000), or I (195.000+, max rank).
  */
 export function resolveRankFromXp(rawXp: number): ComputedRankDivision {
   const xp = Math.max(0, Math.floor(Number.isFinite(rawXp) ? rawXp : 0));
@@ -377,15 +421,16 @@ export function resolveRankFromXp(rawXp: number): ComputedRankDivision {
   const current = RANK_CATEGORY_SPECS[currentIdx];
   const next = RANK_CATEGORY_SPECS[currentIdx + 1];
 
-  const rankSpan = current.maxXp - current.minXp;
+  const rankSpan = Math.max(1, current.maxXp - current.minXp);
   const clampedIntoRank = Math.max(0, xp - current.minXp);
-  const stepIndex = Math.min(4, Math.floor(clampedIntoRank / current.divisionStepXp));
-  const subLevel = (5 - stepIndex) as RankDivisionNumber;
+  const maxStepIndex = current.divisionCount - 1;
+  const stepIndex = Math.min(maxStepIndex, Math.floor(clampedIntoRank / current.divisionStepXp));
+  const subLevel = (current.divisionCount - stepIndex) as RankDivisionNumber;
   const divisionRoman = DIVISION_TO_ROMAN[subLevel];
 
   const subStart = current.minXp + stepIndex * current.divisionStepXp;
-  const subEnd = current.minXp + (stepIndex + 1) * current.divisionStepXp;
-  const isMaxed = !next && subLevel === 1 && xp >= current.maxXp;
+  const isMaxed = !next && subLevel === 1;
+  const subEnd = isMaxed ? subStart : current.minXp + (stepIndex + 1) * current.divisionStepXp;
 
   const progressPercent = isMaxed
     ? 100
@@ -402,8 +447,8 @@ export function resolveRankFromXp(rawXp: number): ComputedRankDivision {
     : subLevel > 1
       ? formatRankFullTitle(current.title, (subLevel - 1) as RankDivisionNumber)
       : next
-        ? formatRankFullTitle(next.title, 5)
-        : 'Formação Contínua';
+        ? formatRankFullTitle(next.title, next.divisionCount)
+        : 'Patamar máximo';
 
   const fullTitle = formatRankFullTitle(current.title, subLevel);
 
@@ -411,6 +456,7 @@ export function resolveRankFromXp(rawXp: number): ComputedRankDivision {
     level: current.rank,
     orderIndex: currentIdx,
     title: current.title,
+    divisionCount: current.divisionCount,
     subLevel,
     divisionRoman,
     fullTitle,
@@ -430,6 +476,70 @@ export function resolveRankFromXp(rawXp: number): ComputedRankDivision {
   };
 }
 
+export interface CategoryDivisionProgress {
+  readonly order: number;
+  readonly category: MinistryCategory;
+  readonly division: RankDivisionNumber;
+  readonly divisionRoman: RankDivisionRoman;
+  readonly fullTitle: string;
+  readonly requiredXp: number;
+  readonly nextXp: number | null;
+  readonly xpRemaining: number;
+  readonly isUnlocked: boolean;
+  readonly isCurrent: boolean;
+  readonly isMax: boolean;
+  readonly progressPercent: number;
+}
+
+/**
+ * Single source of truth for per-division XP breakdown, remaining XP, and progress bars
+ * inside the Categories panel, Profile, and Ranking views.
+ */
+export function getDivisionsForCategory(
+  categoryOrTitle: string | undefined,
+  rawXp: number,
+): CategoryDivisionProgress[] {
+  const safeXp = Math.max(0, Math.floor(Number.isFinite(rawXp) ? rawXp : 0));
+  const spec = getRankCategorySpec(categoryOrTitle);
+  const currentResolved = resolveRankFromXp(safeXp);
+
+  return FULL_RANK_THRESHOLD_TABLE.filter((row) => row.category === spec.title).map((row) => {
+    const isCurrent =
+      currentResolved.title === row.category && currentResolved.subLevel === row.division;
+    const isUnlocked = safeXp >= row.minXp;
+    const xpRemaining = Math.max(0, row.minXp - safeXp);
+
+    let progressPercent = 0;
+    if (row.isMax) {
+      progressPercent = isUnlocked ? 100 : Math.min(99, Math.round((safeXp / Math.max(1, row.minXp)) * 100));
+    } else if (row.nextXp !== null) {
+      if (safeXp >= row.nextXp) {
+        progressPercent = 100;
+      } else if (safeXp <= row.minXp) {
+        progressPercent = 0;
+      } else {
+        const span = Math.max(1, row.nextXp - row.minXp);
+        progressPercent = Math.min(100, Math.max(0, Math.round(((safeXp - row.minXp) / span) * 100)));
+      }
+    }
+
+    return {
+      order: row.order,
+      category: row.category,
+      division: row.division,
+      divisionRoman: row.divisionRoman,
+      fullTitle: row.fullTitle,
+      requiredXp: row.minXp,
+      nextXp: row.nextXp,
+      xpRemaining,
+      isUnlocked,
+      isCurrent,
+      isMax: row.isMax,
+      progressPercent,
+    };
+  });
+}
+
 /**
  * Detects whether a persisted rank title or category string belongs to the legacy system.
  */
@@ -438,4 +548,12 @@ export function isLegacyRankString(value: string | undefined | null): boolean {
   return /^(novo convertido|disc[íi]pulo|obreiro|di[áa]cono|mission[áa]rio|evangelista|presb[íi]tero|pastor|rank\s*[1-8])\b/i.test(
     value.trim(),
   );
+}
+
+/**
+ * Detects obsolete Mestre IV / Mestre V labels that must be silently normalized to III–I.
+ */
+export function isInvalidMestreDivisionString(value: string | undefined | null): boolean {
+  if (!value) return false;
+  return /^mestre\s+(v|iv|5|4)\b/i.test(value.trim());
 }

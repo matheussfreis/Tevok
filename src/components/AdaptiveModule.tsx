@@ -60,6 +60,11 @@ import {
   toggleRankDisclosureSection,
   type RankDisclosureKey,
 } from '../utils/rankOverview';
+import {
+  formatCategoryRangeLabel,
+  formatCategoryXpSpanLabel,
+  getDivisionsForCategory,
+} from '../utils/rankSystem';
 import type { StudyRewardRequest } from '../utils/studyXp';
 import {
   AnswerOutcome,
@@ -1080,14 +1085,14 @@ export const AdaptiveModule: React.FC<AdaptiveModuleProps> = ({
                   <span className="text-xs text-slate-400">acumulados neste perfil</span>
                 </div>
 
-                {summary.nextSubLevelLabel !== 'Patamar máximo' ? (
+                {!summary.isMaxed && summary.nextSubLevelLabel !== 'Patamar máximo' ? (
                   <span className="font-mono text-xs text-[#DFB858] tabular-nums">
                     Faltam {summary.xpRemainingToNext.toLocaleString('pt-BR')} XP para{' '}
                     {summary.nextSubLevelLabel}
                   </span>
                 ) : (
                   <span className="text-xs font-semibold text-emerald-300">
-                    Patamar máximo de XP educacional alcançado
+                    Rank máximo alcançado · Mestre I
                   </span>
                 )}
               </div>
@@ -1095,14 +1100,20 @@ export const AdaptiveModule: React.FC<AdaptiveModuleProps> = ({
               <div className="h-2.5 bg-white/12 rounded-full overflow-hidden">
                 <div
                   className="h-full bg-gradient-to-r from-[#C89E3C] to-[#E5C66B] rounded-full transition-all duration-500"
-                  style={{ width: `${Math.max(4, summary.progressPercent)}%` }}
+                  style={{ width: `${Math.max(summary.isMaxed ? 100 : 4, summary.progressPercent)}%` }}
                 />
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300 tabular-nums">
-                <span>
-                  Próxima patente: <strong className="text-white">{summary.nextTitle}</strong>
-                </span>
+                {summary.isMaxed ? (
+                  <span className="text-emerald-300 font-medium">
+                    Mestre I é o rank máximo do Tevok (sem próxima divisão)
+                  </span>
+                ) : (
+                  <span>
+                    Próxima patente: <strong className="text-white">{summary.nextTitle}</strong>
+                  </span>
+                )}
                 <span className="text-slate-400">
                   {level.nextRankGates.length > 0
                     ? `${metGatesCount}/${level.nextRankGates.length} requisitos cumpridos`
@@ -1543,16 +1554,34 @@ export const AdaptiveModule: React.FC<AdaptiveModuleProps> = ({
                     initialIndex={Math.max(0, level.orderIndex)}
                     ariaLabel="As 8 categorias de rank do Tevok"
                     title="Todas as 8 Categorias (Ferro → Mestre)"
-                    subtitle="Cada categoria possui 5 divisões progressivas (V → IV → III → II → I)"
+                    subtitle="Ferro a Líder: 5 divisões (V → I) · Mestre: 3 divisões (III → II → I)"
                     renderItem={(rk) => {
                       const gates = getRankGatesForEntry(rk, level.snapshot);
-                      const unlocked = level.level >= rk.rank;
+                      const userXp = Math.max(0, Math.floor(level.snapshot.xp));
+                      const divisions = getDivisionsForCategory(rk.title, userXp);
+                      const rangeLabel = formatCategoryRangeLabel(rk);
+                      const xpSpanLabel = formatCategoryXpSpanLabel({
+                        minXp: rk.min,
+                        maxXp: rk.maxXp,
+                        divisionCount: rk.divisionCount,
+                      });
+                      const unlocked = userXp >= rk.min;
                       const current = level.level === rk.rank;
+                      const isMestreCategory = rk.rank === 8;
+                      const catSpan = Math.max(1, rk.maxXp - rk.min);
+                      const catProgressPct =
+                        userXp >= rk.maxXp
+                          ? 100
+                          : userXp <= rk.min
+                            ? 0
+                            : Math.min(100, Math.max(0, Math.round(((userXp - rk.min) / catSpan) * 100)));
+                      const xpToUnlockCategory = Math.max(0, rk.min - userXp);
                       const unmetCount = gates.filter((g) => !g.met).length;
 
                       return (
                         <div
-                          className={`rounded-2xl border p-4 sm:p-5 space-y-3.5 ${
+                          data-testid={`rank-category-card-${rk.title.toLowerCase()}`}
+                          className={`rounded-2xl border p-4 sm:p-5 space-y-4 ${
                             current
                               ? 'bg-[#0C1829] text-white border-gold-400'
                               : unlocked
@@ -1562,17 +1591,18 @@ export const AdaptiveModule: React.FC<AdaptiveModuleProps> = ({
                         >
                           <div className="flex flex-wrap items-start justify-between gap-3">
                             <div className="flex items-start gap-3 min-w-0">
-                              <RankEmblem rankTitle={rk.title} size="md" />
+                              <RankEmblem rankTitle={current ? level.fullTitle : rk.title} size="md" />
                               <div className="space-y-1 min-w-0">
                                 <div
-                                  className={`text-xs font-mono ${
+                                  className={`text-xs font-mono tabular-nums ${
                                     current ? 'text-[#DFB858]' : 'text-gold-700 dark:text-gold-300'
                                   }`}
                                 >
-                                  Categoria {rk.rank}/8 · {rk.min.toLocaleString('pt-BR')}–{rk.maxXp.toLocaleString('pt-BR')} XP · +{rk.divisionStepXp.toLocaleString('pt-BR')}/divisão
+                                  Categoria {rk.rank}/8 · {xpSpanLabel} · {rk.divisionCount} divisões · +
+                                  {rk.divisionStepXp.toLocaleString('pt-BR')} XP/divisão
                                 </div>
                                 <h3 className="font-editorial text-xl font-semibold">
-                                  {current ? level.fullTitle : `${rk.title} (V → I)`}
+                                  {current ? level.fullTitle : `${rk.title} (${rangeLabel})`}
                                 </h3>
                                 <p
                                   className={`text-xs leading-relaxed ${
@@ -1585,7 +1615,12 @@ export const AdaptiveModule: React.FC<AdaptiveModuleProps> = ({
                             </div>
 
                             <div className="shrink-0">
-                              {current ? (
+                              {current && level.isMaxed ? (
+                                <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-300">
+                                  <Sparkles className="w-3.5 h-3.5" />
+                                  Rank máximo
+                                </span>
+                              ) : current ? (
                                 <span className="inline-flex items-center gap-1 text-xs font-bold text-[#DFB858]">
                                   <Sparkles className="w-3.5 h-3.5" />
                                   Rank atual
@@ -1604,42 +1639,185 @@ export const AdaptiveModule: React.FC<AdaptiveModuleProps> = ({
                             </div>
                           </div>
 
-                          {rk.rank < 8 && (
-                            <div className="space-y-1.5 pt-1">
-                              <div
-                                className={`text-[11px] font-medium ${
-                                  current ? 'text-slate-300' : 'text-slate-500 dark:text-slate-400'
+                          {/* Resumo de XP da categoria */}
+                          <div
+                            className={`rounded-xl border p-3 space-y-2 ${
+                              current
+                                ? 'bg-white/[0.05] border-white/10'
+                                : 'bg-slate-50/80 dark:bg-white/[0.03] border-slate-200/80 dark:border-slate-800'
+                            }`}
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
+                              <span className={current ? 'text-slate-200' : 'text-slate-700 dark:text-slate-200'}>
+                                Seu XP: <strong className="font-mono">{userXp.toLocaleString('pt-BR')} XP</strong>
+                              </span>
+                              <span
+                                className={`font-mono font-semibold ${
+                                  current && level.isMaxed
+                                    ? 'text-emerald-300'
+                                    : current
+                                    ? 'text-[#DFB858]'
+                                    : unlocked
+                                    ? 'text-emerald-700 dark:text-emerald-300'
+                                    : 'text-slate-600 dark:text-slate-300'
                                 }`}
                               >
-                                Requisitos (clique para praticar):
-                              </div>
-                              <div className="flex flex-wrap gap-1.5">
-                                {gates.map((g) => (
-                                  <button
-                                    key={g.key}
-                                    type="button"
-                                    onClick={() => handleGateClick(g.key)}
-                                    className={`min-h-[32px] inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-lg font-mono border transition cursor-pointer ${
-                                      g.met
+                                {isMestreCategory && userXp >= rk.maxXp
+                                  ? 'Rank máximo alcançado'
+                                  : unlocked
+                                    ? `${catProgressPct}% concluído`
+                                    : `Faltam ${xpToUnlockCategory.toLocaleString('pt-BR')} XP para ${rk.title} ${divisions[0]?.divisionRoman ?? ''}`}
+                              </span>
+                            </div>
+                            <div
+                              className={`h-2 rounded-full overflow-hidden ${
+                                current ? 'bg-white/12' : 'bg-slate-200 dark:bg-slate-800'
+                              }`}
+                            >
+                              <div
+                                className={`h-full rounded-full transition-all duration-500 ${
+                                  unlocked
+                                    ? 'bg-gradient-to-r from-[#C89E3C] to-[#E5C66B]'
+                                    : 'bg-gradient-to-r from-slate-400 to-slate-500 dark:from-slate-500 dark:to-slate-400'
+                                }`}
+                                style={{ width: `${Math.max(catProgressPct > 0 ? 3 : 0, catProgressPct)}%` }}
+                              />
+                            </div>
+                          </div>
+
+                          {/* Divisões da categoria (5 para Ferro–Líder, 3 para Mestre) */}
+                          <div className="space-y-1.5">
+                            <div
+                              className={`text-[11px] font-semibold uppercase tracking-wide ${
+                                current ? 'text-slate-300' : 'text-slate-500 dark:text-slate-400'
+                              }`}
+                            >
+                              Divisões e XP necessário ({rangeLabel})
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              {divisions.map((div) => {
+                                const requiredLabel =
+                                  div.requiredXp === 0
+                                    ? '0 XP (inicial)'
+                                    : div.isMax
+                                      ? `${div.requiredXp.toLocaleString('pt-BR')}+ XP`
+                                      : `${div.requiredXp.toLocaleString('pt-BR')} XP`;
+
+                                const statusLabel = div.isMax && div.isUnlocked
+                                  ? 'Rank máximo'
+                                  : div.isCurrent
+                                    ? div.isMax
+                                      ? 'Rank máximo'
+                                      : `Atual · faltam ${Math.max(0, (div.nextXp ?? div.requiredXp) - userXp).toLocaleString('pt-BR')} XP`
+                                    : div.isUnlocked
+                                      ? 'Conquistado'
+                                      : `Faltam ${div.xpRemaining.toLocaleString('pt-BR')} XP`;
+
+                                return (
+                                  <div
+                                    key={div.fullTitle}
+                                    data-testid={`rank-division-row-${div.fullTitle.toLowerCase().replace(/\s+/g, '-')}`}
+                                    className={`rounded-xl border px-3 py-2.5 space-y-1.5 ${
+                                      div.isCurrent
                                         ? current
-                                          ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200 hover:bg-emerald-500/30'
-                                          : 'bg-emerald-100/80 dark:bg-emerald-950/50 border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 hover:border-emerald-500'
-                                        : current
-                                        ? 'bg-white/10 border-white/15 text-slate-100 hover:bg-white/20'
-                                        : 'bg-slate-50 dark:bg-white/5 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-gold-400'
+                                          ? 'bg-[#C89E3C]/18 border-[#DFB858]/70 text-white'
+                                          : 'bg-[#C89E3C]/10 border-[#C89E3C]/60 text-slate-900 dark:text-white'
+                                        : div.isUnlocked
+                                          ? current
+                                            ? 'bg-emerald-500/12 border-emerald-400/35 text-emerald-100'
+                                            : 'bg-emerald-50/70 dark:bg-emerald-950/25 border-emerald-200 dark:border-emerald-900/50 text-emerald-900 dark:text-emerald-200'
+                                          : current
+                                            ? 'bg-white/[0.04] border-white/10 text-slate-200'
+                                            : 'bg-slate-50/70 dark:bg-white/[0.02] border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-slate-300'
                                     }`}
                                   >
-                                    <span>
-                                      {g.met ? '✓ ' : ''}
-                                      {g.label}: {g.current}/{g.required}
-                                      {g.suffix ?? ''}
-                                    </span>
-                                    <ArrowRight className="w-3 h-3 opacity-70" />
-                                  </button>
-                                ))}
-                              </div>
+                                    <div className="flex items-center justify-between gap-2 text-xs">
+                                      <span className="font-semibold flex items-center gap-1.5 min-w-0">
+                                        {div.isCurrent ? (
+                                          <Sparkles className="w-3.5 h-3.5 text-[#DFB858] shrink-0" />
+                                        ) : div.isUnlocked ? (
+                                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                                        ) : (
+                                          <Lock className="w-3 h-3 opacity-60 shrink-0" />
+                                        )}
+                                        <span className="truncate">{div.fullTitle}</span>
+                                      </span>
+                                      <span className="font-mono text-[11px] font-semibold tabular-nums shrink-0">
+                                        {requiredLabel}
+                                      </span>
+                                    </div>
+                                    <div
+                                      className={`h-1.5 rounded-full overflow-hidden ${
+                                        current ? 'bg-white/12' : 'bg-slate-200/90 dark:bg-slate-800'
+                                      }`}
+                                    >
+                                      <div
+                                        className={`h-full rounded-full transition-all duration-300 ${
+                                          div.isMax && div.isUnlocked
+                                            ? 'bg-emerald-400'
+                                            : div.isCurrent
+                                              ? 'bg-[#DFB858]'
+                                              : div.isUnlocked
+                                                ? 'bg-emerald-500/80'
+                                                : 'bg-slate-400/70'
+                                        }`}
+                                        style={{ width: `${Math.max(div.progressPercent > 0 ? 4 : 0, div.progressPercent)}%` }}
+                                      />
+                                    </div>
+                                    <div
+                                      className={`text-[11px] font-mono tabular-nums ${
+                                        div.isMax && div.isUnlocked
+                                          ? current
+                                            ? 'text-emerald-300 font-semibold'
+                                            : 'text-emerald-700 dark:text-emerald-300 font-semibold'
+                                          : current
+                                            ? 'text-slate-300'
+                                            : 'text-slate-500 dark:text-slate-400'
+                                      }`}
+                                    >
+                                      {statusLabel}
+                                    </div>
+                                  </div>
+                                );
+                              })}
                             </div>
-                          )}
+                          </div>
+
+                          <div className="space-y-1.5 pt-1">
+                            <div
+                              className={`text-[11px] font-medium ${
+                                current ? 'text-slate-300' : 'text-slate-500 dark:text-slate-400'
+                              }`}
+                            >
+                              Metas recomendadas (clique para praticar):
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {gates.map((g) => (
+                                <button
+                                  key={g.key}
+                                  type="button"
+                                  onClick={() => handleGateClick(g.key)}
+                                  className={`min-h-[32px] inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-lg font-mono border transition cursor-pointer ${
+                                    g.met
+                                      ? current
+                                        ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200 hover:bg-emerald-500/30'
+                                        : 'bg-emerald-100/80 dark:bg-emerald-950/50 border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 hover:border-emerald-500'
+                                      : current
+                                      ? 'bg-white/10 border-white/15 text-slate-100 hover:bg-white/20'
+                                      : 'bg-slate-50 dark:bg-white/5 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-gold-400'
+                                  }`}
+                                >
+                                  <span>
+                                    {g.met ? '✓ ' : ''}
+                                    {g.key === 'xp' && g.required === 0
+                                      ? `${g.label}: ${g.current.toLocaleString('pt-BR')} (inicial)`
+                                      : `${g.label}: ${g.current.toLocaleString('pt-BR')}/${g.required.toLocaleString('pt-BR')}${g.suffix ?? ''}`}
+                                  </span>
+                                  <ArrowRight className="w-3 h-3 opacity-70" />
+                                </button>
+                              ))}
+                            </div>
+                          </div>
                         </div>
                       );
                     }}

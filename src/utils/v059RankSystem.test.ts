@@ -31,19 +31,24 @@ import { buildProfileShareInput } from './shareBuilders';
 import { compareLeaderboardEntries } from './leaderboard';
 import type { TeolearnState } from '../types/teolearn';
 
-// 1. Progressão em todas as 5 divisões de cada categoria (40 degraus ascendentes)
-test('v0.5.9 #1: progression spans all 8 categories × 5 Roman divisions (40 strictly ascending tiers)', () => {
+// 1. Progressão em todas as divisões (7×5 + Mestre×3 = 38 degraus ascendentes)
+test('v0.5.9 #1: progression spans all 8 categories (7×5 + Mestre×3 = 38 strictly ascending tiers)', () => {
   assert.equal(RANK_CATEGORY_SPECS.length, 8);
   assert.deepEqual(
     RANK_CATEGORY_SPECS.map((c) => c.title),
     ['Ferro', 'Bronze', 'Prata', 'Ouro', 'Platina', 'Diamante', 'Líder', 'Mestre'],
   );
-  assert.equal(FULL_RANK_THRESHOLD_TABLE.length, 40);
+  assert.equal(FULL_RANK_THRESHOLD_TABLE.length, 38);
 
   let prevMin = -1;
   for (const row of FULL_RANK_THRESHOLD_TABLE) {
     assert.ok(row.minXp > prevMin, `Tier ${row.fullTitle} must have strictly higher minXp than previous`);
-    assert.ok(row.nextXp > row.minXp, `Tier ${row.fullTitle} must have nextXp > minXp`);
+    if (row.isMax) {
+      assert.equal(row.fullTitle, 'Mestre I');
+      assert.equal(row.nextXp, null);
+    } else {
+      assert.ok(row.nextXp !== null && row.nextXp > row.minXp, `Tier ${row.fullTitle} must have nextXp > minXp`);
+    }
     const resolved = resolveRankFromXp(row.minXp);
     assert.equal(resolved.fullTitle, row.fullTitle);
     assert.equal(resolved.level, row.rank);
@@ -70,12 +75,12 @@ test('v0.5.9 #2: crossing from division I of any category lands cleanly at divis
     const topOfCurr = resolveRankFromXp(next.minXp - 1);
     assert.equal(topOfCurr.title, curr.title);
     assert.equal(topOfCurr.divisionRoman, 'I');
-    assert.equal(topOfCurr.nextSubLevelLabel, `${next.title} V`);
+    assert.equal(topOfCurr.nextSubLevelLabel, `${next.title} ${next.title === 'Mestre' ? 'III' : 'V'}`);
     assert.equal(topOfCurr.xpRemainingToNext, 1);
 
     const entryOfNext = resolveRankFromXp(next.minXp);
     assert.equal(entryOfNext.title, next.title);
-    assert.equal(entryOfNext.divisionRoman, 'V');
+    assert.equal(entryOfNext.divisionRoman, next.title === 'Mestre' ? 'III' : 'V');
     assert.equal(entryOfNext.progressPercent, 0);
   }
 });
@@ -110,7 +115,9 @@ test('v0.5.9 #4: low, intermediate, and high XP users resolve identically across
     { xp: 45000, expected: 'Platina III' },
     { xp: 78000, expected: 'Diamante II' },
     { xp: 120000, expected: 'Líder III' },
-    { xp: 195000, expected: 'Mestre II' },
+    { xp: 145000, expected: 'Mestre III' },
+    { xp: 170000, expected: 'Mestre II' },
+    { xp: 195000, expected: 'Mestre I' },
     { xp: 350000, expected: 'Mestre I' },
   ];
 

@@ -239,7 +239,7 @@ test('hydrateState migrates legacy Pastor / Mestre rank labels cleanly via XP to
     },
   });
   assert.equal(hydrated.profile.category, 'Mestre');
-  assert.equal(hydrated.profile.algorithmRankTitle, 'Mestre V');
+  assert.equal(hydrated.profile.algorithmRankTitle, 'Mestre III');
   assert.equal(hydrated.profile.rankMigrationVersion, 2);
 });
 

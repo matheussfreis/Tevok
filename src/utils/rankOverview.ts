@@ -64,6 +64,7 @@ export interface RankOverviewSummary {
   readonly nextSubLevelLabel: string;
   readonly xpRemainingToNext: number;
   readonly progressPercent: number;
+  readonly isMaxed: boolean;
   readonly unlockedAchievementsCount: number;
   readonly totalAchievementsCount: number;
   readonly isAnonymousInRanking: boolean;
@@ -145,9 +146,9 @@ export function buildRankOverviewSummary(
     rankLevelNumber: level.level,
     nextTitle: level.nextTitle,
     nextSubLevelLabel: level.nextSubLevelLabel,
-    xpRemainingToNext:
-      level.nextSubLevelLabel === 'Patamar máximo' ? 0 : Math.max(0, level.nextMin - xp),
+    xpRemainingToNext: level.xpRemainingToNext,
     progressPercent: Math.max(0, Math.min(100, level.progressPercent)),
+    isMaxed: level.isMaxed,
     unlockedAchievementsCount: state.unlockedAchievementIds.length,
     totalAchievementsCount: ALL_ACHIEVEMENTS.length,
     isAnonymousInRanking,

@@ -1,8 +1,8 @@
 # DOSSIÊ GERAL EDUCACIONAL E TÉCNICO — TEVOK
 
-**Versão oficial:** `0.5.9` (Alpha)  
+**Versão oficial:** `0.6.0` (Alpha)  
 **Última atualização:** `30/12/2026`  
-**Esquema de cache PWA:** `v19`  
+**Esquema de cache PWA:** `v20`  
 **Identidade editorial e teológica:** Batista Pentecostal (com apresentação respeitosa e honesta de outras tradições cristãs)  
 **Aviso de escopo:** Este documento representa fielmente o código real e a estrutura educacional do Tevok em `30/12/2026`. Nenhum segredo ou valor confidencial está registrado aqui.
 

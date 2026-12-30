@@ -95,7 +95,7 @@ const JOURNEY_MODULES: Array<{ id: ModuleId; label: string; icon: React.Componen
   { id: 'revisao', label: 'Pontos Fracos', icon: Target },
   { id: 'trilha', label: 'Trilha e Indicadores', icon: Compass },
   { id: 'conquistas', label: 'Conquistas (200+)', icon: Trophy },
-  { id: 'gamificacao', label: 'Ranks (8 × 5)', icon: Award },
+  { id: 'gamificacao', label: 'Ranks', icon: Award },
   { id: 'configuracoes', label: 'Configurações', icon: Settings },
 ];
 

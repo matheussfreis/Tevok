@@ -332,7 +332,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           <div className="flex items-center gap-1 shrink-0 pt-0.5">
             <InfoPopover
               title="Como funciona seu rank?"
-              body={`${state.profile.algorithmRankReason} As 8 categorias evoluem de Ferro V até Mestre I, com 5 divisões cada (V → IV → III → II → I), com base no seu XP acumulado em estudos reais.`}
+              body={`${state.profile.algorithmRankReason} As 8 categorias evoluem de Ferro V até Mestre I: Ferro a Líder possuem 5 divisões (V → I) e Mestre possui 3 divisões (III → II → I), com base no seu XP acumulado em estudos reais.`}
               footer={`Ritmo: ${retention.label} · Tradução padrão: ${transMeta.short}`}
               align="right"
             />

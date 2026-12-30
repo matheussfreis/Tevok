@@ -186,7 +186,7 @@ export const RankIndividualCard: React.FC<RankIndividualCardProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-300">
           {isMaxed || nextSubLevelLabel === 'Patamar máximo' ? (
             <span className="font-semibold text-emerald-300">
-              Patamar máximo alcançado · Mestre I
+              Rank máximo alcançado · Mestre I
             </span>
           ) : (
             <span>

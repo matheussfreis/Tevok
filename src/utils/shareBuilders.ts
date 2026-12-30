@@ -359,6 +359,7 @@ export function buildRankingShareInput(entry: PublicLeaderboardEntry): ShareCard
       rankTitle: entry.rankTitle,
       rankBadge: entry.rankTitle,
       xpLabel: `${entry.xp.toLocaleString('pt-BR')} XP`,
+      xpValue: entry.xp,
       positionNumber: entry.position,
       positionLabel: `${entry.position}º lugar no Ranking`,
       bestPositionLabel: showBest ? `Melhor marca: ${entry.bestPosition}º lugar` : '',

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Award,
@@ -41,6 +41,11 @@ export const LeaderboardProfileModal: React.FC<LeaderboardProfileModalProps> = (
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [entry, onClose]);
+
+  const shareInput = useMemo(
+    () => (entry && (entry.isCurrentUser || !entry.isAnonymous) ? buildRankingShareInput(entry) : null),
+    [entry],
+  );
 
   if (!entry || typeof document === 'undefined') return null;
 
@@ -95,9 +100,10 @@ export const LeaderboardProfileModal: React.FC<LeaderboardProfileModalProps> = (
             )}
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
-            {(entry.isCurrentUser || !entry.isAnonymous) && (
+            {shareInput && (
               <ShareStudyButton
-                input={buildRankingShareInput(entry)}
+                key={`${entry.position}:${entry.displayName}:${entry.xp}:${entry.createdAtIso}`}
+                input={shareInput}
                 variant="dark"
                 label="Compartilhar"
                 testId="leaderboard-modal-share-btn"

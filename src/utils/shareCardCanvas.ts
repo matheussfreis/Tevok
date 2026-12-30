@@ -484,7 +484,7 @@ function drawNoteBox(
   ctx.font = `${italic ? 'italic ' : ''}400 ${fontSize}px ${italic ? SERIF_FONT : SANS_FONT}`;
   const lines = wrapTextPure(text, contentWidth - padBoxX * 2, maxLines, (s) => ctx.measureText(s).width);
   if (lines.length === 0) return y;
-  const boxH = padBoxY * 2 + 28 + lines.length * lineH;
+  const boxH = padBoxY * 2 + 34 + lines.length * lineH;
   if (y + boxH > availableBottom) return y;
 
   drawRoundedRect(ctx, padX, y, contentWidth, boxH, 22);
@@ -495,13 +495,14 @@ function drawNoteBox(
   ctx.stroke();
 
   ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
   ctx.fillStyle = pal.accent;
   ctx.font = `700 16px ${SANS_FONT}`;
   ctx.fillText(label.toUpperCase(), padX + padBoxX, y + padBoxY);
 
   ctx.fillStyle = pal.inkSecondary;
   ctx.font = `${italic ? 'italic ' : ''}400 ${fontSize}px ${italic ? SERIF_FONT : SANS_FONT}`;
-  let ly = y + padBoxY + 28;
+  let ly = y + padBoxY + 34;
   for (const line of lines) {
     ctx.fillText(line, padX + padBoxX, ly);
     ly += lineH;
@@ -1423,111 +1424,255 @@ function renderRankingBody(
   const isSquare = card.format === 'square';
   const vd = card.visualData;
   const centerX = width / 2;
+  const availableH = Math.max(320, availableBottom - availableTop);
 
-  const availableH = availableBottom - availableTop;
-  const crestH = isStories ? 250 : isSquare ? 196 : 220;
-  let y = availableTop + Math.max(8, Math.floor((availableH - (crestH + 340)) * 0.34));
+  // Placement hierarchy: 1º (primary gold), 2º (secondary silver), 3º (tertiary bronze), 4+ (Navy & Gold)
+  const posNum = typeof vd.positionNumber === 'number' && vd.positionNumber > 0 ? Math.floor(vd.positionNumber) : null;
+  const isFirst = posNum === 1;
+  const isSecond = posNum === 2;
+  const isThird = posNum === 3;
+  const isPodium = isFirst || isSecond || isThird;
 
-  // Position Crest Card
-  const crestW = Math.min(contentWidth, isStories ? 560 : 500);
+  const placementTone = isFirst
+    ? {
+        accent: pal.isLight ? '#9A6B12' : '#F4D27A',
+        stroke: pal.isLight ? 'rgba(185,132,30,0.82)' : 'rgba(244,210,122,0.82)',
+        fillStart: pal.isLight ? 'rgba(212,167,58,0.20)' : 'rgba(223,184,88,0.22)',
+        fillEnd: pal.isLight ? 'rgba(245,232,198,0.42)' : 'rgba(16,30,52,0.88)',
+        glow: pal.isLight ? 'rgba(185,132,30,0.20)' : 'rgba(244,210,122,0.24)',
+        badgeLabel: '1º LUGAR · PÓDIO',
+        icon: 'crown' as ShareBadgeIconKind,
+        numSize: isStories ? 86 : isSquare ? 68 : 76,
+      }
+    : isSecond
+      ? {
+          accent: pal.isLight ? '#475569' : '#E2E8F0',
+          stroke: pal.isLight ? 'rgba(100,116,139,0.72)' : 'rgba(203,213,225,0.68)',
+          fillStart: pal.isLight ? 'rgba(148,163,184,0.18)' : 'rgba(148,163,184,0.16)',
+          fillEnd: pal.isLight ? 'rgba(226,232,240,0.34)' : 'rgba(15,29,50,0.88)',
+          glow: pal.isLight ? 'rgba(100,116,139,0.16)' : 'rgba(203,213,225,0.16)',
+          badgeLabel: '2º LUGAR · PÓDIO',
+          icon: 'star' as ShareBadgeIconKind,
+          numSize: isStories ? 80 : isSquare ? 64 : 72,
+        }
+      : isThird
+        ? {
+            accent: pal.isLight ? '#8C4D1E' : '#E5AE78',
+            stroke: pal.isLight ? 'rgba(165,103,52,0.72)' : 'rgba(217,149,89,0.68)',
+            fillStart: pal.isLight ? 'rgba(197,132,74,0.18)' : 'rgba(197,132,74,0.18)',
+            fillEnd: pal.isLight ? 'rgba(242,219,196,0.34)' : 'rgba(20,26,44,0.88)',
+            glow: pal.isLight ? 'rgba(165,103,52,0.16)' : 'rgba(217,149,89,0.16)',
+            badgeLabel: '3º LUGAR · PÓDIO',
+            icon: 'star' as ShareBadgeIconKind,
+            numSize: isStories ? 76 : isSquare ? 62 : 68,
+          }
+        : {
+            accent: pal.isLight ? pal.accentDeep : pal.accentBright,
+            stroke: pal.cardStroke,
+            fillStart: pal.isLight ? 'rgba(185,132,30,0.11)' : 'rgba(223,184,88,0.12)',
+            fillEnd: pal.cardFill,
+            glow: pal.glowPrimary,
+            badgeLabel: vd.medalName ? vd.medalName.toUpperCase() : 'RANKING GLOBAL',
+            icon: 'trophy' as ShareBadgeIconKind,
+            numSize: isStories ? 72 : isSquare ? 58 : 66,
+          };
+
+  const posDisplay = posNum !== null ? (isPodium ? `${posNum}º` : `#${posNum}`) : 'Top';
+  const crestSubRaw = vd.medalName && !isPodium ? vd.medalName : 'Ranking Global Tevok';
+  const displayName = card.title || 'Estudante Tevok';
+  const rankTagText = vd.rankBadge || vd.rankTitle || card.reference || '';
+  const hasBestPill = Boolean(vd.bestPositionLabel);
+  const enabledMetrics = vd.metrics.filter((m) => m.enabled).slice(0, 4);
+  const hasMetrics = enabledMetrics.length > 0;
+  const summaryText = card.quote || card.reflection;
+
+  // Format-specific vertical budgets (zero clipping, zero overlapping)
+  const gap = isStories ? 42 : isSquare ? 18 : 26;
+  const crestH = isStories ? 286 : isSquare ? 182 : 220;
+  const crestW = Math.min(contentWidth, isStories ? 700 : isSquare ? 560 : 620);
+  const avatarR = isStories ? 92 : isSquare ? 46 : 64;
+  const nameFontSize = isStories ? 52 : isSquare ? 34 : 42;
+  const rankPillH = isStories ? 46 : isSquare ? 34 : 40;
+  const bestPillH = isStories ? 38 : isSquare ? 30 : 34;
+  const identityBlockH =
+    avatarR * 2 +
+    (isStories ? 28 : isSquare ? 12 : 18) +
+    Math.round(nameFontSize * 1.2) +
+    (rankTagText ? (isStories ? 14 : 8) + rankPillH : 0) +
+    (hasBestPill ? (isStories ? 14 : 8) + bestPillH : 0);
+  const metricTileH = isStories ? 132 : isSquare ? 82 : 102;
+  const metricsCols = enabledMetrics.length <= 2 ? Math.max(1, enabledMetrics.length) : isSquare ? enabledMetrics.length : 2;
+  const metricsRows = hasMetrics ? Math.ceil(enabledMetrics.length / metricsCols) : 0;
+  const metricsGap = isStories ? 18 : 12;
+  const metricsBlockH = hasMetrics ? metricsRows * metricTileH + (metricsRows - 1) * metricsGap : 0;
+  const showNote = Boolean(summaryText && (isStories || !isSquare));
+  const estNoteH = showNote ? (isStories ? 160 : 120) : 0;
+
+  const totalEstH =
+    crestH +
+    gap +
+    identityBlockH +
+    (hasMetrics ? gap + metricsBlockH : 0) +
+    (showNote ? gap + estNoteH : 0);
+
+  let y = availableTop + Math.max(4, Math.floor((availableH - totalEstH) * (isStories ? 0.44 : 0.44)));
+  const prevBaseline = ctx.textBaseline;
+  ctx.textBaseline = 'top';
+
+  // ── 1. Refined Position Crest Card ──
   const crestX = Math.round(centerX - crestW / 2);
 
-  // Ambient glow behind crest
-  const aura = ctx.createRadialGradient(centerX, y + crestH / 2, 16, centerX, y + crestH / 2, crestW * 0.65);
-  aura.addColorStop(0, pal.glowPrimary);
+  // Contained ambient glow
+  const aura = ctx.createRadialGradient(
+    centerX,
+    y + crestH / 2,
+    18,
+    centerX,
+    y + crestH / 2,
+    Math.min(crestW * 0.62, 380),
+  );
+  aura.addColorStop(0, placementTone.glow);
   aura.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = aura;
-  ctx.fillRect(padX, y - 40, contentWidth, crestH + 80);
+  ctx.fillRect(padX, Math.max(availableTop - 16, y - 24), contentWidth, crestH + 48);
 
-  drawRoundedRect(ctx, crestX, y, crestW, crestH, 32);
+  drawRoundedRect(ctx, crestX, y, crestW, crestH, isSquare ? 24 : 28);
   const crestGrad = ctx.createLinearGradient(crestX, y, crestX + crestW, y + crestH);
-  crestGrad.addColorStop(0, pal.isLight ? 'rgba(185,132,30,0.12)' : 'rgba(223,184,88,0.16)');
-  crestGrad.addColorStop(1, pal.cardFill);
+  crestGrad.addColorStop(0, placementTone.fillStart);
+  crestGrad.addColorStop(1, placementTone.fillEnd);
   ctx.fillStyle = crestGrad;
   ctx.fill();
-  ctx.strokeStyle = pal.accent;
-  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = placementTone.stroke;
+  ctx.lineWidth = isFirst ? 2.6 : 1.9;
   ctx.stroke();
 
-  // Crown/Trophy emblem inside top of crest
-  drawShareBadgeIcon(
-    ctx,
-    vd.positionNumber && vd.positionNumber <= 3 ? 'crown' : 'trophy',
-    centerX,
-    y + (isSquare ? 36 : 42),
-    36,
-    pal.isLight ? pal.accentDeep : pal.accentBright,
-  );
+  if (isFirst) {
+    // Subtle inner hairline reserved for 1st place (refined, never oversized)
+    drawRoundedRect(ctx, crestX + 7, y + 7, crestW - 14, crestH - 14, isSquare ? 19 : 23);
+    ctx.strokeStyle = pal.isLight ? 'rgba(185,132,30,0.34)' : 'rgba(244,210,122,0.36)';
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+  }
 
-  // Huge tabular position number
-  const posText = vd.positionLabel || (vd.positionNumber ? `#${vd.positionNumber}` : 'Ranking');
-  ctx.fillStyle = pal.isLight ? pal.inkPrimary : pal.accentBright;
-  ctx.font = `700 ${isStories ? 94 : isSquare ? 78 : 86}px ${SERIF_FONT}`;
+  // Balanced icon + kicker row inside crest (explicit middle baseline)
+  const topRowY = y + Math.round(crestH * (isSquare ? 0.21 : 0.20));
+  const iconSize = isStories ? 36 : isSquare ? 24 : 28;
+  ctx.font = `700 ${isStories ? 20 : isSquare ? 14 : 16}px ${SANS_FONT}`;
+  const crestKicker = clampSingleLine(ctx, placementTone.badgeLabel, crestW - 120);
+  const kickerW = ctx.measureText(crestKicker).width;
+  const comboW = iconSize + 10 + kickerW;
+  const comboX = centerX - comboW / 2;
+
+  drawShareBadgeIcon(ctx, placementTone.icon, comboX + iconSize / 2, topRowY, iconSize, placementTone.accent);
+  ctx.fillStyle = placementTone.accent;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(crestKicker, comboX + iconSize + 10, topRowY + 1);
+
+  // Short, strictly clamped hero position number (e.g. "1º", "2º", "3º", "#12")
+  const numCenterY = y + Math.round(crestH * 0.53);
+  ctx.font = `700 ${placementTone.numSize}px ${SERIF_FONT}`;
+  ctx.fillStyle = pal.isLight ? pal.inkPrimary : placementTone.accent;
   ctx.textAlign = 'center';
-  ctx.fillText(posText, centerX, y + (isSquare ? 62 : 70));
+  ctx.textBaseline = 'middle';
+  ctx.fillText(clampSingleLine(ctx, posDisplay, crestW - 64), centerX, numCenterY);
 
-  // Medal or rank sublabel inside crest
-  const crestSub = vd.medalName || vd.rankTitle || 'Ranking Oficial Tevok';
-  ctx.fillStyle = pal.inkSecondary;
-  ctx.font = `700 20px ${SANS_FONT}`;
-  ctx.fillText(clampSingleLine(ctx, crestSub.toUpperCase(), crestW - 44), centerX, y + crestH - 42);
+  // Clean bottom subtitle inside crest (never overlaps hero number or border!)
+  const subCenterY = y + crestH - Math.round(crestH * (isSquare ? 0.17 : 0.16));
+  ctx.font = `600 ${isStories ? 20 : isSquare ? 14 : 16}px ${SANS_FONT}`;
+  ctx.fillStyle = pal.inkMuted;
+  ctx.fillText(
+    clampSingleLine(ctx, crestSubRaw.toUpperCase(), crestW - 56),
+    centerX,
+    subCenterY,
+  );
+  ctx.textBaseline = 'top';
   ctx.textAlign = 'left';
 
-  y += crestH + (isStories ? 34 : 22);
+  y += crestH + gap;
 
-  // Optional real profile avatar (when opted-in and available) + Student Name
-  if (avatarImg) {
-    const r = isStories ? 44 : 36;
-    const ay = y + r - 4;
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(centerX, ay, r, 0, Math.PI * 2);
-    ctx.clip();
-    const scale = Math.max((r * 2) / avatarImg.width, (r * 2) / avatarImg.height);
-    const dw = avatarImg.width * scale;
-    const dh = avatarImg.height * scale;
-    ctx.drawImage(avatarImg, centerX - dw / 2, ay - dh / 2, dw, dh);
-    ctx.restore();
-    ctx.beginPath();
-    ctx.arc(centerX, ay, r, 0, Math.PI * 2);
-    ctx.strokeStyle = pal.accent;
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    y = ay + r + (isStories ? 20 : 14);
-  }
+  // ── 2. Privacy-Safe Profile Identity Block (Real Photo OR Dignified Monogram) ──
+  const avatarCy = y + avatarR;
+  drawProfileAvatarCircle(ctx, centerX, avatarCy, avatarR, displayName, pal, avatarImg);
+  y = avatarCy + avatarR + (isStories ? 22 : isSquare ? 12 : 16);
 
-  if (card.title) {
-    const titleSize = isStories ? 46 : 38;
-    ctx.font = `700 ${titleSize}px ${SERIF_FONT}`;
-    ctx.fillStyle = pal.inkPrimary;
-    ctx.textAlign = 'center';
-    ctx.fillText(clampSingleLine(ctx, card.title, contentWidth - 20), centerX, y);
-    ctx.textAlign = 'left';
-    y += Math.round(titleSize * 1.24);
-  }
+  ctx.font = `700 ${nameFontSize}px ${SERIF_FONT}`;
+  ctx.fillStyle = pal.inkPrimary;
+  ctx.textAlign = 'center';
+  ctx.fillText(clampSingleLine(ctx, displayName, contentWidth - 28), centerX, y);
+  ctx.textAlign = 'left';
+  y += Math.round(nameFontSize * 1.2);
 
-  // Best Historical Mark pill if present
-  if (vd.bestPositionLabel) {
-    y += 4;
-    y += drawPillTag(ctx, vd.bestPositionLabel, centerX, y, contentWidth - 60, pal, {
-      fontSize: 18,
-      height: 38,
+  if (rankTagText) {
+    y += isStories ? 12 : 8;
+    y += drawPillTag(ctx, rankTagText.toUpperCase(), centerX, y, contentWidth - 80, pal, {
+      fontSize: isStories ? 19 : isSquare ? 15 : 17,
+      height: rankPillH,
+      padX: isSquare ? 20 : 26,
       emphasized: true,
     });
-    y += isStories ? 28 : 18;
-  } else {
-    y += 14;
   }
 
-  // Metrics tiles
-  if (vd.metrics.some((m) => m.enabled)) {
-    y = drawMetricTiles(ctx, vd.metrics, padX, y, contentWidth, availableBottom, pal, isSquare);
-    y += isStories ? 26 : 18;
+  if (hasBestPill && y + bestPillH + 16 < availableBottom) {
+    y += isStories ? 12 : 8;
+    y += drawPillTag(ctx, vd.bestPositionLabel, centerX, y, contentWidth - 80, pal, {
+      fontSize: isStories ? 17 : isSquare ? 14 : 15,
+      height: bestPillH,
+      padX: 20,
+      emphasized: false,
+    });
   }
 
-  // Quote / evolution summary
-  const summaryText = card.quote || card.reflection;
-  if (summaryText && y + 96 <= availableBottom) {
+  y += gap;
+
+  // ── 3. Balanced Metrics Grid ──
+  if (hasMetrics && y + metricTileH <= availableBottom) {
+    const useSingleRow = isSquare && enabledMetrics.length >= 3;
+    const cols = useSingleRow ? enabledMetrics.length : enabledMetrics.length === 1 ? 1 : 2;
+    const rows = Math.ceil(enabledMetrics.length / cols);
+    const maxRowsFit = Math.max(1, Math.floor((availableBottom - y + metricsGap) / (metricTileH + metricsGap)));
+    const visibleRows = Math.min(rows, maxRowsFit);
+
+    for (let r = 0; r < visibleRows; r += 1) {
+      const rowItems = enabledMetrics.slice(r * cols, r * cols + cols);
+      const tileW = (contentWidth - metricsGap * (rowItems.length - 1)) / rowItems.length;
+      const ty = y + r * (metricTileH + metricsGap);
+
+      rowItems.forEach((m, c) => {
+        const tx = padX + c * (tileW + metricsGap);
+        drawRoundedRect(ctx, tx, ty, tileW, metricTileH, 18);
+        ctx.fillStyle = pal.cardFill;
+        ctx.fill();
+        ctx.strokeStyle = r === 0 && c === 0 ? placementTone.stroke : pal.cardStroke;
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = pal.isLight ? pal.inkPrimary : pal.accentBright;
+        ctx.font = `700 ${isStories ? 32 : isSquare ? (useSingleRow ? 22 : 26) : 28}px ${SANS_FONT}`;
+        ctx.fillText(
+          clampSingleLine(ctx, m.value, tileW - 20),
+          tx + tileW / 2,
+          ty + Math.round(metricTileH * 0.37),
+        );
+
+        ctx.fillStyle = pal.inkMuted;
+        ctx.font = `600 ${isStories ? 16 : isSquare ? 13 : 15}px ${SANS_FONT}`;
+        ctx.fillText(
+          clampSingleLine(ctx, m.label.toUpperCase(), tileW - 18),
+          tx + tileW / 2,
+          ty + Math.round(metricTileH * 0.72),
+        );
+      });
+    }
+    ctx.textBaseline = 'top';
+    ctx.textAlign = 'left';
+    y += visibleRows * metricTileH + (visibleRows - 1) * metricsGap + gap;
+  }
+
+  // ── 4. Optional Contextual Summary Box (strictly inside safe margin) ──
+  if (showNote && summaryText && y + 104 <= availableBottom) {
     drawNoteBox(
       ctx,
       card.quote ? 'Evolução no Ranking' : card.reflectionLabel,
@@ -1539,6 +1684,8 @@ function renderRankingBody(
       pal,
     );
   }
+
+  ctx.textBaseline = prevBaseline;
 }
 
 function renderProgressBody(

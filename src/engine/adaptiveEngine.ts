@@ -198,8 +198,9 @@ export interface RankRequirements {
 
 export interface RankLadderEntry {
   rank: number; // 1 (Ferro) -> 8 (Mestre)
+  divisionCount: 3 | 5;
   min: number;
-  maxXp: number; // exclusive upper bound for division math (next category min)
+  maxXp: number; // next category min (or Mestre I max threshold)
   divisionStepXp: number;
   scoreMin: number;
   title: MinistryCategory;
@@ -210,15 +211,16 @@ export interface RankLadderEntry {
 }
 
 /**
- * 8 Ascending Rank Categories × 5 Roman Divisions (V → IV → III → II → I) = 40 tiers!
- * Ordered lowest → highest: Ferro (1) → Bronze (2) → Prata (3) → Ouro (4) → Platina (5)
- * → Diamante (6) → Líder (7) → Mestre (8).
+ * 8 Ascending Rank Categories (38 total tiers):
+ *   - Ferro (1) → Líder (7): 5 Roman divisions each (V → IV → III → II → I) = 35 tiers.
+ *   - Mestre (8): 3 Roman divisions (III → II → I) = 3 tiers (Mestre I is max rank).
  * XP thresholds come directly from `RANK_CATEGORY_SPECS` (single source of truth).
  * `requirements` act as recommended mastery milestones displayed in the details panel.
  */
 export const EIGHT_RANKS: RankLadderEntry[] = [
   {
     rank: RANK_CATEGORY_SPECS[0].rank,
+    divisionCount: RANK_CATEGORY_SPECS[0].divisionCount,
     min: RANK_CATEGORY_SPECS[0].minXp,
     maxXp: RANK_CATEGORY_SPECS[0].maxXp,
     divisionStepXp: RANK_CATEGORY_SPECS[0].divisionStepXp,
@@ -243,6 +245,7 @@ export const EIGHT_RANKS: RankLadderEntry[] = [
   },
   {
     rank: RANK_CATEGORY_SPECS[1].rank,
+    divisionCount: RANK_CATEGORY_SPECS[1].divisionCount,
     min: RANK_CATEGORY_SPECS[1].minXp,
     maxXp: RANK_CATEGORY_SPECS[1].maxXp,
     divisionStepXp: RANK_CATEGORY_SPECS[1].divisionStepXp,
@@ -267,6 +270,7 @@ export const EIGHT_RANKS: RankLadderEntry[] = [
   },
   {
     rank: RANK_CATEGORY_SPECS[2].rank,
+    divisionCount: RANK_CATEGORY_SPECS[2].divisionCount,
     min: RANK_CATEGORY_SPECS[2].minXp,
     maxXp: RANK_CATEGORY_SPECS[2].maxXp,
     divisionStepXp: RANK_CATEGORY_SPECS[2].divisionStepXp,
@@ -291,6 +295,7 @@ export const EIGHT_RANKS: RankLadderEntry[] = [
   },
   {
     rank: RANK_CATEGORY_SPECS[3].rank,
+    divisionCount: RANK_CATEGORY_SPECS[3].divisionCount,
     min: RANK_CATEGORY_SPECS[3].minXp,
     maxXp: RANK_CATEGORY_SPECS[3].maxXp,
     divisionStepXp: RANK_CATEGORY_SPECS[3].divisionStepXp,
@@ -315,6 +320,7 @@ export const EIGHT_RANKS: RankLadderEntry[] = [
   },
   {
     rank: RANK_CATEGORY_SPECS[4].rank,
+    divisionCount: RANK_CATEGORY_SPECS[4].divisionCount,
     min: RANK_CATEGORY_SPECS[4].minXp,
     maxXp: RANK_CATEGORY_SPECS[4].maxXp,
     divisionStepXp: RANK_CATEGORY_SPECS[4].divisionStepXp,
@@ -339,6 +345,7 @@ export const EIGHT_RANKS: RankLadderEntry[] = [
   },
   {
     rank: RANK_CATEGORY_SPECS[5].rank,
+    divisionCount: RANK_CATEGORY_SPECS[5].divisionCount,
     min: RANK_CATEGORY_SPECS[5].minXp,
     maxXp: RANK_CATEGORY_SPECS[5].maxXp,
     divisionStepXp: RANK_CATEGORY_SPECS[5].divisionStepXp,
@@ -363,6 +370,7 @@ export const EIGHT_RANKS: RankLadderEntry[] = [
   },
   {
     rank: RANK_CATEGORY_SPECS[6].rank,
+    divisionCount: RANK_CATEGORY_SPECS[6].divisionCount,
     min: RANK_CATEGORY_SPECS[6].minXp,
     maxXp: RANK_CATEGORY_SPECS[6].maxXp,
     divisionStepXp: RANK_CATEGORY_SPECS[6].divisionStepXp,
@@ -387,6 +395,7 @@ export const EIGHT_RANKS: RankLadderEntry[] = [
   },
   {
     rank: RANK_CATEGORY_SPECS[7].rank,
+    divisionCount: RANK_CATEGORY_SPECS[7].divisionCount,
     min: RANK_CATEGORY_SPECS[7].minXp,
     maxXp: RANK_CATEGORY_SPECS[7].maxXp,
     divisionStepXp: RANK_CATEGORY_SPECS[7].divisionStepXp,
@@ -418,6 +427,7 @@ const RANK_LADDER = EIGHT_RANKS;
 export function getLevelInfo(xp: number): {
   level: number;
   title: MinistryCategory;
+  divisionCount: 3 | 5;
   subLevel: 5 | 4 | 3 | 2 | 1;
   divisionRoman: 'V' | 'IV' | 'III' | 'II' | 'I';
   fullTitle: string;
@@ -429,11 +439,13 @@ export function getLevelInfo(xp: number): {
   nextSubLevelLabel: string;
   progressPercent: number;
   rankProgressPercent: number;
+  isMaxed: boolean;
 } {
   const resolved = resolveRankFromXp(xp);
   return {
     level: resolved.level,
     title: resolved.title,
+    divisionCount: resolved.divisionCount,
     subLevel: resolved.subLevel,
     divisionRoman: resolved.divisionRoman,
     fullTitle: resolved.fullTitle,
@@ -445,6 +457,7 @@ export function getLevelInfo(xp: number): {
     nextSubLevelLabel: resolved.nextSubLevelLabel,
     progressPercent: resolved.progressPercent,
     rankProgressPercent: resolved.rankProgressPercent,
+    isMaxed: resolved.isMaxed,
   };
 }
 
@@ -548,6 +561,7 @@ export function evaluateRankProgress(state: TeolearnState): {
   level: number;
   orderIndex: number;
   title: MinistryCategory;
+  divisionCount: 3 | 5;
   subLevel: 5 | 4 | 3 | 2 | 1;
   divisionRoman: 'V' | 'IV' | 'III' | 'II' | 'I';
   fullTitle: string;
@@ -560,6 +574,7 @@ export function evaluateRankProgress(state: TeolearnState): {
   nextSubLevelLabel: string;
   progressPercent: number;
   rankProgressPercent: number;
+  isMaxed: boolean;
   blockedByMastery: boolean;
   nextRankGates: RankGateCheck[];
   unmetNextRankGates: RankGateCheck[];
@@ -576,6 +591,7 @@ export function evaluateRankProgress(state: TeolearnState): {
     level: resolved.level,
     orderIndex: resolved.orderIndex,
     title: resolved.title,
+    divisionCount: resolved.divisionCount,
     subLevel: resolved.subLevel,
     divisionRoman: resolved.divisionRoman,
     fullTitle: resolved.fullTitle,
@@ -588,6 +604,7 @@ export function evaluateRankProgress(state: TeolearnState): {
     nextSubLevelLabel: resolved.nextSubLevelLabel,
     progressPercent: resolved.progressPercent,
     rankProgressPercent: resolved.rankProgressPercent,
+    isMaxed: resolved.isMaxed,
     blockedByMastery: false,
     nextRankGates,
     unmetNextRankGates,
